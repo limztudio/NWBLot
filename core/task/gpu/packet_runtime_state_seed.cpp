@@ -102,7 +102,7 @@ Expected<const CommandListResourceStateHandoff*> GpuRecordedGraph::buildPacketIn
             if(
                 !texture
                 || !sourceStates->coversTextureRangeWithOwnership(texture, barrier.range.textureSubresources, barrier.sourceQueue, barrier.destinationQueue)
-                || !scratch.stateSubsetScratch.buildTextureRangeSubset(*sourceStates, texture, barrier.range.textureSubresources)
+                || !scratch.stateSubsetScratch.buildTextureRangeSubset(*sourceStates, barrier.range.textureSubresources, texture)
             )
                 return false;
             break;
@@ -111,7 +111,7 @@ Expected<const CommandListResourceStateHandoff*> GpuRecordedGraph::buildPacketIn
             Buffer* const buffer = declarationAccess.bufferForResource(barrier.resource);
             if(!buffer || !sourceStates->coversBufferWithOwnership(buffer, barrier.sourceQueue, barrier.destinationQueue, barrier.range.bufferRange))
                 return false;
-            if(!scratch.stateSubsetScratch.buildBufferRangeSubset(*sourceStates, buffer, barrier.range.bufferRange))
+            if(!scratch.stateSubsetScratch.buildBufferRangeSubset(*sourceStates, barrier.range.bufferRange, buffer))
                 return false;
             break;
         }
@@ -121,7 +121,7 @@ Expected<const CommandListResourceStateHandoff*> GpuRecordedGraph::buildPacketIn
             if(!backingBuffer || !sourceStates->coversBufferWithOwnership(backingBuffer, barrier.sourceQueue, barrier.destinationQueue))
                 return false;
             const Array<Buffer*, 1> buffers = {{ backingBuffer }};
-            if(!scratch.stateSubsetScratch.buildResourceSubset(*sourceStates, nullptr, 0u, buffers.data(), buffers.size(), stateFanInScratchArena))
+            if(!scratch.stateSubsetScratch.buildResourceSubset(stateFanInScratchArena, nullptr, buffers.data(), *sourceStates, 0u, buffers.size()))
                 return false;
             break;
         }
@@ -180,11 +180,11 @@ Expected<const CommandListResourceStateHandoff*> GpuRecordedGraph::buildPacketIn
     const auto buildSeedSubset = [&](const GpuPacketStateSeed& seed, const CommandListResourceStateHandoff& sourceStates, CommandListResourceStateHandoff& subset){
         subset.reset();
         if(Texture* const texture = declarationAccess.textureForResource(seed.resource)){
-            if(!subset.buildTextureRangeSubset(sourceStates, texture, seed.range.textureSubresources))
+            if(!subset.buildTextureRangeSubset(sourceStates, seed.range.textureSubresources, texture))
                 return false;
         }
         else if(Buffer* const buffer = declarationAccess.bufferForResource(seed.resource)){
-            if(!subset.buildBufferRangeSubset(sourceStates, buffer, seed.range.bufferRange))
+            if(!subset.buildBufferRangeSubset(sourceStates, seed.range.bufferRange, buffer))
                 return false;
         }
         else if(RayTracingAccelStruct* const accelStruct = declarationAccess.accelStructForResource(seed.resource)){
@@ -192,7 +192,7 @@ Expected<const CommandListResourceStateHandoff*> GpuRecordedGraph::buildPacketIn
             if(!backingBuffer)
                 return false;
             const Array<Buffer*, 1> buffers = {{ backingBuffer }};
-            if(!subset.buildResourceSubset(sourceStates, nullptr, 0u, buffers.data(), buffers.size(), stateFanInScratchArena))
+            if(!subset.buildResourceSubset(stateFanInScratchArena, nullptr, buffers.data(), sourceStates, 0u, buffers.size()))
                 return false;
         }
         else

@@ -122,25 +122,25 @@ void WriteCommandIrWord<T>(in usize offset, in T value, mut Span<u8> bytes){
         assert(false, "Command IR word exceeds the test buffer");
 }
 
-Expected<GpuTaskId> AddNativeRecordProbeTask(mut GpuTaskGraph graph, in GpuTaskDesc desc, mut u32 records){
+Expected<GpuTaskId> AddNativeRecordProbeTask(in GpuTaskDesc desc, mut GpuTaskGraph graph, mut u32 records){
     RecordProbeTask payload(records);
     return graph.addPayloadTask(desc, payload);
 }
 
-Expected<GpuTaskId> AddPacketLifecycleTask(mut GpuTaskGraph graph, in GpuTaskDesc desc, in GpuQueueCapability requiredCapabilities){
+Expected<GpuTaskId> AddPacketLifecycleTask(in GpuTaskDesc desc, in GpuQueueCapability requiredCapabilities, mut GpuTaskGraph graph){
     PacketLifecycleTask payload;
     payload.requiredCapabilities = requiredCapabilities;
     return graph.addPayloadTask(desc, payload);
 }
 
-Expected<GpuTaskId> AddPacketLifecycleTask(mut GpuTaskGraph graph, in GpuTaskDesc desc, mut u32 accepts, mut u32 discards){
+Expected<GpuTaskId> AddPacketLifecycleTask(in GpuTaskDesc desc, mut GpuTaskGraph graph, mut u32 accepts, mut u32 discards){
     PacketLifecycleTask payload;
     payload.acceptedCount = Optional<mut u32>(accepts);
     payload.discardedCount = Optional<mut u32>(discards);
     return graph.addPayloadTask(desc, payload);
 }
 
-Expected<GpuTaskId> AddMalformedLifecycleTask(mut GpuTaskGraph graph, in GpuTaskDesc desc, mut u32 records, mut u32 accepts, mut u32 discards){
+Expected<GpuTaskId> AddMalformedLifecycleTask(in GpuTaskDesc desc, mut GpuTaskGraph graph, mut u32 records, mut u32 accepts, mut u32 discards){
     MalformedLifecycleTask payload(records, accepts, discards);
     return graph.addPayloadTask(desc, payload);
 }

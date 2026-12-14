@@ -262,7 +262,7 @@ void VerifyUiWindowTests_DisablingChromeCancelsPendingGesturesAndRestoresContent
     WindowState state = WindowState();
     WindowOptions options = WindowOptions();
     ASSERT_TRUE(self.begin(1u));
-    ASSERT_TRUE(self.m_builder.beginWindow("window", "Disabled", state, options));
+    ASSERT_TRUE(self.m_builder.beginWindow("window", "Disabled", options, state));
     ASSERT_TRUE(self.finishWindow());
     ASSERT_TRUE(self.m_context.commitFrame(1u));
     self.drag(Point(130.0f, 35.0f), Point(165.0f, 61.0f));
@@ -271,7 +271,7 @@ void VerifyUiWindowTests_DisablingChromeCancelsPendingGesturesAndRestoresContent
     options.resizable = false;
     options.collapsible = false;
     ASSERT_TRUE(self.begin(2u));
-    EXPECT_TRUE(self.m_builder.beginWindow("window", "Disabled", state, options));
+    EXPECT_TRUE(self.m_builder.beginWindow("window", "Disabled", options, state));
     EXPECT_FALSE(state.collapsed);
     EXPECT_FLOAT_EQ(state.bounds.x, 20.0f);
     EXPECT_FLOAT_EQ(state.bounds.y, 20.0f);
@@ -307,11 +307,11 @@ void VerifyUiWindowTests_ClientResizeKeepsTitleReachableAndClipsOversizedWindow(
     WindowOptions options = WindowOptions();
     options.initialBounds = Rect(500.0f, 300.0f, 240.0f, 150.0f);
     ASSERT_TRUE(self.begin(1u));
-    ASSERT_TRUE(self.m_builder.beginWindow("window", "Viewport", state, options));
+    ASSERT_TRUE(self.m_builder.beginWindow("window", "Viewport", options, state));
     ASSERT_TRUE(self.finishWindow());
     ASSERT_TRUE(self.m_context.commitFrame(1u));
     ASSERT_TRUE(self.begin(2u, DisplayMetrics(100.0f, 80.0f, 2.0f, 2.0f)));
-    ASSERT_TRUE(self.m_builder.beginWindow("window", "Viewport", state, options));
+    ASSERT_TRUE(self.m_builder.beginWindow("window", "Viewport", options, state));
     EXPECT_FLOAT_EQ(state.bounds.x, 0.0f);
     EXPECT_FLOAT_EQ(state.bounds.y, 0.0f);
     ASSERT_TRUE(self.finishWindow());
@@ -362,7 +362,7 @@ void VerifyUiWindowTests_InvalidOptionsAndWrongEndRejectCandidatePublication(mut
     WindowOptions options = WindowOptions();
     options.minimumSize.x = bit_cast<f32>(s_UiWheelWindowQuietNaNF32Bits);
     ASSERT_TRUE(self.begin(1u));
-    EXPECT_FALSE(self.m_builder.beginWindow("window", "Invalid", state, options));
+    EXPECT_FALSE(self.m_builder.beginWindow("window", "Invalid", options, state));
     EXPECT_TRUE(self.m_context.failed());
     EXPECT_FALSE(self.m_context.finishFrame());
     self.m_context.abandonFrame();
@@ -381,7 +381,7 @@ void VerifyUiWindowTests_MaximumSizeClampsInitializationFirstUseAndResizeAndReje
     invalidOptions.minimumSize = Point(180.0f, 100.0f);
     invalidOptions.maximumSize = Point(150.0f, 200.0f);
     ASSERT_TRUE(self.begin(1u));
-    EXPECT_FALSE(self.m_builder.beginWindow("window", "MaxInvalid", invalidState, invalidOptions));
+    EXPECT_FALSE(self.m_builder.beginWindow("window", "MaxInvalid", invalidOptions, invalidState));
     EXPECT_TRUE(self.m_context.failed());
     EXPECT_FALSE(invalidState.initialized);
     EXPECT_FALSE(self.m_context.finishFrame());
@@ -390,7 +390,7 @@ void VerifyUiWindowTests_MaximumSizeClampsInitializationFirstUseAndResizeAndReje
 
     invalidOptions.maximumSize = Point(200.0f, bit_cast<f32>(s_UiWheelWindowQuietNaNF32Bits));
     ASSERT_TRUE(self.begin(2u));
-    EXPECT_FALSE(self.m_builder.beginWindow("window", "MaxNaN", invalidState, invalidOptions));
+    EXPECT_FALSE(self.m_builder.beginWindow("window", "MaxNaN", invalidOptions, invalidState));
     EXPECT_TRUE(self.m_context.failed());
     EXPECT_FALSE(invalidState.initialized);
     EXPECT_FALSE(self.m_context.finishFrame());
@@ -403,7 +403,7 @@ void VerifyUiWindowTests_MaximumSizeClampsInitializationFirstUseAndResizeAndReje
     clampedOptions.minimumSize = Point(160.0f, 80.0f);
     clampedOptions.maximumSize = Point(220.0f, 140.0f);
     ASSERT_TRUE(self.begin(3u));
-    ASSERT_TRUE(self.m_builder.beginWindow("window", "MaxClamp", clampedState, clampedOptions));
+    ASSERT_TRUE(self.m_builder.beginWindow("window", "MaxClamp", clampedOptions, clampedState));
     ASSERT_TRUE(self.finishWindow());
     ASSERT_TRUE(self.m_context.commitFrame(3u));
     EXPECT_FLOAT_EQ(clampedState.bounds.width, 220.0f);
@@ -411,7 +411,7 @@ void VerifyUiWindowTests_MaximumSizeClampsInitializationFirstUseAndResizeAndReje
 
     self.drag(Point(222.0f, 152.0f), Point(420.0f, 360.0f));
     ASSERT_TRUE(self.begin(4u));
-    ASSERT_TRUE(self.m_builder.beginWindow("window", "MaxClamp", clampedState, clampedOptions));
+    ASSERT_TRUE(self.m_builder.beginWindow("window", "MaxClamp", clampedOptions, clampedState));
     ASSERT_TRUE(self.finishWindow());
     ASSERT_TRUE(self.m_context.commitFrame(4u));
     EXPECT_FLOAT_EQ(clampedState.bounds.width, 220.0f);
@@ -428,7 +428,7 @@ void VerifyUiWindowTests_MaximumSizeClampsInitializationFirstUseAndResizeAndReje
     bigButton.width = LayoutSize(LayoutSizePolicy::Fixed, 300.0f);
     bigButton.height = LayoutSize(LayoutSizePolicy::Fixed, 240.0f);
     ASSERT_TRUE(self.begin(5u));
-    ASSERT_TRUE(self.m_builder.beginWindow("window", "MaxFit", fitState, fitOptions));
+    ASSERT_TRUE(self.m_builder.beginWindow("window", "MaxFit", fitOptions, fitState));
     EXPECT_FALSE(self.m_builder.button("big", "Big", bigButton));
     ASSERT_TRUE(self.finishWindow());
     ASSERT_TRUE(self.m_context.commitFrame(5u));

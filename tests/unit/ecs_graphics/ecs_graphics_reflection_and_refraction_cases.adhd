@@ -127,22 +127,22 @@ Name MakeVariantPruningName(in usize index){
     return Name(hash);
 }
 
-void ReflectionFeedback_AcceptWithHardware(in ReflectionFeedbackPlan plan, mut ReflectionFeedbackState state, in b8 hardwareReady){
+void ReflectionFeedback_AcceptWithHardware(in ReflectionFeedbackPlan plan, in b8 hardwareReady, mut ReflectionFeedbackState state){
     ASSERT_TRUE(state.reserve(plan));
     ASSERT_TRUE(state.accept(plan, Token(plan.sequence), hardwareReady));
 }
 
 void ReflectionFeedback_Accept(in ReflectionFeedbackPlan plan, mut ReflectionFeedbackState state){
-    ReflectionFeedback_AcceptWithHardware(plan, state, true);
+    ReflectionFeedback_AcceptWithHardware(plan, true, state);
 }
 
-void ReflectionHistory_AcceptWithHardware(in ReflectionHistoryPlan plan, mut ReflectionHistoryState state, in b8 hardwareReady){
+void ReflectionHistory_AcceptWithHardware(in ReflectionHistoryPlan plan, in b8 hardwareReady, mut ReflectionHistoryState state){
     ASSERT_TRUE(state.reserve(plan));
     state.accept(plan, Token(plan.sequence), hardwareReady);
 }
 
 void ReflectionHistory_Accept(in ReflectionHistoryPlan plan, mut ReflectionHistoryState state){
-    ReflectionHistory_AcceptWithHardware(plan, state, true);
+    ReflectionHistory_AcceptWithHardware(plan, true, state);
 }
 
 void VerifyReflectionFeedback_ExtentAccountsForTwoSurfaceClassesAndPartialTiles(){
@@ -212,7 +212,7 @@ void VerifyReflectionFeedback_LateHardwareFailureDisablesBypassAndRecoveryRestar
     EXPECT_EQ(outcome.probeIndex, 0u);
     EXPECT_EQ(outcome.epoch, first.epoch + 1u);
     EXPECT_EQ(outcome.startGraphicsFrame, 2u);
-    ReflectionFeedback_AcceptWithHardware(failed, state, false);
+    ReflectionFeedback_AcceptWithHardware(failed, false, state);
     const ReflectionFeedbackPlan recovery = state.plan(Stamp(), ReflectionSettings(), true, 3u);
     const ReflectionFeedbackOutcome recovered = ResolveReflectionFeedbackOutcome(recovery, true);
     EXPECT_TRUE(recovered.eligible);
@@ -945,11 +945,11 @@ void VerifyRuntimeMeshPruning_RequestedIdentitiesKeepFullNameAndVersionAcrossHin
 }
 
 void ConfirmSceneShadingUpload(
-    mut SceneShadingUploadTracker tracker,
     in SceneLightSpan lights,
     in b8 lightUploaded,
     in NwbSceneShadingBuffer shading,
     in b8 shadingUploaded,
+    mut SceneShadingUploadTracker tracker,
     mut Array<NwbSceneLight, s_ShaderMaxSceneLights> lightData,
     mut u32 lightCount,
     mut b8 lightValid,
@@ -973,17 +973,17 @@ void VerifySceneShadingUploads_EmptyLightTransitionInvalidatesThePreviousLightMi
 
     EXPECT_FALSE(tracker.lightUploadRequired(lightValid, lightCount, Span<NwbSceneLight>(lightData), empty));
     EXPECT_TRUE(tracker.shadingUploadRequired(shadingValid, shadingData, shading));
-    ConfirmSceneShadingUpload(tracker, empty, false, shading, true, lightData, lightCount, lightValid, shadingData, shadingValid);
+    ConfirmSceneShadingUpload(empty, false, shading, true, tracker, lightData, lightCount, lightValid, shadingData, shadingValid);
     EXPECT_TRUE(lightValid);
     EXPECT_EQ(lightCount, 0u);
     EXPECT_FALSE(tracker.shadingUploadRequired(shadingValid, shadingData, shading));
 
     ASSERT_TRUE(tracker.lightUploadRequired(lightValid, lightCount, Span<NwbSceneLight>(lightData), one));
-    ConfirmSceneShadingUpload(tracker, one, true, shading, false, lightData, lightCount, lightValid, shadingData, shadingValid);
+    ConfirmSceneShadingUpload(one, true, shading, false, tracker, lightData, lightCount, lightValid, shadingData, shadingValid);
     EXPECT_FALSE(tracker.lightUploadRequired(lightValid, lightCount, Span<NwbSceneLight>(lightData), one));
     light[0u].position.x = 1.0f;
     EXPECT_TRUE(tracker.lightUploadRequired(lightValid, lightCount, Span<NwbSceneLight>(lightData), one));
-    ConfirmSceneShadingUpload(tracker, empty, false, shading, false, lightData, lightCount, lightValid, shadingData, shadingValid);
+    ConfirmSceneShadingUpload(empty, false, shading, false, tracker, lightData, lightCount, lightValid, shadingData, shadingValid);
     EXPECT_EQ(lightCount, 0u);
     EXPECT_TRUE(tracker.lightUploadRequired(lightValid, lightCount, Span<NwbSceneLight>(lightData), one));
 }

@@ -162,30 +162,30 @@ class Builder : NoCopy{
 
     public b8 endPanel();
 
-    public b8 beginWindow(in StringView stableKey, in StringView title, mut WindowState state){ return this.beginWindow(stableKey, title, state, WindowOptions()); }
-    public b8 beginWindow(in StringView stableKey, in StringView title, mut WindowState state, in WindowOptions options);
+    public b8 beginWindow(in StringView stableKey, in StringView title, mut WindowState state){ return this.beginWindow(stableKey, title, WindowOptions(), state); }
+    public b8 beginWindow(in StringView stableKey, in StringView title, in WindowOptions options, mut WindowState state);
 
     public b8 endWindow();
     public void bringWindowToFront(mut WindowState state){ state.zOrder = this.m_context.allocateWindowZOrder(); }
 
-    public b8 beginPopup(in StringView stableKey, mut PopupState state){ return this.beginPopup(stableKey, state, PopupOptions()); }
-    public b8 beginPopup(in StringView stableKey, mut PopupState state, in PopupOptions options);
+    public b8 beginPopup(in StringView stableKey, mut PopupState state){ return this.beginPopup(stableKey, PopupOptions(), state); }
+    public b8 beginPopup(in StringView stableKey, in PopupOptions options, mut PopupState state);
 
     public b8 endPopup();
 
-    public b8 beginModalDialog(in StringView stableKey, in StringView title, mut DialogState state){ return this.beginModalDialog(stableKey, title, state, DialogOptions()); }
-    public b8 beginModalDialog(in StringView stableKey, in StringView title, mut DialogState state, in DialogOptions options);
+    public b8 beginModalDialog(in StringView stableKey, in StringView title, mut DialogState state){ return this.beginModalDialog(stableKey, title, DialogOptions(), state); }
+    public b8 beginModalDialog(in StringView stableKey, in StringView title, in DialogOptions options, mut DialogState state);
     public b8 endModalDialog();
 
-    public MenuBarResult menuBar(in StringView stableKey, in Span<MenuBarMenu> menus, mut MenuBarState state){ return this.menuBar(stableKey, menus, state, MenuBarOptions()); }
-    public MenuBarResult menuBar(in StringView stableKey, in Span<MenuBarMenu> menus, mut MenuBarState state, in MenuBarOptions options);
+    public MenuBarResult menuBar(in StringView stableKey, in Span<MenuBarMenu> menus, mut MenuBarState state){ return this.menuBar(stableKey, menus, MenuBarOptions(), state); }
+    public MenuBarResult menuBar(in StringView stableKey, in Span<MenuBarMenu> menus, in MenuBarOptions options, mut MenuBarState state);
 
     public b8 beginToolbar(in StringView stableKey){ return this.beginToolbar(stableKey, ToolbarOptions()); }
     public b8 beginToolbar(in StringView stableKey, in ToolbarOptions options);
     public b8 toolbarButton(in StringView stableKey, in StringView text){ return this.toolbarButton(stableKey, text, WidgetOptions()); }
     public b8 toolbarButton(in StringView stableKey, in StringView text, in WidgetOptions options);
-    public b8 toolbarToggle(in StringView stableKey, in StringView text, mut b8 active){ return this.toolbarToggle(stableKey, text, active, WidgetOptions()); }
-    public b8 toolbarToggle(in StringView stableKey, in StringView text, mut b8 active, in WidgetOptions options);
+    public b8 toolbarToggle(in StringView stableKey, in StringView text, mut b8 active){ return this.toolbarToggle(stableKey, text, WidgetOptions(), active); }
+    public b8 toolbarToggle(in StringView stableKey, in StringView text, in WidgetOptions options, mut b8 active);
     public b8 toolbarSeparator(in StringView stableKey);
     public b8 endToolbar();
 
@@ -195,21 +195,21 @@ class Builder : NoCopy{
     public b8 statusBarSection(in StringView stableKey, in StringView text, in LabelOptions options);
     public b8 endStatusBar();
 
-    public ToastResult toastStack(in StringView stableKey, mut ToastState state){ return this.toastStack(stableKey, state, ToastOptions()); }
-    public ToastResult toastStack(in StringView stableKey, mut ToastState state, in ToastOptions options);
+    public ToastResult toastStack(in StringView stableKey, mut ToastState state){ return this.toastStack(stableKey, ToastOptions(), state); }
+    public ToastResult toastStack(in StringView stableKey, in ToastOptions options, mut ToastState state);
 
-    public ColorPickerResult colorPicker(in StringView stableKey, mut ColorPickerState state){ return this.colorPicker(stableKey, state, ColorPickerOptions()); }
-    public ColorPickerResult colorPicker(in StringView stableKey, mut ColorPickerState state, in ColorPickerOptions options);
+    public ColorPickerResult colorPicker(in StringView stableKey, mut ColorPickerState state){ return this.colorPicker(stableKey, ColorPickerOptions(), state); }
+    public ColorPickerResult colorPicker(in StringView stableKey, in ColorPickerOptions options, mut ColorPickerState state);
 
     public DragDropResult dragSource(in StringView stableKey, in StringView anchorKey, in DragDropPayload payload, mut DragDropState state){
-        return this.dragSource(stableKey, anchorKey, payload, state, DragDropOptions());
+        return this.dragSource(stableKey, anchorKey, payload, DragDropOptions(), state);
     }
-    public DragDropResult dragSource(in StringView stableKey, in StringView anchorKey, in DragDropPayload payload, mut DragDropState state, in DragDropOptions options);
+    public DragDropResult dragSource(in StringView stableKey, in StringView anchorKey, in DragDropPayload payload, in DragDropOptions options, mut DragDropState state);
 
     public DragDropResult dropTarget(in StringView stableKey, in StringView anchorKey, in Name acceptType, mut DragDropState state){
-        return this.dropTarget(stableKey, anchorKey, acceptType, state, DragDropOptions());
+        return this.dropTarget(stableKey, anchorKey, acceptType, DragDropOptions(), state);
     }
-    public DragDropResult dropTarget(in StringView stableKey, in StringView anchorKey, in Name acceptType, mut DragDropState state, in DragDropOptions options);
+    public DragDropResult dropTarget(in StringView stableKey, in StringView anchorKey, in Name acceptType, in DragDropOptions options, mut DragDropState state);
 
     public b8 hyperlink(in StringView stableKey, in StringView text){ return this.hyperlink(stableKey, text, HyperlinkOptions()); }
     public b8 hyperlink(in StringView stableKey, in StringView text, in HyperlinkOptions options);
@@ -226,11 +226,11 @@ class Builder : NoCopy{
     public PlotResult plotHistogram(in StringView stableKey, in Span<f32> values){ return this.plotHistogram(stableKey, values, PlotOptions()); }
     public PlotResult plotHistogram(in StringView stableKey, in Span<f32> values, in PlotOptions options);
 
-    public CanvasResult canvas(in StringView stableKey, mut ICanvasPainter painter){ return this.canvas(stableKey, painter, CanvasOptions()); }
-    public CanvasResult canvas(in StringView stableKey, mut ICanvasPainter painter, in CanvasOptions options);
+    public CanvasResult canvas(in StringView stableKey, mut ICanvasPainter painter){ return this.canvas(stableKey, CanvasOptions(), painter); }
+    public CanvasResult canvas(in StringView stableKey, in CanvasOptions options, mut ICanvasPainter painter);
 
-    public b8 beginDockSpace(in StringView stableKey, mut DockSpaceState state){ return this.beginDockSpace(stableKey, state, DockSpaceOptions()); }
-    public b8 beginDockSpace(in StringView stableKey, mut DockSpaceState state, in DockSpaceOptions options);
+    public b8 beginDockSpace(in StringView stableKey, mut DockSpaceState state){ return this.beginDockSpace(stableKey, DockSpaceOptions(), state); }
+    public b8 beginDockSpace(in StringView stableKey, in DockSpaceOptions options, mut DockSpaceState state);
     public b8 beginDockedPanel(in StringView stableKey, in u64 panelKey, in StringView title);
     public b8 endDockedPanel();
     public b8 endDockSpace();
@@ -254,8 +254,8 @@ class Builder : NoCopy{
 
     public b8 endContainer();
 
-    public b8 beginScrollArea(in StringView stableKey, mut ScrollAreaState state){ return this.beginScrollArea(stableKey, state, ScrollAreaOptions()); }
-    public b8 beginScrollArea(in StringView stableKey, mut ScrollAreaState state, in ScrollAreaOptions options);
+    public b8 beginScrollArea(in StringView stableKey, mut ScrollAreaState state){ return this.beginScrollArea(stableKey, ScrollAreaOptions(), state); }
+    public b8 beginScrollArea(in StringView stableKey, in ScrollAreaOptions options, mut ScrollAreaState state);
 
     public b8 endScrollArea();
 
@@ -266,47 +266,47 @@ class Builder : NoCopy{
     public b8 button(in StringView stableKey, in StringView text){ return this.button(stableKey, text, WidgetOptions()); }
     public b8 button(in StringView stableKey, in StringView text, in WidgetOptions options);
 
-    public b8 checkbox(in StringView stableKey, in StringView text, mut b8 checked){ return this.checkbox(stableKey, text, checked, WidgetOptions()); }
-    public b8 checkbox(in StringView stableKey, in StringView text, mut b8 checked, in WidgetOptions options);
+    public b8 checkbox(in StringView stableKey, in StringView text, mut b8 checked){ return this.checkbox(stableKey, text, WidgetOptions(), checked); }
+    public b8 checkbox(in StringView stableKey, in StringView text, in WidgetOptions options, mut b8 checked);
 
-    public b8 collapsibleHeader(in StringView stableKey, in StringView text, mut b8 expanded){ return this.collapsibleHeader(stableKey, text, expanded, CollapsibleHeaderOptions()); }
-    public b8 collapsibleHeader(in StringView stableKey, in StringView text, mut b8 expanded, in CollapsibleHeaderOptions options);
+    public b8 collapsibleHeader(in StringView stableKey, in StringView text, mut b8 expanded){ return this.collapsibleHeader(stableKey, text, CollapsibleHeaderOptions(), expanded); }
+    public b8 collapsibleHeader(in StringView stableKey, in StringView text, in CollapsibleHeaderOptions options, mut b8 expanded);
 
-    public TabBarResult tabBar(in StringView stableKey, in Span<TabBarItem> tabs, mut TabBarState state){ return this.tabBar(stableKey, tabs, state, TabBarOptions()); }
-    public TabBarResult tabBar(in StringView stableKey, in Span<TabBarItem> tabs, mut TabBarState state, in TabBarOptions options);
+    public TabBarResult tabBar(in StringView stableKey, in Span<TabBarItem> tabs, mut TabBarState state){ return this.tabBar(stableKey, tabs, TabBarOptions(), state); }
+    public TabBarResult tabBar(in StringView stableKey, in Span<TabBarItem> tabs, in TabBarOptions options, mut TabBarState state);
 
     public b8 selectable(in StringView stableKey, in StringView text, in b8 selected){ return this.selectable(stableKey, text, selected, WidgetOptions()); }
     public b8 selectable(in StringView stableKey, in StringView text, in b8 selected, in WidgetOptions options);
 
-    public ListResult virtualList(in StringView stableKey, in borrow IListDataSource source, mut ListState state){ return this.virtualList(stableKey, source, state, ListOptions()); }
-    public ListResult virtualList(in StringView stableKey, in borrow IListDataSource source, mut ListState state, in ListOptions options);
-    public ListResult virtualList(in StringView stableKey, in borrow IListDataSource source, in borrow IListRowHeightProvider rowHeights, mut ListState state, in ListOptions options);
+    public ListResult virtualList(in StringView stableKey, in borrow IListDataSource source, mut ListState state){ return this.virtualList(stableKey, source, ListOptions(), state); }
+    public ListResult virtualList(in StringView stableKey, in borrow IListDataSource source, in ListOptions options, mut ListState state);
+    public ListResult virtualList(in StringView stableKey, in borrow IListDataSource source, in borrow IListRowHeightProvider rowHeights, in ListOptions options, mut ListState state);
 
     public b8 beginVirtualList(in StringView stableKey, in borrow IListDataSource source, mut ListState state, mut ListResult outResult){
-        return this.beginVirtualList(stableKey, source, state, ListOptions(), outResult);
+        return this.beginVirtualList(stableKey, source, ListOptions(), state, outResult);
     }
-    public b8 beginVirtualList(in StringView stableKey, in borrow IListDataSource source, mut ListState state, in ListOptions options, mut ListResult outResult);
-    public b8 beginVirtualList(in StringView stableKey, in borrow IListDataSource source, in borrow IListRowHeightProvider rowHeights, mut ListState state, in ListOptions options, mut ListResult outResult);
+    public b8 beginVirtualList(in StringView stableKey, in borrow IListDataSource source, in ListOptions options, mut ListState state, mut ListResult outResult);
+    public b8 beginVirtualList(in StringView stableKey, in borrow IListDataSource source, in borrow IListRowHeightProvider rowHeights, in ListOptions options, mut ListState state, mut ListResult outResult);
     public b8 beginVirtualListRow(in u64 index);
     public b8 endVirtualListRow();
     public b8 endVirtualList();
 
-    public b8 beginSplitter(in StringView stableKey, mut SplitterState state){ return this.beginSplitter(stableKey, state, SplitterOptions()); }
-    public b8 beginSplitter(in StringView stableKey, mut SplitterState state, in SplitterOptions options);
+    public b8 beginSplitter(in StringView stableKey, mut SplitterState state){ return this.beginSplitter(stableKey, SplitterOptions(), state); }
+    public b8 beginSplitter(in StringView stableKey, in SplitterOptions options, mut SplitterState state);
     public b8 splitterSecondPane();
     public b8 endSplitter();
 
-    public TreeResult treeView(in StringView stableKey, in borrow ITreeDataSource source, mut TreeState state){ return this.treeView(stableKey, source, state, TreeOptions()); }
-    public TreeResult treeView(in StringView stableKey, in borrow ITreeDataSource source, mut TreeState state, in TreeOptions options);
+    public TreeResult treeView(in StringView stableKey, in borrow ITreeDataSource source, mut TreeState state){ return this.treeView(stableKey, source, TreeOptions(), state); }
+    public TreeResult treeView(in StringView stableKey, in borrow ITreeDataSource source, in TreeOptions options, mut TreeState state);
 
-    public TableResult dataTable(in StringView stableKey, in Span<TableColumn> columns, in borrow ITableDataSource source, mut TableState state){ return this.dataTable(stableKey, columns, source, state, TableOptions()); }
-    public TableResult dataTable(in StringView stableKey, in Span<TableColumn> columns, in borrow ITableDataSource source, mut TableState state, in TableOptions options);
+    public TableResult dataTable(in StringView stableKey, in Span<TableColumn> columns, in borrow ITableDataSource source, mut TableState state){ return this.dataTable(stableKey, columns, source, TableOptions(), state); }
+    public TableResult dataTable(in StringView stableKey, in Span<TableColumn> columns, in borrow ITableDataSource source, in TableOptions options, mut TableState state);
 
-    public RadioGroupResult radioGroup(in StringView stableKey, in borrow IListDataSource source, mut RadioGroupState state){ return this.radioGroup(stableKey, source, state, RadioGroupOptions()); }
-    public RadioGroupResult radioGroup(in StringView stableKey, in borrow IListDataSource source, mut RadioGroupState state, in RadioGroupOptions options);
+    public RadioGroupResult radioGroup(in StringView stableKey, in borrow IListDataSource source, mut RadioGroupState state){ return this.radioGroup(stableKey, source, RadioGroupOptions(), state); }
+    public RadioGroupResult radioGroup(in StringView stableKey, in borrow IListDataSource source, in RadioGroupOptions options, mut RadioGroupState state);
 
-    public b8 slider(in StringView stableKey, mut SliderState state){ return this.slider(stableKey, state, SliderOptions()); }
-    public b8 slider(in StringView stableKey, mut SliderState state, in SliderOptions options);
+    public b8 slider(in StringView stableKey, mut SliderState state){ return this.slider(stableKey, SliderOptions(), state); }
+    public b8 slider(in StringView stableKey, in SliderOptions options, mut SliderState state);
 
     public b8 progress(in StringView stableKey, in f64 fraction){ return this.progress(stableKey, fraction, ProgressOptions()); }
     public b8 progress(in StringView stableKey, in f64 fraction, in ProgressOptions options);
@@ -319,38 +319,38 @@ class Builder : NoCopy{
 
     public b8 publishImageFrame(in WidgetState widget, mut ImageFrame frame);
 
-    public ComboResult comboBox(in StringView stableKey, in borrow IListDataSource source, mut ComboState state){ return this.comboBox(stableKey, source, state, ComboOptions()); }
-    public ComboResult comboBox(in StringView stableKey, in borrow IListDataSource source, mut ComboState state, in ComboOptions options){ return this.declareCombo(stableKey, source, options, Optional<in SearchComboOptions>(), state); }
+    public ComboResult comboBox(in StringView stableKey, in borrow IListDataSource source, mut ComboState state){ return this.comboBox(stableKey, source, ComboOptions(), state); }
+    public ComboResult comboBox(in StringView stableKey, in borrow IListDataSource source, in ComboOptions options, mut ComboState state){ return this.declareCombo(stableKey, source, options, Optional<in SearchComboOptions>(), state); }
 
-    public SearchComboResult searchComboBox(in StringView stableKey, mut ISearchableListDataSource source, mut SearchComboState state){ return this.searchComboBox(stableKey, source, state, SearchComboOptions()); }
-    public SearchComboResult searchComboBox(in StringView stableKey, mut ISearchableListDataSource source, mut SearchComboState state, in SearchComboOptions options);
+    public SearchComboResult searchComboBox(in StringView stableKey, mut ISearchableListDataSource source, mut SearchComboState state){ return this.searchComboBox(stableKey, SearchComboOptions(), source, state); }
+    public SearchComboResult searchComboBox(in StringView stableKey, in SearchComboOptions options, mut ISearchableListDataSource source, mut SearchComboState state);
 
-    public b8 tooltip(in StringView stableKey, in StringView anchorKey, in StringView text, mut TooltipState state){ return this.tooltip(stableKey, anchorKey, text, state, TooltipOptions()); }
-    public b8 tooltip(in StringView stableKey, in StringView anchorKey, in StringView text, mut TooltipState state, in TooltipOptions options);
+    public b8 tooltip(in StringView stableKey, in StringView anchorKey, in StringView text, mut TooltipState state){ return this.tooltip(stableKey, anchorKey, text, TooltipOptions(), state); }
+    public b8 tooltip(in StringView stableKey, in StringView anchorKey, in StringView text, in TooltipOptions options, mut TooltipState state);
 
-    public ContextMenuResult contextMenu(in StringView stableKey, in StringView anchorKey, in borrow IListDataSource source, mut ContextMenuState state){ return this.contextMenu(stableKey, anchorKey, source, state, ContextMenuOptions()); }
-    public ContextMenuResult contextMenu(in StringView stableKey, in StringView anchorKey, in borrow IListDataSource source, mut ContextMenuState state, in ContextMenuOptions options);
+    public ContextMenuResult contextMenu(in StringView stableKey, in StringView anchorKey, in borrow IListDataSource source, mut ContextMenuState state){ return this.contextMenu(stableKey, anchorKey, source, ContextMenuOptions(), state); }
+    public ContextMenuResult contextMenu(in StringView stableKey, in StringView anchorKey, in borrow IListDataSource source, in ContextMenuOptions options, mut ContextMenuState state);
 
     public b8 separator(in StringView stableKey){ return this.separator(stableKey, SeparatorOptions()); }
     public b8 separator(in StringView stableKey, in SeparatorOptions options);
 
-    public EditBoxResult editBox(in StringView stableKey, mut EditModel model, mut EditBoxState state){ return this.editBox(stableKey, model, state, EditBoxOptions()); }
-    public EditBoxResult editBox(in StringView stableKey, mut EditModel model, mut EditBoxState state, in EditBoxOptions options){ return this.declareEditBox(stableKey, options, model, state); }
+    public EditBoxResult editBox(in StringView stableKey, mut EditModel model, mut EditBoxState state){ return this.editBox(stableKey, EditBoxOptions(), model, state); }
+    public EditBoxResult editBox(in StringView stableKey, in EditBoxOptions options, mut EditModel model, mut EditBoxState state){ return this.declareEditBox(stableKey, options, model, state); }
 
-    public EditBoxResult textArea(in StringView stableKey, mut EditModel model, mut TextAreaState state){ return this.textArea(stableKey, model, state, TextAreaOptions()); }
-    public EditBoxResult textArea(in StringView stableKey, mut EditModel model, mut TextAreaState state, in TextAreaOptions options);
+    public EditBoxResult textArea(in StringView stableKey, mut EditModel model, mut TextAreaState state){ return this.textArea(stableKey, TextAreaOptions(), model, state); }
+    public EditBoxResult textArea(in StringView stableKey, in TextAreaOptions options, mut EditModel model, mut TextAreaState state);
 
-    public NumericEditBoxResult integerEdit(in StringView stableKey, mut IntegerEditModel model, mut EditBoxState state){ return this.integerEdit(stableKey, model, state, IntegerEditOptions()); }
-    public NumericEditBoxResult integerEdit(in StringView stableKey, mut IntegerEditModel model, mut EditBoxState state, in IntegerEditOptions options);
+    public NumericEditBoxResult integerEdit(in StringView stableKey, mut IntegerEditModel model, mut EditBoxState state){ return this.integerEdit(stableKey, IntegerEditOptions(), model, state); }
+    public NumericEditBoxResult integerEdit(in StringView stableKey, in IntegerEditOptions options, mut IntegerEditModel model, mut EditBoxState state);
 
-    public NumericEditBoxResult floatEdit(in StringView stableKey, mut FloatEditModel model, mut EditBoxState state){ return this.floatEdit(stableKey, model, state, FloatEditOptions()); }
-    public NumericEditBoxResult floatEdit(in StringView stableKey, mut FloatEditModel model, mut EditBoxState state, in FloatEditOptions options);
+    public NumericEditBoxResult floatEdit(in StringView stableKey, mut FloatEditModel model, mut EditBoxState state){ return this.floatEdit(stableKey, FloatEditOptions(), model, state); }
+    public NumericEditBoxResult floatEdit(in StringView stableKey, in FloatEditOptions options, mut FloatEditModel model, mut EditBoxState state);
 
-    public NumericEditBoxResult integerSpinBox(in StringView stableKey, mut IntegerEditModel model, mut EditBoxState state){ return this.integerSpinBox(stableKey, model, state, IntegerSpinBoxOptions()); }
-    public NumericEditBoxResult integerSpinBox(in StringView stableKey, mut IntegerEditModel model, mut EditBoxState state, in IntegerSpinBoxOptions options);
+    public NumericEditBoxResult integerSpinBox(in StringView stableKey, mut IntegerEditModel model, mut EditBoxState state){ return this.integerSpinBox(stableKey, IntegerSpinBoxOptions(), model, state); }
+    public NumericEditBoxResult integerSpinBox(in StringView stableKey, in IntegerSpinBoxOptions options, mut IntegerEditModel model, mut EditBoxState state);
 
-    public NumericEditBoxResult floatSpinBox(in StringView stableKey, mut FloatEditModel model, mut EditBoxState state){ return this.floatSpinBox(stableKey, model, state, FloatSpinBoxOptions()); }
-    public NumericEditBoxResult floatSpinBox(in StringView stableKey, mut FloatEditModel model, mut EditBoxState state, in FloatSpinBoxOptions options);
+    public NumericEditBoxResult floatSpinBox(in StringView stableKey, mut FloatEditModel model, mut EditBoxState state){ return this.floatSpinBox(stableKey, FloatSpinBoxOptions(), model, state); }
+    public NumericEditBoxResult floatSpinBox(in StringView stableKey, in FloatSpinBoxOptions options, mut FloatEditModel model, mut EditBoxState state);
 
     public b8 balanced()const{ return !this.declarationBlocked() && !this.m_scope.value().m_panelActive && !this.m_scope.value().m_windowActive && !this.m_scope.value().m_popupState.has_value(); }
 
@@ -706,16 +706,16 @@ class Builder : NoCopy{
 
     private b8 paintItem(in BuilderItem item, in LayoutBox box);
 
-    private EditBoxResult declareEditBox(in StringView stableKey, in EditBoxOptions options, mut EditModel model, mut EditBoxState state){ return this.declareEditBox(stableKey, options, model, state,
-        Optional<mut IEditActionSink>(), Optional<mut BuilderIntegerEditFrame>(), Optional<mut BuilderFloatEditFrame>()); }
+    private EditBoxResult declareEditBox(in StringView stableKey, in EditBoxOptions options, mut EditModel model, mut EditBoxState state){ return this.declareEditBox(stableKey, options,
+        Optional<mut IEditActionSink>(), Optional<mut BuilderIntegerEditFrame>(), Optional<mut BuilderFloatEditFrame>(), model, state); }
     private EditBoxResult declareEditBox(
         in StringView stableKey,
         in EditBoxOptions options,
-        mut EditModel model,
-        mut EditBoxState state,
         in Optional<mut IEditActionSink> actions,
         in Optional<mut BuilderIntegerEditFrame> integerFrame,
-        in Optional<mut BuilderFloatEditFrame> floatFrame
+        in Optional<mut BuilderFloatEditFrame> floatFrame,
+        mut EditModel model,
+        mut EditBoxState state
     );
 
     private b8 paintTextArea(in BuilderItem item, in LayoutBox box);
@@ -724,7 +724,7 @@ class Builder : NoCopy{
     private void snapshotTextArea(mut BuilderTextAreaFrame frame);
     private b8 applyTextAreaScrollInput(in BuilderItem item, in BuilderTextAreaFrame frame, in ControlToken token);
     private b8 paintTextAreaScrollbars(in BuilderItem item, in ScrollViewportPlacement placement, in Rect clip, in ControlToken token);
-    private b8 applyScrollAreaInput(in WidgetState widget, mut ScrollAreaState state, in ScrollAreaOptions options);
+    private b8 applyScrollAreaInput(in WidgetState widget, in ScrollAreaOptions options, mut ScrollAreaState state);
     private b8 paintScrollAreaBegin(in BuilderItem item, in LayoutBox box);
     private b8 paintScrollAreaEnd(in BuilderItem item, in LayoutBox box);
     private b8 paintScrollbarsForHost(in WidgetState owner, in ScrollbarStyle scrollbarStyle, in ScrollViewportPlacement placement, in Rect clip, in ControlToken token, in b8 enabled);
@@ -745,14 +745,14 @@ class Builder : NoCopy{
 
     private b8 prepareEditBox(
         in EditBoxResult result,
-        mut EditModel model,
-        mut EditBoxState state,
-        mut BuilderItem item,
-        mut BuilderEditBoxFrame editFrame,
         in TextWrapMode wrapMode,
         in f32 wrapWidth,
         in u32 tabStopSpaces,
-        in b8 preserveWrapSpaces
+        in b8 preserveWrapSpaces,
+        mut EditModel model,
+        mut EditBoxState state,
+        mut BuilderItem item,
+        mut BuilderEditBoxFrame editFrame
     );
 
     private b8 paintEditBox(in BuilderItem item, in LayoutBox box){ return this.paintEditBox(item, box, Optional<in HitTarget>()); }
@@ -764,9 +764,9 @@ class Builder : NoCopy{
         in StringView stableKey,
         in borrow IListDataSource source,
         in Optional<in IListRowHeightProvider> rowHeights,
-        mut ListState state,
         in ListOptions options,
         in b8 checkScopeDepth,
+        mut ListState state,
         mut WidgetState outWidget,
         mut BuilderListFrame outFrame,
         mut ListResult outResult
@@ -775,15 +775,15 @@ class Builder : NoCopy{
         in StringView stableKey,
         in borrow IListDataSource source,
         in Optional<in IListRowHeightProvider> rowHeights,
-        mut ListState state,
-        in ListOptions options
+        in ListOptions options,
+        mut ListState state
     );
     private b8 beginVirtualListInternal(
         in StringView stableKey,
         in borrow IListDataSource source,
         in Optional<in IListRowHeightProvider> rowHeights,
-        mut ListState state,
         in ListOptions options,
+        mut ListState state,
         mut ListResult outResult
     );
     private b8 prepareListMetrics(mut BuilderListFrame frame);
@@ -794,17 +794,17 @@ class Builder : NoCopy{
     private Optional<in UiSkinRegion> prepareListFrame(
         in borrow IListDataSource source,
         in Optional<in IListRowHeightProvider> rowHeights,
-        mut ListState state,
         in ListOptions options,
         in ControlToken token,
         in u64 rowCount,
         in b8 focusOnCommit,
         in WidgetId commandFocus,
+        mut ListState state,
         mut BuilderListFrame outFrame
     );
 
-    private Optional<in UiSkinRegion> prepareListFrame(in borrow IListDataSource source, mut ListState state, in ListOptions options, in ControlToken token, in u64 rowCount, in b8 focusOnCommit, in WidgetId commandFocus, mut BuilderListFrame outFrame){
-        return this.prepareListFrame(source, Optional<in IListRowHeightProvider>(), state, options, token, rowCount, focusOnCommit, commandFocus, outFrame);
+    private Optional<in UiSkinRegion> prepareListFrame(in borrow IListDataSource source, in ListOptions options, in ControlToken token, in u64 rowCount, in b8 focusOnCommit, in WidgetId commandFocus, mut ListState state, mut BuilderListFrame outFrame){
+        return this.prepareListFrame(source, Optional<in IListRowHeightProvider>(), options, token, rowCount, focusOnCommit, commandFocus, state, outFrame);
     }
 
     private b8 paintList(in BuilderItem item, in LayoutBox box);
@@ -890,15 +890,15 @@ class Builder : NoCopy{
         in ComboOptions options,
         in Optional<in SearchComboOptions> searchOptions,
         mut ComboState state
-    ){ return this.declareCombo(stableKey, source, options, searchOptions, state, Optional<mut SearchComboState>(), Optional<mut ISearchableListDataSource>()); }
+    ){ return this.declareCombo(stableKey, source, options, searchOptions, Optional<mut SearchComboState>(), Optional<mut ISearchableListDataSource>(), state); }
     private ComboResult declareCombo(
         in StringView stableKey,
         in borrow IListDataSource source,
         in ComboOptions options,
         in Optional<in SearchComboOptions> searchOptions,
-        mut ComboState state,
         in Optional<mut SearchComboState> search,
-        in Optional<mut ISearchableListDataSource> searchSource
+        in Optional<mut ISearchableListDataSource> searchSource,
+        mut ComboState state
     );
 
     private b8 paintCombo(in BuilderItem item, in LayoutBox box);
@@ -944,8 +944,8 @@ class Builder : NoCopy{
         in PopupToken popupToken,
         in u32 wheelRows,
         in borrow IListDataSource source,
-        mut ListState listState,
         in ListInputMatches matches,
+        mut ListState listState,
         mut b8 outActivated,
         mut u64 outActivatedKey
     );

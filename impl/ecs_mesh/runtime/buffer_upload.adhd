@@ -127,12 +127,12 @@ GpuTaskSchedulingHint MakeRuntimeMeshBatchUploadScheduling(in b8 mergeWithPrevio
 }
 
 b8 DeclareRuntimeMeshBatchBufferUploadBlob(
-    mut GpuTaskGraph graph,
     in BufferHandle buffer,
     in StringView label,
     in Expected<GpuUploadBlobId> blob,
     in ResourceStates externalFinalState,
     in GpuTaskLifecycleHooks hooks,
+    mut GpuTaskGraph graph,
     mut Vector<GpuTaskId> outTasks
 ){
     if(!buffer.valid() || !blob.has_value())
@@ -173,48 +173,48 @@ b8 DeclareRuntimeMeshBatchBufferUploadBlob(
 }
 
 b8 DeclareRuntimeMeshBatchBufferUploadBlob(
-    mut GpuTaskGraph graph,
     in BufferHandle buffer,
     in StringView label,
     in Expected<GpuUploadBlobId> blob,
+    mut GpuTaskGraph graph,
     mut Vector<GpuTaskId> outTasks
 ){
-    return DeclareRuntimeMeshBatchBufferUploadBlob(graph, buffer, label, blob, ResourceStates::Unknown, GpuTaskLifecycleHooks(), outTasks);
+    return DeclareRuntimeMeshBatchBufferUploadBlob(buffer, label, blob, ResourceStates::Unknown, GpuTaskLifecycleHooks(), graph, outTasks);
 }
 
 b8 DeclareRuntimeMeshBatchTypedUpload<T>(
-    mut GpuTaskGraph graph,
     in BufferHandle buffer,
     in StringView label,
     in Span<T> payload,
     in ResourceStates externalFinalState,
     in GpuTaskLifecycleHooks hooks,
+    mut GpuTaskGraph graph,
     mut Vector<GpuTaskId> outTasks
 ){
     if(payload.empty())
         return false;
-    return DeclareRuntimeMeshBatchBufferUploadBlob(graph, buffer, label, graph.copyUploadElements<T>(payload), externalFinalState, hooks, outTasks);
+    return DeclareRuntimeMeshBatchBufferUploadBlob(buffer, label, graph.copyUploadElements<T>(payload), externalFinalState, hooks, graph, outTasks);
 }
 
 b8 DeclareRuntimeMeshBatchTypedUpload<T>(
-    mut GpuTaskGraph graph,
     in BufferHandle buffer,
     in StringView label,
     in Span<T> payload,
+    mut GpuTaskGraph graph,
     mut Vector<GpuTaskId> outTasks
 ){
     if(payload.empty())
         return false;
-    return DeclareRuntimeMeshBatchBufferUploadBlob(graph, buffer, label, graph.copyUploadElements<T>(payload), ResourceStates::Unknown, GpuTaskLifecycleHooks(), outTasks);
+    return DeclareRuntimeMeshBatchBufferUploadBlob(buffer, label, graph.copyUploadElements<T>(payload), ResourceStates::Unknown, GpuTaskLifecycleHooks(), graph, outTasks);
 }
 
 b8 DeclareRuntimeMeshBatchPaddedRawUpload(
-    mut GpuTaskGraph graph,
     in BufferHandle buffer,
     in StringView label,
     in Span<u8> payload,
     in ResourceStates externalFinalState,
     in GpuTaskLifecycleHooks hooks,
+    mut GpuTaskGraph graph,
     mut Vector<GpuTaskId> outTasks
 ){
     if(payload.empty())
@@ -223,19 +223,19 @@ b8 DeclareRuntimeMeshBatchPaddedRawUpload(
     if(!paddedBytes.has_value())
         return false;
     if(paddedBytes.value() == payload.size())
-        return DeclareRuntimeMeshBatchBufferUploadBlob(graph, buffer, label, graph.copyUploadBytes<u32>(payload), externalFinalState, hooks, outTasks);
+        return DeclareRuntimeMeshBatchBufferUploadBlob(buffer, label, graph.copyUploadBytes<u32>(payload), externalFinalState, hooks, graph, outTasks);
     const Vector<u8> paddedPayload = PadRuntimeMeshRawBytePayload(payload, paddedBytes.value());
-    return DeclareRuntimeMeshBatchBufferUploadBlob(graph, buffer, label, graph.copyUploadBytes<u32>(Span<u8>(paddedPayload)), externalFinalState, hooks, outTasks);
+    return DeclareRuntimeMeshBatchBufferUploadBlob(buffer, label, graph.copyUploadBytes<u32>(Span<u8>(paddedPayload)), externalFinalState, hooks, graph, outTasks);
 }
 
 b8 DeclareRuntimeMeshBatchPaddedRawUpload(
-    mut GpuTaskGraph graph,
     in BufferHandle buffer,
     in StringView label,
     in Span<u8> payload,
+    mut GpuTaskGraph graph,
     mut Vector<GpuTaskId> outTasks
 ){
-    return DeclareRuntimeMeshBatchPaddedRawUpload(graph, buffer, label, payload, ResourceStates::Unknown, GpuTaskLifecycleHooks(), outTasks);
+    return DeclareRuntimeMeshBatchPaddedRawUpload(buffer, label, payload, ResourceStates::Unknown, GpuTaskLifecycleHooks(), graph, outTasks);
 }
 
 Expected<BufferHandle, BufferSetupFailure> CreateRuntimeMeshDynamicBuffer(
@@ -262,13 +262,13 @@ Expected<BufferHandle, BufferSetupFailure> CreateRuntimeMeshDynamicBuffer(
 }
 
 b8 CreateRuntimeMeshDynamicGpuBuffers(
-    mut GraphicsRuntime graphics,
     in u64 entityId,
     in Name baseName,
     in StringView meshTypeSuffix,
     in b8 allocateStorageUavs,
     in ResourceQueueSharing queueSharing,
     in RuntimeMeshDynamicCpuUploadView cpu,
+    mut GraphicsRuntime graphics,
     mut RuntimeMeshDynamicGpuBuffers outGpu
 ){
     outGpu.reset();
@@ -346,7 +346,6 @@ b8 CreateRuntimeMeshDynamicGpuBuffers(
 }
 
 b8 DeclareRuntimeMeshTopologyStreamUploads(
-    mut GpuTaskGraph graph,
     in RuntimeMeshBuffers buffers,
     in BufferHandle triangleIndexBuffer,
     in Span<f32x2u> uv0,
@@ -358,46 +357,46 @@ b8 DeclareRuntimeMeshTopologyStreamUploads(
     in Span<u8> meshletPrimitiveIndices,
     in Span<u32> triangleIndices,
     in ResourceStates externalFinalState,
+    mut GpuTaskGraph graph,
     mut Vector<GpuTaskId> outTasks
 ){
     const GpuTaskLifecycleHooks emptyHooks = GpuTaskLifecycleHooks();
-    b8 ok = DeclareRuntimeMeshBatchTypedUpload<f32x2u>(graph, buffers.uv0Buffer, s_RuntimeCacheUv0Label, uv0, externalFinalState, emptyHooks, outTasks);
-    ok = ok && DeclareRuntimeMeshBatchTypedUpload<f16x4u>(graph, buffers.colorBuffer, s_RuntimeCacheColorLabel, colors, externalFinalState, emptyHooks, outTasks);
-    ok = ok && DeclareRuntimeMeshBatchTypedUpload<MeshletDesc>(graph, buffers.meshletDescBuffer, s_RuntimeCacheMeshletDescriptorLabel, meshlets, externalFinalState, emptyHooks, outTasks);
-    ok = ok && DeclareRuntimeMeshBatchPaddedRawUpload(graph, buffers.meshletPositionRefDeltaBuffer, s_RuntimeCacheMeshletPositionRefDeltaLabel, meshletPositionRefDeltas, externalFinalState, emptyHooks, outTasks);
-    ok = ok && DeclareRuntimeMeshBatchPaddedRawUpload(graph, buffers.meshletAttributeRefDeltaBuffer, s_RuntimeCacheMeshletAttributeRefDeltaLabel, meshletAttributeRefDeltas, externalFinalState, emptyHooks, outTasks);
-    ok = ok && DeclareRuntimeMeshBatchTypedUpload<MeshletLocalVertexRef>(graph, buffers.meshletLocalVertexRefBuffer, s_RuntimeCacheMeshletLocalVertexRefLabel, meshletLocalVertexRefs, externalFinalState, emptyHooks, outTasks);
-    ok = ok && DeclareRuntimeMeshBatchPaddedRawUpload(graph, buffers.meshletPrimitiveIndexBuffer, s_RuntimeCacheMeshletPrimitiveIndexLabel, meshletPrimitiveIndices, externalFinalState, emptyHooks, outTasks);
-    ok = ok && DeclareRuntimeMeshBatchTypedUpload<u32>(graph, triangleIndexBuffer, s_RuntimeCacheRtTriangleIndexLabel, triangleIndices, externalFinalState, emptyHooks, outTasks);
+    b8 ok = DeclareRuntimeMeshBatchTypedUpload<f32x2u>(buffers.uv0Buffer, s_RuntimeCacheUv0Label, uv0, externalFinalState, emptyHooks, graph, outTasks);
+    ok = ok && DeclareRuntimeMeshBatchTypedUpload<f16x4u>(buffers.colorBuffer, s_RuntimeCacheColorLabel, colors, externalFinalState, emptyHooks, graph, outTasks);
+    ok = ok && DeclareRuntimeMeshBatchTypedUpload<MeshletDesc>(buffers.meshletDescBuffer, s_RuntimeCacheMeshletDescriptorLabel, meshlets, externalFinalState, emptyHooks, graph, outTasks);
+    ok = ok && DeclareRuntimeMeshBatchPaddedRawUpload(buffers.meshletPositionRefDeltaBuffer, s_RuntimeCacheMeshletPositionRefDeltaLabel, meshletPositionRefDeltas, externalFinalState, emptyHooks, graph, outTasks);
+    ok = ok && DeclareRuntimeMeshBatchPaddedRawUpload(buffers.meshletAttributeRefDeltaBuffer, s_RuntimeCacheMeshletAttributeRefDeltaLabel, meshletAttributeRefDeltas, externalFinalState, emptyHooks, graph, outTasks);
+    ok = ok && DeclareRuntimeMeshBatchTypedUpload<MeshletLocalVertexRef>(buffers.meshletLocalVertexRefBuffer, s_RuntimeCacheMeshletLocalVertexRefLabel, meshletLocalVertexRefs, externalFinalState, emptyHooks, graph, outTasks);
+    ok = ok && DeclareRuntimeMeshBatchPaddedRawUpload(buffers.meshletPrimitiveIndexBuffer, s_RuntimeCacheMeshletPrimitiveIndexLabel, meshletPrimitiveIndices, externalFinalState, emptyHooks, graph, outTasks);
+    ok = ok && DeclareRuntimeMeshBatchTypedUpload<u32>(triangleIndexBuffer, s_RuntimeCacheRtTriangleIndexLabel, triangleIndices, externalFinalState, emptyHooks, graph, outTasks);
     return ok;
 }
 
 b8 DeclareRuntimeMeshDynamicDataUploads(
-    mut GpuTaskGraph graph,
     in RuntimeMeshDynamicGpuBuffers gpu,
     in RuntimeMeshDynamicCpuUploadView cpu,
     in GpuTaskLifecycleHooks finalTaskHooks,
+    mut GpuTaskGraph graph,
     mut Vector<GpuTaskId> outTasks
 ){
-    b8 ok = DeclareRuntimeMeshBatchBufferUploadBlob(graph, gpu.localBoundsBuffer, s_LocalBoundsSuffix, graph.copyUploadValue<NwbRuntimeMeshBounds>(cpu.localBounds), ResourceStates::ShaderResource, GpuTaskLifecycleHooks(), outTasks);
-    ok = ok && DeclareRuntimeMeshBatchTypedUpload<NwbRuntimeMeshBounds>(graph, gpu.meshletLocalBoundsBuffer, s_MeshletLocalBoundsSuffix, cpu.meshletLocalBounds, ResourceStates::ShaderResource, GpuTaskLifecycleHooks(), outTasks);
-    ok = ok && DeclareRuntimeMeshBatchTypedUpload<f32x3u>(graph, gpu.buffers.positionBuffer, s_RuntimeCacheSkinnedPositionLabel, cpu.positions, ResourceStates::ShaderResource, GpuTaskLifecycleHooks(), outTasks);
-    ok = ok && DeclareRuntimeMeshBatchTypedUpload<f16x4u>(graph, gpu.buffers.normalBuffer, s_RuntimeCacheSkinnedNormalLabel, cpu.normals, ResourceStates::ShaderResource, GpuTaskLifecycleHooks(), outTasks);
-    ok = ok && DeclareRuntimeMeshBatchTypedUpload<f16x4u>(graph, gpu.buffers.tangentBuffer, s_RuntimeCacheSkinnedTangentLabel, cpu.tangents, ResourceStates::ShaderResource, GpuTaskLifecycleHooks(), outTasks);
-    ok = ok && DeclareRuntimeMeshBatchTypedUpload<MeshletBounds>(graph, gpu.buffers.meshletBoundsBuffer, s_RuntimeCacheMeshletBoundsLabel, cpu.meshletBounds, ResourceStates::ShaderResource, GpuTaskLifecycleHooks(), outTasks);
-    ok = ok && DeclareRuntimeMeshBatchTypedUpload<AttribGpu>(graph, gpu.attributeBuffer, s_RuntimeCacheRtTriangleAttributeLabel, cpu.triangleAttributes, ResourceStates::ShaderResource, finalTaskHooks, outTasks);
+    b8 ok = DeclareRuntimeMeshBatchBufferUploadBlob(gpu.localBoundsBuffer, s_LocalBoundsSuffix, graph.copyUploadValue<NwbRuntimeMeshBounds>(cpu.localBounds), ResourceStates::ShaderResource, GpuTaskLifecycleHooks(), graph, outTasks);
+    ok = ok && DeclareRuntimeMeshBatchTypedUpload<NwbRuntimeMeshBounds>(gpu.meshletLocalBoundsBuffer, s_MeshletLocalBoundsSuffix, cpu.meshletLocalBounds, ResourceStates::ShaderResource, GpuTaskLifecycleHooks(), graph, outTasks);
+    ok = ok && DeclareRuntimeMeshBatchTypedUpload<f32x3u>(gpu.buffers.positionBuffer, s_RuntimeCacheSkinnedPositionLabel, cpu.positions, ResourceStates::ShaderResource, GpuTaskLifecycleHooks(), graph, outTasks);
+    ok = ok && DeclareRuntimeMeshBatchTypedUpload<f16x4u>(gpu.buffers.normalBuffer, s_RuntimeCacheSkinnedNormalLabel, cpu.normals, ResourceStates::ShaderResource, GpuTaskLifecycleHooks(), graph, outTasks);
+    ok = ok && DeclareRuntimeMeshBatchTypedUpload<f16x4u>(gpu.buffers.tangentBuffer, s_RuntimeCacheSkinnedTangentLabel, cpu.tangents, ResourceStates::ShaderResource, GpuTaskLifecycleHooks(), graph, outTasks);
+    ok = ok && DeclareRuntimeMeshBatchTypedUpload<MeshletBounds>(gpu.buffers.meshletBoundsBuffer, s_RuntimeCacheMeshletBoundsLabel, cpu.meshletBounds, ResourceStates::ShaderResource, GpuTaskLifecycleHooks(), graph, outTasks);
+    ok = ok && DeclareRuntimeMeshBatchTypedUpload<AttribGpu>(gpu.attributeBuffer, s_RuntimeCacheRtTriangleAttributeLabel, cpu.triangleAttributes, ResourceStates::ShaderResource, finalTaskHooks, graph, outTasks);
     return ok;
 }
 
 b8 DeclareRuntimeMeshDynamicTopologyUploads(
-    mut GpuTaskGraph graph,
     in RuntimeMeshDynamicGpuBuffers gpu,
     in RuntimeMeshDynamicCpuUploadView cpu,
     in GpuTaskLifecycleHooks finalTaskHooks,
+    mut GpuTaskGraph graph,
     mut Vector<GpuTaskId> outTasks
 ){
     b8 ok = DeclareRuntimeMeshTopologyStreamUploads(
-        graph,
         gpu.buffers,
         gpu.triangleIndexBuffer,
         cpu.uv0,
@@ -409,23 +408,24 @@ b8 DeclareRuntimeMeshDynamicTopologyUploads(
         cpu.meshletPrimitiveIndices,
         cpu.triangleIndices,
         ResourceStates::Unknown,
+        graph,
         outTasks
     );
-    ok = ok && DeclareRuntimeMeshDynamicDataUploads(graph, gpu, cpu, finalTaskHooks, outTasks);
+    ok = ok && DeclareRuntimeMeshDynamicDataUploads(gpu, cpu, finalTaskHooks, graph, outTasks);
     return ok;
 }
 
 b8 DeclareRuntimeMeshDynamicTopologyUploads(
-    mut GpuTaskGraph graph,
     in RuntimeMeshDynamicGpuBuffers gpu,
     in RuntimeMeshDynamicCpuUploadView cpu,
+    mut GpuTaskGraph graph,
     mut Vector<GpuTaskId> outTasks
 ){
     return DeclareRuntimeMeshDynamicTopologyUploads(
-        graph,
         gpu,
         cpu,
         GpuTaskLifecycleHooks(),
+        graph,
         outTasks
     );
 }

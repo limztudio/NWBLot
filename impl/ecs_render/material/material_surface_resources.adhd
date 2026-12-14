@@ -45,7 +45,7 @@ void LogIncompatibleTexture2dDimension(in Name assetPath){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<u32> ResolveTextureAssetSlot(mut RendererMaterialResourceState resources, in AssetRef<Texture> asset, mut GraphicsRuntime graphics, in AssetManager assetManager){
+Expected<u32> ResolveTextureAssetSlot(in AssetRef<Texture> asset, in AssetManager assetManager, mut RendererMaterialResourceState resources, mut GraphicsRuntime graphics){
     assert(asset.valid());
     const Name path = asset.name();
     const auto existing = resources.textureAssetCache.find(path);
@@ -56,7 +56,7 @@ Expected<u32> ResolveTextureAssetSlot(mut RendererMaterialResourceState resource
     UniquePtr<TextureGpuResource> candidate = MakeUnique<TextureGpuResource>();
     mut GpuDescriptorHeap heap = graphics.getDevice().getDescriptorHeap();
     GpuDescriptorRetirementGuard loading(heap, candidate.deref().sampledImageHeapHandle);
-    if(!LoadTextureGpuResource(asset, path, s_RendererAssetOwnerName, graphics, assetManager, candidate.deref()))
+    if(!LoadTextureGpuResource(asset, path, s_RendererAssetOwnerName, assetManager, graphics, candidate.deref()))
         return MakeUnexpected(Failure());
     if(candidate.deref().sampledImageHeapHandle.descriptorClass() != GpuDescriptorClass::SampledImage){
         LogIncompatibleTexture2dDimension(path);
@@ -65,14 +65,14 @@ Expected<u32> ResolveTextureAssetSlot(mut RendererMaterialResourceState resource
     const GpuDescriptorHandle pending = candidate.deref().sampledImageHeapHandle;
     GpuDescriptorRetirementGuard unpublished(heap, pending);
     loading.release();
-    if(TryEmplaceOwned<UniquePtr<TextureGpuResource>>(resources.textureAssetCache, path, candidate))
+    if(TryEmplaceOwned<UniquePtr<TextureGpuResource>>(path, resources.textureAssetCache, candidate))
         unpublished.release();
     in TextureGpuResource resource = resources.textureAssetCache.at(path).deref();
     assert(resource.valid() && resource.sampledImageHeapHandle.descriptorClass() == GpuDescriptorClass::SampledImage);
     return resource.sampledImageHeapHandle.slot();
 }
 
-Expected<u32> ResolveSamplerAssetSlot(mut RendererMaterialResourceState resources, in AssetRef<Sampler> asset, mut GraphicsRuntime graphics, in AssetManager assetManager){
+Expected<u32> ResolveSamplerAssetSlot(in AssetRef<Sampler> asset, in AssetManager assetManager, mut RendererMaterialResourceState resources, mut GraphicsRuntime graphics){
     assert(asset.valid());
     const Name path = asset.name();
     const auto existing = resources.samplerAssetCache.find(path);
@@ -83,12 +83,12 @@ Expected<u32> ResolveSamplerAssetSlot(mut RendererMaterialResourceState resource
     UniquePtr<SamplerGpuResource> candidate = MakeUnique<SamplerGpuResource>();
     mut GpuDescriptorHeap heap = graphics.getDevice().getDescriptorHeap();
     GpuDescriptorRetirementGuard loading(heap, candidate.deref().samplerHeapHandle);
-    if(!LoadSamplerGpuResource(asset, path, s_RendererAssetOwnerName, graphics, assetManager, candidate.deref()))
+    if(!LoadSamplerGpuResource(asset, path, s_RendererAssetOwnerName, assetManager, graphics, candidate.deref()))
         return MakeUnexpected(Failure());
     const GpuDescriptorHandle pending = candidate.deref().samplerHeapHandle;
     GpuDescriptorRetirementGuard unpublished(heap, pending);
     loading.release();
-    if(TryEmplaceOwned<UniquePtr<SamplerGpuResource>>(resources.samplerAssetCache, path, candidate))
+    if(TryEmplaceOwned<UniquePtr<SamplerGpuResource>>(path, resources.samplerAssetCache, candidate))
         unpublished.release();
     in SamplerGpuResource resource = resources.samplerAssetCache.at(path).deref();
     assert(resource.valid() && resource.samplerHeapHandle.descriptorClass() == GpuDescriptorClass::Sampler);
@@ -115,14 +115,14 @@ b8 ResolveMaterialResourceReferences(mut MaterialSurfaceInfo materialInfo, mut R
         Expected<u32> heapSlot = MakeUnexpected(Failure());
         switch(resourceReference.resourceKind){
         case MaterialResourceKind::SampledImage2D:
-            heapSlot = ResolveTextureAssetSlot(resources, resourceReference.textureAsset, graphicsModule, assetManager);
+            heapSlot = ResolveTextureAssetSlot(resourceReference.textureAsset, assetManager, resources, graphicsModule);
             if(!heapSlot.has_value()){
                 LogMaterialResourceLoadFailed(materialInfo.materialName, s_Texture2dAssetKindLabel, resourceReference.textureAsset.name());
                 return false;
             }
             break;
         case MaterialResourceKind::Sampler:
-            heapSlot = ResolveSamplerAssetSlot(resources, resourceReference.samplerAsset, graphicsModule, assetManager);
+            heapSlot = ResolveSamplerAssetSlot(resourceReference.samplerAsset, assetManager, resources, graphicsModule);
             if(!heapSlot.has_value()){
                 LogMaterialResourceLoadFailed(materialInfo.materialName, s_SamplerAssetKindLabel, resourceReference.samplerAsset.name());
                 return false;
@@ -228,7 +228,7 @@ Expected<mut MaterialSurfaceInfo> RendererMaterialSystem::createMaterialSurfaceI
     if(!ResolveMaterialResourceReferences(createdInfo, this.m_materialState.m_resourceState, this.m_graphics, this.m_assetManager))
         return MakeUnexpected(Failure());
 
-    const b8 inserted = TryEmplaceOwned<MaterialSurfaceInfo>(this.m_materialState.m_surfaceInfos, materialPath, createdInfo);
+    const b8 inserted = TryEmplaceOwned<MaterialSurfaceInfo>(materialPath, this.m_materialState.m_surfaceInfos, createdInfo);
     mut MaterialSurfaceInfo stored = this.m_materialState.m_surfaceInfos.at(materialPath);
     if(inserted)
         assert(stored.resourceReferencesResolved);

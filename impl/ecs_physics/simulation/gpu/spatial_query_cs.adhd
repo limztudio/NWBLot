@@ -21,13 +21,13 @@ void SpatialQueryKernel<const PhysicsSpatialQueryProfile Profile>(
     in GpuBuffer<GpuPhysicsShapeProxy> shapes,
     in GpuBuffer<GpuPhysicsLbvhNode> lbvhNodes,
     in GpuBuffer<GpuPhysicsSpatialQuery> queries,
-    mut GpuBuffer<GpuPhysicsSpatialQueryResult> results,
     in GpuRawBuffer geomArena,
     in GpuBuffer<GpuPhysicsMeshBvhNode> meshNodes,
     in GpuBuffer<GpuPhysicsMeshTriangle> meshTris,
     in GpuBuffer<GpuPhysicsSpatialQueryAux> auxes,
-    mut GpuBuffer<GpuPhysicsSpatialQueryResult> multiHits,
-    in GpuBuffer<GpuPhysicsSpatialQueryShape> queryShapes
+    in GpuBuffer<GpuPhysicsSpatialQueryShape> queryShapes,
+    mut GpuBuffer<GpuPhysicsSpatialQueryResult> results,
+    mut GpuBuffer<GpuPhysicsSpatialQueryResult> multiHits
 ){
     const u32 tid = GpuIndex();
     const b8 isRotShape = (Profile == PhysicsSpatialQueryProfile::RotShapeCast);
@@ -421,7 +421,6 @@ void SpatialQueryKernel<const PhysicsSpatialQueryProfile Profile>(
                         ignoreBodyIdx,
                         ignoreShapeId,
                         auxGroupIndex,
-                        multiHits,
                         maxHitsPerQuery,
                         rayOrig,
                         rayDir,
@@ -444,6 +443,7 @@ void SpatialQueryKernel<const PhysicsSpatialQueryProfile Profile>(
                         candLeafShape,
                         candLeafMin,
                         candLeafMax,
+                        multiHits,
                         bestMetric,
                         bestPoint,
                         bestNormal,

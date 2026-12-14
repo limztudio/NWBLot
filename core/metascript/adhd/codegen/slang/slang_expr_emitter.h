@@ -38,7 +38,7 @@ struct SlangKernelSemantics{
             : KernelSemanticBit::None;
     }
 
-    static void AppendArgs(MString& out, const u8 mask, b8& needComma){
+    static void AppendArgs(const u8 mask, MString& out, b8& needComma){
         for(const Entry& entry : s_Entries){
             if((mask & entry.bit) == 0u)
                 continue;

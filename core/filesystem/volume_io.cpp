@@ -253,7 +253,7 @@ Expected<u64, ErrorCode> VolumeFileSystem::computePhysicalCapacityLocked()const 
     return MakeUnexpected(MakeErrorCode(ErrorCondition::value_too_large));
 }
 
-b8 VolumeFileSystem::readBytesLocked(const u64 offset, void* data, const u64 byteCount)const{
+b8 VolumeFileSystem::readBytesLocked(const u64 offset, const u64 byteCount, void* data)const{
     if(byteCount == 0)
         return true;
     if(data == nullptr){

@@ -43,9 +43,9 @@ class ShadowOccluderMaterialGather{
         in AssetRef<Material> material,
         in Optional<in TransformComponent> transform,
         in u32 meshInstanceIndex,
+        in Optional<mut b8> transparentOccluder,
         mut NwbRtInstanceMaterial outMaterial,
-        mut NwbMeshInstanceData outInstance,
-        in Optional<mut b8> transparentOccluder
+        mut NwbMeshInstanceData outInstance
     ){
         outMaterial = NwbRtInstanceMaterial();
         outInstance = NwbMeshInstanceData();

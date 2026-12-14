@@ -37,9 +37,9 @@ void DestroyTrackedFractureChunkEntities(
 }
 
 void SyncFractureDetachedChunkEntities(
-    mut World world,
     in PhysicsWorld physicsWorld,
     in EntityID sourceEntity,
+    mut World world,
     mut EcsTrackedFracture tracked,
     mut FractureComponent fc,
     mut HashMap<EntityID, BodyId> chunkEntityToBody
@@ -298,7 +298,7 @@ void FlushPendingFractureChunkEntitySyncs(
             continue;
         const Optional<mut FractureComponent> fcOpt = world.borrowComponent<FractureComponent>(ent);
         if(fcOpt.has_value())
-            SyncFractureDetachedChunkEntities(world, physicsWorld, ent, trIt.value(), fcOpt.value(), chunkEntityToBody);
+            SyncFractureDetachedChunkEntities(physicsWorld, ent, world, trIt.value(), fcOpt.value(), chunkEntityToBody);
     }
     pendingEntities.clear();
 }
@@ -427,12 +427,12 @@ void ProcessEcsFracturePostStepHits(
 
 void WriteBackEcsFracturePoses(
     in PhysicsWorld physicsWorld,
-    mut HashMap<EntityID, EcsTrackedFracture> activeFractures,
     in Vector<EcsBodyTransformSnapshot> bodyTransformSnapshots,
     in Vector<u32> bodyTransformSnapshotMeta,
     in b8 interpolateTransforms,
     in f32 interpolationAlpha,
     in b8 hasAnyPhysicsParents,
+    mut HashMap<EntityID, EcsTrackedFracture> activeFractures,
     mut World world,
     mut EcsPhysicsSyncScratch scratch
 ){

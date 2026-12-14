@@ -452,7 +452,7 @@ struct EnclosingTemplateTypeParam{
     {}
 };
 
-void CollectEnclosingTemplateTypeParams(MetaArena& arena, CXCursor cursor, MVector<EnclosingTemplateTypeParam>& outParams){
+void CollectEnclosingTemplateTypeParams(CXCursor cursor, MetaArena& arena, MVector<EnclosingTemplateTypeParam>& outParams){
     outParams.clear();
     for(u32 depth = 0u; depth < 8u && !::clang_Cursor_isNull(cursor); ++depth){
         const CXCursorKind ck = ::clang_getCursorKind(cursor);
@@ -606,12 +606,12 @@ private:
     return ConsumeClangString(arena, ::clang_getTypeSpelling(unqualPointee));
 }
 
-void PopulateCallableParams(MetaArena& arena, const CXCursor cursor, const b8 isTemplate, CppCallableCandidate& outCand){
+void PopulateCallableParams(const CXCursor cursor, const b8 isTemplate, MetaArena& arena, CppCallableCandidate& outCand){
     MVector<CXCursor> paramCursors(arena);
-    CollectCallableParamCursors(arena, cursor, isTemplate, paramCursors);
+    CollectCallableParamCursors(cursor, isTemplate, arena, paramCursors);
 
     MVector<EnclosingTemplateTypeParam> tplParams(arena);
-    CollectEnclosingTemplateTypeParams(arena, cursor, tplParams);
+    CollectEnclosingTemplateTypeParams(cursor, arena, tplParams);
 
     const CXType resType = !tplParams.empty() ? ::clang_getCursorResultType(cursor) : CXType{};
 
@@ -716,7 +716,7 @@ void PopulateCallableParams(MetaArena& arena, const CXCursor cursor, const b8 is
     cand.isNothrow = IsClangCursorNothrow(cursor);
     if(!cand.isConstructor)
         cand.returnsBorrowedView = IsBorrowViewReturnType(arena, ::clang_getCursorResultType(cursor));
-    PopulateCallableParams(arena, cursor, isTemplate, cand);
+    PopulateCallableParams(cursor, isTemplate, arena, cand);
     return cand;
 }
 
@@ -770,9 +770,9 @@ struct MethodHideKeyHash{
 }
 
 void CollectRecordCallableHierarchy(
-    MetaArena& arena,
     const CXCursor recordCursor,
     const b8 isBasePass,
+    MetaArena& arena,
     HashSet<CursorKey, MetaArena, CursorKeyHash>& visitedBases,
     HashSet<MethodHideKey, MetaArena, MethodHideKeyHash>& derivedMethods,
     MVector<CppCallableCandidate>& outMethods,
@@ -843,7 +843,7 @@ void CollectRecordCallableHierarchy(
         derivedMethods.insert(key);
 
     for(const CXCursor baseCursor : publicBases)
-        CollectRecordCallableHierarchy(arena, baseCursor, true, visitedBases, derivedMethods, outMethods, outConstructors);
+        CollectRecordCallableHierarchy(baseCursor, true, arena, visitedBases, derivedMethods, outMethods, outConstructors);
 }
 
 [[nodiscard]] b8 IsCandidateTypeCompatible(const CppCallableCandidate& cand, const MethodDecl& adhdMethod, const usize offset)noexcept{
@@ -1000,9 +1000,9 @@ void CollectCandidatePointers(const Span<const CppCallableCandidate> candidates,
 }
 
 void ResolveFreeFunctionOutcome(
-    MetaArena& scratchArena,
     const Span<const CppCallableCandidate> candidates,
     const MethodDecl& fn,
+    MetaArena& scratchArena,
     CachedFreeFunctionOutcome& outOutcome
 ){
     outOutcome.resolved = false;
@@ -1086,7 +1086,7 @@ struct SymbolIndex{
     {}
 };
 
-void IndexScopeSymbols(MetaArena& arena, const CXCursor parentCursor, const MStringView currentPrefix, const b8 isRecordScope, SymbolIndex& index){
+void IndexScopeSymbols(const CXCursor parentCursor, const MStringView currentPrefix, const b8 isRecordScope, MetaArena& arena, SymbolIndex& index){
     MVector<CXCursor> children(arena);
     VisitDirectChildren(parentCursor, children);
     for(const CXCursor c : children){
@@ -1102,16 +1102,16 @@ void IndexScopeSymbols(MetaArena& arena, const CXCursor parentCursor, const MStr
             if(nsView == s_TraitProbeNamespace)
                 continue;
             if(nsView.empty()){
-                IndexScopeSymbols(arena, c, currentPrefix, false, index);
+                IndexScopeSymbols(c, currentPrefix, false, arena, index);
             }
             else{
                 const MString nextPrefix = BuildPrefixedName(arena, currentPrefix, nsView);
-                IndexScopeSymbols(arena, c, MStringView(nextPrefix.data(), nextPrefix.size()), false, index);
+                IndexScopeSymbols(c, MStringView(nextPrefix.data(), nextPrefix.size()), false, arena, index);
             }
             continue;
         }
         if(!isRecordScope && (ck == CXCursor_LinkageSpec || ck == CXCursor_UnexposedDecl)){
-            IndexScopeSymbols(arena, c, currentPrefix, false, index);
+            IndexScopeSymbols(c, currentPrefix, false, arena, index);
             continue;
         }
         if(ck == CXCursor_StructDecl || ck == CXCursor_ClassDecl || ck == CXCursor_ClassTemplate){
@@ -1129,7 +1129,7 @@ void IndexScopeSymbols(MetaArena& arena, const CXCursor parentCursor, const MStr
             if(::clang_isCursorDefinition(c) || index.typeRecords.find(qualView) == index.typeRecords.end())
                 index.typeRecords.insert_or_assign(MString(qualView.data(), qualView.size(), arena), c);
             if(isRecordScope || ::clang_isCursorDefinition(c) || ck == CXCursor_ClassTemplate)
-                IndexScopeSymbols(arena, c, qualView, true, index);
+                IndexScopeSymbols(c, qualView, true, arena, index);
             continue;
         }
         if(ck == CXCursor_TypeAliasTemplateDecl){
@@ -1236,10 +1236,10 @@ struct TemplateClassTraits : CppRecordSpecialMemberTraits{
 
 void CollectSubtreeTemplateAndParamRefs(
     MetaArena& arena,
-    const CXCursor cursor,
-    const MStringView paramName,
     b8& hasTemplateRef,
     b8& hasParamTypeRef,
+    const CXCursor cursor,
+    const MStringView paramName,
     const u32 depth = 0u
 ){
     if(depth >= 6u || (hasTemplateRef && hasParamTypeRef))
@@ -1257,7 +1257,7 @@ void CollectSubtreeTemplateAndParamRefs(
         }
         if(hasTemplateRef && hasParamTypeRef)
             return;
-        CollectSubtreeTemplateAndParamRefs(arena, ch, paramName, hasTemplateRef, hasParamTypeRef, depth + 1u);
+        CollectSubtreeTemplateAndParamRefs(arena, hasTemplateRef, hasParamTypeRef, ch, paramName, depth + 1u);
     }
 }
 
@@ -1266,7 +1266,7 @@ void CollectSubtreeTemplateAndParamRefs(
         return true;
     b8 hasTemplateRef = false;
     b8 hasParamTypeRef = false;
-    CollectSubtreeTemplateAndParamRefs(arena, cursor, paramName, hasTemplateRef, hasParamTypeRef);
+    CollectSubtreeTemplateAndParamRefs(arena, hasTemplateRef, hasParamTypeRef, cursor, paramName);
     return hasTemplateRef && hasParamTypeRef;
 }
 
@@ -1454,7 +1454,7 @@ void CollectSubtreeTemplateAndParamRefs(
     return ::clang_isCursorDefinition(inspectCursor) != 0u ? inspectCursor : ::clang_getNullCursor();
 }
 
-[[nodiscard]] b8 HasBorrowViewMemberRecursive(MetaArena& arena, const CXCursor recCursor, HashSet<CursorKey, MetaArena, CursorKeyHash>& activeRecursion){
+[[nodiscard]] b8 HasBorrowViewMemberRecursive(const CXCursor recCursor, MetaArena& arena, HashSet<CursorKey, MetaArena, CursorKeyHash>& activeRecursion){
     if(::clang_Cursor_isNull(recCursor))
         return false;
     const MString selfSpell = ConsumeClangString(arena, ::clang_getCursorSpelling(recCursor));
@@ -1479,7 +1479,7 @@ void CollectSubtreeTemplateAndParamRefs(
         const CXCursorKind ck = ::clang_getCursorKind(ch);
         if(ck == CXCursor_CXXBaseSpecifier){
             const CXCursor baseDecl = ResolveBaseSpecifierDecl(arena, ch);
-            if(!::clang_Cursor_isNull(baseDecl) && HasBorrowViewMemberRecursive(arena, baseDecl, activeRecursion)){
+            if(!::clang_Cursor_isNull(baseDecl) && HasBorrowViewMemberRecursive(baseDecl, arena, activeRecursion)){
                 foundView = true;
                 break;
             }
@@ -1514,7 +1514,7 @@ void CollectSubtreeTemplateAndParamRefs(
         }
         if(ftype.kind == CXType_Record){
             const CXCursor fieldRec = ::clang_getTypeDeclaration(ftype);
-            if(HasBorrowViewMemberRecursive(arena, fieldRec, activeRecursion)){
+            if(HasBorrowViewMemberRecursive(fieldRec, arena, activeRecursion)){
                 foundView = true;
                 break;
             }
@@ -1526,7 +1526,7 @@ void CollectSubtreeTemplateAndParamRefs(
     return foundView;
 }
 
-[[nodiscard]] b8 IsNonThreadSafeRecordRecursive(MetaArena& arena, const CXCursor recCursor, HashSet<CursorKey, MetaArena, CursorKeyHash>& activeRecursion){
+[[nodiscard]] b8 IsNonThreadSafeRecordRecursive(const CXCursor recCursor, MetaArena& arena, HashSet<CursorKey, MetaArena, CursorKeyHash>& activeRecursion){
     if(::clang_Cursor_isNull(recCursor))
         return false;
     const MString selfSpell = ConsumeClangString(arena, ::clang_getCursorSpelling(recCursor));
@@ -1571,7 +1571,7 @@ void CollectSubtreeTemplateAndParamRefs(
         const CXCursorKind ck = ::clang_getCursorKind(ch);
         if(ck == CXCursor_CXXBaseSpecifier){
             const CXCursor baseDecl = ResolveBaseSpecifierDecl(arena, ch);
-            if(!::clang_Cursor_isNull(baseDecl) && IsNonThreadSafeRecordRecursive(arena, baseDecl, activeRecursion)){
+            if(!::clang_Cursor_isNull(baseDecl) && IsNonThreadSafeRecordRecursive(baseDecl, arena, activeRecursion)){
                 nonThreadSafe = true;
                 break;
             }
@@ -1605,7 +1605,7 @@ void CollectSubtreeTemplateAndParamRefs(
         }
         if(ftype.kind == CXType_Record){
             const CXCursor fieldRec = ::clang_getTypeDeclaration(ftype);
-            if(IsNonThreadSafeRecordRecursive(arena, fieldRec, activeRecursion)){
+            if(IsNonThreadSafeRecordRecursive(fieldRec, arena, activeRecursion)){
                 nonThreadSafe = true;
                 break;
             }
@@ -1617,9 +1617,9 @@ void CollectSubtreeTemplateAndParamRefs(
 }
 
 void CollectBaseConstructorsAndConversions(
-    MetaArena& arena,
     const CXCursor recCursor,
     const b8 collectBaseCtors,
+    MetaArena& arena,
     CachedClassOutcome& outOutcome
 ){
     outOutcome.baseConstructors.clear();
@@ -1684,7 +1684,7 @@ void CollectBaseConstructorsAndConversions(
             if(::clang_CXXConstructor_isCopyConstructor(ch) || ::clang_CXXConstructor_isMoveConstructor(ch))
                 continue;
             MVector<CXCursor> parmCursors(arena);
-            CollectCallableParamCursors(arena, ch, ck == CXCursor_FunctionTemplate, parmCursors);
+            CollectCallableParamCursors(ch, ck == CXCursor_FunctionTemplate, arena, parmCursors);
             CachedBaseCtorInfo bc(arena);
             bc.isNothrow = IsClangCursorNothrow(ch);
             usize minArgs = 0u;
@@ -1731,7 +1731,7 @@ void CollectBaseConstructorsAndConversions(
     }
 }
 
-[[nodiscard]] b8 HasPointerOrReferenceFieldRecursive(MetaArena& arena, const CXCursor recCursor, HashSet<CursorKey, MetaArena, CursorKeyHash>& activeRecursion){
+[[nodiscard]] b8 HasPointerOrReferenceFieldRecursive(const CXCursor recCursor, MetaArena& arena, HashSet<CursorKey, MetaArena, CursorKeyHash>& activeRecursion){
     if(::clang_Cursor_isNull(recCursor))
         return false;
     const CXCursor def = ::clang_getCursorDefinition(recCursor);
@@ -1750,7 +1750,7 @@ void CollectBaseConstructorsAndConversions(
         const CXCursorKind ck = ::clang_getCursorKind(ch);
         if(ck == CXCursor_CXXBaseSpecifier){
             const CXCursor baseDecl = ResolveBaseSpecifierDecl(arena, ch);
-            if(!::clang_Cursor_isNull(baseDecl) && HasPointerOrReferenceFieldRecursive(arena, baseDecl, activeRecursion)){
+            if(!::clang_Cursor_isNull(baseDecl) && HasPointerOrReferenceFieldRecursive(baseDecl, arena, activeRecursion)){
                 foundPtr = true;
                 break;
             }
@@ -1770,7 +1770,7 @@ void CollectBaseConstructorsAndConversions(
             }
             if(ftype.kind == CXType_Record){
                 const CXCursor fieldRec = ::clang_getTypeDeclaration(ftype);
-                if(HasPointerOrReferenceFieldRecursive(arena, fieldRec, activeRecursion)){
+                if(HasPointerOrReferenceFieldRecursive(fieldRec, arena, activeRecursion)){
                     foundPtr = true;
                     break;
                 }
@@ -1783,9 +1783,9 @@ void CollectBaseConstructorsAndConversions(
 }
 
 [[nodiscard]] b8 VerifyExternClassSlangStructLayout(
-    MetaArena& arena,
     const CXCursor recCursor,
     const ClassDecl& cls,
+    MetaArena& arena,
     u64& outSize,
     u64& outAlign
 ){
@@ -1908,8 +1908,8 @@ struct PureVirtualSlot{
 };
 
 void CollectMethodSignatureParams(
-    MetaArena& arena,
     const CXCursor cursor,
+    MetaArena& arena,
     MString& outName,
     b8& outIsDestructor,
     b8& outIsConst,
@@ -1935,7 +1935,7 @@ void CollectMethodSignatureParams(
     outParamCanonicalTypes.clear();
 
     MVector<CXCursor> paramCursors(arena);
-    CollectCallableParamCursors(arena, cursor, false, paramCursors);
+    CollectCallableParamCursors(cursor, false, arena, paramCursors);
 
     outArgCount = static_cast<u32>(paramCursors.size());
     outParamCanonicalTypes.reserve(paramCursors.size());
@@ -1958,8 +1958,8 @@ void CollectMethodSignatureParams(
     const CXCursor canon = ::clang_getCanonicalCursor(cursor);
     slot.canonicalKey = MakeCursorKey(::clang_Cursor_isNull(canon) ? cursor : canon);
     CollectMethodSignatureParams(
-        arena,
         cursor,
+        arena,
         slot.name,
         slot.isDestructor,
         slot.isConst,
@@ -2009,8 +2009,8 @@ void GatherOverriddenCursorKeys(const CXCursor cursor, MVector<CursorKey>& outKe
     b8 methodHasDependentParam = false;
     MVector<MString> methodParamTypes(arena);
     CollectMethodSignatureParams(
-        arena,
         cursor,
+        arena,
         methodName,
         methodIsDestructor,
         methodIsConst,
@@ -2056,9 +2056,9 @@ b8 EraseMatchingPureVirtualSlots(MVector<PureVirtualSlot>& slots, Pred&& pred){
 }
 
 void InspectClassTemplateRecursive(
-    MetaArena& arena,
     const CXCursor classCursor,
     const b8 isBasePass,
+    MetaArena& arena,
     HashSet<CursorKey, MetaArena, CursorKeyHash>& activeRecursion,
     TemplateClassTraits& traits,
     MVector<PureVirtualSlot>& outPureVirtuals
@@ -2095,7 +2095,7 @@ void InspectClassTemplateRecursive(
         }
 
         MVector<PureVirtualSlot> basePureVirtuals(arena);
-        InspectClassTemplateRecursive(arena, baseDecl, true, activeRecursion, traits, basePureVirtuals);
+        InspectClassTemplateRecursive(baseDecl, true, arena, activeRecursion, traits, basePureVirtuals);
         for(PureVirtualSlot& slot : basePureVirtuals)
             AppendUniquePureVirtualSlot(inheritedPureVirtuals, Move(slot));
     }
@@ -2225,11 +2225,11 @@ void InspectClassTemplateRecursive(
     activeRecursion.erase(defKey);
 }
 
-void DeduceClassTemplateTraits(MetaArena& arena, const CXCursor templateCursor, CachedClassOutcome& outOutcome){
+void DeduceClassTemplateTraits(const CXCursor templateCursor, MetaArena& arena, CachedClassOutcome& outOutcome){
     TemplateClassTraits traits;
     HashSet<CursorKey, MetaArena, CursorKeyHash> activeRecursion(arena);
     MVector<PureVirtualSlot> remainingPureVirtuals(arena);
-    InspectClassTemplateRecursive(arena, templateCursor, false, activeRecursion, traits, remainingPureVirtuals);
+    InspectClassTemplateRecursive(templateCursor, false, arena, activeRecursion, traits, remainingPureVirtuals);
     traits.isAbstract = !remainingPureVirtuals.empty();
 
     FinalizeRecordSpecialMemberTraits(traits);
@@ -2247,10 +2247,10 @@ void DeduceClassTemplateTraits(MetaArena& arena, const CXCursor templateCursor, 
     outOutcome.isEqualitySwitch = traits.isEqualitySwitch;
 
     HashSet<CursorKey, MetaArena, CursorKeyHash> traitVisited(arena);
-    outOutcome.isBorrowView = !outOutcome.isAbstract && !outOutcome.isPolymorphicBase && outOutcome.isCopyConstructible && HasBorrowViewMemberRecursive(arena, templateCursor, traitVisited);
+    outOutcome.isBorrowView = !outOutcome.isAbstract && !outOutcome.isPolymorphicBase && outOutcome.isCopyConstructible && HasBorrowViewMemberRecursive(templateCursor, arena, traitVisited);
     traitVisited.clear();
-    outOutcome.isNonThreadSafeContainer = IsNonThreadSafeRecordRecursive(arena, templateCursor, traitVisited);
-    CollectBaseConstructorsAndConversions(arena, templateCursor, outOutcome.isPolymorphicBase, outOutcome);
+    outOutcome.isNonThreadSafeContainer = IsNonThreadSafeRecordRecursive(templateCursor, arena, traitVisited);
+    CollectBaseConstructorsAndConversions(templateCursor, outOutcome.isPolymorphicBase, arena, outOutcome);
 
     const b8 zeroDefault = !traits.isAbstract && (traits.hasAccessibleZeroArgCtor || (!traits.hasAnyUserCtor && !traits.hasReferenceOrNoDefaultField));
     const b8 zeroDefaultNothrow = traits.hasAccessibleZeroArgCtor ? traits.zeroArgCtorNothrow : true;
@@ -2320,9 +2320,9 @@ void AppendMethodQueryKey(MString& key, const MethodDecl& method){
 }
 
 [[nodiscard]] MString BuildTraitCacheKey(
-    MetaArena& arena,
     const Span<const MString> argStorage,
     const Span<const MString> uniqueHeaders,
+    MetaArena& arena,
     const Span<ClassDecl* const> classes,
     const Span<InterfaceDecl* const> ifaces,
     const Span<MethodDecl* const> freeFunctions
@@ -2690,8 +2690,8 @@ void InitMethodOutcomes(MetaArena& arena, const Span<MethodDecl* const> methods,
 }
 
 void ResolveRecordMethodOutcomes(
-    MetaArena& arena,
     const CXCursor recCursor,
+    MetaArena& arena,
     const Span<MethodDecl* const> adhdMethods,
     MVector<CachedMethodOutcome>& outOutcomes
 ){
@@ -2702,7 +2702,7 @@ void ResolveRecordMethodOutcomes(
     HashSet<MethodHideKey, MetaArena, MethodHideKeyHash> derivedMethods(arena);
     MVector<CppCallableCandidate> methods(arena);
     MVector<CppCallableCandidate> constructors(arena);
-    CollectRecordCallableHierarchy(arena, recCursor, false, visitedBases, derivedMethods, methods, constructors);
+    CollectRecordCallableHierarchy(recCursor, false, arena, visitedBases, derivedMethods, methods, constructors);
 
     usize moIdx = 0u;
     for(const MethodDecl* m : adhdMethods){
@@ -3097,7 +3097,7 @@ void RunClangTraitProbe(
             }
         }
         if(anyUnresolvedConcrete){
-            IndexScopeSymbols(arena, rootCursor, {}, false, symIndex);
+            IndexScopeSymbols(rootCursor, {}, false, arena, symIndex);
             symIndexPopulated = true;
             b8 reparseNeeded = false;
             for(usize ci = 0u; ci < classes.size(); ++ci){
@@ -3141,17 +3141,17 @@ void RunClangTraitProbe(
     const MStringView projectRootView(projectRootNorm.data(), projectRootNorm.size());
 
     MVector<MString> allIncludedFiles(arena);
-    CollectTranslationUnitInclusions(arena, tu, projectRootView, true, allIncludedFiles, &outResult.projectIncludedFiles);
+    CollectTranslationUnitInclusions(tu, projectRootView, true, arena, allIncludedFiles, &outResult.projectIncludedFiles);
 
     outResult.watchedStamps.reserve(allIncludedFiles.size());
     for(const MString& file : allIncludedFiles){
         CachedFileStamp stamp(arena);
-        if(QueryFileStamp(arena, MStringView(file.data(), file.size()), stamp))
+        if(QueryFileStamp(MStringView(file.data(), file.size()), arena, stamp))
             outResult.watchedStamps.push_back(Move(stamp));
     }
 
     if(needsTemplateWalk && !symIndexPopulated)
-        IndexScopeSymbols(arena, rootCursor, {}, false, symIndex);
+        IndexScopeSymbols(rootCursor, {}, false, arena, symIndex);
 
     HashSet<CursorKey, MetaArena, CursorKeyHash> fieldVisited(arena);
     for(usize ci = 0u; ci < classes.size(); ++ci){
@@ -3167,7 +3167,7 @@ void RunClangTraitProbe(
                 const CXCursor unwrapped = UnwrapToRecordOrClassTemplate(arena, tplIt->second);
                 if(!::clang_Cursor_isNull(unwrapped)){
                     recCursor = unwrapped;
-                    DeduceClassTemplateTraits(arena, unwrapped, co);
+                    DeduceClassTemplateTraits(unwrapped, arena, co);
                 }
             }
         }
@@ -3203,16 +3203,16 @@ void RunClangTraitProbe(
 
                 if((flags & s_ProbeFlagBinarySerializable) != 0u){
                     fieldVisited.clear();
-                    co.isBinarySerializable = !HasPointerOrReferenceFieldRecursive(arena, recCursor, fieldVisited);
+                    co.isBinarySerializable = !HasPointerOrReferenceFieldRecursive(recCursor, arena, fieldVisited);
                 }
                 else{
                     co.isBinarySerializable = false;
                 }
 
                 fieldVisited.clear();
-                co.isBorrowView = !co.isAbstract && !co.isPolymorphicBase && co.isCopyConstructible && HasBorrowViewMemberRecursive(arena, recCursor, fieldVisited);
+                co.isBorrowView = !co.isAbstract && !co.isPolymorphicBase && co.isCopyConstructible && HasBorrowViewMemberRecursive(recCursor, arena, fieldVisited);
                 fieldVisited.clear();
-                co.isNonThreadSafeContainer = IsNonThreadSafeRecordRecursive(arena, recCursor, fieldVisited);
+                co.isNonThreadSafeContainer = IsNonThreadSafeRecordRecursive(recCursor, arena, fieldVisited);
                 if(cls->isExtern
                     && !cls->isSlangExtern
                     && cls->templateParams.empty()
@@ -3226,14 +3226,14 @@ void RunClangTraitProbe(
                 {
                     u64 cppSize = 0u;
                     u64 cppAlign = 1u;
-                    if(VerifyExternClassSlangStructLayout(arena, recCursor, *cls, cppSize, cppAlign)){
+                    if(VerifyExternClassSlangStructLayout(recCursor, *cls, arena, cppSize, cppAlign)){
                         co.isAutoSlangStruct = true;
                         co.hasCppLayout = true;
                         co.cppSize = cppSize;
                         co.cppAlign = cppAlign;
                     }
                 }
-                CollectBaseConstructorsAndConversions(arena, recCursor, co.isPolymorphicBase, co);
+                CollectBaseConstructorsAndConversions(recCursor, co.isPolymorphicBase, arena, co);
             }
             else if((flags & s_ProbeFlagResolvedIncomplete) != 0u){
                 co.resetIncomplete();
@@ -3241,8 +3241,8 @@ void RunClangTraitProbe(
         }
 
         ResolveRecordMethodOutcomes(
-            arena,
             recCursor,
+            arena,
             Span<MethodDecl* const>(cls->methods.data(), cls->methods.size()),
             co.methods
         );
@@ -3251,8 +3251,8 @@ void RunClangTraitProbe(
     for(usize ii = 0u; ii < ifaces.size(); ++ii){
         const InterfaceDecl* iface = ifaces[ii];
         ResolveRecordMethodOutcomes(
-            arena,
             concreteIfaceRecords[ii],
+            arena,
             Span<MethodDecl* const>(iface->methods.data(), iface->methods.size()),
             outResult.ifaceOutcomes[ii].methods
         );
@@ -3294,7 +3294,7 @@ void RunClangTraitProbe(
             continue;
         }
 
-        ResolveFreeFunctionOutcome(arena, Span<const CppCallableCandidate>(cands->data(), cands->size()), *fn, outResult.freeFnOutcomes[fi]);
+        ResolveFreeFunctionOutcome(Span<const CppCallableCandidate>(cands->data(), cands->size()), *fn, arena, outResult.freeFnOutcomes[fi]);
     }
 
     ::clang_disposeTranslationUnit(tu);
@@ -3479,7 +3479,7 @@ void CppExternTraitResolver::ResolveTranslationUnitTraits(
     MVector<MString> argStorage(arena);
     MVector<MString> normalizedRoots(arena);
     MVector<const char*> argPtrs(arena);
-    BuildClangArguments(arena, clangOpts, argStorage, normalizedRoots, argPtrs);
+    BuildClangArguments(clangOpts, arena, argStorage, normalizedRoots, argPtrs);
 
     if(!HasAnyExistingIncludeHeader(
         arena,
@@ -3490,9 +3490,9 @@ void CppExternTraitResolver::ResolveTranslationUnitTraits(
         return;
 
     const MString cacheKey = BuildTraitCacheKey(
-        arena,
         Span<const MString>(argStorage.data(), argStorage.size()),
         Span<const MString>(orderedHeaders.data(), orderedHeaders.size()),
+        arena,
         Span<ClassDecl* const>(externClasses.data(), externClasses.size()),
         Span<InterfaceDecl* const>(externIfaces.data(), externIfaces.size()),
         Span<MethodDecl* const>(externFreeFns.data(), externFreeFns.size())

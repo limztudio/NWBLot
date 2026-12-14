@@ -83,10 +83,10 @@ void NwbPhysicsResToiCommitBodyState(
     in u32 newFlags,
     in b8 updateFlags,
     in f32 remDt,
+    in GpuPhysicsBodySim sim,
     mut GpuBuffer<GpuPhysicsBodySim> bodySims,
     mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
     mut GpuBuffer<GpuPhysicsBodyOut> bodyOuts,
-    in GpuPhysicsBodySim sim,
     mut GpuPhysicsBodyOut ioBo,
     mut VectorSingle outNewCenter
 ){
@@ -151,20 +151,20 @@ void NwbPhysicsResApplySingleBulletToi(
     in u32 defaultShapeA,
     in u32 winManifoldIdx,
     in f32 bestT,
-    mut GpuBuffer<GpuPhysicsBodySim> bodySims,
-    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
-    mut GpuBuffer<GpuPhysicsBodyOut> bodyOuts,
     in GpuBuffer<GpuPhysicsNarrowphaseManifold> toiManifolds,
     in GpuBuffer<GpuPhysicsShapeMaterial> shapeMats,
     in GpuBuffer<GpuPhysicsShapeProxy> toiShapes,
-    mut GpuRWRawBuffer prepCounters,
-    mut GpuBuffer<GpuPhysicsEvent> events,
     in GpuBuffer<f32x4> prevPoses,
     in u32 maxEvents,
     in f32 hitThresh,
     in f32 restThresh,
     in f32 dt,
-    in u32 resBodyCountLimit
+    in u32 resBodyCountLimit,
+    mut GpuBuffer<GpuPhysicsBodySim> bodySims,
+    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
+    mut GpuBuffer<GpuPhysicsBodyOut> bodyOuts,
+    mut GpuRWRawBuffer prepCounters,
+    mut GpuBuffer<GpuPhysicsEvent> events
 ){
     const GpuPhysicsNarrowphaseManifold winM = toiManifolds[winManifoldIdx];
     const VectorSingle bestN = NwbPhysicsSafeNormal(VectorSingle(winM.normal, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
@@ -337,13 +337,13 @@ void NwbPhysicsResApplySingleBulletToi(
 
     const f32 remDt = Max((1.0f - bestT) * dt, 0.0f);
     VectorSingle cNewA = VectorSingle(0.0f);
-    NwbPhysicsResToiCommitBodyState(resSlot, cHitA, qHitA, vA, wA, flagsA, false, remDt, bodySims, bodyStates, bodyOuts, simA, boA, cNewA);
+    NwbPhysicsResToiCommitBodyState(resSlot, cHitA, qHitA, vA, wA, flagsA, false, remDt, simA, bodySims, bodyStates, bodyOuts, boA, cNewA);
 
     if(hasDynB){
         const b8 wakeB = (flagsB & cast<u32>(BodyFlags::GpuSleeping)) != 0u;
         const u32 newFlagsB = flagsB & ~cast<u32>(BodyFlags::GpuSleeping);
         VectorSingle cNewB = VectorSingle(0.0f);
-        NwbPhysicsResToiCommitBodyState(resSlotB, cHitB, qHitB, vB, wB, newFlagsB, true, remDt, bodySims, bodyStates, bodyOuts, simB, boB, cNewB);
+        NwbPhysicsResToiCommitBodyState(resSlotB, cHitB, qHitB, vB, wB, newFlagsB, true, remDt, simB, bodySims, bodyStates, bodyOuts, boB, cNewB);
         if(wakeB)
             NwbPhysicsEmitEvent(prepCounters, events, maxEvents, s_GpuEventBodyWake, resSlotB, 0u, 0u, VectorSingle(cNewB.xyz, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), resSlotB, s_NullIndex, 0.0f, 0u);
     }
@@ -394,9 +394,9 @@ void NwbPhysicsWriteResidentBodyPose(
 
 void NwbPhysicsFinalizeCommittedResidentBody(
     in u32 idx,
-    mut GpuPhysicsBodySim sim,
     in GpuPhysicsBodyOut bo,
     in u32 bodyFlags,
+    mut GpuPhysicsBodySim sim,
     mut GpuBuffer<GpuPhysicsBodySim> bodySims,
     mut GpuBuffer<GpuPhysicsBodyState> bodyStates
 ){

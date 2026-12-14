@@ -15,7 +15,6 @@
 
 class SurfelSpawnPipeline{
     private u32 findSpawnCoverage(
-        [globallycoherent] mut GpuRWRawBuffer pool,
         in u32 initialId,
         in u32 poolCapacity,
         in i32x3u cell,
@@ -23,6 +22,7 @@ class SurfelSpawnPipeline{
         in VectorSingle worldPosition,
         in VectorSingle worldNormal,
         in f32 normalBias,
+        [globallycoherent] mut GpuRWRawBuffer pool,
         mut u32 walk
     )const{
         u32 id = initialId;
@@ -95,7 +95,7 @@ class SurfelSpawnPipeline{
 
         DeviceMemoryBarrier();
         u32 walk = 0u;
-        u32 covered = this.findSpawnCoverage(pool, oldHead, poolCapacity, myCell, defaultRadius, worldPosition, worldNormal, normalBias, walk);
+        u32 covered = this.findSpawnCoverage(oldHead, poolCapacity, myCell, defaultRadius, worldPosition, worldNormal, normalBias, pool, walk);
         const u32 lastSeenByteOffset = s_ShaderSurfelLastSeenFrameWordOffset * 4u;
         if(covered != s_ShaderSurfelCellInvalid){
             pool.atomicExchange(covered * s_ShaderSurfelRecordSize + lastSeenByteOffset, frameIndex);
@@ -106,7 +106,7 @@ class SurfelSpawnPipeline{
         if(previous != oldHead)
             return;
         DeviceMemoryBarrier();
-        covered = this.findSpawnCoverage(pool, oldHead, poolCapacity, myCell, defaultRadius, worldPosition, worldNormal, normalBias, walk);
+        covered = this.findSpawnCoverage(oldHead, poolCapacity, myCell, defaultRadius, worldPosition, worldNormal, normalBias, pool, walk);
         if(covered != s_ShaderSurfelCellInvalid){
             pool.atomicExchange(covered * s_ShaderSurfelRecordSize + lastSeenByteOffset, frameIndex);
             this.publishSpawnHead(cellHead, bucket, oldHead);

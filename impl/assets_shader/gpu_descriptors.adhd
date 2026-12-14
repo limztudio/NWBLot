@@ -107,7 +107,7 @@ Expected<GpuTypedDescriptor<GpuBuffer<T>>> RegisterGpuBuffer<T>(mut GpuDescripto
         heap,
         buffer.valid(),
         GpuDescriptorClass::StorageBuffer,
-        DescriptorWriteItemStructuredBufferSrv(0u, buffer.deref(), Format::UNKNOWN, range)
+        DescriptorWriteItemStructuredBufferSrv(buffer.deref(), 0u, Format::UNKNOWN, range)
     );
 }
 
@@ -120,7 +120,7 @@ Expected<GpuTypedDescriptor<GpuBuffer<T>>> RegisterGpuBuffer<T>(mut GpuDescripto
         heap,
         true,
         GpuDescriptorClass::StorageBuffer,
-        DescriptorWriteItemStructuredBufferSrv(0u, buffer)
+        DescriptorWriteItemStructuredBufferSrv(buffer, 0u)
     );
 }
 
@@ -129,7 +129,7 @@ Expected<GpuTypedDescriptor<GpuBuffer<T>>> RegisterGpuRWBuffer<T>(mut GpuDescrip
         heap,
         buffer.valid(),
         GpuDescriptorClass::StorageBuffer,
-        DescriptorWriteItemStructuredBufferUav(0u, buffer.deref(), Format::UNKNOWN, range)
+        DescriptorWriteItemStructuredBufferUav(buffer.deref(), 0u, Format::UNKNOWN, range)
     );
 }
 
@@ -142,7 +142,7 @@ Expected<GpuTypedDescriptor<GpuBuffer<T>>> RegisterGpuRWBuffer<T>(mut GpuDescrip
         heap,
         true,
         GpuDescriptorClass::StorageBuffer,
-        DescriptorWriteItemStructuredBufferUav(0u, buffer)
+        DescriptorWriteItemStructuredBufferUav(buffer, 0u)
     );
 }
 
@@ -158,7 +158,7 @@ Expected<GpuTypedDescriptor<GpuSpan<T>>> RegisterGpuSpan<T>(
     const Expected<GpuDescriptorHandle> descRes = AllocateAndWriteGpuDescriptor(
         heap,
         GpuDescriptorClass::StorageBuffer,
-        DescriptorWriteItemStructuredBufferUav(0u, buffer.deref(), Format::UNKNOWN, range)
+        DescriptorWriteItemStructuredBufferUav(buffer.deref(), 0u, Format::UNKNOWN, range)
     );
     if(!descRes.has_value())
         return MakeUnexpected(Failure());
@@ -182,7 +182,7 @@ Expected<GpuTypedDescriptor<GpuRawBuffer>> RegisterGpuRawBuffer(mut GpuDescripto
         heap,
         buffer.valid(),
         GpuDescriptorClass::StorageBuffer,
-        DescriptorWriteItemRawBufferSrv(0u, buffer.deref(), range)
+        DescriptorWriteItemRawBufferSrv(buffer.deref(), 0u, range)
     );
 }
 
@@ -195,7 +195,7 @@ Expected<GpuTypedDescriptor<GpuRWRawBuffer>> RegisterGpuRWRawBuffer(mut GpuDescr
         heap,
         buffer.valid(),
         GpuDescriptorClass::StorageBuffer,
-        DescriptorWriteItemRawBufferUav(0u, buffer.deref(), range)
+        DescriptorWriteItemRawBufferUav(buffer.deref(), 0u, range)
     );
 }
 
@@ -208,7 +208,7 @@ Expected<GpuTypedDescriptor<GpuConstant<T>>> RegisterGpuConstant<T>(mut GpuDescr
         heap,
         buffer.valid(),
         GpuDescriptorClass::UniformBuffer,
-        DescriptorWriteItemConstantBuffer(0u, buffer.deref(), range)
+        DescriptorWriteItemConstantBuffer(buffer.deref(), 0u, range)
     );
 }
 
@@ -221,7 +221,7 @@ Expected<GpuTypedDescriptor<GpuConstant<T>>> RegisterGpuConstant<T>(mut GpuDescr
         heap,
         true,
         GpuDescriptorClass::UniformBuffer,
-        DescriptorWriteItemConstantBuffer(0u, buffer)
+        DescriptorWriteItemConstantBuffer(buffer, 0u)
     );
 }
 
@@ -237,7 +237,7 @@ Expected<GpuTypedDescriptor<GpuTexture2D<T>>> RegisterGpuTexture2D<T>(
         heap,
         localTex.valid(),
         GpuDescriptorClass::SampledImage,
-        DescriptorWriteItemTextureSrv(0u, localTex.deref(), format, subresources, dimension)
+        DescriptorWriteItemTextureSrv(localTex.deref(), 0u, format, subresources, dimension)
     );
 }
 
@@ -257,7 +257,7 @@ Expected<GpuTypedDescriptor<GpuRWTexture2D<T>>> RegisterGpuRWTexture2D<T>(
         heap,
         localTex.valid(),
         GpuDescriptorClass::StorageImage,
-        DescriptorWriteItemTextureUav(0u, localTex.deref(), format, subresources, dimension)
+        DescriptorWriteItemTextureUav(localTex.deref(), 0u, format, subresources, dimension)
     );
 }
 
@@ -289,7 +289,7 @@ Expected<GpuTypedDescriptor<GpuTexture2DArray<T>>> RegisterGpuTexture2DArray<T>(
         heap,
         localTex.valid(),
         descriptorClass,
-        DescriptorWriteItemTextureSrv(0u, localTex.deref(), format, subresources, dimension)
+        DescriptorWriteItemTextureSrv(localTex.deref(), 0u, format, subresources, dimension)
     );
 }
 
@@ -309,7 +309,7 @@ Expected<GpuTypedDescriptor<GpuRWTexture2DArray<T>>> RegisterGpuRWTexture2DArray
         heap,
         localTex.valid(),
         GpuDescriptorClass::StorageImage,
-        DescriptorWriteItemTextureUav(0u, localTex.deref(), format, subresources, dimension)
+        DescriptorWriteItemTextureUav(localTex.deref(), 0u, format, subresources, dimension)
     );
 }
 
@@ -338,7 +338,7 @@ Expected<GpuTypedDescriptor<GpuTexture3D<T>>> RegisterGpuTexture3D<T>(
         heap,
         localTex.valid(),
         GpuDescriptorClass::SampledImage3D,
-        DescriptorWriteItemTextureSrv(0u, localTex.deref(), format, subresources, dimension)
+        DescriptorWriteItemTextureSrv(localTex.deref(), 0u, format, subresources, dimension)
     );
 }
 
@@ -358,7 +358,7 @@ Expected<GpuTypedDescriptor<GpuRWTexture3D<T>>> RegisterGpuRWTexture3D<T>(
         heap,
         localTex.valid(),
         GpuDescriptorClass::StorageImage,
-        DescriptorWriteItemTextureUav(0u, localTex.deref(), format, subresources, dimension)
+        DescriptorWriteItemTextureUav(localTex.deref(), 0u, format, subresources, dimension)
     );
 }
 
@@ -386,7 +386,7 @@ Expected<GpuTypedDescriptor<GpuTextureCube<T>>> RegisterGpuTextureCube<T>(
         heap,
         localTex.valid(),
         GpuDescriptorClass::SampledImageCube,
-        DescriptorWriteItemTextureSrv(0u, localTex.deref(), format, subresources, TextureDimension::TextureCube)
+        DescriptorWriteItemTextureSrv(localTex.deref(), 0u, format, subresources, TextureDimension::TextureCube)
     );
 }
 
@@ -402,7 +402,7 @@ Expected<GpuTypedDescriptor<GpuTexture1D<T>>> RegisterGpuTexture1D<T>(
         heap,
         localTex.valid(),
         GpuDescriptorClass::SampledImage1D,
-        DescriptorWriteItemTextureSrv(0u, localTex.deref(), format, subresources, dimension)
+        DescriptorWriteItemTextureSrv(localTex.deref(), 0u, format, subresources, dimension)
     );
 }
 
@@ -422,7 +422,7 @@ Expected<GpuTypedDescriptor<GpuRWTexture1D<T>>> RegisterGpuRWTexture1D<T>(
         heap,
         localTex.valid(),
         GpuDescriptorClass::StorageImage,
-        DescriptorWriteItemTextureUav(0u, localTex.deref(), format, subresources, dimension)
+        DescriptorWriteItemTextureUav(localTex.deref(), 0u, format, subresources, dimension)
     );
 }
 
@@ -451,7 +451,7 @@ Expected<GpuTypedDescriptor<GpuTexture2DMS<T>>> RegisterGpuTexture2DMS<T>(
         heap,
         localTex.valid(),
         GpuDescriptorClass::SampledImage2DMS,
-        DescriptorWriteItemTextureSrv(0u, localTex.deref(), format, subresources, dimension)
+        DescriptorWriteItemTextureSrv(localTex.deref(), 0u, format, subresources, dimension)
     );
 }
 
@@ -470,7 +470,7 @@ Expected<GpuTypedDescriptor<GpuTextureCubeArray<T>>> RegisterGpuTextureCubeArray
         heap,
         localTex.valid(),
         GpuDescriptorClass::SampledImageCubeArray,
-        DescriptorWriteItemTextureSrv(0u, localTex.deref(), format, subresources, TextureDimension::TextureCubeArray)
+        DescriptorWriteItemTextureSrv(localTex.deref(), 0u, format, subresources, TextureDimension::TextureCubeArray)
     );
 }
 

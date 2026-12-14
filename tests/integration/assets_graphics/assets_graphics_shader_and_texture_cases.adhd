@@ -790,7 +790,7 @@ void VerifyAssetsGraphics_TextureCodecRejectsUnsupportedBinaryVersions(){
 
     TestValueSlot<TextureAsset> textureStorage;
     mut TextureAsset texture = textureStorage.constructIn(testArena, Name(s_AssetCaseProjectTexturesVersionAdmission));
-    SetStandardTestTexturePayload(testArena, TextureAlphaMode::EmbeddedLdr, s_OpaqueAlphaUnorm8, texture);
+    SetStandardTestTexturePayload(TextureAlphaMode::EmbeddedLdr, s_OpaqueAlphaUnorm8, testArena, texture);
     TextureAssetCodec codec = TextureAssetCodec();
     AssetBytes binary = MakeAssetBytes(testArena);
     ASSERT_TRUE(codec.serialize(texture, GraphicsCodecBytes(binary)));
@@ -822,7 +822,7 @@ void VerifyAssetsGraphics_TexturePayloadRejectsAlphaTransportIncompatibleWithFor
 
     TestValueSlot<TextureAsset> textureStorage;
     mut TextureAsset texture = textureStorage.constructIn(testArena, Name(s_AssetCaseProjectTexturesInvalidAlphaMode));
-    SetStandardTestTexturePayload(testArena, TextureAlphaMode::ConstantUnorm8, 77u, texture);
+    SetStandardTestTexturePayload(TextureAlphaMode::ConstantUnorm8, 77u, testArena, texture);
     EXPECT_FALSE(texture.validatePayload());
     EXPECT_TRUE(SawCapturedError(logger, "invalid alpha transport for its payload format"));
 }
@@ -1001,7 +1001,7 @@ void VerifyAssetsGraphics_TextureMipDecoderRejectsSrgbAndUnsupportedLdrUploadFor
     formats.push_back(Format::RGBA16_FLOAT);
 
     for(in FormatEnum format : formats)
-        EXPECT_FALSE(CanDecodeFirstTextureMip(decoder, texture, format, scratch));
+        EXPECT_FALSE(CanDecodeFirstTextureMip(texture, format, decoder, scratch));
     EXPECT_EQ(logger.errorCount(), 6u);
 }
 

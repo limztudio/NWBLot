@@ -72,8 +72,8 @@ public:
     [[nodiscard]] MStringView includeSpelling(const usize index)const noexcept{ return m_includeSpellings[index]; }
     [[nodiscard]] Span<const MString> resolvedIncludedFiles()const noexcept{ return {m_resolvedIncludedFiles.data(), m_resolvedIncludedFiles.size()}; }
     [[nodiscard]] Span<const MString> includeParents(MStringView resolvedKey)const noexcept;
-    [[nodiscard]] b8 process(Preprocessor& owner, MStringView rest, u32 line, u32 depth, MStringView currentFileKey, MString& outProcessed);
-    [[nodiscard]] b8 processExternalModule(Preprocessor& owner, MStringView modulePath, MString& outProcessed, MString& outResolvedKey, b8& outFreshlyLoaded);
+    [[nodiscard]] b8 process(Preprocessor& owner, MString& outProcessed, MStringView rest, u32 line, u32 depth, MStringView currentFileKey);
+    [[nodiscard]] b8 processExternalModule(Preprocessor& owner, MString& outProcessed, MString& outResolvedKey, b8& outFreshlyLoaded, MStringView modulePath);
 
 
 private:

@@ -186,7 +186,7 @@ b8 CausticsGraphCoordinator::declareDeferredSoftwareCausticsTask(
 
     const Array<GpuTaskId, 1u> shadowVisibilityDependency(context.shadowVisibilityTask);
 
-    CausticsStagePrefixInputs prefixInputs(deferredTargets, meshViewBufferSnapshot, context.shadowPrepared, timingTicket, causticPhotonTiming);
+    CausticsStagePrefixInputs prefixInputs(meshViewBufferSnapshot, context.shadowPrepared, deferredTargets, timingTicket, causticPhotonTiming);
     prefixInputs.initialDependencies = Span<GpuTaskId>(shadowVisibilityDependency);
     prefixInputs.causticIrradiance = causticIrradiance;
     prefixInputs.causticAccumulator = stageTargets.causticAccumulator;
@@ -217,12 +217,12 @@ b8 CausticsGraphCoordinator::declareDeferredSoftwareCausticsTask(
         .setResourceSetUses(Span<GpuTaskResourceSetUse>(photonResourceSetUses.uses).first(photonResourceSetUses.useCount))
     ;
     const auto deferredCausticPhotonTaskResult = context.rayTracing.declareSoftwareCausticsTask(
-        context.graph,
         photonDesc,
         deferredLightingResources,
         meshViewBufferSnapshot,
         context.shadowPrepared,
         prefixTasksResult.value().graphOwnsAccumulatorBootstrapClear,
+        context.graph,
         deferredTargets,
         timingTicket,
         causticPhotonTiming,
@@ -339,7 +339,7 @@ Expected<CausticsStagePrefixResult> CausticsResolveChainBuilder::declarePrefixTa
         ConfigureComputeEffectRoutingHint(true, accumulatorDecayScheduling);
         const GpuRWTexture2DArray<u32> accumulatorHandle = inputs.targets.bindless.causticAccumulatorStorage;
         Vector<GpuTaskResourceUse> accumulatorDecayUses;
-        if(!this.m_graph.collectBindlessResourceUses(this.m_raytracingSystem.graphics().getDevice().getDescriptorHeap(), GpuCollectResources(CausticAccumulatorDecayPipeline, accumulatorHandle), accumulatorDecayUses))
+        if(!this.m_graph.collectBindlessResourceUses(accumulatorDecayUses, this.m_raytracingSystem.graphics().getDevice().getDescriptorHeap(), GpuCollectResources(CausticAccumulatorDecayPipeline, accumulatorHandle)))
             return MakeUnexpected(Failure());
         GpuTaskDesc accumulatorDecayDesc;
         if(inputs.hardwareCaustics)
@@ -352,11 +352,11 @@ Expected<CausticsStagePrefixResult> CausticsResolveChainBuilder::declarePrefixTa
             .setResourceUses(accumulatorDecayUses)
         ;
         const auto accumulatorDecayTaskResult = this.m_raytracingSystem.declareCausticAccumulatorDecayTask(
-            this.m_graph,
             accumulatorDecayDesc,
             inputs.meshViewSnapshot,
             inputs.shadowPreparationReady,
             inputs.hardwareCaustics,
+            this.m_graph,
             inputs.targets,
             inputs.timingTicket,
             inputs.photonTiming
@@ -379,7 +379,7 @@ Expected<CausticsGeometryAndResolveResult> CausticsResolveChainBuilder::declareG
     const GpuTexture2D<f32x4> depthHandle = inputs.targets.bindless.slots.gbufferDepth;
     const GpuRWTexture2D<f32x4> outputHandle = inputs.targets.bindless.causticResolveGeometryStorage;
     Vector<GpuTaskResourceUse> geometryResourceUses;
-    if(!this.m_graph.collectBindlessResourceUses(this.m_raytracingSystem.graphics().getDevice().getDescriptorHeap(), GpuCollectResources(CausticGeometryDownsamplePipeline, worldPositionHandle, depthHandle, outputHandle), geometryResourceUses))
+    if(!this.m_graph.collectBindlessResourceUses(geometryResourceUses, this.m_raytracingSystem.graphics().getDevice().getDescriptorHeap(), GpuCollectResources(CausticGeometryDownsamplePipeline, worldPositionHandle, depthHandle, outputHandle)))
         return MakeUnexpected(Failure());
 
     GpuTaskSchedulingHint geometryScheduling = inputs.baseScheduling;
@@ -394,7 +394,7 @@ Expected<CausticsGeometryAndResolveResult> CausticsResolveChainBuilder::declareG
         .setDependency(inputs.photonTask)
         .setResourceUses(geometryResourceUses)
     ;
-    const auto causticGeometryTaskResult = this.m_raytracingSystem.declareCausticGeometryDownsampleTask(this.m_graph, geometryDesc, inputs.producerDispatched, inputs.targets, inputs.timingTicket, inputs.resolveTiming);
+    const auto causticGeometryTaskResult = this.m_raytracingSystem.declareCausticGeometryDownsampleTask(geometryDesc, inputs.producerDispatched, this.m_graph, inputs.targets, inputs.timingTicket, inputs.resolveTiming);
     if(!causticGeometryTaskResult.has_value()){
         if(inputs.hardwareCaustics)
             warning("RendererSystem: could not declare hardware-caustics geometry graph task");
@@ -479,7 +479,7 @@ Expected<CausticsResolveChainResult> CausticsResolveChainBuilder::declare(in Cau
 
     GpuTaskDesc timingCloseDesc;
     timingCloseDesc.setIdentity(naming.timingClose.identity).setMarkerLabel(naming.timingClose.label).setScheduling(stageScheduling).setDependency(result.causticResolveUpsampleTask);
-    const auto causticsTaskResult = this.m_raytracingSystem.declareCausticResolveTask(this.m_graph, timingCloseDesc, inputs.producerDispatched, inputs.timingTicket, inputs.resolveTiming);
+    const auto causticsTaskResult = this.m_raytracingSystem.declareCausticResolveTask(timingCloseDesc, inputs.producerDispatched, this.m_graph, inputs.timingTicket, inputs.resolveTiming);
     if(!causticsTaskResult.has_value()){
         warning("{}", naming.timingClose.warnText);
         return MakeUnexpected(Failure());

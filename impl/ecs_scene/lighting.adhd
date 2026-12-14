@@ -30,7 +30,7 @@ static_assert(align_of<SceneLight>() >= align_of<f32x4>(), "SceneLight must keep
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-usize GatherSceneLights(mut World world, in VectorSingle defaultForward, in usize limit, mut Span<SceneLight> outLights){
+usize GatherSceneLights(in VectorSingle defaultForward, in usize limit, mut World world, mut Span<SceneLight> outLights){
     const usize capacity = Min(limit, outLights.size());
     if(capacity == 0u)
         return 0u;

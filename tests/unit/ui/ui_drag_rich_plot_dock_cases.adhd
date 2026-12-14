@@ -59,7 +59,7 @@ class DragDropTests : WidgetFixture{
         payload1.bytes.push_back(2u);
         payload1.bytes.push_back(3u);
         payload1.previewLabel = "Item A";
-        this.m_src1 = this.m_builder.dragSource("drag_src_1", "src_btn_1", payload1, this.m_drag, srcOpts);
+        this.m_src1 = this.m_builder.dragSource("drag_src_1", "src_btn_1", payload1, srcOpts, this.m_drag);
 
         this.m_builder.button("src_btn_2", "Source B", btnOpts);
         DragDropPayload payload2;
@@ -67,7 +67,7 @@ class DragDropTests : WidgetFixture{
         payload2.key = 202u;
         payload2.bytes.push_back(9u);
         payload2.previewLabel = "Item B";
-        this.m_src2 = this.m_builder.dragSource("drag_src_2", "src_btn_2", payload2, this.m_drag, srcOpts);
+        this.m_src2 = this.m_builder.dragSource("drag_src_2", "src_btn_2", payload2, srcOpts, this.m_drag);
 
         this.m_builder.button("dst_btn_typed", "Target A", btnOpts);
         this.m_dstTyped = this.m_builder.dropTarget("drop_dst_typed", "dst_btn_typed", typeA.value(), this.m_drag);
@@ -212,7 +212,7 @@ class PlotAndCanvasTests : WidgetFixture{
         opts.fillBackground = true;
         opts.drawBorder = true;
         opts.interactive = interactive;
-        this.m_canvasResult = this.m_builder.canvas("cnv", this.m_painter, opts);
+        this.m_canvasResult = this.m_builder.canvas("cnv", opts, this.m_painter);
 
         return this.finishPanel() && this.m_context.commitFrame(generation);
     }
@@ -255,7 +255,7 @@ class DockSpaceTests : WidgetFixture{
         btnOpts.width = LayoutSize(LayoutSizePolicy::Fixed, 90.0f);
         btnOpts.height = LayoutSize(LayoutSizePolicy::Fixed, 26.0f);
 
-        if(this.m_builder.beginDockSpace("dock", this.m_dock, opts)){
+        if(this.m_builder.beginDockSpace("dock", opts, this.m_dock)){
             if(this.m_builder.beginDockedPanel("p1", 1u, "Scene")){
                 this.m_p1Visible = true;
                 if(this.m_builder.button("b1", "Btn1", btnOpts))

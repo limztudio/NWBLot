@@ -259,6 +259,42 @@ void SlangExprEmitter::emitValueForType(MString& out, const Expr& expr, const Ty
     });
 }
 
+b8 SlangExprEmitter::emitGpuTypedView(MString& out, const Span<const Expr* const> arguments)const{
+    if(arguments.empty() || !arguments[0] || !arguments[0]->cachedTypeRef)
+        return false;
+    const SymbolTable& symbols = m_typeEmitter.symbols();
+    const MStringView base = symbols.resolveBaseTypeName(arguments[0]->cachedTypeRef->name);
+    if(!BuiltinTypeSemantics::IsGpuHandleType(base))
+        return false;
+    emitExpr(out, *arguments[0]);
+    if(arguments.size() > 1u){
+        out.append(".__view(");
+        for(usize i = 1u; i < arguments.size(); ++i){
+            if(i > 1u)
+                out.append(", ");
+            emitExpr(out, *arguments[i]);
+        }
+        out.push_back(')');
+    }
+    return true;
+}
+
+void SlangExprEmitter::emitArguments(MString& out, const Span<const Expr* const> arguments, const MethodDecl* const targetMethod, const TypeRef* const constructorType)const{
+    b8 needArgComma = false;
+    SlangKernelSemantics::AppendArgs(SlangKernelSemantics::CallableMask(targetMethod), out, needArgComma);
+    if(constructorType && targetMethod && targetMethod->isConstructor)
+        m_typeEmitter.appendGenericFieldDefaults(out, needArgComma, *constructorType);
+    for(usize i = 0u; i < arguments.size(); ++i){
+        if(needArgComma)
+            out.append(", ");
+        needArgComma = true;
+        if(arguments[i]){
+            const ParamDecl* param = targetMethod && i < targetMethod->params.size() ? &targetMethod->params[i] : nullptr;
+            emitValueForType(out, *arguments[i], param && param->mode == ParamPassingMode::In ? param->type : nullptr);
+        }
+    }
+}
+
 void SlangExprEmitter::emitBuiltinConstructExpr(MString& out, const MStringView baseType, const Span<const Expr* const> arguments)const{
     const SymbolTable& symbols = m_typeEmitter.symbols();
     const MStringView slangBuiltinType = SlangSemantics::MapBuiltinValueType(baseType);
@@ -537,7 +573,7 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
                 emitCallableTypeName(out, expr);
                 out.push_back('(');
                 b8 needComma = false;
-                SlangKernelSemantics::AppendArgs(out, SlangKernelSemantics::CallableMask(expr.resolvedCallee), needComma);
+                SlangKernelSemantics::AppendArgs(SlangKernelSemantics::CallableMask(expr.resolvedCallee), out, needComma);
                 out.push_back(')');
                 break;
             }
@@ -853,7 +889,7 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
             }
             out.append(capIdent.data(), capIdent.size());
         }
-        SlangKernelSemantics::AppendArgs(out, expr.lambdaKernelSemanticMask, needComma);
+        SlangKernelSemantics::AppendArgs(expr.lambdaKernelSemanticMask, out, needComma);
         out.push_back(')');
         break;
     }
@@ -873,42 +909,6 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
         out.push_back(')');
     if(promoteToDouble)
         out.push_back(')');
-}
-
-b8 SlangExprEmitter::emitGpuTypedView(MString& out, const Span<const Expr* const> arguments)const{
-    if(arguments.empty() || !arguments[0] || !arguments[0]->cachedTypeRef)
-        return false;
-    const SymbolTable& symbols = m_typeEmitter.symbols();
-    const MStringView base = symbols.resolveBaseTypeName(arguments[0]->cachedTypeRef->name);
-    if(!BuiltinTypeSemantics::IsGpuHandleType(base))
-        return false;
-    emitExpr(out, *arguments[0]);
-    if(arguments.size() > 1u){
-        out.append(".__view(");
-        for(usize i = 1u; i < arguments.size(); ++i){
-            if(i > 1u)
-                out.append(", ");
-            emitExpr(out, *arguments[i]);
-        }
-        out.push_back(')');
-    }
-    return true;
-}
-
-void SlangExprEmitter::emitArguments(MString& out, const Span<const Expr* const> arguments, const MethodDecl* const targetMethod, const TypeRef* const constructorType)const{
-    b8 needArgComma = false;
-    SlangKernelSemantics::AppendArgs(out, SlangKernelSemantics::CallableMask(targetMethod), needArgComma);
-    if(constructorType && targetMethod && targetMethod->isConstructor)
-        m_typeEmitter.appendGenericFieldDefaults(out, *constructorType, needArgComma);
-    for(usize i = 0u; i < arguments.size(); ++i){
-        if(needArgComma)
-            out.append(", ");
-        needArgComma = true;
-        if(arguments[i]){
-            const ParamDecl* param = targetMethod && i < targetMethod->params.size() ? &targetMethod->params[i] : nullptr;
-            emitValueForType(out, *arguments[i], param && param->mode == ParamPassingMode::In ? param->type : nullptr);
-        }
-    }
 }
 
 void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 widenHalfInputs)const{
@@ -1056,10 +1056,10 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
 
     if(expr.isGpuDispatchInterface() && expr.resolvedDispatchInterface && expr.resolvedCallee){
         const MString helperName = SlangTypeEmitter::FormatDispatchInterfaceHelperName(
+            m_arena,
             *expr.resolvedDispatchInterface,
             *expr.resolvedCallee,
             m_typeEmitter.symbols(),
-            m_arena,
             SlangTypeEmitter::ResolveDispatchInterfaceStatefulMode(expr, m_typeEmitter.symbols())
         );
         out.append(helperName.data(), helperName.size());
@@ -1090,11 +1090,11 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
         usize totalStateAlign = 1u;
         if(expr.callTemplateArgs.size() == 1u && expr.callTemplateArgs[0].type){
             if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(
+                totalStateSize,
+                totalStateAlign,
                 *expr.callTemplateArgs[0].type,
                 m_typeEmitter.symbols(),
-                GpuDataLayoutKind::Scalar,
-                totalStateSize,
-                totalStateAlign
+                GpuDataLayoutKind::Scalar
             )){
                 totalStateSize = 0u;
             }

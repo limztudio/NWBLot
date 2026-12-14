@@ -244,8 +244,8 @@ class ArticulationBinaryCodec{
 
     private b8 readArticulationImportedGeoms(
         in Span<u8> binary,
-        mut usize cursor,
         in u32 count,
+        mut usize cursor,
         mut Vector<ArticulationImportedVisualGeom> outGeoms
     )const{
         if(cast<u64>(count) * cast<u64>(size_of<ArticulationImportedGeomBinary>()) > cast<u64>(binary.size() - cursor))
@@ -661,8 +661,8 @@ class ArticulationBinaryCodec{
 
     public b8 readArticulationFieldsInto(
         in Span<u8> binary,
-        mut usize cursor,
         in b8 allowEmptyLinks,
+        mut usize cursor,
         mut Vector<ArticulationLinkDef> links,
         mut b8 isFixedBase,
         mut u32 subSteps,
@@ -876,9 +876,9 @@ class ArticulationBinaryCodec{
 
         if(!ReadBinaryVectorPayload(binary, hdr.linkJointIndexCount, cursor, linkJointIndices).has_value())
             return false;
-        if(!this.readArticulationImportedGeoms(binary, cursor, hdr.collisionGeomCount, collisionGeoms))
+        if(!this.readArticulationImportedGeoms(binary, hdr.collisionGeomCount, cursor, collisionGeoms))
             return false;
-        if(!this.readArticulationImportedGeoms(binary, cursor, hdr.visualGeomCount, visualGeoms))
+        if(!this.readArticulationImportedGeoms(binary, hdr.visualGeomCount, cursor, visualGeoms))
             return false;
 
         return this.validArticulationFields(

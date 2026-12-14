@@ -48,7 +48,6 @@ public:
     );
 
     [[nodiscard]] static b8 EmitGpuScalarFieldTransferCpp(
-        MString& out,
         const SymbolTable& symbols,
         const TypeRef& typeRef,
         usize constOff,
@@ -57,6 +56,7 @@ public:
         MStringView indentStr,
         b8 isPack,
         u32 depth,
+        MString& out,
         MetaArena& arena
     );
 
@@ -67,7 +67,7 @@ private:
     void emitEnumDecl(MString& out, const EnumDecl& decl)const;
     void emitTypeAliasDecl(MString& out, const TypeAliasDecl& decl)const;
     void emitInterfaceDecl(MString& out, const InterfaceDecl& decl)const;
-    void emitGlobalConstDecl(MString& out, const Stmt& decl, GlobalInitializerAnalysis& initializers)const;
+    void emitGlobalConstDecl(MString& out, GlobalInitializerAnalysis& initializers, const Stmt& decl)const;
     void emitClassDecl(MString& out, const ClassDecl& decl)const;
     void emitClassTemplateSpecialization(MString& out, const ClassTemplateInstantiation& inst, MStringView localNamespace)const;
     void emitClassMethodsCpp(MString& out, const ClassDecl& decl, Span<const FieldDecl* const> orderedFields, b8 forceInlineBody, b8 classNeedsArena)const;

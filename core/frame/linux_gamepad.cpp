@@ -211,7 +211,7 @@ void LinuxGamepadPoller::poll(InputDispatcher& input, const f32 delta, const b8 
                     const u8 type = static_cast<u8>(ev.type & ~JS_EVENT_INIT);
                     if(type == JS_EVENT_BUTTON){
                         const i32 mapped = MapJoystickButton(ev.number);
-                        UpdateGamepadButtonState(input, i, mapped, ev.value != 0, slot.buttons);
+                        UpdateGamepadButtonState(i, mapped, ev.value != 0, input, slot.buttons);
                     }
                     else if(type == JS_EVENT_AXIS){
                         switch(ev.number){
@@ -235,13 +235,13 @@ void LinuxGamepadPoller::poll(InputDispatcher& input, const f32 delta, const b8 
                             break;
                         case 6u:
                             slot.hatX = ev.value < 0 ? -1 : (ev.value > 0 ? 1 : 0);
-                            UpdateGamepadButtonState(input, i, GamepadButton::DPadLeft, slot.hatX < 0, slot.buttons);
-                            UpdateGamepadButtonState(input, i, GamepadButton::DPadRight, slot.hatX > 0, slot.buttons);
+                            UpdateGamepadButtonState(i, GamepadButton::DPadLeft, slot.hatX < 0, input, slot.buttons);
+                            UpdateGamepadButtonState(i, GamepadButton::DPadRight, slot.hatX > 0, input, slot.buttons);
                             break;
                         case 7u:
                             slot.hatY = ev.value < 0 ? -1 : (ev.value > 0 ? 1 : 0);
-                            UpdateGamepadButtonState(input, i, GamepadButton::DPadUp, slot.hatY < 0, slot.buttons);
-                            UpdateGamepadButtonState(input, i, GamepadButton::DPadDown, slot.hatY > 0, slot.buttons);
+                            UpdateGamepadButtonState(i, GamepadButton::DPadUp, slot.hatY < 0, input, slot.buttons);
+                            UpdateGamepadButtonState(i, GamepadButton::DPadDown, slot.hatY > 0, input, slot.buttons);
                             break;
                         default:
                             break;

@@ -47,9 +47,9 @@ void AppendUniqueHostSignal(Vector<GpuHostSignalToken, Alloc::ScratchArena>& out
     const GpuCompiledGraph::ReadView& planAccess,
     const GpuCompiledPacketView& packetView,
     const GpuSubmissionPacketId packetID,
+    const usize hostSignalOffset,
     Vector<QueueSubmissionToken, Alloc::ScratchArena>& outWaitTokens,
     Vector<GpuHostSignalToken, Alloc::ScratchArena>& outWaitHostSignals,
-    const usize hostSignalOffset,
     Vector<CpuTaskHandle, Alloc::ScratchArena>& outExecuteCpuTasks
 ){
     const GpuSubmissionPacket& packet = *packetView.plan;
@@ -109,11 +109,11 @@ void AppendUniqueHostSignal(Vector<GpuHostSignalToken, Alloc::ScratchArena>& out
 }
 
 [[nodiscard]] b8 ResolveExecuteCpuTaskHostSignals(
+    const Span<const CpuTaskHandle> cpuTasks,
+    const usize hostSignalOffset,
     Device& device,
     GpuTaskSubmissionDetail::CpuTaskHostSignalCache& cache,
-    const Span<const CpuTaskHandle> cpuTasks,
-    Vector<GpuHostSignalToken, Alloc::ScratchArena>& outWaitHostSignals,
-    const usize hostSignalOffset
+    Vector<GpuHostSignalToken, Alloc::ScratchArena>& outWaitHostSignals
 ){
     for(const CpuTaskHandle cpuTask : cpuTasks){
         const auto resolved = cache.resolve(device, cpuTask);
@@ -622,9 +622,9 @@ b8 GpuTaskScheduler::submitPacketWithinSubmissionOperation(
         planAccess,
         packetView,
         packetID,
+        0u,
         waitTokens,
         waitHostSignals,
-        0u,
         pendingExecuteCpuTasks
     ))
         return false;
@@ -655,7 +655,7 @@ b8 GpuTaskScheduler::submitPacketWithinSubmissionOperation(
         return false;
     }
 
-    if(!__hidden_gpu_task_scheduler_submission::ResolveExecuteCpuTaskHostSignals(device(), cpuHostSignalCache, pendingExecuteCpuTasks, waitHostSignals, 0u))
+    if(!__hidden_gpu_task_scheduler_submission::ResolveExecuteCpuTaskHostSignals(pendingExecuteCpuTasks, 0u, device(), cpuHostSignalCache, waitHostSignals))
         return false;
 
     GpuGraphSubmissionTransaction::NativeSubmissionInfo nativeSubmissionInfo;
@@ -748,13 +748,13 @@ b8 GpuTaskScheduler::submitPacketBatchWithinSubmissionOperation(
     const GpuPhysicalQueueId& batchQueue,
     const GpuTaskSubmissionDetail::TaskSubmissionBindings& bindings,
     const GpuTaskSubmissionDetail::TaskCallbackBindings<GpuTaskGraphTaskAcceptedCallback>& taskAcceptedCallbacks,
+    const b8 packetsValidatedReady,
     GpuTaskSubmissionDetail::CpuTaskHostSignalCache& cpuHostSignalCache,
     GpuTaskSubmissionDetail::TaskCompletionBindings* const taskCompletionBindings,
     Alloc::ScratchArena& scratchArena,
     GpuTaskGraph& graph,
     GpuGraphSubmissionTransaction& transaction,
-    GpuSubmissionPacketId* const outFailedPacket,
-    const b8 packetsValidatedReady
+    GpuSubmissionPacketId* const outFailedPacket
 )const{
     if(!declarationAccess.validFor(graph) || !planAccess.validFor(compiledGraph) || !artifactAccess.validFor(recordedGraph) || !GpuGraphSubmissionTransaction::SubmissionOperation::ActiveFor(transaction))
         return false;
@@ -914,9 +914,9 @@ b8 GpuTaskScheduler::submitPacketBatchWithinSubmissionOperation(
             planAccess,
             packetView,
             packetID,
+            entry.waitHostSignalOffset,
             allWaitTokens,
             allWaitHostSignals,
-            entry.waitHostSignalOffset,
             entryExecuteCpuTasks
         )){
             truncateTimingTickets(entry.timingTicketOffset);
@@ -979,7 +979,7 @@ b8 GpuTaskScheduler::submitPacketBatchWithinSubmissionOperation(
             return false;
         }
 
-        if(!__hidden_gpu_task_scheduler_submission::ResolveExecuteCpuTaskHostSignals(device(), cpuHostSignalCache, entryExecuteCpuTasks, allWaitHostSignals, entry.waitHostSignalOffset)){
+        if(!__hidden_gpu_task_scheduler_submission::ResolveExecuteCpuTaskHostSignals(entryExecuteCpuTasks, entry.waitHostSignalOffset, device(), cpuHostSignalCache, allWaitHostSignals)){
             ownerships.popTo(entry.ownershipBeginCount);
             while(entry.preparedTimingTicketCount > 0u)
                 allTimingTickets[entry.timingTicketOffset + --entry.preparedTimingTicketCount]->rollbackPreparedSubmission();
@@ -1112,7 +1112,6 @@ b8 GpuTaskScheduler::submitPacketBatchWithinSubmissionOperation(
             batchTimingUnwind.release();
             batchSubmittingUnwind.release();
             batchAccepted = transaction.acceptSubmittingPacketBatch(
-                graph,
                 compiledGraph,
                 Span<const GpuSubmissionPacketId>(batchPackets.data(), activeBatchCount),
                 receipts.data(),
@@ -1122,6 +1121,7 @@ b8 GpuTaskScheduler::submitPacketBatchWithinSubmissionOperation(
                 batchTimingOffsets.data(),
                 batchTimingCounts.data(),
                 taskAcceptedCallbacks,
+                graph,
                 outFailedPacket
             );
         }

@@ -2531,12 +2531,12 @@ class RagdollInstance{
         }
     }
 
-    public void applyEnvironment(mut PhysicsEnvironment env, in f32 dt, mut PhysicsWorld world){
+    public void applyEnvironment(in f32 dt, mut PhysicsEnvironment env, mut PhysicsWorld world){
         if(dt <= 0.0f || this.boneBodies.empty())
             return;
         const b8 artMode = (this.mode == RagdollMode::Articulation);
         if(artMode)
-            this.articulation.applyEnvironment(world, env, dt);
+            this.articulation.applyEnvironment(world, dt, env);
         const usize boneCount = this.boneBodies.size();
         b8 anyBone = false;
         for(usize i = 0u; i < boneCount; ++i){
@@ -2568,7 +2568,7 @@ class RagdollInstance{
                 const BodyId bId = this.boneBodies[i];
                 if(!world.isValidBody(bId))
                     continue;
-                if(ApplyFluidVolumeToSingleBodyPrepared(world, bId, fl, surfNorm, waveT1, waveT2, grav, env.elapsedTimeSec, invDt, trustCache, this.m_buoyancyScratch))
+                if(ApplyFluidVolumeToSingleBodyPrepared(bId, fl, surfNorm, waveT1, waveT2, grav, env.elapsedTimeSec, invDt, trustCache, world, this.m_buoyancyScratch))
                     anyBoneSubmerged = true;
             }
         }

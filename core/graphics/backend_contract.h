@@ -232,13 +232,13 @@ concept CommandListApi = requires(
     commandList.clearTextureRectInt(texture, subresources, rect, intColor);
     commandList.clearTextureBoxInt(texture, subresources, box, i32{});
     commandList.clearTextureBoxInt(texture, subresources, box, intColor);
-    commandList.copyTexture(texture, textureSlice, texture, textureSlice);
-    commandList.copyTexture(stagingTexture, textureSlice, texture, textureSlice);
-    commandList.copyTexture(texture, textureSlice, stagingTexture, textureSlice);
+    commandList.copyTexture(texture, texture, textureSlice, textureSlice);
+    commandList.copyTexture(stagingTexture, texture, textureSlice, textureSlice);
+    commandList.copyTexture(texture, stagingTexture, textureSlice, textureSlice);
     { commandList.tryWriteTexture(texture, u32{}, u32{}, data, usize{}, usize{}) }->SameAs<b8>;
     { commandList.canCopyBufferToTextureDirect(texture, u32{}, u32{}, uploadStagingSlice, usize{}, usize{}, TextureUploadAspect::Automatic) }noexcept->SameAs<b8>;
     { commandList.tryCopyBufferToTexture(texture, u32{}, u32{}, uploadStagingSlice, usize{}, usize{}, TextureUploadAspect::Automatic) }->SameAs<b8>;
-    commandList.resolveTexture(texture, subresources, texture, subresources);
+    commandList.resolveTexture(texture, texture, subresources, subresources);
     { commandList.tryWriteBuffer(buffer, data, usize{}, u64{}) }->SameAs<b8>;
     { commandList.tryCopyBufferFromStaging(buffer, uploadStagingSlice, u64{}) }->SameAs<b8>;
     commandList.writeBuffer(buffer, data, usize{}, u64{});
@@ -246,7 +246,7 @@ concept CommandListApi = requires(
     { commandList.tryWriteBufferPadded4(buffer, Span<const u8>{}, u64{}) }->SameAs<b8>;
     commandList.writeBufferPadded4(buffer, Span<const u8>{}, u64{});
     commandList.clearBufferUInt(buffer, u32{});
-    commandList.copyBuffer(buffer, u64{}, buffer, u64{}, u64{});
+    commandList.copyBuffer(buffer, buffer, u64{}, u64{}, u64{});
 
     commandList.setPushConstants(data, usize{});
 

@@ -107,7 +107,6 @@ Entity SpawnSmokeGpuResidentBodyEntity(
 }
 
 b8 AddSmokeBufferUploadTask(
-    mut GpuTaskGraph graph,
     in BufferHandle buf,
     in Span<u32> initWords,
     in Name resId,
@@ -116,6 +115,7 @@ b8 AddSmokeBufferUploadTask(
     in StringView taskLabel,
     in borrow GpuTaskId depTask,
     in b8 mergeWithPrev,
+    mut GpuTaskGraph graph,
     mut GpuGraphResourceId outRes,
     mut GpuTaskId outTask
 ){

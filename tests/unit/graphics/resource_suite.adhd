@@ -77,9 +77,9 @@ b8 MatchesEmbeddedNullNestedMarker(in StringView actual){
 }
 
 void InsertCrashMarkers(
+    in Span<StringView> names,
     mut GpuCrashTracker tracker,
     mut HeapStorage arena,
-    in Span<StringView> names,
     mut Latch start,
     mut Latch midpoint,
     mut TestAtomic<b8> invalid,
@@ -127,10 +127,10 @@ b8 RunConcurrentCrashMarkerGrowthCheck(mut GpuCrashTracker tracker, mut HeapStor
     TestAtomic<u32> writers(2u);
     TestAtomic<b8> invalid(false);
     JoiningThread first(lambda[mut tracker, mut arena, in firstNames, mut start, mut midpoint, mut invalid, mut writers]() -> void{
-        InsertCrashMarkers(tracker, arena, firstNames, start, midpoint, invalid, writers);
+        InsertCrashMarkers(firstNames, tracker, arena, start, midpoint, invalid, writers);
     });
     JoiningThread second(lambda[mut tracker, mut arena, in secondNames, mut start, mut midpoint, mut invalid, mut writers]() -> void{
-        InsertCrashMarkers(tracker, arena, secondNames, start, midpoint, invalid, writers);
+        InsertCrashMarkers(secondNames, tracker, arena, start, midpoint, invalid, writers);
     });
     start.arrive_and_wait();
     auto valid = lambda[mut tracker, in hash, in retained, in label]() -> b8{

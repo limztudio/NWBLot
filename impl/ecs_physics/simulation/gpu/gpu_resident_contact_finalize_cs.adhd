@@ -15,11 +15,11 @@ void ResidentContactScatterKernel(
     in GpuBuffer<GpuPhysicsPrepCounters> prepCounters,
     in GpuBuffer<u32> colorMeta,
     in GpuBuffer<GpuPhysicsContactConstraint> rawConstraints,
-    out GpuBuffer<GpuPhysicsContactConstraint> constraints,
     in GpuBuffer<GpuPhysicsContactMetaFeat> rawMetaFeats,
+    in GpuBuffer<f32x4> rawAux,
+    out GpuBuffer<GpuPhysicsContactConstraint> constraints,
     out GpuBuffer<GpuPhysicsContactMetaFeat> sortedMetaFeats,
     out GpuBuffer<f32x4> contactTotalImp,
-    in GpuBuffer<f32x4> rawAux,
     out GpuBuffer<f32x4> sortedAux
 ){
     const u32 tid = GpuIndex();
@@ -60,15 +60,15 @@ void ResidentContactStoreWarmKernel(
     in GpuBuffer<GpuPhysicsContactConstraint> constraints,
     in GpuBuffer<GpuPhysicsContactImpulseOut> contactImpOuts,
     in GpuBuffer<GpuPhysicsContactMetaFeat> sortedMetaFeats,
-    mut GpuRWRawBuffer warmNext,
-    mut GpuRWRawBuffer prepCounters,
-    mut GpuBuffer<GpuPhysicsEvent> events,
     in GpuBuffer<GpuPhysicsShapeMaterial> shapeMats,
     in GpuBuffer<GpuPhysicsBodySim> bodySims,
     in u32 warmTableCapacity,
     in u32 maxEvents,
     in u32 flags,
-    in f32 hitEventThreshold
+    in f32 hitEventThreshold,
+    mut GpuRWRawBuffer warmNext,
+    mut GpuRWRawBuffer prepCounters,
+    mut GpuBuffer<GpuPhysicsEvent> events
 ){
     const u32 tid = GpuIndex();
     const u32 totalCount = prepCounters.loadU32(s_GpuPrepCounterActiveContactCountOff);
@@ -166,13 +166,13 @@ void ResidentContactStoreWarmKernel(
 
 [gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
 void ResidentWakeBodiesKernel(
+    in GpuBuffer<GpuPhysicsBodyMaskWake> bodyMaskWake,
+    in u32 residentBodyCount,
+    in u32 maxEvents,
     mut GpuBuffer<GpuPhysicsBodySim> bodySims,
     mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
-    in GpuBuffer<GpuPhysicsBodyMaskWake> bodyMaskWake,
     mut GpuRWRawBuffer prepCounters,
-    mut GpuBuffer<GpuPhysicsEvent> events,
-    in u32 residentBodyCount,
-    in u32 maxEvents
+    mut GpuBuffer<GpuPhysicsEvent> events
 ){
     const u32 tid = GpuIndex();
     if(tid >= residentBodyCount || prepCounters.loadU32(s_GpuPrepCounterAnyWakeFlagOff) == 0u)
@@ -182,14 +182,14 @@ void ResidentWakeBodiesKernel(
     u32 wakeFlags = bodyStates[tid].deltaFlags;
     const VectorSingle simPos = bodySims[tid].positionInvMass;
     NwbPhysicsWakeResidentBody(
-        bodySims,
-        bodyStates,
-        prepCounters,
-        events,
         maxEvents,
         tid,
         VectorSingle(simPos.xyz, 0.0f),
         s_NullIndex,
+        bodySims,
+        bodyStates,
+        prepCounters,
+        events,
         wakeFlags
     );
 }
@@ -197,13 +197,13 @@ void ResidentWakeBodiesKernel(
 [gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
 void ResidentSleepInitKernel(
     in GpuBuffer<GpuPhysicsBodyOut> bodyOuts,
-    mut GpuRWRawBuffer bodyMaskWake,
-    mut GpuRWRawBuffer prepCounters,
-    out GpuBuffer<u32> colorIndirect,
     in u32 residentBodyCount,
     in u32 maxPairs,
     in u32 jointCount,
-    in u32 hasConstraints
+    in u32 hasConstraints,
+    mut GpuRWRawBuffer bodyMaskWake,
+    mut GpuRWRawBuffer prepCounters,
+    out GpuBuffer<u32> colorIndirect
 ){
     const u32 tid = GpuIndex();
     if(!bodyMaskWake.valid() || residentBodyCount == 0u)
@@ -305,9 +305,9 @@ class ResidentPropagateSleepWakePipeline{
                         constraints,
                         jointConstraints,
                         bodyStates,
+                        sleepCoherency,
                         bodyMaskWake,
-                        prepCounters,
-                        sleepCoherency
+                        prepCounters
                     ))
                         InterlockedOr(s_WakeSleepHopChanged, 1u);
                 }
@@ -336,9 +336,9 @@ class ResidentPropagateSleepWakePipeline{
             constraints,
             jointConstraints,
             bodyStates,
+            sleepCoherency,
             bodyMaskWake,
-            prepCounters,
-            sleepCoherency
+            prepCounters
         )){
             if(sleepCoherency){
                 if(prepCounters.loadU32(s_GpuPrepCounterSleepHopStateOff) < (hopIdx + 2u))

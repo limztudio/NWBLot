@@ -151,7 +151,7 @@ void Win32GamepadPoller::poll(InputDispatcher& input, const f32 delta, const b8 
 
         const XINPUT_GAMEPAD& gp = state.Gamepad;
         for(const ButtonMapping& mapping : s_ButtonMappings)
-            UpdateGamepadButtonState(input, i, mapping.button, (gp.wButtons & mapping.xinputMask) != 0u, slot.buttons);
+            UpdateGamepadButtonState(i, mapping.button, (gp.wButtons & mapping.xinputMask) != 0u, input, slot.buttons);
 
         const SIMDVectorSingle rawSticks = VectorSet(
             static_cast<f32>(gp.sThumbLX),

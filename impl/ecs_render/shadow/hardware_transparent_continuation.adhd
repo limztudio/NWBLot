@@ -37,7 +37,7 @@ VectorHalf NwbHwShadowEvaluateContinuation(in GpuAccelStruct tlas, in NwbRayTrac
     b8 hasPrevious = false;
     NwbHardwareTransparentCrossing next;
     while(NwbHwShadowFindNextCrossing(tlas, ray, hasPrevious, previous, next)){
-        NwbHwShadowConsumeCrossing(contextSlots, stream, ray, next);
+        NwbHwShadowConsumeCrossing(contextSlots, ray, next, stream);
         previous = next;
         hasPrevious = true;
     }

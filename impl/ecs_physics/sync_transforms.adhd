@@ -252,7 +252,7 @@ void SyncEntityWorldTransformFromPose(in EcsWorldPose worldPose, mut TransformCo
     }
 }
 
-void PushEntityToDepthBucket(mut Vector<Vector<EntityID>> buckets, in u32 depth, in EntityID entity, mut u32 ioMaxDepth){
+void PushEntityToDepthBucket(in u32 depth, in EntityID entity, mut Vector<Vector<EntityID>> buckets, mut u32 ioMaxDepth){
     if(cast<usize>(depth) >= buckets.size())
         buckets.resize(cast<usize>(depth) + 1u);
     buckets[depth].push_back(entity);
@@ -402,7 +402,7 @@ b8 RefreshPhysicsHierarchyCache(mut World world, mut EcsPhysicsSyncScratch scrat
                 const u32 rawDepth = ResolvePhysicsParentDepthChecked(entity, worldMut, disableCache);
                 if(rawDepth == 0u)
                     return;
-                PushEntityToDepthBucket(scratch.cachedNonRbPhysicsChildBuckets, rawDepth, entity, maxChildDepth);
+                PushEntityToDepthBucket(rawDepth, entity, scratch.cachedNonRbPhysicsChildBuckets, maxChildDepth);
             });
         scratch.cachedNonRbPhysicsChildMaxDepth = maxChildDepth;
     }
@@ -415,8 +415,8 @@ b8 RefreshPhysicsHierarchyCache(mut World world, mut EcsPhysicsSyncScratch scrat
 
 VectorSingle ResolveEntityWorldScaleFast(
     in EntityID entity,
-    mut World world,
-    in HashMap<EntityID, EcsWorldPose> poseCache
+    in HashMap<EntityID, EcsWorldPose> poseCache,
+    mut World world
 ){
     if(!entity.valid() || !world.alive(entity))
         return VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
@@ -477,7 +477,7 @@ VectorSingle ResolveEntityWorldScaleFast(
 
 VectorSingle ResolveEntityWorldScale(in EntityID entity, mut World world){
     HashMap<EntityID, EcsWorldPose> emptyCache;
-    return ResolveEntityWorldScaleFast(entity, world, emptyCache);
+    return ResolveEntityWorldScaleFast(entity, emptyCache, world);
 }
 
 MassData BuildCustomMassData(in RigidBodyComponent rb, in VectorSingle scale){
@@ -532,7 +532,7 @@ void RefreshEcsBodyMassRespectingCustomMass(
                     VectorSingle worldScale = VectorSingle(world.getComponent<TransformComponent>(bodyOwnerEntity).scale);
                     if(EntityUsesLocalHierarchyTransform(world, bodyOwnerEntity)){
                         if(usePoseCache)
-                            worldScale = ResolveEntityWorldScaleFast(bodyOwnerEntity, world, poseCache);
+                            worldScale = ResolveEntityWorldScaleFast(bodyOwnerEntity, poseCache, world);
                         else
                             worldScale = ResolveEntityWorldScale(bodyOwnerEntity, world);
                     }

@@ -94,11 +94,13 @@ namespace __hidden_adhd_type_layout_analyzer{
 }
 
 [[nodiscard]] b8 IsOrderIndependentScalarOrStorageBuiltin(const MStringView name)noexcept{
-    return BuiltinTypeSemantics::IsScalarType(name)
+    return
+        BuiltinTypeSemantics::IsScalarType(name)
         || FindBuiltinSimdVectorType(name) != nullptr
         || FindBuiltinSimdMatrixType(name) != nullptr
         || FindBuiltinUnalignedVectorType(name) != nullptr
-        || FindBuiltinEnum(name) != nullptr;
+        || FindBuiltinEnum(name) != nullptr
+    ;
 }
 
 
@@ -307,10 +309,12 @@ b8 TypeLayoutAnalyzer::isOrderIndependentFieldType(const TypeRef& type, const u3
         if(__hidden_adhd_type_layout_analyzer::IsOrderIndependentScalarOrStorageBuiltin(name))
             return true;
         if(const BuiltinObjectTypeInfo* obj = FindBuiltinObjectType(name)){
-            return obj->isCopyMoveConstructible
+            return
+                obj->isCopyMoveConstructible
                 && !obj->isAbstract
                 && !obj->isPolymorphicBase
-                && (obj->isBinarySerializable || obj->isSmallValue || obj->isArenaBacked);
+                && (obj->isBinarySerializable || obj->isSmallValue || obj->isArenaBacked)
+            ;
         }
         if(const BuiltinGenericTypeInfo* generic = FindBuiltinGenericType(name)){
             if(!__hidden_adhd_type_layout_analyzer::IsOrderIndependentBuiltinGeneric(*generic, name))
@@ -340,13 +344,10 @@ b8 TypeLayoutAnalyzer::isOrderIndependentInitExpr(const Expr* const expr, const 
     case ExprKind::Identifier:
         return expr->isBuiltinConstant || m_symbols.findGlobalConstant(expr->text) != nullptr || FindBuiltinGlobalConstant(expr->text) != nullptr;
     case ExprKind::Unary:
-        return !OperatorSemantics::IsIncrementOrDecrementOperatorToken(expr->op)
-            && isOrderIndependentInitExpr(expr->lhs, depth + 1u);
+        return !OperatorSemantics::IsIncrementOrDecrementOperatorToken(expr->op) && isOrderIndependentInitExpr(expr->lhs, depth + 1u);
     case ExprKind::Binary:{
         const OperatorTokenInfo* opInfo = OperatorSemantics::FindOperatorToken(expr->op);
-        return opInfo && !opInfo->isAssignment
-            && isOrderIndependentInitExpr(expr->lhs, depth + 1u)
-            && isOrderIndependentInitExpr(expr->rhs, depth + 1u);
+        return opInfo && !opInfo->isAssignment && isOrderIndependentInitExpr(expr->lhs, depth + 1u) && isOrderIndependentInitExpr(expr->rhs, depth + 1u);
     }
     case ExprKind::Cast:
     case ExprKind::BitCast:
@@ -460,11 +461,13 @@ b8 TypeLayoutAnalyzer::areFieldDeclsAndInitsOrderIndependent(const Span<const Fi
 
 b8 TypeLayoutAnalyzer::areClassFieldsAndInitsOrderIndependent(const ClassDecl& cls, const TypeRef* const instance, const Span<const TypeArg> templateArgs, const u32 depth)const noexcept{
     if(cls.isExtern){
-        return !cls.hasExplicitDestructor
+        return
+            !cls.hasExplicitDestructor
             && cls.isBinarySerializable
             && cls.isCopyConstructible
             && !cls.isAbstract
-            && !cls.isPolymorphicBase;
+            && !cls.isPolymorphicBase
+        ;
     }
     if(cls.isExtensible
         || cls.concreteBase

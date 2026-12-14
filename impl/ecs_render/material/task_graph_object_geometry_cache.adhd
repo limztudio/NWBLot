@@ -110,8 +110,8 @@ class ObjectGeometryCacheGraph : NoCopy{
         mut RendererMaterialSystem materialSystemRef = this.m_materialSystem;
         mut RendererMeshSystem meshSystemRef = this.m_meshSystem;
         GpuGraphComputePass decodePass(
-            this.m_graph,
             desc,
+            this.m_graph,
             this.m_materialSystem.graphics(),
             this.m_materialSystem.kernelPipelineCache()
         );
@@ -138,10 +138,10 @@ class ObjectGeometryCacheGraph : NoCopy{
     public b8 prepare(
         in Span<MaterialPassDrawItem> draws,
         in MeshFrameBindingSnapshot bindings,
-        mut GpuTaskId dependency,
-        mut Vector<GpuTaskResourceUse> rasterUses,
         in GraphicsPrefixTimingTicket ticket,
-        in Optional<in GraphicsPrefixTimingTicket> rebindable
+        in Optional<in GraphicsPrefixTimingTicket> rebindable,
+        mut GpuTaskId dependency,
+        mut Vector<GpuTaskResourceUse> rasterUses
     ){
         Vector<GpuTaskResourceUse> cacheReads;
         Vector<GpuTaskId> producers;

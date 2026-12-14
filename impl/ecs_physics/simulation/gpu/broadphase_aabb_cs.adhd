@@ -21,10 +21,10 @@ void NwbPhysicsBroadphaseEmitAabbRange(
     in GpuBuffer<GpuPhysicsShapeProxy> shapes,
     in GpuBuffer<u32> nonCollideTable,
     in u32 nonCollideMask,
+    in u32 maxPairs,
     mut GpuBuffer<GpuPhysicsBroadphasePair> pairs,
     mut GpuBuffer<GpuPhysicsBroadphasePair> surfacePairs,
-    mut GpuRWRawBuffer counters,
-    in u32 maxPairs
+    mut GpuRWRawBuffer counters
 ){
     for(u32 idxB = startB; idxB < endB; ++idxB){
         const GpuPhysicsShapeAabb aabbB = shapeAabbs[idxB];
@@ -35,7 +35,7 @@ void NwbPhysicsBroadphaseEmitAabbRange(
         const u32x4 filterBRaw = shapeB.filterData;
         const u32x4u metaB = u32x4u(metaBRaw.x, metaBRaw.y, metaBRaw.z, metaBRaw.w);
         const u32x4u filterB = u32x4u(filterBRaw.x, filterBRaw.y, filterBRaw.z, filterBRaw.w);
-        NwbPhysicsTryEmitBroadphasePair(idxA, metaA, filterA, idxB, metaB, filterB, nonCollideTable, nonCollideMask, pairs, surfacePairs, counters, maxPairs);
+        NwbPhysicsTryEmitBroadphasePair(idxA, metaA, filterA, idxB, metaB, filterB, nonCollideTable, nonCollideMask, maxPairs, pairs, surfacePairs, counters);
     }
 }
 
@@ -105,9 +105,9 @@ void BroadphaseFinalizeIndirectKernel(
 [gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
 void BroadphaseFinalizeLargeIndirectKernel(
     in GpuBuffer<u32> largeList,
-    out GpuBuffer<u32> indirectArgs,
     in u32 totalShapeCount,
-    in u32 awakeShapeCount
+    in u32 awakeShapeCount,
+    out GpuBuffer<u32> indirectArgs
 ){
     const u32 tid = GpuIndex();
     if(tid != 0u)
@@ -254,16 +254,16 @@ class BroadphaseGridEmitPairsPipeline{
         in GpuBuffer<u32> grid,
         in GpuBuffer<u32> largeList,
         in GpuBuffer<u32> nonCollideTable,
-        mut GpuBuffer<GpuPhysicsBroadphasePair> pairs,
-        mut GpuBuffer<GpuPhysicsBroadphasePair> surfacePairs,
-        mut GpuRWRawBuffer counters,
         in u32 awakeShapeCount,
         in u32 awakeShapeOffset,
         in u32 totalShapeCount,
         in u32 gridTableSize,
         in f32 invCellSize,
         in u32 nonCollideHashMask,
-        in u32 maxPairs
+        in u32 maxPairs,
+        mut GpuBuffer<GpuPhysicsBroadphasePair> pairs,
+        mut GpuBuffer<GpuPhysicsBroadphasePair> surfacePairs,
+        mut GpuRWRawBuffer counters
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32x3u groupThreadID = GpuLocalIndex3();
@@ -357,7 +357,7 @@ class BroadphaseGridEmitPairsPipeline{
                                             continue;
                                     }
 
-                                    NwbPhysicsEmitCanonicalBroadphasePairIfAllowed(idx, metaA, idxB, metaB, nonCollideTable, nonCollideHashMask, pairs, surfacePairs, counters, maxPairs);
+                                    NwbPhysicsEmitCanonicalBroadphasePairIfAllowed(idx, metaA, idxB, metaB, nonCollideTable, nonCollideHashMask, maxPairs, pairs, surfacePairs, counters);
                                 }
                             }
                         }
@@ -393,7 +393,7 @@ class BroadphaseGridEmitPairsPipeline{
                     const u32x4 filterBRaw = s_LargeFilter[j];
                     const u32x4u metaB = u32x4u(metaBRaw.x, metaBRaw.y, metaBRaw.z, metaBRaw.w);
                     const u32x4u filterB = u32x4u(filterBRaw.x, filterBRaw.y, filterBRaw.z, filterBRaw.w);
-                    NwbPhysicsTryEmitBroadphasePair(idx, metaA, filterA, otherIdx, metaB, filterB, nonCollideTable, nonCollideHashMask, pairs, surfacePairs, counters, maxPairs);
+                    NwbPhysicsTryEmitBroadphasePair(idx, metaA, filterA, otherIdx, metaB, filterB, nonCollideTable, nonCollideHashMask, maxPairs, pairs, surfacePairs, counters);
                 }
             }
             GroupMemoryBarrierWithGroupSync();
@@ -409,14 +409,14 @@ class BroadphaseGridEmitLargePairsPipeline{
         in GpuBuffer<GpuPhysicsShapeProxy> shapes,
         in GpuBuffer<u32> largeList,
         in GpuBuffer<u32> nonCollideTable,
-        mut GpuBuffer<GpuPhysicsBroadphasePair> pairs,
-        mut GpuBuffer<GpuPhysicsBroadphasePair> surfacePairs,
-        mut GpuRWRawBuffer counters,
         in u32 awakeShapeCount,
         in u32 awakeShapeOffset,
         in u32 totalShapeCount,
         in u32 nonCollideHashMask,
-        in u32 maxPairs
+        in u32 maxPairs,
+        mut GpuBuffer<GpuPhysicsBroadphasePair> pairs,
+        mut GpuBuffer<GpuPhysicsBroadphasePair> surfacePairs,
+        mut GpuRWRawBuffer counters
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32x3u groupThreadID = GpuLocalIndex3();
@@ -482,7 +482,7 @@ class BroadphaseGridEmitLargePairsPipeline{
                     const u32x4 filterARaw = s_LargeFilter[j];
                     const u32x4u metaA = u32x4u(metaARaw.x, metaARaw.y, metaARaw.z, metaARaw.w);
                     const u32x4u filterA = u32x4u(filterARaw.x, filterARaw.y, filterARaw.z, filterARaw.w);
-                    NwbPhysicsTryEmitBroadphasePair(lIdx, metaA, filterA, otherIdx, metaB, filterB, nonCollideTable, nonCollideHashMask, pairs, surfacePairs, counters, maxPairs);
+                    NwbPhysicsTryEmitBroadphasePair(lIdx, metaA, filterA, otherIdx, metaB, filterB, nonCollideTable, nonCollideHashMask, maxPairs, pairs, surfacePairs, counters);
                 }
             }
             GroupMemoryBarrierWithGroupSync();
@@ -495,13 +495,13 @@ void BroadphaseEmitPairsKernel(
     in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
     in GpuBuffer<GpuPhysicsShapeProxy> shapes,
     in GpuBuffer<u32> nonCollideTable,
-    mut GpuBuffer<GpuPhysicsBroadphasePair> pairs,
-    mut GpuBuffer<GpuPhysicsBroadphasePair> surfacePairs,
-    mut GpuRWRawBuffer counters,
     in u32 awakeShapeOffset,
     in u32 totalShapeCount,
     in u32 nonCollideHashMask,
-    in u32 maxPairs
+    in u32 maxPairs,
+    mut GpuBuffer<GpuPhysicsBroadphasePair> pairs,
+    mut GpuBuffer<GpuPhysicsBroadphasePair> surfacePairs,
+    mut GpuRWRawBuffer counters
 ){
     const u32 tid = GpuIndex();
     const u32 idx = awakeShapeOffset + tid;
@@ -515,8 +515,8 @@ void BroadphaseEmitPairsKernel(
     const u32x4u metaA = u32x4u(metaARaw.x, metaARaw.y, metaARaw.z, metaARaw.w);
     const u32x4u filterA = u32x4u(filterARaw.x, filterARaw.y, filterARaw.z, filterARaw.w);
 
-    NwbPhysicsBroadphaseEmitAabbRange(0u, awakeShapeOffset, idx, bodyA, minA, maxA, metaA, filterA, shapeAabbs, shapes, nonCollideTable, nonCollideHashMask, pairs, surfacePairs, counters, maxPairs);
-    NwbPhysicsBroadphaseEmitAabbRange(idx + 1u, totalShapeCount, idx, bodyA, minA, maxA, metaA, filterA, shapeAabbs, shapes, nonCollideTable, nonCollideHashMask, pairs, surfacePairs, counters, maxPairs);
+    NwbPhysicsBroadphaseEmitAabbRange(0u, awakeShapeOffset, idx, bodyA, minA, maxA, metaA, filterA, shapeAabbs, shapes, nonCollideTable, nonCollideHashMask, maxPairs, pairs, surfacePairs, counters);
+    NwbPhysicsBroadphaseEmitAabbRange(idx + 1u, totalShapeCount, idx, bodyA, minA, maxA, metaA, filterA, shapeAabbs, shapes, nonCollideTable, nonCollideHashMask, maxPairs, pairs, surfacePairs, counters);
 }
 
 

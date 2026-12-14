@@ -86,7 +86,7 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
 
     public b8 ensureBindingLayout(){
         const FutexGuard lock = AcquireFutex(this.m_mutex);
-        return EnsurePushConstantBindingLayout(this.m_graphics.getDevice(), s_GpuKernelPushConstantBytes, ShaderTypeMask::AllGraphics, this.m_graphicsPushLayout);
+        return EnsurePushConstantBindingLayout(s_GpuKernelPushConstantBytes, ShaderTypeMask::AllGraphics, this.m_graphics.getDevice(), this.m_graphicsPushLayout);
     }
 
     public in BindingLayoutHandle pushBindingLayout()const{
@@ -542,9 +542,9 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         in GraphicsPipelineDesc baseDesc,
         in FramebufferInfo framebufferInfo,
         in AssetManager assetManager,
-        mut PathResolverT shaderPathResolver,
         in b8 includeAccelStruct,
-        in GpuGraphicsShaderLoadOptions loadOptions
+        in GpuGraphicsShaderLoadOptions loadOptions,
+        mut PathResolverT shaderPathResolver
     ){
         const StringView effectiveVertex = ResolveEffectiveShaderVariant(vertexVariantName);
         const StringView effectiveHull = ResolveEffectiveShaderVariant(hullVariantName);
@@ -571,7 +571,6 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         ShaderHandle gsShader;
         ShaderHandle psShader;
         if(!LoadGraphicsPipelineShaders<PathResolverT>(
-            this.m_graphics,
             vertexShaderId,
             hullShaderId,
             domainShaderId,
@@ -583,8 +582,9 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
             effectiveGeometry,
             effectiveFragment,
             assetManager,
-            shaderPathResolver,
             loadOptions,
+            this.m_graphics,
+            shaderPathResolver,
             vsShader,
             hsShader,
             dsShader,
@@ -633,8 +633,8 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         in GraphicsPipelineDesc baseDesc,
         in FramebufferInfo framebufferInfo,
         in AssetManager assetManager,
-        mut PathResolverT shaderPathResolver,
-        in b8 includeAccelStruct
+        in b8 includeAccelStruct,
+        mut PathResolverT shaderPathResolver
     ){
         return this.acquireGraphics<PathResolverT>(
             vertexShaderId,
@@ -651,9 +651,9 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
             baseDesc,
             framebufferInfo,
             assetManager,
-            shaderPathResolver,
             includeAccelStruct,
-            GpuGraphicsShaderLoadOptions()
+            GpuGraphicsShaderLoadOptions(),
+            shaderPathResolver
         );
     }
 
@@ -689,8 +689,8 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
             baseDesc,
             framebufferInfo,
             assetManager,
-            shaderPathResolver,
-            false
+            false,
+            shaderPathResolver
         );
     }
 
@@ -705,8 +705,8 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         in GraphicsPipelineDesc baseDesc,
         in FramebufferInfo framebufferInfo,
         in AssetManager assetManager,
-        mut PathResolverT shaderPathResolver,
-        in b8 includeAccelStruct
+        in b8 includeAccelStruct,
+        mut PathResolverT shaderPathResolver
     ){
         StringView vertexVariant = StringView();
         StringView hullVariant = StringView();
@@ -729,8 +729,8 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
             baseDesc,
             framebufferInfo,
             assetManager,
-            shaderPathResolver,
-            includeAccelStruct
+            includeAccelStruct,
+            shaderPathResolver
         );
     }
 
@@ -758,8 +758,8 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
             baseDesc,
             framebufferInfo,
             assetManager,
-            shaderPathResolver,
-            false
+            false,
+            shaderPathResolver
         );
     }
 
@@ -772,8 +772,8 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         in GraphicsPipelineDesc baseDesc,
         in FramebufferInfo framebufferInfo,
         in AssetManager assetManager,
-        mut PathResolverT shaderPathResolver,
-        in b8 includeAccelStruct
+        in b8 includeAccelStruct,
+        mut PathResolverT shaderPathResolver
     ){
         return this.acquireGraphics<PathResolverT>(
             vertexShaderId,
@@ -790,8 +790,8 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
             baseDesc,
             framebufferInfo,
             assetManager,
-            shaderPathResolver,
-            includeAccelStruct
+            includeAccelStruct,
+            shaderPathResolver
         );
     }
 
@@ -815,8 +815,8 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
             baseDesc,
             framebufferInfo,
             assetManager,
-            shaderPathResolver,
-            false
+            false,
+            shaderPathResolver
         );
     }
 
@@ -828,8 +828,8 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         in GraphicsPipelineDesc baseDesc,
         in FramebufferInfo framebufferInfo,
         in AssetManager assetManager,
-        mut PathResolverT shaderPathResolver,
-        in b8 includeAccelStruct
+        in b8 includeAccelStruct,
+        mut PathResolverT shaderPathResolver
     ){
         return this.acquireGraphics<PathResolverT>(
             vertexShaderId,
@@ -842,8 +842,8 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
             baseDesc,
             framebufferInfo,
             assetManager,
-            shaderPathResolver,
-            includeAccelStruct
+            includeAccelStruct,
+            shaderPathResolver
         );
     }
 
@@ -865,8 +865,8 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
             baseDesc,
             framebufferInfo,
             assetManager,
-            shaderPathResolver,
-            false
+            false,
+            shaderPathResolver
         );
     }
 
@@ -881,9 +881,9 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         in MeshletPipelineDesc baseDesc,
         in FramebufferInfo framebufferInfo,
         in AssetManager assetManager,
-        mut PathResolverT shaderPathResolver,
         in b8 includeAccelStruct,
-        in GpuMeshletShaderLoadOptions loadOptions
+        in GpuMeshletShaderLoadOptions loadOptions,
+        mut PathResolverT shaderPathResolver
     ){
         const StringView effectiveAmplification = ResolveEffectiveShaderVariant(amplificationVariantName);
         const StringView effectivePrimary = ResolveEffectiveShaderVariant(primaryVariantName);
@@ -905,7 +905,7 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         ShaderHandle asShader;
         ShaderHandle msShader;
         ShaderHandle psShader;
-        if(!LoadStagePairShaders<MeshShader, PathResolverT>(this.m_graphics, amplificationShaderId, meshShaderId, fragmentShaderId, effectiveAmplification, effectivePrimary, effectiveFragment, assetManager, shaderPathResolver, loadOptions, asShader, msShader, psShader))
+        if(!LoadStagePairShaders<MeshShader, PathResolverT>(amplificationShaderId, meshShaderId, fragmentShaderId, effectiveAmplification, effectivePrimary, effectiveFragment, assetManager, loadOptions, this.m_graphics, shaderPathResolver, asShader, msShader, psShader))
             return MakeUnexpected(Failure());
 
         MeshletPipelineDesc desc = baseDesc;
@@ -940,8 +940,8 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         in GraphicsPipelineDesc baseDesc,
         in FramebufferInfo framebufferInfo,
         in AssetManager assetManager,
-        mut PathResolverT shaderPathResolver,
-        in b8 includeAccelStruct
+        in b8 includeAccelStruct,
+        mut PathResolverT shaderPathResolver
     ){
         const u64 effectiveKey = CombinePipelineStateKeyWithFramebuffer(declaredStateKey, framebufferInfo);
         return this.acquireGraphics<PathResolverT>(
@@ -955,8 +955,8 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
             baseDesc,
             framebufferInfo,
             assetManager,
-            shaderPathResolver,
-            includeAccelStruct
+            includeAccelStruct,
+            shaderPathResolver
         );
     }
 
@@ -984,8 +984,8 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
             baseDesc,
             framebufferInfo,
             assetManager,
-            shaderPathResolver,
-            false
+            false,
+            shaderPathResolver
         );
     }
 
@@ -997,8 +997,8 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         in GraphicsPipelineDesc baseDesc,
         in FramebufferInfo framebufferInfo,
         in AssetManager assetManager,
-        mut PathResolverT shaderPathResolver,
-        in b8 includeAccelStruct
+        in b8 includeAccelStruct,
+        mut PathResolverT shaderPathResolver
     ){
         return this.acquireDeclaredGraphics<PathResolverT>(
             vertexShaderId,
@@ -1011,8 +1011,8 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
             baseDesc,
             framebufferInfo,
             assetManager,
-            shaderPathResolver,
-            includeAccelStruct
+            includeAccelStruct,
+            shaderPathResolver
         );
     }
 
@@ -1034,8 +1034,8 @@ class GpuGraphicsPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
             baseDesc,
             framebufferInfo,
             assetManager,
-            shaderPathResolver,
-            false
+            false,
+            shaderPathResolver
         );
     }
 }

@@ -13,10 +13,10 @@
 void ResidentSyncPosesKernel(
     in GpuBuffer<GpuPhysicsBodySim> bodySims,
     in GpuBuffer<GpuPhysicsBodyOut> bodyOuts,
-    mut GpuBuffer<GpuPhysicsBodyPose> bodyPoses,
     in u32 itemOffset,
     in u32 poseOffset,
-    in f32 deltaTime
+    in f32 deltaTime,
+    mut GpuBuffer<GpuPhysicsBodyPose> bodyPoses
 ){
     if(!bodyPoses.valid())
         return;
@@ -29,11 +29,11 @@ void ResidentSyncPosesKernel(
 [gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
 void ResidentPatchKinematicVelocitiesKernel(
     in GpuSpan<GpuPhysicsKinematicVelocityPatch> patches,
-    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
-    mut GpuBuffer<GpuPhysicsBodyPose> bodyPoses,
     in u32 residentBodyCount,
     in u32 poseOffset,
-    in f32 deltaTime
+    in f32 deltaTime,
+    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
+    mut GpuBuffer<GpuPhysicsBodyPose> bodyPoses
 ){
     const u32 tid = GpuIndex();
     const GpuPhysicsKinematicVelocityPatch p = patches[tid];
@@ -75,14 +75,14 @@ void ResidentIntegrateSubstepKernel(
     GpuPhysicsBodyOut bo = NwbPhysicsSolveFreeBodyAndReturnOut(
         bodySims,
         bodyStates,
-        bodyOuts,
         idx,
         deltaTime,
         steps,
         h,
         maxLinearVelocity,
         VectorSingle(gravityX, gravityY, gravityZ, 0.0f),
-        sim
+        sim,
+        bodyOuts
     );
     if(prevPoses.valid()){
         const VectorSingle simPosInvMass = sim.positionInvMass;
@@ -96,25 +96,25 @@ void ResidentIntegrateSubstepKernel(
         bo.angularVelocityPad = VectorSingle(0.0f);
         bo.positionSleepTime = VectorSingle(boPosCur.xyz, sim.invInertiaWorld1.w);
     }
-    NwbPhysicsFinalizeCommittedResidentBody(idx, sim, bo, bodyFlags, bodySims, bodyStates);
+    NwbPhysicsFinalizeCommittedResidentBody(idx, bo, bodyFlags, sim, bodySims, bodyStates);
 }
 
 [gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
 void ResidentCommitStepKernel(
+    in GpuBuffer<GpuPhysicsBodyMaskWake> bodyMaskWake,
+    in u32 itemOffset,
+    in u32 poseOffset,
+    in u32 residentBodyCount,
+    in u32 maxEvents,
+    in f32 deltaTime,
+    in f32 timeToSleep,
     mut GpuBuffer<GpuPhysicsBodySim> bodySims,
     mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
     mut GpuBuffer<GpuPhysicsBodyOut> bodyOuts,
     mut GpuBuffer<GpuPhysicsBodyPose> bodyPoses,
     mut GpuBuffer<GpuPhysicsEvent> events,
     mut GpuRWRawBuffer prepCounters,
-    in GpuBuffer<GpuPhysicsBodyMaskWake> bodyMaskWake,
-    out GpuBuffer<f32x4> prevPoses,
-    in u32 itemOffset,
-    in u32 poseOffset,
-    in u32 residentBodyCount,
-    in u32 maxEvents,
-    in f32 deltaTime,
-    in f32 timeToSleep
+    out GpuBuffer<f32x4> prevPoses
 ){
     const u32 idx = itemOffset + GpuIndex();
     GpuPhysicsBodyOut bo = bodyOuts[idx];
@@ -211,7 +211,7 @@ void ResidentCommitStepKernel(
     if(dirtyBodyOut)
         bodyOuts[idx] = bo;
 
-    NwbPhysicsFinalizeCommittedResidentBody(idx, sim, bo, bodyFlags, bodySims, bodyStates);
+    NwbPhysicsFinalizeCommittedResidentBody(idx, bo, bodyFlags, sim, bodySims, bodyStates);
 
     const VectorSingle simLocalCenter = sim.localCenterMinExtent;
     NwbPhysicsWriteResidentBodyPose(bodyPoses, poseOffset, idx, bo, VectorSingle(simLocalCenter.xyz, 0.0f), Max(deltaTime, 0.0f));
@@ -224,9 +224,9 @@ void ResidentToiBuildBodySimsKernel(
     in GpuBuffer<GpuPhysicsBodyPose> colPoses,
     in GpuBuffer<f32x4> prevPoses,
     in GpuBuffer<f32x4> bodyMaxRadius,
-    out GpuBuffer<GpuPhysicsToiBodySweep> toiBodySims,
     in u32 awakeBodyOffset,
-    in f32 deltaTime
+    in f32 deltaTime,
+    out GpuBuffer<GpuPhysicsToiBodySweep> toiBodySims
 ){
     const u32 tid = GpuIndex();
     GpuPhysicsToiBodySweep sweep;

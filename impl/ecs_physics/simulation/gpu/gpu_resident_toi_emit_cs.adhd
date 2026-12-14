@@ -271,14 +271,14 @@ class ResidentToiEmitPairsPipeline{
         in GpuBuffer<GpuPhysicsShapeProxy> shapes,
         in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
         in GpuBuffer<GpuPhysicsLbvhNode> lbvhNodes,
-        out GpuBuffer<GpuPhysicsBroadphasePair> toiPairs,
         in GpuBuffer<GpuPhysicsBulletToiInput> bulletInputs,
         in GpuBuffer<u32> bulletShapeIndices,
-        mut GpuRWRawBuffer toiCounters,
-        mut GpuRWRawBuffer prepCounters,
         in GpuBuffer<u32> nonCollideTable,
         in GpuBuffer<f32x4> bodyMaxRadius,
         in GpuBuffer<GpuPhysicsToiBodySweep> toiBodySims,
+        mut GpuRWRawBuffer toiCounters,
+        mut GpuRWRawBuffer prepCounters,
+        out GpuBuffer<GpuPhysicsBroadphasePair> toiPairs,
         out GpuBuffer<GpuPhysicsBulletToiMeta> bulletMetas
     ){
         const u32x3u groupID = GpuGroupId3();

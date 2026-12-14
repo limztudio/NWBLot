@@ -47,7 +47,7 @@ class MeshFrameBindings : NoCopy{
             heap,
             true,
             GpuDescriptorClass::UniformBuffer,
-            DescriptorWriteItemConstantBuffer(0u, localViewBuffer.deref())
+            DescriptorWriteItemConstantBuffer(localViewBuffer.deref(), 0u)
         );
         if(viewHandleResult.has_value())
             stagedDescriptors.track(viewHandleResult.value().descriptor);

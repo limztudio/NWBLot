@@ -65,7 +65,7 @@ class PaintSlotFixture{
         this.cursor = FakeCursor(this.ecs.arena);
         this.accessibility = FakeAccessibility(this.ecs.arena);
         this.builder = Builder(this.uiContext, this.paint, this.text);
-        this.context = UiPaintContext(this.ecs.world, this.clipboard, this.textInput, this.cursor, this.accessibility, this.paint, this.text, this.display, this.builder);
+        this.context = UiPaintContext(this.display, this.ecs.world, this.clipboard, this.textInput, this.cursor, this.accessibility, this.paint, this.text, this.builder);
     }
 }
 

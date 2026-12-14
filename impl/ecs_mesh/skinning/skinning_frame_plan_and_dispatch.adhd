@@ -132,8 +132,8 @@ void LogSkinningFramePlanError(in StringView actionLabel, in StringView detailLa
 
 void ConfirmMeshSkinningInstanceDispatch(
     in MeshSkinningGraphDispatchPlan plan,
-    mut MeshSkinningRuntimeInstance instance,
-    in MeshSkinningRuntimeResources resources
+    in MeshSkinningRuntimeResources resources,
+    mut MeshSkinningRuntimeInstance instance
 ){
     if(instance.editRevision != plan.submissionCommit.editRevision)
         return;
@@ -159,11 +159,11 @@ void ConfirmMeshSkinningInstanceDispatch(
 
 
 b8 PopulateFrameRuntimeSkinPayload(
-    mut MeshSkinningSystem system,
     in EntityID skeletonEntity,
     in MeshSkinningRuntimeInstance instance,
     in Optional<SkinningComponentView<SkeletonJointPaletteComponent>> jointPalette,
     in Optional<SkinningComponentView<SkeletonPoseComponent>> skeletonPose,
+    mut MeshSkinningSystem system,
     mut RuntimeSkinPayloadScratch payload
 ){
     if(skeletonPose.has_value() && HasSkeletonPoseData(skeletonPose.value().component)){
@@ -214,7 +214,7 @@ b8 MeshSkinningSystem::collectFrameSkinningPlan(in EntityID entity, in SkinnedMe
     const auto jointPalette = FindSkinningComponent<SkeletonJointPaletteComponent>(this.m_world, skeletonEntity);
     const auto skeletonPose = FindSkinningComponent<SkeletonPoseComponent>(this.m_world, skeletonEntity);
     mut RuntimeSkinPayloadScratch payload = this.m_framePayloadScratch;
-    if(!PopulateFrameRuntimeSkinPayload(this, skeletonEntity, instance, jointPalette, skeletonPose, payload)){
+    if(!PopulateFrameRuntimeSkinPayload(skeletonEntity, instance, jointPalette, skeletonPose, this, payload)){
         instance.deformationState.invalidateCurrent();
         return true;
     }
@@ -440,11 +440,8 @@ b8 DispatchSkinningDeformationPlan(
         1u,
         1u,
         plan.bindlessHandles.restPosition,
-        plan.bindlessHandles.skinnedPosition,
         plan.bindlessHandles.restNormal,
-        plan.bindlessHandles.skinnedNormal,
         plan.bindlessHandles.restTangent,
-        plan.bindlessHandles.skinnedTangent,
         plan.bindlessHandles.meshletDesc,
         plan.bindlessHandles.positionRefDeltas,
         plan.bindlessHandles.attributeRefDeltas,
@@ -454,7 +451,10 @@ b8 DispatchSkinningDeformationPlan(
         plan.meshletCount,
         plan.skinCount,
         plan.jointCount,
-        plan.skinningMode
+        plan.skinningMode,
+        plan.bindlessHandles.skinnedPosition,
+        plan.bindlessHandles.skinnedNormal,
+        plan.bindlessHandles.skinnedTangent
     );
 }
 
@@ -487,9 +487,9 @@ b8 DispatchSkinningBoundsPlan(
         plan.bindlessHandles.positionRefDeltas,
         plan.bindlessHandles.localVertexRefs,
         plan.bindlessHandles.primitiveIndices,
+        plan.meshletCount,
         plan.bindlessHandles.meshletBounds,
-        plan.bindlessHandles.meshletLocalBounds,
-        plan.meshletCount
+        plan.bindlessHandles.meshletLocalBounds
     );
 }
 
@@ -515,8 +515,8 @@ b8 DispatchSkinningRepackPlan(
         plan.bindlessHandles.localVertexRefs,
         plan.bindlessHandles.primitiveIndices,
         plan.bindlessHandles.skinnedNormal,
-        plan.bindlessHandles.attributeBuffer,
-        plan.meshletCount
+        plan.meshletCount,
+        plan.bindlessHandles.attributeBuffer
     );
 }
 
@@ -565,7 +565,7 @@ b8 MeshSkinningSystem::recordGraphOwnedSkinningLocalBoundsBatch(in Span<MeshSkin
         if(!context.declarations.borrowBuffer(plan.meshletLocalBoundsResource).has_value()
             || !context.declarations.borrowBuffer(plan.localBoundsResource).has_value())
             return false;
-        if(!GpuDispatchGroups(ctx, RuntimeMeshLocalBoundsPipeline, 1u, 1u, 1u, plan.meshletLocalBounds, plan.localBounds, plan.meshletCount, modeFlags))
+        if(!GpuDispatchGroups(ctx, RuntimeMeshLocalBoundsPipeline, 1u, 1u, 1u, plan.meshletLocalBounds, plan.meshletCount, modeFlags, plan.localBounds))
             return false;
     }
     return true;
@@ -578,7 +578,7 @@ void MeshSkinningSystem::confirmGraphOwnedSkinningDispatch(in MeshSkinningGraphD
     const auto foundResources = this.m_runtimeResources.find(plan.handle.value);
     if(foundResources == this.m_runtimeResources.end())
         return;
-    ConfirmMeshSkinningInstanceDispatch(plan, instance.value(), foundResources.value());
+    ConfirmMeshSkinningInstanceDispatch(plan, foundResources.value(), instance.value());
 }
 
 

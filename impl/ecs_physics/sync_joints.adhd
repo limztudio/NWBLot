@@ -24,11 +24,11 @@ b8 EcsSixDofAxisBitEqual(in SixDofAxisConfig a, in SixDofAxisConfig b){
 VectorSingle ResolveEcsJointEntityScaleWithHint(
     in EntityID ent,
     in b8 hasParent,
-    mut World world,
-    in HashMap<EntityID, EcsWorldPose> poseCache
+    in HashMap<EntityID, EcsWorldPose> poseCache,
+    mut World world
 ){
     if(hasParent)
-        return ResolveEntityWorldScaleFast(ent, world, poseCache);
+        return ResolveEntityWorldScaleFast(ent, poseCache, world);
     const Optional<mut TransformComponent> xfOpt = world.borrowComponent<TransformComponent>(ent);
     if(xfOpt.has_value())
         return VectorSingle(xfOpt.value().scale);
@@ -134,8 +134,8 @@ b8 MatchesEcsJointFastCache(
     in b8 hasAnyPhysicsParents,
     in b8 jointBodyHandlesTrusted,
     in b8 anyBodyScaleChangedThisFrame,
-    mut World worldForJoints,
     in PhysicsWorld physicsWorld,
+    mut World worldForJoints,
     mut HashMap<EntityID, EcsWorldPose> poseCache
 ){
     if(
@@ -183,8 +183,8 @@ b8 MatchesEcsJointFastCache(
 
     const b8 hasParentA = hasAnyPhysicsParents && bodyIndexToEntityRef[jCache.bodyIdA.index].hasPhysicsParent;
     const b8 hasParentB = hasAnyPhysicsParents && bodyIndexToEntityRef[jCache.bodyIdB.index].hasPhysicsParent;
-    const VectorSingle fastScaleA = ResolveEcsJointEntityScaleWithHint(jCache.entA, hasParentA, worldForJoints, poseCache);
-    const VectorSingle fastScaleB = ResolveEcsJointEntityScaleWithHint(jCache.entB, hasParentB, worldForJoints, poseCache);
+    const VectorSingle fastScaleA = ResolveEcsJointEntityScaleWithHint(jCache.entA, hasParentA, poseCache, worldForJoints);
+    const VectorSingle fastScaleB = ResolveEcsJointEntityScaleWithHint(jCache.entB, hasParentB, poseCache, worldForJoints);
     if(EcsJointTypeUsesLinearScale(jointType)){
         if(!EcsVec4NearlyEqual(fastScaleA, VectorSingle(jCache.structure.scaleA), 1.0e-5f)
             || !EcsVec4NearlyEqual(fastScaleB, VectorSingle(jCache.structure.scaleB), 1.0e-5f))
@@ -237,13 +237,13 @@ b8 ResetTrackedSyncJointAndFail(
 
 b8 SyncSingleEcsJointEntry(
     in EntityID ownerEntity,
-    mut JointEntry je,
     in Span<f32x4> pathPoints,
     in b8 dirtyRequested,
     in HashMap<EntityID, EcsEntityPhysicsRecord> bodiesRef,
     in EcsScopedEntityNames scopedNamesRef,
     in Vector<EcsSlotOwner> bodyIndexToEntityRef,
     in b8 hasAnyPhysicsParents,
+    mut JointEntry je,
     mut World worldForJoints,
     mut PhysicsWorld physicsWorld,
     mut Vector<EcsSlotOwner> jointIndexToEntity,
@@ -342,8 +342,8 @@ b8 SyncSingleEcsJointEntry(
         else
             hasParentB = EntityUsesLocalHierarchyTransform(worldForJoints, entB);
     }
-    const VectorSingle scaleA = ResolveEcsJointEntityScaleWithHint(entA, hasParentA, worldForJoints, scratch.writeBackPoseCache);
-    const VectorSingle scaleB = ResolveEcsJointEntityScaleWithHint(entB, hasParentB, worldForJoints, scratch.writeBackPoseCache);
+    const VectorSingle scaleA = ResolveEcsJointEntityScaleWithHint(entA, hasParentA, scratch.writeBackPoseCache, worldForJoints);
+    const VectorSingle scaleB = ResolveEcsJointEntityScaleWithHint(entB, hasParentB, scratch.writeBackPoseCache, worldForJoints);
     in JointSettings rawJs = je.settings;
     const JointSettings js = BuildScaledEcsJointSettings(rawJs, scaleA, scaleB);
     const f32x4 scaledAnchorA = js.localAnchorA;
@@ -851,13 +851,13 @@ void SyncSingleJointComponentSlow(
     b8 primaryNeedsDeferred = false;
     const b8 primaryOk = SyncSingleEcsJointEntry(
         entity,
-        jc.primaryJoint,
         Span<f32x4>(jc.primaryJoint.pathPoints.data(), jc.primaryJoint.pathPoints.size()),
         dirtyRequested,
         bodiesRef,
         scopedNamesRef,
         bodyIndexToEntityRef,
         hasAnyPhysicsParents,
+        jc.primaryJoint,
         world,
         physicsWorld,
         jointIndexToEntity,
@@ -911,13 +911,13 @@ void SyncSingleJointComponentSlow(
         b8 extraNeedsDeferred = false;
         const b8 extraOk = SyncSingleEcsJointEntry(
             entity,
-            jc.extraJoints[ei],
             Span<f32x4>(jc.extraJoints[ei].pathPoints.data(), jc.extraJoints[ei].pathPoints.size()),
             dirtyRequested,
             bodiesRef,
             scopedNamesRef,
             bodyIndexToEntityRef,
             hasAnyPhysicsParents,
+            jc.extraJoints[ei],
             world,
             physicsWorld,
             jointIndexToEntity,

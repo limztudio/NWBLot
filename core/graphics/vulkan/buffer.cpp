@@ -54,7 +54,7 @@ static constexpr TStringView s_DestinationRangeOutsideBufferReason = FOUNDATION_
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Buffer::Buffer(const VulkanContext& context, VulkanAllocator& allocator, const BufferDesc& creationDesc, const VkBufferCreateInfo& bufferInfo, const b8 initialStateKnown)
+Buffer::Buffer(const VulkanContext& context, const BufferDesc& creationDesc, const VkBufferCreateInfo& bufferInfo, const b8 initialStateKnown, VulkanAllocator& allocator)
     : RefCounter<GraphicsResource>(context.cpuScheduler)
     , m_desc(creationDesc)
     , m_creationDesc(creationDesc)
@@ -178,7 +178,7 @@ Expected<BufferHandle> Device::createBuffer(const BufferDesc& d){
     bufferInfo.queueFamilyIndexCount = sharingInfo.familyIndexCount;
     bufferInfo.pQueueFamilyIndices = sharingInfo.data();
 
-    BufferHandle buffer(NewArenaObject<Buffer>(m_context.objectArena, m_context, m_allocator, d, bufferInfo, true), BufferHandle::deleter_type(&m_context.objectArena), s_AdoptRef);
+    BufferHandle buffer(NewArenaObject<Buffer>(m_context.objectArena, m_context, d, bufferInfo, true, m_allocator), BufferHandle::deleter_type(&m_context.objectArena), s_AdoptRef);
     if(!buffer)
         return MakeUnexpected(Failure{});
 
@@ -216,7 +216,7 @@ Expected<BufferHandle> Device::createBuffer(const BufferDesc& d){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CommandList::validateWriteBufferDestination(Buffer& buffer, const u64 destOffsetBytes, const u64 dataSize, ResourceStates::Mask& outPermanentState){
+b8 CommandList::validateWriteBufferDestination(const u64 destOffsetBytes, const u64 dataSize, Buffer& buffer, ResourceStates::Mask& outPermanentState){
     outPermanentState = ResourceStates::Unknown;
     const BufferDesc& desc = buffer.m_creationDesc;
     if(!VulkanDetail::IsBufferRangeInBounds(desc, destOffsetBytes, dataSize)){
@@ -271,7 +271,7 @@ b8 CommandList::tryWriteBuffer(Buffer& buffer, const void* data, usize dataSize,
     }
 
     ResourceStates::Mask permanentState = ResourceStates::Unknown;
-    if(!validateWriteBufferDestination(buffer, destOffsetBytes, static_cast<u64>(dataSize), permanentState))
+    if(!validateWriteBufferDestination(destOffsetBytes, static_cast<u64>(dataSize), buffer, permanentState))
         return false;
 
     const auto staging = prepareUploadStaging(data, dataSize, FOUNDATION_TEXT("writeBuffer"), 4u);
@@ -314,7 +314,7 @@ b8 CommandList::tryCopyBufferFromStaging(Buffer& buffer, const GpuUploadStagingS
     }
 
     ResourceStates::Mask permanentState = ResourceStates::Unknown;
-    if(!validateWriteBufferDestination(buffer, destOffsetBytes, slice.sizeBytes, permanentState))
+    if(!validateWriteBufferDestination(destOffsetBytes, slice.sizeBytes, buffer, permanentState))
         return false;
 
     if(!retainGraphUploadStagingLease(*slice.lease)){
@@ -361,7 +361,7 @@ void CommandList::clearBufferUInt(Buffer& buffer, u32 clearValue){
     retainResource(&buffer);
 }
 
-void CommandList::copyBuffer(Buffer& dest, u64 destOffsetBytes, Buffer& src, u64 srcOffsetBytes, u64 dataSizeBytes){
+void CommandList::copyBuffer(Buffer& dest, Buffer& src, u64 destOffsetBytes, u64 srcOffsetBytes, u64 dataSizeBytes){
     if(dataSizeBytes == 0)
         return;
 
@@ -426,7 +426,7 @@ void CommandList::copyBuffer(Buffer& dest, u64 destOffsetBytes, Buffer& src, u64
 Expected<BufferSuballocation> CommandList::prepareUploadStaging(const usize dataSize, TStringView operationName, const u32 alignment){
     UploadManager& uploadMgr = m_device.m_uploadManager;
 
-    const auto staging = uploadMgr.suballocateBuffer(static_cast<u64>(dataSize), m_currentCmdBuf.get(), m_nativeRecordingID, m_creationDesc.physicalQueue, alignment);
+    const auto staging = uploadMgr.suballocateBuffer(m_currentCmdBuf.get(), static_cast<u64>(dataSize), m_nativeRecordingID, m_creationDesc.physicalQueue, alignment);
     if(!staging){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to suballocate staging buffer for {}"), operationName);
         FOUNDATION_ASSERT_MSG(false, FOUNDATION_TEXT("Vulkan: Failed to suballocate staging buffer"));

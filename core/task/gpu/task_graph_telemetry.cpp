@@ -179,14 +179,15 @@ b8 GpuTaskGraphQueueAssignmentTelemetryTracker::updateForFrameGraph(
 }
 
 b8 GpuTaskGraphDeclarationReadView::appendAcceptedFrameGraphTelemetry(
-    const GpuTaskGraphAnalysis& analysis, Telemetry::FrameGraphBuilder& builder, const GpuTaskGraphQueueAssignments& assignments,
-    const GpuCompiledGraph::ReadView& compiledPlan, const GpuTaskGraphQueueAssignmentTelemetryTracker& telemetry
+    const GpuTaskGraphAnalysis& analysis, const GpuTaskGraphQueueAssignments& assignments,
+    const GpuCompiledGraph::ReadView& compiledPlan, const GpuTaskGraphQueueAssignmentTelemetryTracker& telemetry,
+    Telemetry::FrameGraphBuilder& builder
 )const{
     const GpuTaskGraphTelemetryOptions options{ &assignments, &compiledPlan, &telemetry };
-    return appendFrameGraphTelemetry(analysis, builder.scratchArena(), builder, options);
+    return appendFrameGraphTelemetry(builder.scratchArena(), builder, analysis, options);
 }
 
-b8 GpuTaskGraphDeclarationReadView::appendFrameGraphTelemetry(const GpuTaskGraphAnalysis& analysis, Alloc::ScratchArena& scratchArena, Telemetry::FrameGraphBuilder& builder, const GpuTaskGraphTelemetryOptions& options)const{
+b8 GpuTaskGraphDeclarationReadView::appendFrameGraphTelemetry(Alloc::ScratchArena& scratchArena, Telemetry::FrameGraphBuilder& builder, const GpuTaskGraphAnalysis& analysis, const GpuTaskGraphTelemetryOptions& options)const{
     if(!m_graph)
         return false;
 

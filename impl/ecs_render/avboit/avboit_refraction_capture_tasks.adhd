@@ -54,7 +54,6 @@ class RefractionCaptureDrawItems{
 }
 
 b8 RecordRefractionCaptureDraw(
-    mut RendererMaterialSystem materialSystem,
     in AvboitFrameTargets avboitTargets,
     in MeshFrameBindingSnapshot frameBindings,
     in CsgGraphResourceSnapshot csgResources,
@@ -65,6 +64,7 @@ b8 RecordRefractionCaptureDraw(
     in RenderPath renderPath,
     in b8 generate,
     in b8 conservativeGeometryScissor,
+    mut RendererMaterialSystem materialSystem,
     mut CommandList commandList
 ){
     const RefractionCaptureValidationPolicy validationPolicy();
@@ -204,13 +204,13 @@ b8 AppendRefractionCaptureUpload(
 }
 
 b8 AppendRefractionCaptureCsg(
-    mut GpuTaskGraph graph,
-    mut GpuTaskId dependency,
-    mut RendererCsgSystem csgSystem,
     in DeferredFrameTargets targets,
     in CsgFrameGpuDataView frame,
     in CsgGraphResourceSnapshot csgResources,
     in MeshFrameBindingSnapshot frameBindings,
+    mut GpuTaskGraph graph,
+    mut GpuTaskId dependency,
+    mut RendererCsgSystem csgSystem,
     mut Vector<GpuTaskResourceUse> uses
 ){
     uses.reserve(s_RefractionCaptureCsgUseCapacity);
@@ -308,7 +308,7 @@ Expected<GpuTaskId> DeclareRefractionCaptureCaps(
     mut RendererCsgSystem csgSystemRef = csgSystem;
     in DeferredFrameTargets targetsRef = targets;
     const CsgGraphResourceSnapshot csgResourcesCopy = csgResources;
-    GpuGraphGraphicsPass capPass(graph, desc, csgSystem.graphics(), csgSystem.graphicsPipelineCache());
+    GpuGraphGraphicsPass capPass(desc, graph, csgSystem.graphics(), csgSystem.graphicsPipelineCache());
     capPass.endRenderPassBeforeLaunch();
     capPass.endRenderPassAfterLaunch();
     return capPass.submitBatch(
@@ -322,9 +322,6 @@ Expected<GpuTaskId> DeclareRefractionCaptureCaps(
 }
 
 Expected<GpuTaskId> DeclareAvboitRefractionCapture(
-    mut GpuTaskGraph graph,
-    mut RendererMaterialSystem materialSystem,
-    mut RendererCsgSystem csgSystem,
     in CsgFrameState csgFrameState,
     in CsgGraphResourceSnapshot csgResources,
     in MeshFrameBindingSnapshot frameBindings,
@@ -332,6 +329,9 @@ Expected<GpuTaskId> DeclareAvboitRefractionCapture(
     in GpuTaskId initialDependency,
     in b8 enabled,
     in Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> instanceTransformPatchContributor,
+    mut GpuTaskGraph graph,
+    mut RendererMaterialSystem materialSystem,
+    mut RendererCsgSystem csgSystem,
     mut DeferredFrameTargets targets,
     mut ObjectGeometryCacheGraph objectGeometry,
     mut AvboitGeneratedGeometryReuse generatedGeometry,
@@ -433,7 +433,7 @@ Expected<GpuTaskId> DeclareAvboitRefractionCapture(
     commonUses.push_back(ReadUse(slots, ResourceStates::ConstantBuffer));
 
     Vector<GpuTaskResourceUse> csgUses;
-    if(hasCsg && !AppendRefractionCaptureCsg(graph, dependency, csgSystem, targets, csgFrameData, csgResources, frameBindings, csgUses))
+    if(hasCsg && !AppendRefractionCaptureCsg(targets, csgFrameData, csgResources, frameBindings, graph, dependency, csgSystem, csgUses))
         return MakeUnexpected(Failure());
     if(!AppendInstanceTransformPatch(instanceTransformPatchContributor, instanceSpan, materialInstances, frameBindings, Name("render.avboit.refraction_capture.physics_patch"), graph, dependency))
         return MakeUnexpected(Failure());
@@ -443,9 +443,9 @@ Expected<GpuTaskId> DeclareAvboitRefractionCapture(
         uploadedStreams.markCsgUploaded(refractionFbInfo.width, refractionFbInfo.height, CsgFrameGpuDataView(csgFrameData));
     }
 
-    if(!objectGeometry.prepare(drawItems.regular.indexedDrawItems, frameBindings, dependency, commonUses, GraphicsPrefixTimingTicket(), Optional<in GraphicsPrefixTimingTicket>()))
+    if(!objectGeometry.prepare(drawItems.regular.indexedDrawItems, frameBindings, GraphicsPrefixTimingTicket(), Optional<in GraphicsPrefixTimingTicket>(), dependency, commonUses))
         return MakeUnexpected(Failure());
-    if(!objectGeometry.prepare(drawItems.csg.indexedDrawItems, frameBindings, dependency, commonUses, GraphicsPrefixTimingTicket(), Optional<in GraphicsPrefixTimingTicket>()))
+    if(!objectGeometry.prepare(drawItems.csg.indexedDrawItems, frameBindings, GraphicsPrefixTimingTicket(), Optional<in GraphicsPrefixTimingTicket>(), dependency, commonUses))
         return MakeUnexpected(Failure());
 
     in DeferredFrameTargets targetsRef = targets;
@@ -501,11 +501,10 @@ Expected<GpuTaskId> DeclareAvboitRefractionCapture(
         const CsgGraphResourceSnapshot csgResourcesCopy = csgResourcesRef;
         Expected<GpuTaskId> drawTask = MakeUnexpected(Failure());
         if(generate){
-            GpuGraphComputePass computeDrawPass(graph, desc, materialSystem.graphics(), materialSystem.kernelPipelineCache());
+            GpuGraphComputePass computeDrawPass(desc, graph, materialSystem.graphics(), materialSystem.kernelPipelineCache());
             drawTask = computeDrawPass.submitBatch(
                 lambda[mut materialSystem, in targetsRef, in frameBindingsCopy, in csgResourcesCopy, in drawItemsShared, in instanceCount, in materialTypedByteCount, in csg, in renderPath, in generate, in conservativeGeometryScissor](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
                     return RecordRefractionCaptureDraw(
-                        materialSystem,
                         targetsRef.avboit,
                         frameBindingsCopy,
                         csgResourcesCopy,
@@ -516,16 +515,16 @@ Expected<GpuTaskId> DeclareAvboitRefractionCapture(
                         renderPath,
                         generate,
                         conservativeGeometryScissor,
+                        materialSystem,
                         cmdCtx.commandList()
                     );
                 });
         }
         else{
-            GpuGraphGraphicsPass graphicsDrawPass(graph, desc, materialSystem.graphics(), materialSystem.graphicsPipelineCache());
+            GpuGraphGraphicsPass graphicsDrawPass(desc, graph, materialSystem.graphics(), materialSystem.graphicsPipelineCache());
             drawTask = graphicsDrawPass.submitBatch(
                 lambda[mut materialSystem, in targetsRef, in frameBindingsCopy, in csgResourcesCopy, in drawItemsShared, in instanceCount, in materialTypedByteCount, in csg, in renderPath, in generate, in conservativeGeometryScissor](mut GpuGraphicsCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
                     return RecordRefractionCaptureDraw(
-                        materialSystem,
                         targetsRef.avboit,
                         frameBindingsCopy,
                         csgResourcesCopy,
@@ -536,6 +535,7 @@ Expected<GpuTaskId> DeclareAvboitRefractionCapture(
                         renderPath,
                         generate,
                         conservativeGeometryScissor,
+                        materialSystem,
                         cmdCtx.commandList()
                     );
                 });

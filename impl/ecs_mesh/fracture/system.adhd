@@ -321,13 +321,13 @@ class FractureMeshSystem : IRenderPass, IRuntimeMeshProvider{
         this.retireGpuBuffers(entry.gpu);
         const Name baseName = this.resolveEntityBaseName(entity);
         if(!CreateRuntimeMeshDynamicGpuBuffers(
-            this.m_graphics,
             entity.id,
             baseName,
             "fracture_chunk_mesh",
             false,
             ResourceQueueSharing::GraphicsAndAsyncCompute,
             entry.cpu.asUploadView(),
+            this.m_graphics,
             entry.gpu
         )){
             entry.gpu.reset();
@@ -409,10 +409,10 @@ class FractureMeshSystem : IRenderPass, IRuntimeMeshProvider{
                     this.m_frameSynced = false;
                 });
             if(!DeclareRuntimeMeshDynamicTopologyUploads(
-                graph,
                 it.value().gpu,
                 it.value().cpu.asUploadView(),
                 hooks,
+                graph,
                 this.m_uploadTasksScratch
             ))
                 return MakeUnexpected(Failure());

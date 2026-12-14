@@ -68,7 +68,7 @@ class OpaqueUploadChainBuilder : NoCopy{
                 assert(instanceData.size() == inputs.materialTypedRanges.value().size());
                 ValidateMaterialTypedUploadRanges(inputs.materialTypedRanges.value(), inputs.materialTypedBytes);
             }
-            if(!DeclareOpaqueMaterialUploads(this.m_graph, instanceData, inputs.materialTypedBytes, inputs.materialInstances, inputs.materialTyped, dependency))
+            if(!DeclareOpaqueMaterialUploads(instanceData, inputs.materialTypedBytes, inputs.materialInstances, inputs.materialTyped, this.m_graph, dependency))
                 return MakeUnexpected(Failure());
             result.materialDrawBuffersUploaded = true;
         }
@@ -85,7 +85,7 @@ class OpaqueUploadChainBuilder : NoCopy{
             const auto state = this.m_csgSystem.prepareCsgIntervalSampleStateData(inputs.targets, inputs.csgFrameData, inputs.csgResources, inputs.frameBindings);
             if(!state.has_value())
                 return MakeUnexpected(Failure());
-            if(!DeclareOpaqueCsgUploads(this.m_graph, inputs.csgFrameData, clip.value(), state.value(), inputs.csgReceiverRanges, inputs.csgCutters, inputs.csgClipContextSlots, inputs.csgIntervalSampleState, dependency))
+            if(!DeclareOpaqueCsgUploads(inputs.csgFrameData, clip.value(), state.value(), inputs.csgReceiverRanges, inputs.csgCutters, inputs.csgClipContextSlots, inputs.csgIntervalSampleState, this.m_graph, dependency))
                 return MakeUnexpected(Failure());
             result.csgFrameBuffersUploaded = true;
         }
@@ -108,17 +108,16 @@ class OpaqueUploadChainBuilder : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 DeclareOpaqueMaterialUploads(mut GpuTaskGraph graph, in Span<NwbMeshInstanceData> instances, in Span<u8> bytes, in GpuGraphResourceId instanceBuffer, in GpuGraphResourceId typedBuffer, mut GpuTaskId dependency){
+b8 DeclareOpaqueMaterialUploads(in Span<NwbMeshInstanceData> instances, in Span<u8> bytes, in GpuGraphResourceId instanceBuffer, in GpuGraphResourceId typedBuffer, mut GpuTaskGraph graph, mut GpuTaskId dependency){
     const auto instanceBlob = graph.copyUploadElements<NwbMeshInstanceData>(instances);
     const auto typedBlob = graph.copyUploadBytes<u32>(bytes);
     if(!instanceBlob.has_value() || !typedBlob.has_value())
         return false;
-    return AppendImmutableBufferUpload(graph, instanceBlob.value(), instanceBuffer, s_RenderNameRenderGraphicsPrefixMaterialInstancesUpload, "Material Instances Upload", dependency)
-        && AppendImmutableBufferUpload(graph, typedBlob.value(), typedBuffer, s_RenderNameRenderGraphicsPrefixMaterialTypedUpload, "Material Typed Upload", dependency);
+    return AppendImmutableBufferUpload(instanceBlob.value(), instanceBuffer, s_RenderNameRenderGraphicsPrefixMaterialInstancesUpload, "Material Instances Upload", graph, dependency)
+        && AppendImmutableBufferUpload(typedBlob.value(), typedBuffer, s_RenderNameRenderGraphicsPrefixMaterialTypedUpload, "Material Typed Upload", graph, dependency);
 }
 
 b8 DeclareOpaqueCsgUploads(
-    mut GpuTaskGraph graph,
     in CsgFrameGpuDataView frame,
     in CsgClipContextSlots clipSlots,
     in CsgIntervalSampleStateGpuData intervalState,
@@ -126,6 +125,7 @@ b8 DeclareOpaqueCsgUploads(
     in GpuGraphResourceId cutters,
     in GpuGraphResourceId slots,
     in GpuGraphResourceId samples,
+    mut GpuTaskGraph graph,
     mut GpuTaskId dependency
 ){
     const auto receiverBlob = graph.copyUploadElements<NwbCsgReceiverRange>(frame.receiverRanges);
@@ -134,10 +134,10 @@ b8 DeclareOpaqueCsgUploads(
     const auto intervalBlob = graph.copyUploadValue(intervalState);
     if(!receiverBlob.has_value() || !cutterBlob.has_value() || !clipBlob.has_value() || !intervalBlob.has_value())
         return false;
-    return AppendImmutableBufferUpload(graph, receiverBlob.value(), receivers, s_RenderNameRenderGraphicsPrefixCsgReceiverRangesUpload, "CSG Receiver Ranges Upload", dependency)
-        && AppendImmutableBufferUpload(graph, cutterBlob.value(), cutters, s_RenderNameRenderGraphicsPrefixCsgCuttersUpload, "CSG Cutters Upload", dependency)
-        && AppendImmutableBufferUpload(graph, clipBlob.value(), slots, s_RenderNameRenderGraphicsPrefixCsgClipContextSlotsUpload, "CSG Clip Context Slots Upload", dependency)
-        && AppendImmutableBufferUpload(graph, intervalBlob.value(), samples, s_RenderNameRenderGraphicsPrefixCsgIntervalSampleStateUpload, "CSG Interval Sample State Upload", dependency);
+    return AppendImmutableBufferUpload(receiverBlob.value(), receivers, s_RenderNameRenderGraphicsPrefixCsgReceiverRangesUpload, "CSG Receiver Ranges Upload", graph, dependency)
+        && AppendImmutableBufferUpload(cutterBlob.value(), cutters, s_RenderNameRenderGraphicsPrefixCsgCuttersUpload, "CSG Cutters Upload", graph, dependency)
+        && AppendImmutableBufferUpload(clipBlob.value(), slots, s_RenderNameRenderGraphicsPrefixCsgClipContextSlotsUpload, "CSG Clip Context Slots Upload", graph, dependency)
+        && AppendImmutableBufferUpload(intervalBlob.value(), samples, s_RenderNameRenderGraphicsPrefixCsgIntervalSampleStateUpload, "CSG Interval Sample State Upload", graph, dependency);
 }
 
 b8 ValidateAddressableUploadElementCount(in usize count, in usize elementStride){

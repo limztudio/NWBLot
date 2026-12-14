@@ -55,7 +55,7 @@ b8 ReadPhysicsWorldSnapshotPayloadWithSpansFiltered(
         return false;
 
     if((skipPoolMask & 1u) != 0u){
-        if(!SnapTrySkipSectionBytes(r, prov.hullPoolBytes, outSpans.hullPoolStart, outSpans.hullPoolEnd))
+        if(!SnapTrySkipSectionBytes(prov.hullPoolBytes, r, outSpans.hullPoolStart, outSpans.hullPoolEnd))
             return false;
     }
     else{
@@ -66,7 +66,7 @@ b8 ReadPhysicsWorldSnapshotPayloadWithSpansFiltered(
     }
 
     if((skipPoolMask & 2u) != 0u){
-        if(!SnapTrySkipSectionBytes(r, prov.meshPoolBytes, outSpans.meshPoolStart, outSpans.meshPoolEnd))
+        if(!SnapTrySkipSectionBytes(prov.meshPoolBytes, r, outSpans.meshPoolStart, outSpans.meshPoolEnd))
             return false;
     }
     else{
@@ -77,7 +77,7 @@ b8 ReadPhysicsWorldSnapshotPayloadWithSpansFiltered(
     }
 
     if((skipPoolMask & 4u) != 0u){
-        if(!SnapTrySkipSectionBytes(r, prov.heightfieldPoolBytes, outSpans.heightfieldPoolStart, outSpans.heightfieldPoolEnd))
+        if(!SnapTrySkipSectionBytes(prov.heightfieldPoolBytes, r, outSpans.heightfieldPoolStart, outSpans.heightfieldPoolEnd))
             return false;
     }
     else{
@@ -88,7 +88,7 @@ b8 ReadPhysicsWorldSnapshotPayloadWithSpansFiltered(
     }
 
     if((skipPoolMask & 8u) != 0u){
-        if(!SnapTrySkipSectionBytes(r, prov.compoundPoolBytes, outSpans.compoundPoolStart, outSpans.compoundPoolEnd))
+        if(!SnapTrySkipSectionBytes(prov.compoundPoolBytes, r, outSpans.compoundPoolStart, outSpans.compoundPoolEnd))
             return false;
     }
     else{
@@ -99,7 +99,7 @@ b8 ReadPhysicsWorldSnapshotPayloadWithSpansFiltered(
     }
 
     if((skipPoolMask & 16u) != 0u){
-        if(!SnapTrySkipSectionBytes(r, prov.scaledPoolBytes, outSpans.scaledPoolStart, outSpans.scaledPoolEnd))
+        if(!SnapTrySkipSectionBytes(prov.scaledPoolBytes, r, outSpans.scaledPoolStart, outSpans.scaledPoolEnd))
             return false;
     }
     else{
@@ -110,7 +110,7 @@ b8 ReadPhysicsWorldSnapshotPayloadWithSpansFiltered(
     }
 
     if((skipPoolMask & 32u) != 0u){
-        if(!SnapTrySkipSectionBytes(r, prov.chainPoolBytes, outSpans.chainPoolStart, outSpans.chainPoolEnd))
+        if(!SnapTrySkipSectionBytes(prov.chainPoolBytes, r, outSpans.chainPoolStart, outSpans.chainPoolEnd))
             return false;
     }
     else{
@@ -121,7 +121,7 @@ b8 ReadPhysicsWorldSnapshotPayloadWithSpansFiltered(
     }
 
     if((skipPoolMask & 64u) != 0u){
-        if(!SnapTrySkipSectionBytes(r, prov.sdfPoolBytes, outSpans.sdfPoolStart, outSpans.sdfPoolEnd))
+        if(!SnapTrySkipSectionBytes(prov.sdfPoolBytes, r, outSpans.sdfPoolStart, outSpans.sdfPoolEnd))
             return false;
     }
     else{
@@ -209,7 +209,7 @@ b8 ReadPhysicsWorldSnapshotPayloadWithSpansFiltered(
     outSpans.ignoredPairsEnd = r.cursor;
 
     outSpans.extraManifoldsStart = r.cursor;
-    if(!SnapReadExtraManifolds(bytes, r, contactCount, tmp))
+    if(!SnapReadExtraManifolds(bytes, contactCount, r, tmp))
         return false;
     outSpans.extraManifoldsEnd = r.cursor;
 

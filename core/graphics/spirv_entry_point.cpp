@@ -185,7 +185,6 @@ struct StorageAccess{
     }
 
     [[nodiscard]] SpirvShaderFeatures normalize(const Span<u32> words)const noexcept{
-        // Slang can request uniform access for storage buffers. Any Uniform pointer or variable keeps the original requirements.
         const b8 storageOnly = !hasUniform && hasStoragePointer && hasStorageVariable;
         SpirvShaderFeatures required;
         for(usize i = s_SpirvHeaderWords + 1u; i < capabilityEnd; i += 2u){

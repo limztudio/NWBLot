@@ -1106,7 +1106,7 @@ class VehicleController{
         mut VectorSingle outChassisFwd,
         mut VectorSingle outChassisSide
     );
-    private b8 beginVehicleStepFrame(mut PhysicsWorld world, in f32 dt, mut usize outWheelCount, mut Transform3D outInitChassisXf);
+    private b8 beginVehicleStepFrame(in f32 dt, mut PhysicsWorld world, mut usize outWheelCount, mut Transform3D outInitChassisXf);
     private void castWheels(
         in PhysicsWorld world,
         in usize wheelCount
@@ -1122,7 +1122,7 @@ class VehicleController{
     public void step(mut PhysicsWorld world, in VehicleInput input, in f32 dt){
         usize wheelCount = 0u;
         Transform3D initChassisXf;
-        if(!this.beginVehicleStepFrame(world, dt, wheelCount, initChassisXf))
+        if(!this.beginVehicleStepFrame(dt, world, wheelCount, initChassisXf))
             return;
         this.stepCoreLoop(input, dt, wheelCount, initChassisXf, world);
     }

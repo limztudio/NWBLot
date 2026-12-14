@@ -525,7 +525,7 @@ void BeginPaintBuilderRecordingCached(
     outRecording = true;
 }
 
-void RadixSortPaintCommands(mut Vector<DrawCommand> inOutCommands, in u64 orDiff, mut Vector<DrawCommand> scratch){
+void RadixSortPaintCommands(in u64 orDiff, mut Vector<DrawCommand> inOutCommands, mut Vector<DrawCommand> scratch){
     const usize count = inOutCommands.size();
     scratch.resize(count);
     b8 inScratch = false;
@@ -608,7 +608,7 @@ void FinalizePaintBuilderRecording(
                 if(count <= 32u || !firstIndexMonotonic)
                     SortSequence<DrawCommand>(inOutCommands, IsPaintDrawCommandBefore);
                 else
-                    RadixSortPaintCommands(inOutCommands, orDiff, sortScratch);
+                    RadixSortPaintCommands(orDiff, inOutCommands, sortScratch);
             }
         }
     }

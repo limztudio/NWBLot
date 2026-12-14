@@ -172,10 +172,10 @@ struct LiteralPoolKey{
 };
 
 [[nodiscard]] bool TryBuildLiteralCandidate(
-    llvm::GlobalVariable *GV,
     const llvm::DataLayout &DL,
     const bool TargetIsLittleEndian,
     const bool HostIsLittleEndian,
+    llvm::GlobalVariable *GV,
     LiteralCandidate &OutCandidate
 ){
     auto *ArrayTy = llvm::dyn_cast<llvm::ArrayType>(GV->getValueType());
@@ -356,7 +356,7 @@ public:
                 continue;
 
             LiteralCandidate Candidate;
-            if(!TryBuildLiteralCandidate(GV, DL, TargetIsLittleEndian, HostIsLittleEndian, Candidate))
+            if(!TryBuildLiteralCandidate(DL, TargetIsLittleEndian, HostIsLittleEndian, GV, Candidate))
                 continue;
 
             LiteralPoolKey Key{ Candidate.Raw, Candidate.Width, Candidate.Alignment };

@@ -87,9 +87,9 @@ b8 ResolveEcsSubsystemWorldPoseCached(
 
 BodyId ResolveEntityOwnPhysicsBody(
     in EntityID entity,
-    mut World world,
     in HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords,
-    in PhysicsWorld physicsWorld
+    in PhysicsWorld physicsWorld,
+    mut World world
 ){
     const Optional<mut RigidBodyComponent> rbOpt = world.borrowComponent<RigidBodyComponent>(entity);
     if(rbOpt.has_value()){

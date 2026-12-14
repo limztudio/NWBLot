@@ -559,9 +559,9 @@ void PrepareForceFieldEnvironmentCandidatesWithGravStamps(
     in f32 invDt,
     in Aabb3D queryBox,
     in b8 useBroadphase,
+    in u32 gravEpoch,
     mut PhysicsWorld world,
     mut Vector<u32> gravStamps,
-    in u32 gravEpoch,
     mut usize outWorkCount
 ){
     outWorkCount = 0u;
@@ -866,14 +866,14 @@ void AppendPrecomputedWokenSamples(in Vector<FluidCandidateSample> wokenSamples,
 }
 
 void PrepareFluidStepCandidates(
-    mut PhysicsWorld world,
-    mut FluidVolume fluid,
     in u32 fluidIndex,
     in VectorSingle surfNorm,
     in f32 timeSec,
     in f32 invDt,
     in b8 useSubBudget,
     in Span<f32> prevClaimedSpan,
+    mut PhysicsWorld world,
+    mut FluidVolume fluid,
     mut FluidReconcileScratch reconcileScratch,
     mut VectorSingle outWaveT1,
     mut VectorSingle outWaveT2,
@@ -925,13 +925,13 @@ void FinalizeFluidStepSamplesAndEvents(
 }
 
 void StepFluidVolumeWithEventsBudget(
-    mut PhysicsWorld world,
-    mut FluidVolume fluid,
     in u32 fluidIndex,
     in f32 timeSec,
     in f32 dt,
     in f32 splashThreshold,
     in b8 useSubBudget,
+    mut PhysicsWorld world,
+    mut FluidVolume fluid,
     mut Vector<f32> ioBodyClaimedSubmersion,
     mut Vector<u32> ioBodyClaimedDirtyIndices,
     mut Vector<FluidCandidateSample> scratchSamples,
@@ -960,7 +960,7 @@ void StepFluidVolumeWithEventsBudget(
     b8 trustCache = false;
     b8 useBroadphase = false;
     usize workCount = 0u;
-    PrepareFluidStepCandidates(world, fluid, fluidIndex, surfNorm, timeSec, invDt, useSubBudget, prevClaimedSpan, reconcileScratch, waveT1, waveT2, grav, trustCache, useBroadphase, workCount);
+    PrepareFluidStepCandidates(fluidIndex, surfNorm, timeSec, invDt, useSubBudget, prevClaimedSpan, world, fluid, reconcileScratch, waveT1, waveT2, grav, trustCache, useBroadphase, workCount);
 
     scratchSamples.clear();
     if(world.isCpuParallelEnabled() && workCount >= s_BuoyancyParallelThreshold){
@@ -986,12 +986,12 @@ void StepFluidVolumeWithEventsBudget(
 }
 
 void StepFluidVolumeWithEvents(
-    mut PhysicsWorld world,
-    mut FluidVolume fluid,
     in u32 fluidIndex,
     in f32 timeSec,
     in f32 dt,
     in f32 splashThreshold,
+    mut PhysicsWorld world,
+    mut FluidVolume fluid,
     mut Vector<FluidCandidateSample> scratchSamples,
     mut Vector<FluidImmersionRecord> immersionState,
     mut Vector<FluidSplashEvent> outEvents,
@@ -999,7 +999,7 @@ void StepFluidVolumeWithEvents(
 ){
     Vector<f32> dummyClaimed;
     Vector<u32> dummyDirty;
-    StepFluidVolumeWithEventsBudget(world, fluid, fluidIndex, timeSec, dt, splashThreshold, false, dummyClaimed, dummyDirty, scratchSamples, immersionState, outEvents, reconcileScratch);
+    StepFluidVolumeWithEventsBudget(fluidIndex, timeSec, dt, splashThreshold, false, world, fluid, dummyClaimed, dummyDirty, scratchSamples, immersionState, outEvents, reconcileScratch);
 }
 
 Aabb3D ComputeForceFieldObbAabb(in ForceField field){
@@ -1101,9 +1101,9 @@ void ApplyForceFieldRangeWithGravStamps(
     in f32 invDt,
     in b8 useBroadphase,
     in usize workCount,
+    in u32 gravEpoch,
     mut PhysicsWorld world,
-    mut Vector<u32> gravStamps,
-    in u32 gravEpoch
+    mut Vector<u32> gravStamps
 ){
     mut SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
     const b8 trackGrav = (field.type == ForceFieldType::LocalGravityOverride);
@@ -1128,12 +1128,12 @@ void ApplyForceFieldRangeWithGravStamps(
 }
 
 void ApplyForceFieldInternal(
-    mut PhysicsWorld world,
     in ForceField field,
     in f32 timeSec,
     in f32 dt,
-    mut Vector<u32> gravStamps,
-    in u32 gravEpoch
+    in u32 gravEpoch,
+    mut PhysicsWorld world,
+    mut Vector<u32> gravStamps
 ){
     if(!field.enabled || dt <= 0.0f)
         return;
@@ -1145,7 +1145,7 @@ void ApplyForceFieldInternal(
     const b8 useBroadphase = ResolveForceFieldDirectionAndQueryBox(field, hoistedDir, queryBox);
 
     usize workCount = 0u;
-    PrepareForceFieldEnvironmentCandidatesWithGravStamps(field, hoistedDir, timeSec, invDt, queryBox, useBroadphase, world, gravStamps, gravEpoch, workCount);
+    PrepareForceFieldEnvironmentCandidatesWithGravStamps(field, hoistedDir, timeSec, invDt, queryBox, useBroadphase, gravEpoch, world, gravStamps, workCount);
     if(workCount == 0u)
         return;
 
@@ -1171,7 +1171,7 @@ void ApplyForceFieldInternal(
         return;
     }
 
-    ApplyForceFieldRangeWithGravStamps(field, hoistedDir, timeSec, invDt, useBroadphase, workCount, world, gravStamps, gravEpoch);
+    ApplyForceFieldRangeWithGravStamps(field, hoistedDir, timeSec, invDt, useBroadphase, workCount, gravEpoch, world, gravStamps);
 }
 
 u32 BumpEnvSingleFieldGravEpoch(mut PhysicsWorld world){
@@ -1192,18 +1192,17 @@ void ApplyForceField(mut PhysicsWorld world, in ForceField field, in f32 timeSec
     u32 epoch = 0u;
     if(field.type == ForceFieldType::LocalGravityOverride)
         epoch = BumpEnvSingleFieldGravEpoch(world);
-    ApplyForceFieldInternal(world, field, timeSec, dt, world.m_cpuScratch.envSingleFieldGravStamps, epoch);
+    ApplyForceFieldInternal(field, timeSec, dt, epoch, world, world.m_cpuScratch.envSingleFieldGravStamps);
 }
 
 void ApplyForceFieldEpoch(mut PhysicsWorld world, in ForceField field, in f32 timeSec, in f32 dt, in u32 gravEpoch){
     u32 effEpoch = 0u;
     if(field.type == ForceFieldType::LocalGravityOverride)
         effEpoch = gravEpoch;
-    ApplyForceFieldInternal(world, field, timeSec, dt, world.m_cpuScratch.envSingleFieldGravStamps, effEpoch);
+    ApplyForceFieldInternal(field, timeSec, dt, effEpoch, world, world.m_cpuScratch.envSingleFieldGravStamps);
 }
 
 b8 ApplyFluidVolumeToSingleBodyPrepared(
-    mut PhysicsWorld world,
     in BodyId bodyId,
     in FluidVolume fluid,
     in VectorSingle surfNorm,
@@ -1213,6 +1212,7 @@ b8 ApplyFluidVolumeToSingleBodyPrepared(
     in f32 timeSec,
     in f32 invDt,
     in b8 trustPreparedCache,
+    mut PhysicsWorld world,
     mut BuoyancySubmersionScratch scratch
 ){
     if(!fluid.enabled || invDt <= 0.0f || !world.isValidBody(bodyId))
@@ -1475,13 +1475,13 @@ class PhysicsEnvironment{
             const u32 fi = this.m_sortedFluidOrder[oi];
             this.fluids[fi].prepareEvaluationCaches();
             StepFluidVolumeWithEventsBudget(
-                world,
-                this.fluids[fi],
                 fi,
                 this.elapsedTimeSec,
                 dt,
                 this.splashImpulseThreshold,
                 useSubBudget,
+                world,
+                this.fluids[fi],
                 this.m_bodyClaimedSubmersion,
                 this.m_bodyClaimedDirtyIndices,
                 this.m_scratchSamples,
@@ -1493,7 +1493,7 @@ class PhysicsEnvironment{
         this.pruneRemovedFluidImmersions();
         this.bumpGravOverrideEpoch();
         for(usize i = 0u; i < this.forceFields.size(); ++i)
-            ApplyForceFieldInternal(world, this.forceFields[i], this.elapsedTimeSec, dt, this.m_gravOverrideStamps, this.m_gravOverrideEpoch);
+            ApplyForceFieldInternal(this.forceFields[i], this.elapsedTimeSec, dt, this.m_gravOverrideEpoch, world, this.m_gravOverrideStamps);
     }
 }
 

@@ -24,9 +24,9 @@ class ShadowReprojectMergePipeline{
         in GpuTexture2D<f32x4> geometryCurr,
         in GpuTexture2D<f32x4> geometryPrev,
         in GpuTexture2D<f32x4> worldPosition,
+        in NwbShadowReprojectMergeParams params,
         mut GpuRWTexture2DArray<f32x4> historyOut,
-        mut GpuRWTexture2DArray<f32x4> momentsOut,
-        in NwbShadowReprojectMergeParams params
+        mut GpuRWTexture2DArray<f32x4> momentsOut
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32x2u h = u32x2u(dispatchThreadID.x, dispatchThreadID.y);

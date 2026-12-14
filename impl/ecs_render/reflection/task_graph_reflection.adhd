@@ -24,8 +24,8 @@ class ReflectionGraphInputs{
     public mut b8 fallbackDispatchLogged;
 
     public ReflectionGraphInputs(
-        mut RendererRayTracingSystem raytracingSystem,
         in borrow b8 hardwarePreparationReady,
+        mut RendererRayTracingSystem raytracingSystem,
         mut b8 hardwareDispatchLogged,
         mut b8 fallbackDispatchLogged
     ){

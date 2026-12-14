@@ -42,13 +42,13 @@ void ClampAngularVelocityForBody(
 
 void IntegrateBodyVelocitiesRange(
     in Span<Body> bodies,
-    mut Span<BodySim> sims,
-    mut Span<BodyState> states,
     in VectorSingle gravity,
     in f32 h,
     in f32 maxLinearVelocity,
     in f32 defaultMaxAngSpeed,
-    in usize idx
+    in usize idx,
+    mut Span<BodySim> sims,
+    mut Span<BodyState> states
 ){
     mut BodyState state = states[idx];
     const u32 stateFlags = state.flags();
@@ -141,17 +141,17 @@ void BuildMovingKinematicSubstepTable(
 }
 
 void IntegrateFreeBodySubSteps(
-    mut PhysicsWorld world,
     in Span<Body> bodies,
-    mut Span<BodySim> sims,
-    mut Span<BodyState> states,
     in VectorSingle gravity,
     in u32 subStepCount,
     in f32 dt,
     in f32 h,
     in f32 defaultMaxAngSpeed,
     in f32 maxLinearVelocity,
-    in usize idx
+    in usize idx,
+    mut PhysicsWorld world,
+    mut Span<BodySim> sims,
+    mut Span<BodyState> states
 ){
     mut BodyState state = states[idx];
     mut BodySim sim = sims[idx];

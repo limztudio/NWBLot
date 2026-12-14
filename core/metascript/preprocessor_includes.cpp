@@ -95,11 +95,12 @@ Span<const MString> PreprocessorIncludes::includeParents(const MStringView resol
     return {it.value().data(), it.value().size()};
 }
 
-b8 PreprocessorIncludes::process(Preprocessor& owner, const MStringView rest, const u32 line, const u32 depth, const MStringView currentFileKey, MString& outProcessed){
+b8 PreprocessorIncludes::process(Preprocessor& owner, MString& outProcessed, const MStringView rest, const u32 line, const u32 depth, const MStringView currentFileKey){
     MString expandedRest(m_arena);
     MStringView effectiveRest = TrimView(rest);
     if(!effectiveRest.empty() && effectiveRest[0] != '"' && effectiveRest[0] != '<' && !owner.m_macros.empty()){
         PreprocessorMacroExpander macroExpander(m_arena, owner.m_macros, m_errors, &owner.m_macroFilter);
+        macroExpander.setOwner(&owner);
         if(!macroExpander.expand(effectiveRest, line, expandedRest))
             return false;
         effectiveRest = TrimView(MStringView(expandedRest.data(), expandedRest.size()));
@@ -200,10 +201,10 @@ b8 PreprocessorIncludes::process(Preprocessor& owner, const MStringView rest, co
 
 b8 PreprocessorIncludes::processExternalModule(
     Preprocessor& owner,
-    const MStringView modulePath,
     MString& outProcessed,
     MString& outResolvedKey,
-    b8& outFreshlyLoaded
+    b8& outFreshlyLoaded,
+    const MStringView modulePath
 ){
     outResolvedKey.clear();
     outFreshlyLoaded = false;

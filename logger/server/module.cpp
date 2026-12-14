@@ -376,7 +376,7 @@ static LRESULT CALLBACK WinProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPar
             auto& mis = *MakeNotNull(reinterpret_cast<LPMEASUREITEMSTRUCT>(lParam));
             ScopedLock lock(s_ListMutex);
             if(IsMessageIndexValid(mis.itemID))
-                LogRowPainter::Measure(hwnd, s_ListHwnd, mis, s_Store->messages[static_cast<usize>(mis.itemID)]);
+                LogRowPainter::Measure(hwnd, s_ListHwnd, s_Store->messages[static_cast<usize>(mis.itemID)], mis);
         }
         return TRUE;
 
@@ -675,7 +675,7 @@ public:
 
         const usize newCapacity = ::NextGrowingCapacity(capacity, requiredSize, s_LogServerValueModuleConnectionInitialBufferCapacity);
 
-        auto* newBuffer = static_cast<u8*>(Core::Alloc::CoreRealloc(buffer, newCapacity));
+        auto* newBuffer = static_cast<u8*>(Core::Alloc::CoreRealloc(newCapacity, buffer));
         if(!newBuffer)
             return false;
 

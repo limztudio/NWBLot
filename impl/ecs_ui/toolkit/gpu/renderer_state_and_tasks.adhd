@@ -23,10 +23,10 @@ u32 ResolveGpuPresentationMode(in b8 hdr10Active, in u32 hdr10Mode, in u32 sdrMo
 
 
 b8 EnsureGpuIndexBuffer(
-    mut Device device,
     in usize requiredCount,
     in usize initialCapacity,
     in Name debugName,
+    mut Device device,
     mut BufferHandle inOutBuffer,
     mut usize inOutCapacity
 ){
@@ -51,12 +51,12 @@ b8 EnsureGpuIndexBuffer(
 
 
 b8 EnsureTypedUiBuffer<T>(
-    mut Device device,
     in SharedPool versions,
-    mut GraphicsRuntime graphics,
     in usize requiredCount,
     in usize initialCapacity,
     in Name debugName,
+    mut Device device,
+    mut GraphicsRuntime graphics,
     mut GpuVersion<GpuTypedBufferVersion<T>> target
 ){
     if(requiredCount == 0u)
@@ -97,16 +97,16 @@ b8 GpuRendererState::prepareBuffers(mut GpuFrameSlot slot, in DrawSnapshot snaps
         if(!IsValidGpuSnapshotBufferCounts(vertexCount, indexCount, size_of<Vertex>(), size_of<u32>()))
             return false;
         if(
-            !EnsureTypedUiBuffer<Vertex>(device, this.m_versions, this.m_graphics, vertexCount, s_GpuInitialVertexCapacity, s_GpuVertexBufferName, slot.vertices)
-            || !EnsureGpuIndexBuffer(device, indexCount, s_GpuInitialIndexCapacity, s_GpuIndexBufferName, slot.indices, slot.indexCapacity)
+            !EnsureTypedUiBuffer<Vertex>(this.m_versions, vertexCount, s_GpuInitialVertexCapacity, s_GpuVertexBufferName, device, this.m_graphics, slot.vertices)
+            || !EnsureGpuIndexBuffer(indexCount, s_GpuInitialIndexCapacity, s_GpuIndexBufferName, device, slot.indices, slot.indexCapacity)
         )
             return false;
     }
     return
-        EnsureTypedUiBuffer<UiGradientRecord>(device, this.m_versions, this.m_graphics, snapshot.gradients().size(), s_GpuInitialEffectRecordCapacity, s_GpuGradientEffectBufferName, slot.effectBuffers.gradients)
-        && EnsureTypedUiBuffer<UiDropShadowRecord>(device, this.m_versions, this.m_graphics, snapshot.dropShadows().size(), s_GpuInitialEffectRecordCapacity, s_GpuDropShadowEffectBufferName, slot.effectBuffers.dropShadows)
-        && EnsureTypedUiBuffer<UiAnalyticClipRecord>(device, this.m_versions, this.m_graphics, snapshot.analyticClips().size(), s_GpuInitialEffectRecordCapacity, s_GpuAnalyticClipEffectBufferName, slot.effectBuffers.analyticClips)
-        && EnsureTypedUiBuffer<UiBlurRecord>(device, this.m_versions, this.m_graphics, snapshot.blurs().size(), s_GpuInitialEffectRecordCapacity, s_GpuBlurEffectBufferName, slot.effectBuffers.blurs)
+        EnsureTypedUiBuffer<UiGradientRecord>(this.m_versions, snapshot.gradients().size(), s_GpuInitialEffectRecordCapacity, s_GpuGradientEffectBufferName, device, this.m_graphics, slot.effectBuffers.gradients)
+        && EnsureTypedUiBuffer<UiDropShadowRecord>(this.m_versions, snapshot.dropShadows().size(), s_GpuInitialEffectRecordCapacity, s_GpuDropShadowEffectBufferName, device, this.m_graphics, slot.effectBuffers.dropShadows)
+        && EnsureTypedUiBuffer<UiAnalyticClipRecord>(this.m_versions, snapshot.analyticClips().size(), s_GpuInitialEffectRecordCapacity, s_GpuAnalyticClipEffectBufferName, device, this.m_graphics, slot.effectBuffers.analyticClips)
+        && EnsureTypedUiBuffer<UiBlurRecord>(this.m_versions, snapshot.blurs().size(), s_GpuInitialEffectRecordCapacity, s_GpuBlurEffectBufferName, device, this.m_graphics, slot.effectBuffers.blurs)
     ;
 }
 
@@ -165,13 +165,13 @@ b8 GpuRendererState::prepare(in AcquiredPresentationFrame acquired){
         in Vector<PaintEffectLayer> effectLayers = this.m_pending.deref().m_snapshot.effectLayers();
         if(!effectLayers.empty()){
             if(!slot.scratchA.valid()){
-                const auto scratchAResult = CreateGpuTargetNamed(this.m_versions, this.m_graphics, this.m_width, this.m_height, s_GpuScratchATextureName);
+                const auto scratchAResult = CreateGpuTargetNamed(this.m_versions, this.m_width, this.m_height, s_GpuScratchATextureName, this.m_graphics);
                 if(!scratchAResult.has_value())
                     return false;
                 slot.scratchA = scratchAResult.value();
             }
             if(!slot.scratchB.valid()){
-                const auto scratchBResult = CreateGpuTargetNamed(this.m_versions, this.m_graphics, this.m_width, this.m_height, s_GpuScratchBTextureName);
+                const auto scratchBResult = CreateGpuTargetNamed(this.m_versions, this.m_width, this.m_height, s_GpuScratchBTextureName, this.m_graphics);
                 if(!scratchBResult.has_value())
                     return false;
                 slot.scratchB = scratchBResult.value();

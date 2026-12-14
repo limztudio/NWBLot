@@ -552,10 +552,10 @@ class PhysicsGpuDispatcherState{
     }
 
     private b8 copySlotToReadbackAndRead<T>(
-        mut Device device,
         in Name rbName,
         in u32 elementCount,
         in PhysicsGpuTypedSlot<T> slot,
+        mut Device device,
         mut GpuReadbackHandle<T> handle,
         mut Vector<T> outValues
     ){
@@ -579,7 +579,7 @@ class PhysicsGpuDispatcherState{
         const Expected<QueueSubmissionToken> token = graphics.standaloneGraph().submitStandaloneTaskGraph(
             lambda[mut this, mut device, mut handle, in srcBuf, in rbName, in taskIdentity, in elementCount, in epoch](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
                 GpuGraphResourceId srcRes;
-                if(!this.importPhysicsBufferForGraph(graph, srcBuf, "Physics readback src", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), srcRes))
+                if(!this.importPhysicsBufferForGraph(srcBuf, "Physics readback src", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), graph, srcRes))
                     return MakeUnexpected(Failure());
 
                 const Expected<Name> waitPrefixRes = BuildPhysicsIndexedName(rbName, epoch);
@@ -587,7 +587,7 @@ class PhysicsGpuDispatcherState{
                 if(waitPrefixRes.has_value())
                     waitPrefix = waitPrefixRes.value();
                 Vector<GpuExternalCompletionId> extWaits;
-                if(!this.importPhysicsExternalWaits(device, graph, waitPrefix, Span<QueueSubmissionToken>(), extWaits))
+                if(!this.importPhysicsExternalWaits(waitPrefix, Span<QueueSubmissionToken>(), device, graph, extWaits))
                     return MakeUnexpected(Failure());
 
                 GpuTaskSchedulingHint sched;
@@ -608,15 +608,15 @@ class PhysicsGpuDispatcherState{
                     handle.cancel();
                 });
                 return handle.scheduleGraphReadback(
-                    graph,
                     desc,
-                    device,
                     srcRes,
                     elementCount,
                     0u,
                     ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
                     rbName,
-                    hooks
+                    hooks,
+                    graph,
+                    device
                 );
             },
             GpuPhysicalQueueId()
@@ -633,13 +633,13 @@ class PhysicsGpuDispatcherState{
     }
 
     private b8 ensureToiDispatchBuffersAndBuildGroup(
-        mut GraphicsRuntime graphics,
-        mut Device device,
-        mut GpuDescriptorHeap heap,
         in u32 toiBodyCount,
         in u32 toiShapeCount,
         in u32 toiPairCount,
         in u32 bulletMetaCount,
+        mut GraphicsRuntime graphics,
+        mut Device device,
+        mut GpuDescriptorHeap heap,
         mut PhysicsBulletToiBufferGroup outToiBufs
     );
     public void invalidateWorldCaches();
@@ -754,15 +754,15 @@ class PhysicsGpuDispatcherState{
     private void retireSoftInstanceStorage(mut GpuDescriptorHeap heap, mut SoftBodyGpuInstanceSlot inst);
 
     private b8 ensureSoftInstanceTypedSlot<T>(
-        mut GraphicsRuntime graphics,
-        mut Device device,
-        mut GpuDescriptorHeap heap,
         in StringView prefix,
         in u64 instanceId,
         in u32 slotIdx,
-        mut u32 bufferGen,
         in QueueSubmissionToken consumerToken,
         in u32 requiredCount,
+        mut GraphicsRuntime graphics,
+        mut Device device,
+        mut GpuDescriptorHeap heap,
+        mut u32 bufferGen,
         mut PhysicsGpuTypedSlot<T> slot,
         out b8 outReallocated
     ){
@@ -791,7 +791,7 @@ class PhysicsGpuDispatcherState{
         if(uniqNameRes.has_value())
             finalName = uniqNameRes.value();
         outReallocated = true;
-        return AllocatePhysicsGpuTypedBuffer<T>(graphics, heap, finalName, newCap, false, slot);
+        return AllocatePhysicsGpuTypedBuffer<T>(finalName, newCap, false, graphics, heap, slot);
     }
 
     public void invalidateSoftBodyGpuInstance(in u64 instanceId);
@@ -828,9 +828,9 @@ class PhysicsGpuDispatcherState{
     }
 
     private b8 ensureReadbackHandle<T>(
-        mut Device device,
         in Name debugName,
         in u32 requiredCount,
+        mut Device device,
         mut GpuReadbackHandle<T> handle
     ){
         if(!this.m_retiredComputeBuffers.empty()){
@@ -864,12 +864,12 @@ class PhysicsGpuDispatcherState{
     }
 
     private b8 ensureTypedBuffer<T>(
-        mut GraphicsRuntime graphics,
-        mut Device device,
-        mut GpuDescriptorHeap heap,
         in Name debugName,
         in u32 requiredCount,
         in b8 isIndirectArgs,
+        mut GraphicsRuntime graphics,
+        mut Device device,
+        mut GpuDescriptorHeap heap,
         mut PhysicsGpuTypedSlot<T> slot
     ){
         if(!this.m_retiredComputeBuffers.empty())
@@ -886,22 +886,22 @@ class PhysicsGpuDispatcherState{
 
         const u32 newCap = Max(targetCount, slot.capacity * 2u);
         this.retireTypedSlotStorage<T>(heap, slot);
-        return AllocatePhysicsGpuTypedBuffer<T>(graphics, heap, this.nextUniqueBufferDebugName(debugName), newCap, isIndirectArgs, slot);
+        return AllocatePhysicsGpuTypedBuffer<T>(this.nextUniqueBufferDebugName(debugName), newCap, isIndirectArgs, graphics, heap, slot);
     }
 
     private b8 ensureTrackedTypedBuffer<T>(
-        mut GraphicsRuntime graphics,
-        mut Device device,
-        mut GpuDescriptorHeap heap,
         in Name debugName,
         in u32 requiredCount,
         in b8 gpuCacheValid,
+        mut GraphicsRuntime graphics,
+        mut Device device,
+        mut GpuDescriptorHeap heap,
         mut PhysicsGpuTypedSlot<T> slot,
         mut b8 outNeedsUpload
     ){
         const u32 prevCap = slot.capacity;
         const b8 prevUav = slot.hasValidUav();
-        if(!this.ensureTypedBuffer<T>(graphics, device, heap, debugName, requiredCount, false, slot))
+        if(!this.ensureTypedBuffer<T>(debugName, requiredCount, false, graphics, device, heap, slot))
             return false;
         if(!gpuCacheValid || !prevUav || slot.capacity != prevCap)
             outNeedsUpload = true;
@@ -909,11 +909,11 @@ class PhysicsGpuDispatcherState{
     }
 
     private b8 ensureAtomicBuffer<T>(
+        in Name debugName,
+        in u32 requiredCount,
         mut GraphicsRuntime graphics,
         mut Device device,
         mut GpuDescriptorHeap heap,
-        in Name debugName,
-        in u32 requiredCount,
         mut PhysicsGpuAtomicSlot<T> slot
     ){
         if(!this.m_retiredComputeBuffers.empty())
@@ -930,16 +930,16 @@ class PhysicsGpuDispatcherState{
 
         const u32 newCap = Max(targetCount, slot.capacity * 2u);
         this.retireAtomicSlotStorage<T>(heap, slot);
-        return AllocatePhysicsGpuAtomicBuffer<T>(graphics, heap, this.nextUniqueBufferDebugName(debugName), newCap, slot);
+        return AllocatePhysicsGpuAtomicBuffer<T>(this.nextUniqueBufferDebugName(debugName), newCap, graphics, heap, slot);
     }
 
     private b8 ensureRawBuffer<HandleT>(
-        mut GraphicsRuntime graphics,
-        mut Device device,
-        mut GpuDescriptorHeap heap,
         in Name debugName,
         in u32 requiredBytes,
         in b8 isReadWrite,
+        mut GraphicsRuntime graphics,
+        mut Device device,
+        mut GpuDescriptorHeap heap,
         mut PhysicsGpuRawSlot<HandleT> slot
     ){
         if(!this.m_retiredComputeBuffers.empty())
@@ -956,7 +956,7 @@ class PhysicsGpuDispatcherState{
 
         const u32 newCap = Max(targetBytes, slot.byteCapacity * 2u);
         this.retireRawSlotStorage<HandleT>(heap, slot);
-        return AllocatePhysicsGpuRawBuffer<HandleT>(graphics, heap, this.nextUniqueBufferDebugName(debugName), newCap, isReadWrite, slot);
+        return AllocatePhysicsGpuRawBuffer<HandleT>(this.nextUniqueBufferDebugName(debugName), newCap, isReadWrite, graphics, heap, slot);
     }
 
     private void recordComputeToken(in QueueSubmissionToken token);
@@ -991,7 +991,7 @@ class PhysicsGpuDispatcherState{
         }
     }
 
-    private void appendUniqueWaitToken(mut Device device, in u16 activeDevGen, in QueueSubmissionToken tok, mut Vector<QueueSubmissionToken> outTokens)const{
+    private void appendUniqueWaitToken(in u16 activeDevGen, in QueueSubmissionToken tok, mut Device device, mut Vector<QueueSubmissionToken> outTokens)const{
         if(!tok.valid() || !tok.hasPhysicalQueueIdentity() || tok.deviceGeneration != activeDevGen)
             return;
         if(device.isSubmissionTokenComplete(tok))
@@ -1007,10 +1007,10 @@ class PhysicsGpuDispatcherState{
     }
 
     private b8 importPhysicsExternalWaits(
-        mut Device device,
-        mut GpuTaskGraph graph,
         in Name prefix,
         in Span<QueueSubmissionToken> extraTokens,
+        mut Device device,
+        mut GpuTaskGraph graph,
         mut Vector<GpuExternalCompletionId> outCompletions
     ){
         outCompletions.clear();
@@ -1018,10 +1018,10 @@ class PhysicsGpuDispatcherState{
         Vector<QueueSubmissionToken> mergedTokens;
         this.collectActiveExportWaitTokens(device, mergedTokens);
         for(usize i = 0u; i < this.m_activeComputeTokens.size(); ++i)
-            this.appendUniqueWaitToken(device, activeDevGen, this.m_activeComputeTokens[i], mergedTokens);
-        this.appendUniqueWaitToken(device, activeDevGen, this.m_lastComputeToken, mergedTokens);
+            this.appendUniqueWaitToken(activeDevGen, this.m_activeComputeTokens[i], device, mergedTokens);
+        this.appendUniqueWaitToken(activeDevGen, this.m_lastComputeToken, device, mergedTokens);
         for(usize i = 0u; i < extraTokens.size(); ++i)
-            this.appendUniqueWaitToken(device, activeDevGen, extraTokens[i], mergedTokens);
+            this.appendUniqueWaitToken(activeDevGen, extraTokens[i], device, mergedTokens);
 
         for(usize wi = 0u; wi < mergedTokens.size(); ++wi){
             const Expected<Name> waitNameRes = BuildPhysicsIndexedSuffixName(prefix, ".wait_", cast<u64>(wi));
@@ -1041,25 +1041,25 @@ class PhysicsGpuDispatcherState{
     }
 
     private b8 importPhysicsBufferForGraph(
-        mut GpuTaskGraph graph,
         in BufferHandle buffer,
         in StringView label,
         in ResourceStates initialAndFinalState,
         in Optional<GpuExternalCompletionId> initialAvailability,
+        mut GpuTaskGraph graph,
         mut GpuGraphResourceId outRes
     )const;
 
     private b8 addPhysicsBufferUse<const usize Capacity>(
-        mut GpuTaskGraph graph,
         in BufferHandle buffer,
         in StringView label,
         in ResourceStates initialAndFinalState,
         in ResourceStates requiredState,
         in GpuTaskResourceAccess access,
+        mut GpuTaskGraph graph,
         mut GpuGraphResourceUseCollector<Capacity> collector
     ){
         GpuGraphResourceId resId;
-        if(!this.importPhysicsBufferForGraph(graph, buffer, label, initialAndFinalState, Optional<GpuExternalCompletionId>(), resId))
+        if(!this.importPhysicsBufferForGraph(buffer, label, initialAndFinalState, Optional<GpuExternalCompletionId>(), graph, resId))
             return false;
         return collector.add(resId, requiredState, access);
     }
@@ -1136,13 +1136,12 @@ class PhysicsGpuDispatcherState{
     private b8 executeDeferredComputeOp(in usize opIndex, mut GpuKernelCommandContext ctx)const;
     private void onDeferredFrameBatchAccepted(in QueueSubmissionToken token);
     public b8 declarePendingFrameGraphTasks(
-        mut GpuTaskGraph graph,
         in b8 isStandaloneFlush,
+        mut GpuTaskGraph graph,
         mut GpuTaskId outTerminalTask
     );
     public b8 flushPendingFrameGraphTasksStandalone();
     private b8 appendStandaloneGraphUploadBytes(
-        mut GpuTaskGraph graph,
         in BufferHandle dst,
         in Span<u8> bytes,
         in u64 dstOffsetBytes,
@@ -1151,12 +1150,12 @@ class PhysicsGpuDispatcherState{
         in u64 taskOrdinal,
         in StringView markerLabel,
         in Span<GpuExternalCompletionId> extWaits,
+        mut GpuTaskGraph graph,
         mut b8 inOutAppliedExtWaits,
         mut GpuTaskId inOutChainDep
     )const;
 
     private b8 appendStandaloneGraphUpload<T>(
-        mut GpuTaskGraph graph,
         in BufferHandle dst,
         in Span<T> data,
         in u64 dstOffsetBytes,
@@ -1165,13 +1164,13 @@ class PhysicsGpuDispatcherState{
         in u64 taskOrdinal,
         in StringView markerLabel,
         in Span<GpuExternalCompletionId> extWaits,
+        mut GpuTaskGraph graph,
         mut b8 inOutAppliedExtWaits,
         mut GpuTaskId inOutChainDep
     )const{
         if(data.empty())
             return true;
         return this.appendStandaloneGraphUploadBytes(
-            graph,
             dst,
             PodArrayBytes<T>(data),
             dstOffsetBytes,
@@ -1180,19 +1179,20 @@ class PhysicsGpuDispatcherState{
             taskOrdinal,
             markerLabel,
             extWaits,
+            graph,
             inOutAppliedExtWaits,
             inOutChainDep
         );
     }
 
     private b8 appendStandaloneGraphClear(
-        mut GpuTaskGraph graph,
         in BufferHandle dst,
         in u32 clearValue,
         in Name identityPrefix,
         in u64 taskOrdinal,
         in StringView markerLabel,
         in Span<GpuExternalCompletionId> extWaits,
+        mut GpuTaskGraph graph,
         mut b8 inOutAppliedExtWaits,
         mut GpuTaskId inOutChainDep
     )const;
@@ -2499,7 +2499,7 @@ class PhysicsGpuDispatcherState{
         ){
             mut GraphicsRuntime graphicsFb = this.m_graphics.value();
             mut Device deviceFb = graphicsFb.getDevice();
-            if(this.copySlotToReadbackAndRead<GpuPhysicsBodyOut>(deviceFb, Name("physics/gpu/body_outputs_rb"), pending.residentSyncCount, this.m_bodyOutSlot, this.m_bodyOutReadback, this.m_queryFallbackOutBodiesScratch)){
+            if(this.copySlotToReadbackAndRead<GpuPhysicsBodyOut>(Name("physics/gpu/body_outputs_rb"), pending.residentSyncCount, this.m_bodyOutSlot, deviceFb, this.m_bodyOutReadback, this.m_queryFallbackOutBodiesScratch)){
                 hasResidentFallback = true;
                     for(u32 resSlot = 0u; resSlot < pending.residentSyncCount; ++resSlot){
                         if(cast<usize>(resSlot) >= this.m_residentSlotToBodyIdScratch.size())
@@ -2753,9 +2753,9 @@ class PhysicsGpuDispatcherState{
         in b8 hitSensors,
         in Span<BodyId> ignoreBodyIds,
         in Span<ShapeId> ignoreShapeIds,
+        in u32 maxHitsPerQuery,
         mut Vector<GpuPhysicsSpatialQueryResult> outResults,
-        mut Vector<GpuPhysicsSpatialQueryResult> outMultiHits,
-        in u32 maxHitsPerQuery
+        mut Vector<GpuPhysicsSpatialQueryResult> outMultiHits
     ){
         if(queryProxies.size() != queryTransforms.size())
             return false;
@@ -2996,7 +2996,7 @@ class PhysicsGpuDispatcherState{
         mut u32 outMaxDstCount
     );
 
-    private void retireExportSlot<T>(in usize ringIdx, mut PhysicsGpuTypedSlot<T> slot, in b8 tokenBoundToUsingGraph){
+    private void retireExportSlot<T>(in usize ringIdx, in b8 tokenBoundToUsingGraph, mut PhysicsGpuTypedSlot<T> slot){
         if(!slot.hasAnyStorage())
             return;
         RetiredPhysicsGpuExportBuffer entry;
@@ -3016,14 +3016,14 @@ class PhysicsGpuDispatcherState{
     private void reclaimRetiredExportBuffers(mut Device device, mut GpuDescriptorHeap heap);
 
     private b8 ensureSuballocatedExportSlot<T>(
-        mut GraphicsRuntime graphics,
-        mut GpuDescriptorHeap heap,
         in usize ringIdx,
         in StringView baseName,
         in Name fallbackName,
         in u32 cursor,
         in u32 requiredAdditional,
         in b8 frameStartGrowOnly,
+        mut GraphicsRuntime graphics,
+        mut GpuDescriptorHeap heap,
         mut u32 slotGen,
         mut u32 outBaseOffset,
         mut PhysicsGpuTypedSlot<T> slot
@@ -3035,7 +3035,7 @@ class PhysicsGpuDispatcherState{
         const u32 targetCount = Max(cursor + requiredAdditional, Max(slot.capacity * 2u, 256u));
         const b8 tokenBound = frameStartGrowOnly || this.m_exportFrameStamp == 0u || cursor == 0u;
         if(slot.hasAnyStorage())
-            this.retireExportSlot<T>(ringIdx, slot, tokenBound);
+            this.retireExportSlot<T>(ringIdx, tokenBound, slot);
         outBaseOffset = 0u;
         this.m_exportBufferGeneration += 1u;
         slotGen = this.m_exportBufferGeneration;
@@ -3043,7 +3043,7 @@ class PhysicsGpuDispatcherState{
         Name bufName = fallbackName;
         if(bufNameRes.has_value())
             bufName = bufNameRes.value();
-        return AllocatePhysicsGpuTypedBuffer<T>(graphics, heap, bufName, targetCount, false, slot);
+        return AllocatePhysicsGpuTypedBuffer<T>(bufName, targetCount, false, graphics, heap, slot);
     }
 
     public b8 beginRenderExportFrame(in u32 estimatedBindings, in u32 estimatedPoses);
@@ -3171,11 +3171,11 @@ class PhysicsGpuDispatcherState{
     );
 
     private b8 importExportTrackerWaits(
-        mut Device device,
         in Name taskPrefix,
         in StringView suffixPrefix,
         in u16 activeDevGen,
         in Span<QueueSubmissionToken> tokens,
+        mut Device device,
         mut GpuTaskGraph graph,
         mut Vector<GpuExternalCompletionId> outWaits
     ){
@@ -3203,7 +3203,6 @@ class PhysicsGpuDispatcherState{
     }
 
     public b8 declareBatchExportRenderTransformsTasks(
-        mut GpuTaskGraph graph,
         in PhysicsWorld world,
         in Span<GpuPhysicsRenderTransformBinding> packedBindings,
         in Span<GpuPhysicsExportPose> customPoses,
@@ -3213,18 +3212,18 @@ class PhysicsGpuDispatcherState{
         in b8 allowMergeAcrossConsumerFrontier,
         in f32 interpolationAlpha,
         in GpuTaskId dependency,
+        mut GpuTaskGraph graph,
         mut GpuTaskId outTaskId
     );
     private b8 ensureResidentBodyBuffers(
+        in u32 awakeCount,
         mut PhysicsWorld world,
         mut GraphicsRuntime graphics,
         mut Device device,
         mut GpuDescriptorHeap heap,
-        in u32 awakeCount,
         mut b8 outNeedUploadInit
     );
     private usize acquireSoftTopoCacheSlot(
-        mut GpuDescriptorHeap heap,
         in u64 topoKey,
         in u64 topoVersion,
         in u32 particleCount,
@@ -3234,6 +3233,7 @@ class PhysicsGpuDispatcherState{
         in u32 surfTriCount,
         in u32 volCount,
         in u32 tetherCount,
+        mut GpuDescriptorHeap heap,
         mut b8 outHit
     );
     private usize acquireAndPopulateSoftBodyTopoSlot(
@@ -3244,30 +3244,30 @@ class PhysicsGpuDispatcherState{
     );
     public b8 stepSoftBodyGpu(
         in u64 instanceId,
-        mut SoftBody softBody,
         in PhysicsWorld world,
         in Optional<in PhysicsEnvironment> env,
         in f32 dt,
-        mut Aabb3D outWorldAabb,
-        in b8 constraintsPrevalidated
+        in b8 constraintsPrevalidated,
+        mut SoftBody softBody,
+        mut Aabb3D outWorldAabb
     );
     public b8 collideSoftBodiesGpu(
         in u64 idA,
-        mut SoftBody sbA,
         in u64 idB,
-        mut SoftBody sbB,
         in f32 friction,
-        in f32 stiffness
+        in f32 stiffness,
+        mut SoftBody sbA,
+        mut SoftBody sbB
     );
     private void packResidentBodyVolumes(in PhysicsWorld world, in u32 awakeCount);
     private b8 prepareEnvBodyTables(
         in PhysicsWorld world,
-        mut GraphicsRuntime graphics,
-        mut Device device,
-        mut GpuDescriptorHeap heap,
         in u32 awakeCount,
         in b8 needUploadInit,
         in b8 needVolumes,
+        mut GraphicsRuntime graphics,
+        mut Device device,
+        mut GpuDescriptorHeap heap,
         mut u32 outBodyFilterVec4Count,
         mut b8 outUploadFilters,
         mut b8 outUploadVols
@@ -3537,9 +3537,9 @@ class PhysicsGpuDispatcher : MoveOnly{
         in b8 hitSensors,
         in Span<BodyId> ignoreBodyIds,
         in Span<ShapeId> ignoreShapeIds,
+        in u32 maxHitsPerQuery,
         mut Vector<GpuPhysicsSpatialQueryResult> outResults,
-        mut Vector<GpuPhysicsSpatialQueryResult> outMultiHits,
-        in u32 maxHitsPerQuery
+        mut Vector<GpuPhysicsSpatialQueryResult> outMultiHits
     ){
         if(!this.ensureState())
             return false;
@@ -3551,9 +3551,9 @@ class PhysicsGpuDispatcher : MoveOnly{
             hitSensors,
             ignoreBodyIds,
             ignoreShapeIds,
+            maxHitsPerQuery,
             outResults,
-            outMultiHits,
-            maxHitsPerQuery
+            outMultiHits
         );
     }
 
@@ -3666,7 +3666,6 @@ class PhysicsGpuDispatcher : MoveOnly{
     }
 
     public b8 declareBatchExportRenderTransformsTasks(
-        mut GpuTaskGraph graph,
         in PhysicsWorld world,
         in Span<GpuPhysicsRenderTransformBinding> packedBindings,
         in Span<GpuPhysicsExportPose> customPoses,
@@ -3676,12 +3675,12 @@ class PhysicsGpuDispatcher : MoveOnly{
         in b8 allowMergeAcrossConsumerFrontier,
         in f32 interpolationAlpha,
         in GpuTaskId dependency,
+        mut GpuTaskGraph graph,
         mut GpuTaskId outTaskId
     ){
         if(!this.m_state.valid())
             return false;
         return this.m_state.deref().declareBatchExportRenderTransformsTasks(
-            graph,
             world,
             packedBindings,
             customPoses,
@@ -3691,43 +3690,44 @@ class PhysicsGpuDispatcher : MoveOnly{
             allowMergeAcrossConsumerFrontier,
             interpolationAlpha,
             dependency,
+            graph,
             outTaskId
         );
     }
 
     public b8 stepSoftBodyGpu(
         in u64 instanceId,
-        mut SoftBody softBody,
         in PhysicsWorld world,
         in Optional<in PhysicsEnvironment> env,
         in f32 dt,
-        mut Aabb3D outWorldAabb,
-        in b8 constraintsPrevalidated
+        in b8 constraintsPrevalidated,
+        mut SoftBody softBody,
+        mut Aabb3D outWorldAabb
     ){
         if(!this.m_state.valid())
             return false;
         return this.m_state.deref().stepSoftBodyGpu(
             instanceId,
-            softBody,
             world,
             env,
             dt,
-            outWorldAabb,
-            constraintsPrevalidated
+            constraintsPrevalidated,
+            softBody,
+            outWorldAabb
         );
     }
 
     public b8 collideSoftBodiesGpu(
         in u64 idA,
-        mut SoftBody sbA,
         in u64 idB,
-        mut SoftBody sbB,
         in f32 friction,
-        in f32 stiffness
+        in f32 stiffness,
+        mut SoftBody sbA,
+        mut SoftBody sbB
     ){
         if(!this.m_state.valid())
             return false;
-        return this.m_state.deref().collideSoftBodiesGpu(idA, sbA, idB, sbB, friction, stiffness);
+        return this.m_state.deref().collideSoftBodiesGpu(idA, idB, friction, stiffness, sbA, sbB);
     }
 
     public b8 tryGetSoftBodyGpuParticles(in u64 instanceId, mut PhysicsSoftBodyGpuParticlesView outView)const{
@@ -3805,7 +3805,7 @@ class PhysicsGpuDispatcher : MoveOnly{
         if(!this.m_state.valid())
             return true;
         GpuTaskId terminalTask;
-        return this.m_state.deref().declarePendingFrameGraphTasks(graph, false, terminalTask);
+        return this.m_state.deref().declarePendingFrameGraphTasks(false, graph, terminalTask);
     }
 
     public b8 flushPendingFrameGraphTasksStandalone(){

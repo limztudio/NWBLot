@@ -23,7 +23,7 @@ void CpuTaskScheduler::pushIdleWorkerLocked(const usize slotIndex, const CpuAffi
     ++m_totalIdleWorkers;
 }
 
-b8 CpuTaskScheduler::popIdleWorkerLocked(const CpuAffinity::Enum affinity, WorkerWakePlan& outPlan, const b8 countWaking)noexcept{
+b8 CpuTaskScheduler::popIdleWorkerLocked(const CpuAffinity::Enum affinity, const b8 countWaking, WorkerWakePlan& outPlan)noexcept{
     const u32 head = m_idleHead[affinity];
     if(head == s_IdleTail)
         return false;
@@ -78,13 +78,13 @@ void CpuTaskScheduler::takeWorkerWakePlanLocked(WorkerWakePlan& outPlan)noexcept
     if((remHeavy | remLight | remAny) == 0u)
         return;
 
-    while(remHeavy > 0u && m_idleCount[CpuAffinity::Performance] > 0u && popIdleWorkerLocked(CpuAffinity::Performance, outPlan, true))
+    while(remHeavy > 0u && m_idleCount[CpuAffinity::Performance] > 0u && popIdleWorkerLocked(CpuAffinity::Performance, true, outPlan))
         --remHeavy;
-    while(remLight > 0u && m_idleCount[CpuAffinity::Efficiency] > 0u && popIdleWorkerLocked(CpuAffinity::Efficiency, outPlan, true))
+    while(remLight > 0u && m_idleCount[CpuAffinity::Efficiency] > 0u && popIdleWorkerLocked(CpuAffinity::Efficiency, true, outPlan))
         --remLight;
 
     while(m_idleCount[CpuAffinity::Any] > 0u && (remHeavy | remLight | remAny) != 0u){
-        if(!popIdleWorkerLocked(CpuAffinity::Any, outPlan, true))
+        if(!popIdleWorkerLocked(CpuAffinity::Any, true, outPlan))
             break;
         if(remAny > 0u)
             --remAny;
@@ -95,23 +95,23 @@ void CpuTaskScheduler::takeWorkerWakePlanLocked(WorkerWakePlan& outPlan)noexcept
     }
 
     if(effCanRunHeavy){
-        while(remHeavy > 0u && m_idleCount[CpuAffinity::Efficiency] > 0u && popIdleWorkerLocked(CpuAffinity::Efficiency, outPlan, true))
+        while(remHeavy > 0u && m_idleCount[CpuAffinity::Efficiency] > 0u && popIdleWorkerLocked(CpuAffinity::Efficiency, true, outPlan))
             --remHeavy;
     }
     if(perfCanRunLight){
-        while(remLight > 0u && m_idleCount[CpuAffinity::Performance] > 0u && popIdleWorkerLocked(CpuAffinity::Performance, outPlan, true))
+        while(remLight > 0u && m_idleCount[CpuAffinity::Performance] > 0u && popIdleWorkerLocked(CpuAffinity::Performance, true, outPlan))
             --remLight;
     }
 
     while(remAny > 0u && m_totalIdleWorkers > 0u){
-        if(popIdleWorkerLocked(CpuAffinity::Performance, outPlan, true) || popIdleWorkerLocked(CpuAffinity::Efficiency, outPlan, true))
+        if(popIdleWorkerLocked(CpuAffinity::Performance, true, outPlan) || popIdleWorkerLocked(CpuAffinity::Efficiency, true, outPlan))
             --remAny;
         else
             break;
     }
 }
 
-void CpuTaskScheduler::takeRangeWakePlanLocked(ParallelRangeGroup& range, const u32 maxWake, WorkerWakePlan& outPlan)noexcept{
+void CpuTaskScheduler::takeRangeWakePlanLocked(const u32 maxWake, ParallelRangeGroup& range, WorkerWakePlan& outPlan)noexcept{
     if(m_totalIdleWorkers == 0u || m_stopping || range.remainingHelperClaims == 0u || maxWake == 0u)
         return;
     if(range.nextChunk.load(MemoryOrder::relaxed) >= range.chunkCount)
@@ -124,19 +124,19 @@ void CpuTaskScheduler::takeRangeWakePlanLocked(ParallelRangeGroup& range, const 
     while(budget > 0u && m_totalIdleWorkers > 0u){
         b8 woke = false;
         if(cost == CpuTaskCost::Heavy){
-            woke = popIdleWorkerLocked(CpuAffinity::Performance, outPlan, false)
-                || popIdleWorkerLocked(CpuAffinity::Any, outPlan, false)
-                || (effCanRunHeavy && popIdleWorkerLocked(CpuAffinity::Efficiency, outPlan, false));
+            woke = popIdleWorkerLocked(CpuAffinity::Performance, false, outPlan)
+                || popIdleWorkerLocked(CpuAffinity::Any, false, outPlan)
+                || (effCanRunHeavy && popIdleWorkerLocked(CpuAffinity::Efficiency, false, outPlan));
         }
         else if(cost == CpuTaskCost::Light){
-            woke = popIdleWorkerLocked(CpuAffinity::Efficiency, outPlan, false)
-                || popIdleWorkerLocked(CpuAffinity::Any, outPlan, false)
-                || (perfCanRunLight && popIdleWorkerLocked(CpuAffinity::Performance, outPlan, false));
+            woke = popIdleWorkerLocked(CpuAffinity::Efficiency, false, outPlan)
+                || popIdleWorkerLocked(CpuAffinity::Any, false, outPlan)
+                || (perfCanRunLight && popIdleWorkerLocked(CpuAffinity::Performance, false, outPlan));
         }
         else{
-            woke = popIdleWorkerLocked(CpuAffinity::Any, outPlan, false)
-                || popIdleWorkerLocked(CpuAffinity::Performance, outPlan, false)
-                || popIdleWorkerLocked(CpuAffinity::Efficiency, outPlan, false);
+            woke = popIdleWorkerLocked(CpuAffinity::Any, false, outPlan)
+                || popIdleWorkerLocked(CpuAffinity::Performance, false, outPlan)
+                || popIdleWorkerLocked(CpuAffinity::Efficiency, false, outPlan);
         }
         if(!woke)
             break;

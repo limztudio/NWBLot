@@ -62,12 +62,12 @@ class OpaqueCsgIntervalSampleComputeEmulationGraphTask{
     public b8 csgFrameBuffersUploaded = false;
 
     public OpaqueCsgIntervalSampleComputeEmulationGraphTask(
-        mut GraphicsRuntime graphics,
-        mut RendererMaterialSystem materials,
         in DeferredFrameTargets targets,
         in GraphicsPrefixTimingTicket ticket,
         in b8 meshReady,
         in b8 shadingReady,
+        mut GraphicsRuntime graphics,
+        mut RendererMaterialSystem materials,
         mut Optional<GpuTimingMeasure> timing
     ){
         this.materialSystem = materials;

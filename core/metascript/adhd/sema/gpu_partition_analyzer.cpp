@@ -496,10 +496,11 @@ private:
 
     template<typename Action>
     void visitAggregateConstructors(const TypeRef* type, Action& visitDecl)const{
-        static_cast<void>(AnyAggregateConstructor(type, m_symbols, [&](const MethodDecl& ctor){
+        if(AnyAggregateConstructor(type, m_symbols, [&](const MethodDecl& ctor){
             visitDecl(&ctor, DeclKind::Method);
             return false;
-        }));
+        })){
+        }
     }
 
     template<typename Action>
@@ -615,7 +616,6 @@ private:
                     expr.arguments.size() == 1u,
                     false,
                     m_symbols,
-                    m_arena,
                     [&](const ClassDecl* const c) -> b8{
                         if(c)
                             visitDecl(c, DeclKind::Class);
@@ -625,7 +625,8 @@ private:
                         if(m)
                             visitDecl(m, DeclKind::Method);
                         return true;
-                    }))
+                    },
+                    m_arena))
                     return;
             }
             if(expr.isGpuDispatchInterface() && expr.resolvedDispatchInterface){
@@ -1736,9 +1737,9 @@ private:
                 expr.arguments.size() == 1u,
                 true,
                 m_symbols,
-                m_arena,
                 [&](const ClassDecl* const c)noexcept -> b8{ return c != nullptr && !isShaderOnlyDeclPtr(c); },
-                [&](const MethodDecl* const m)noexcept -> b8{ return m != nullptr && !isShaderOnlyDeclPtr(m); }
+                [&](const MethodDecl* const m)noexcept -> b8{ return m != nullptr && !isShaderOnlyDeclPtr(m); },
+                m_arena
             );
         }
         if(expr.isGpuDispatchInterface()){
@@ -3761,7 +3762,7 @@ public:
             visitComputeConstants(kernel);
             visitCallableSignature(kernel, visitNeeded);
             MVector<CpuRunnerHelperSpec> helpers(m_arena);
-            if(GpuPartitionAnalyzer::SupportsCpuKernelRun(kernel, m_symbols, &helpers, params, args))
+            if(GpuPartitionAnalyzer::SupportsCpuKernelRun(kernel, m_symbols, params, args, &helpers))
                 visitCpuRunnerBodyAndHelpers(kernel, helpers);
         };
         const auto visitStageParams = [&](const ClassDecl& pipeline, const MethodDecl& method){
@@ -3799,7 +3800,7 @@ public:
                 const Span<const TemplateParamDecl> params = inst ? Span<const TemplateParamDecl>(inst->templatePipeline->templateParams) : Span<const TemplateParamDecl>{};
                 const Span<const TypeArg> args = inst ? Span<const TypeArg>(inst->templateArgs) : Span<const TypeArg>{};
                 MVector<CpuRunnerHelperSpec> helpers(m_arena);
-                if(GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(pipeline, m_symbols, &helpers, params, args)){
+                if(GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(pipeline, m_symbols, params, args, &helpers)){
                     visitCallableSignature(*compute, visitNeeded);
                     visitCpuRunnerBodyAndHelpers(*compute, helpers);
                 }
@@ -3968,18 +3969,18 @@ struct PushConstVisitFrame{
 }
 
 [[nodiscard]] b8 IsGpuPushConstantPassableTypeImpl(
+    MStringView& outError,
     const TypeRef& typeRef,
     const SymbolTable& symbols,
-    MStringView& outError,
     u32 depth,
     const PushConstVisitFrame* visitedClasses
 )noexcept;
 
 [[nodiscard]] b8 ValidateGpuHandleTypeRef(
+    MStringView& outError,
     const TypeRef& effective,
     const GpuHandleKind::Enum handleKind,
     const SymbolTable& symbols,
-    MStringView& outError,
     const PushConstVisitFrame* visitedClasses = nullptr,
     const u32 depth = 0u
 )noexcept{
@@ -4001,7 +4002,7 @@ struct PushConstVisitFrame{
             outError = "recursive GPU buffer or constant element type requires a 'Ptr<T>' for the recursive link";
             return false;
         }
-        return IsGpuPushConstantPassableTypeImpl(elemType, symbols, outError, depth, visitedClasses);
+        return IsGpuPushConstantPassableTypeImpl(outError, elemType, symbols, depth, visitedClasses);
     }
 
     if(BuiltinTypeSemantics::IsGpuHandleCpuTextureCompatible(handleKind)){
@@ -4029,12 +4030,12 @@ struct PushConstVisitFrame{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void GpuPartitionAnalyzer::Analyze(TranslationUnit& unit, const SymbolTable& symbols, MetaArena& arena){
+void GpuPartitionAnalyzer::Analyze(TranslationUnit& unit, MetaArena& arena, const SymbolTable& symbols){
     __hidden_adhd_gpu_partition::GpuAnalyzerState state(unit, symbols, arena);
     state.run();
 }
 
-void GpuPartitionAnalyzer::CollectCppIncludes(TranslationUnit& unit, const SymbolTable& symbols, MetaArena& arena){
+void GpuPartitionAnalyzer::CollectCppIncludes(TranslationUnit& unit, MetaArena& arena, const SymbolTable& symbols){
     __hidden_adhd_gpu_partition::GpuAnalyzerState state(unit, symbols, arena);
     state.populateCppIncludedAdhdFiles();
 }
@@ -4164,9 +4165,9 @@ u32 GpuPartitionAnalyzer::CountGpuHandleLeaves(
 namespace __hidden_adhd_gpu_partition{
 
 [[nodiscard]] b8 IsGpuPushConstantPassableTypeImpl(
+    MStringView& outError,
     const TypeRef& typeRef,
     const SymbolTable& symbols,
-    MStringView& outError,
     const u32 depth,
     const PushConstVisitFrame* const visitedClasses
 )noexcept{
@@ -4187,7 +4188,7 @@ namespace __hidden_adhd_gpu_partition{
     const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
     const GpuHandleKind::Enum handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
     if(handleKind != GpuHandleKind::None)
-        return ValidateGpuHandleTypeRef(effective, handleKind, symbols, outError, visitedClasses, depth);
+        return ValidateGpuHandleTypeRef(outError, effective, handleKind, symbols, visitedClasses, depth);
     if(baseName == "void" || baseName == "usize" || baseName == "isize"){
         outError = "GPU parameters cannot use 'void', 'usize', or 'isize' (use fixed-width 'u32' or 'u64')";
         return false;
@@ -4216,7 +4217,7 @@ namespace __hidden_adhd_gpu_partition{
             outError = "GPU parameter 'Array<T, N>' extent must be a compile-time constant in [1, 1024]";
             return false;
         }
-        if(!IsGpuPushConstantPassableTypeImpl(*effective.templateArgs[0].type, symbols, outError, depth + 1u, visitedClasses))
+        if(!IsGpuPushConstantPassableTypeImpl(outError, *effective.templateArgs[0].type, symbols, depth + 1u, visitedClasses))
             return false;
         if(depth == 0u && GpuPartitionAnalyzer::CountGpuHandleLeaves(effective, symbols, 0u) > s_MaxGpuHandleArrayExtent){
             outError = "GPU parameter handle leaf count exceeds maximum supported limit (1024)";
@@ -4243,7 +4244,7 @@ namespace __hidden_adhd_gpu_partition{
             const TypeRef* fieldType = f->type;
             if(fieldType && !cls->templateParams.empty())
                 fieldType = symbols.substituteTypeParams(*fieldType, cls->templateParams, effective.templateArgs);
-            if(!fieldType || !IsGpuPushConstantPassableTypeImpl(*fieldType, symbols, outError, depth + 1u, &nextFrame))
+            if(!fieldType || !IsGpuPushConstantPassableTypeImpl(outError, *fieldType, symbols, depth + 1u, &nextFrame))
                 return false;
         }
         if(depth == 0u && GpuPartitionAnalyzer::CountGpuHandleLeaves(effective, symbols, 0u) > s_MaxGpuHandleArrayExtent){
@@ -4259,12 +4260,12 @@ namespace __hidden_adhd_gpu_partition{
 };
 
 b8 GpuPartitionAnalyzer::IsGpuPushConstantPassableType(
+    MStringView& outError,
     const TypeRef& typeRef,
     const SymbolTable& symbols,
-    MStringView& outError,
     const u32 depth
 )noexcept{
-    return __hidden_adhd_gpu_partition::IsGpuPushConstantPassableTypeImpl(typeRef, symbols, outError, depth, nullptr);
+    return __hidden_adhd_gpu_partition::IsGpuPushConstantPassableTypeImpl(outError, typeRef, symbols, depth, nullptr);
 }
 
 b8 GpuPartitionAnalyzer::IsValidGpuKernelParam(
@@ -4292,7 +4293,7 @@ b8 GpuPartitionAnalyzer::IsValidGpuKernelParam(
             outError = "read-only GPU handle parameter must use 'in'";
             return false;
         }
-        return __hidden_adhd_gpu_partition::ValidateGpuHandleTypeRef(effective, handleKind, symbols, outError);
+        return __hidden_adhd_gpu_partition::ValidateGpuHandleTypeRef(outError, effective, handleKind, symbols);
     }
 
     if(mode == ParamPassingMode::Out && !ContainsGpuHandleField(effective, symbols, true)){
@@ -4303,7 +4304,7 @@ b8 GpuPartitionAnalyzer::IsValidGpuKernelParam(
         outError = "scalar/value parameters to GPU kernels must use 'in'; pass writable buffers as 'mut GpuSpan<T>', 'mut GpuBuffer<T>', or a struct with writable handle fields";
         return false;
     }
-    return IsGpuPushConstantPassableType(effective, symbols, outError, 0u);
+    return IsGpuPushConstantPassableType(outError, effective, symbols, 0u);
 }
 
 b8 GpuPartitionAnalyzer::IsGpuPipelineStageIoParam(
@@ -4536,11 +4537,11 @@ void GpuPartitionAnalyzer::CollectGpuPipelineMergedParams(
 }
 
 void GpuPartitionAnalyzer::CollectGpuLaunchParams(
+    MVector<GpuPipelineMergedParam>& outParams,
     const MethodDecl* const kernel,
     const ClassDecl* const pipeline,
     const Expr::GpuKernelCallKind::Enum kind,
     const SymbolTable& symbols,
-    MVector<GpuPipelineMergedParam>& outParams,
     const Span<const TemplateParamDecl> templateParams,
     const Span<const TypeArg> templateArgs
 ){
@@ -4591,7 +4592,7 @@ b8 GpuPartitionAnalyzer::ComputeGpuPipelineParamLayout(
     for(const GpuPipelineMergedParam& mp : params){
         usize pSize = 0u;
         usize pAlign = 1u;
-        if(mp.type && !ComputeGpuTypeLayout(*mp.type, symbols, GpuDataLayoutKind::Scalar, pSize, pAlign))
+        if(mp.type && !ComputeGpuTypeLayout(pSize, pAlign, *mp.type, symbols, GpuDataLayoutKind::Scalar))
             return false;
         offset = ::AlignUp(offset, pAlign);
         if(outOffsets)
@@ -4606,11 +4607,11 @@ b8 GpuPartitionAnalyzer::ComputeGpuPipelineParamLayout(
 }
 
 b8 GpuPartitionAnalyzer::ComputeGpuTypeLayout(
+    usize& outSize,
+    usize& outAlign,
     const TypeRef& typeRef,
     const SymbolTable& symbols,
     const GpuDataLayoutKind::Enum layoutKind,
-    usize& outSize,
-    usize& outAlign,
     const u32 depth
 )noexcept{
     outSize = 0u;
@@ -4749,7 +4750,7 @@ b8 GpuPartitionAnalyzer::ComputeGpuTypeLayout(
     if(baseName == "Array" && effective.templateArgs.size() >= 2u && effective.templateArgs[0].type){
         usize elemSize = 0u;
         usize elemAlign = 1u;
-        if(!ComputeGpuTypeLayout(*effective.templateArgs[0].type, symbols, layoutKind, elemSize, elemAlign, depth + 1u))
+        if(!ComputeGpuTypeLayout(elemSize, elemAlign, *effective.templateArgs[0].type, symbols, layoutKind, depth + 1u))
             return false;
         u64 count = 0u;
         if(!TryEvaluateGpuHandleArrayExtent(effective.templateArgs[1], symbols, count))
@@ -4770,7 +4771,7 @@ b8 GpuPartitionAnalyzer::ComputeGpuTypeLayout(
         const auto accumulateField = [&](const TypeRef& fieldType)noexcept -> b8{
             usize fSize = 0u;
             usize fAlign = 1u;
-            if(!ComputeGpuTypeLayout(fieldType, symbols, layoutKind, fSize, fAlign, depth + 1u))
+            if(!ComputeGpuTypeLayout(fSize, fAlign, fieldType, symbols, layoutKind, depth + 1u))
                 return false;
             offset = ::AlignUp(offset, fAlign);
             offset += fSize;
@@ -4900,7 +4901,7 @@ b8 GpuPartitionAnalyzer::CanEmitInterfaceStateHelpers(
     selfRef.name = decl.name;
     usize stateSize = 0u;
     usize stateAlign = 1u;
-    return ComputeGpuTypeLayout(selfRef, symbols, GpuDataLayoutKind::Scalar, stateSize, stateAlign);
+    return ComputeGpuTypeLayout(stateSize, stateAlign, selfRef, symbols, GpuDataLayoutKind::Scalar);
 }
 
 namespace __hidden_adhd_gpu_partition{
@@ -4913,7 +4914,7 @@ namespace __hidden_adhd_gpu_partition{
 )noexcept{
     usize pSize = 0u;
     usize pAlign = 1u;
-    if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(type, symbols, GpuDataLayoutKind::Scalar, pSize, pAlign))
+    if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(pSize, pAlign, type, symbols, GpuDataLayoutKind::Scalar))
         return false;
     inOutOffset = ::AlignUp(inOutOffset, pAlign);
     inOutOffset += pSize;
@@ -4993,9 +4994,9 @@ namespace __hidden_adhd_gpu_partition{
     const usize cppTotalSize,
     const SymbolTable& symbols,
     const GpuDataLayoutKind::Enum layoutKind,
-    MString& outReason,
     const b8 checkTailStride,
-    const u32 depth
+    const u32 depth,
+    MString& outReason
 ){
     if(depth > 16u)
         return true;
@@ -5009,7 +5010,7 @@ namespace __hidden_adhd_gpu_partition{
         ++nonStaticCount;
         usize fGpuSize = 0u;
         usize fGpuAlign = 1u;
-        if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(*f->type, symbols, layoutKind, fGpuSize, fGpuAlign)){
+        if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(fGpuSize, fGpuAlign, *f->type, symbols, layoutKind)){
             outReason.assign("GPU ABI layout cannot be verified on '");
             outReason.append(structName.data(), structName.size());
             outReason.push_back('.');
@@ -5042,7 +5043,7 @@ namespace __hidden_adhd_gpu_partition{
             outReason.append(")");
             return false;
         }
-        if(!GpuPartitionAnalyzer::ValidateGpuTypeAbiLayout(*f->type, symbols, layoutKind, outReason, false, depth + 1u))
+        if(!GpuPartitionAnalyzer::ValidateGpuTypeAbiLayout(outReason, *f->type, symbols, layoutKind, false, depth + 1u))
             return false;
         gpuOffset += fGpuSize;
         if(fGpuAlign > maxGpuAlign)
@@ -5093,10 +5094,10 @@ namespace __hidden_adhd_gpu_partition{
 }
 
 [[nodiscard]] b8 ValidateGpuStructAbiLayout(
+    MString& outReason,
     const ClassDecl& cls,
     const SymbolTable& symbols,
     const GpuDataLayoutKind::Enum layoutKind,
-    MString& outReason,
     const b8 checkTailStride = true,
     const u32 depth = 0u
 ){
@@ -5112,19 +5113,19 @@ namespace __hidden_adhd_gpu_partition{
         cls.totalSize,
         symbols,
         layoutKind,
-        outReason,
         checkTailStride,
-        depth
+        depth,
+        outReason
     );
 }
 
 };
 
 b8 GpuPartitionAnalyzer::ValidateGpuTypeAbiLayout(
+    MString& outReason,
     const TypeRef& typeRef,
     const SymbolTable& symbols,
     const GpuDataLayoutKind::Enum layoutKind,
-    MString& outReason,
     const b8 checkTailStride,
     const u32 depth
 ){
@@ -5138,7 +5139,7 @@ b8 GpuPartitionAnalyzer::ValidateGpuTypeAbiLayout(
     const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
     if(baseName == "Array" && !effective.templateArgs.empty() && effective.templateArgs[0].type){
         const TypeRef& elemType = *effective.templateArgs[0].type;
-        if(!ValidateGpuTypeAbiLayout(elemType, symbols, layoutKind, outReason, true, depth + 1u))
+        if(!ValidateGpuTypeAbiLayout(outReason, elemType, symbols, layoutKind, true, depth + 1u))
             return false;
         usize cppElemSize = 0u;
         usize cppElemAlign = 1u;
@@ -5146,7 +5147,7 @@ b8 GpuPartitionAnalyzer::ValidateGpuTypeAbiLayout(
         usize gpuElemAlign = 1u;
         LayoutOptimizer(symbols.arena(), symbols).resolveTypeSizeAndAlign(elemType, cppElemSize, cppElemAlign);
         if(cppElemSize > 0u
-            && ComputeGpuTypeLayout(elemType, symbols, layoutKind, gpuElemSize, gpuElemAlign)){
+            && ComputeGpuTypeLayout(gpuElemSize, gpuElemAlign, elemType, symbols, layoutKind)){
             if(layoutKind == GpuDataLayoutKind::Std140)
                 gpuElemAlign = ::AlignUp(gpuElemAlign, static_cast<usize>(16u));
             const usize cppStride = ::AlignUp(cppElemSize, cppElemAlign);
@@ -5166,7 +5167,7 @@ b8 GpuPartitionAnalyzer::ValidateGpuTypeAbiLayout(
     const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
     if(BuiltinTypeSemantics::IsGpuTypedBufferHandle(hk)
         && !effective.templateArgs.empty() && effective.templateArgs[0].type){
-        return ValidateGpuTypeAbiLayout(*effective.templateArgs[0].type, symbols, GpuDataLayoutKind::Scalar, outReason, true, depth + 1u);
+        return ValidateGpuTypeAbiLayout(outReason, *effective.templateArgs[0].type, symbols, GpuDataLayoutKind::Scalar, true, depth + 1u);
     }
     if(hk != GpuHandleKind::None)
         return true;
@@ -5175,7 +5176,7 @@ b8 GpuPartitionAnalyzer::ValidateGpuTypeAbiLayout(
         if((cls->isExtern && (!cls->isSlangStruct || cls->hasExplicitLayout)) || cls->isGpuPipeline)
             return true;
         if(cls->templateParams.empty())
-            return __hidden_adhd_gpu_partition::ValidateGpuStructAbiLayout(*cls, symbols, layoutKind, outReason, checkTailStride, depth);
+            return __hidden_adhd_gpu_partition::ValidateGpuStructAbiLayout(outReason, *cls, symbols, layoutKind, checkTailStride, depth);
         if(!effective.templateArgs.empty()){
             const TypeComparator comparator(symbols);
             for(const ClassTemplateInstantiation* inst : symbols.translationUnit().templateInstantiations){
@@ -5205,9 +5206,9 @@ b8 GpuPartitionAnalyzer::ValidateGpuTypeAbiLayout(
                     inst->totalSize,
                     symbols,
                     layoutKind,
-                    outReason,
                     checkTailStride,
-                    depth
+                    depth,
+                    outReason
                 );
             }
             if(__hidden_adhd_gpu_partition::HasUnresolvedTemplateTypeArg(effective, symbols))
@@ -5226,7 +5227,7 @@ b8 GpuPartitionAnalyzer::ValidateGpuTypeAbiLayout(
     usize gpuAlign = 1u;
     LayoutOptimizer(symbols.arena(), symbols).resolveTypeSizeAndAlign(effective, cppSize, cppAlign);
     if(cppSize > 0u
-        && ComputeGpuTypeLayout(effective, symbols, layoutKind, gpuSize, gpuAlign)){
+        && ComputeGpuTypeLayout(gpuSize, gpuAlign, effective, symbols, layoutKind)){
         if(cppSize != gpuSize){
             outReason.assign("GPU ABI size mismatch on '");
             outReason.append(baseName.data(), baseName.size());
@@ -5663,9 +5664,9 @@ struct CpuRunnerAnalysisState{
     const ClassDecl* ownerPipeline,
     const MethodDecl& callable,
     const SymbolTable& symbols,
-    CpuRunnerAnalysisState& state,
     const b8 skipStageIo,
-    const b8 allowGroupSync
+    const b8 allowGroupSync,
+    CpuRunnerAnalysisState& state
 )noexcept{
     if(!callable.hasBody)
         return false;
@@ -5699,10 +5700,50 @@ struct CpuRunnerAnalysisState{
         return sub ? sub : &tr;
     };
 
+    const auto isMacroCustomized = [&](const auto* d)noexcept -> b8{
+        return d && d->isImported && !d->importedSourceFile.empty() && symbols.isMacroCustomizedSourceFile(d->importedSourceFile);
+    };
+    if(isMacroCustomized(&callable) || isMacroCustomized(ownerPipeline))
+        return false;
+    auto typeRefMacroCustomized = [&](const auto& self, const TypeRef& tr, const u32 depth)noexcept -> b8{
+        if(depth > 16u)
+            return false;
+        const TypeRef* resolvedTr = resolveTypeRef(tr);
+        if(const TypeAliasDecl* ta = symbols.findTypeAlias(resolvedTr->name); isMacroCustomized(ta))
+            return true;
+        const TypeRef* unwrapped = symbols.unwrapTypeAlias(resolvedTr);
+        const TypeRef& effective = unwrapped ? *unwrapped : *resolvedTr;
+        if(effective.isFuncType){
+            if(effective.funcReturnType && self(self, *effective.funcReturnType, depth + 1u))
+                return true;
+            for(const FuncParamType& fp : effective.funcParams){
+                if(fp.type && self(self, *fp.type, depth + 1u))
+                    return true;
+            }
+            return false;
+        }
+        const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
+        if(isMacroCustomized(symbols.findClass(baseName)) || isMacroCustomized(symbols.findEnum(baseName)))
+            return true;
+        for(const TypeArg& ta : effective.templateArgs){
+            if(ta.type && self(self, *ta.type, depth + 1u))
+                return true;
+        }
+        return false;
+    };
+    for(const ParamDecl& p : callable.params){
+        if(p.type && typeRefMacroCustomized(typeRefMacroCustomized, *p.type, 0u))
+            return false;
+    }
+    if(callable.returnType && typeRefMacroCustomized(typeRefMacroCustomized, *callable.returnType, 0u))
+        return false;
+
     auto typeRefCpuOk = [&](const auto& self, const TypeRef& tr, const u32 depth)noexcept -> b8{
         if(depth > 16u)
             return false;
         const TypeRef* resolvedTr = resolveTypeRef(tr);
+        if(const TypeAliasDecl* ta = symbols.findTypeAlias(resolvedTr->name); isMacroCustomized(ta))
+            return false;
         const TypeRef* unwrapped = symbols.unwrapTypeAlias(resolvedTr);
         const TypeRef& effective = unwrapped ? *unwrapped : *resolvedTr;
         if(effective.isFuncType){
@@ -5729,14 +5770,18 @@ struct CpuRunnerAnalysisState{
                     return false;
             }
         }
-        if(const ClassDecl* c = symbols.findClass(baseName); c && c->isGpuOnly){
-            if(!c->isExtern && !c->isGpuPipeline
-                && GpuPartitionAnalyzer::NeedsCpuRunnerStruct(*resolvedTr, symbols)
-                && GpuPartitionAnalyzer::AreAllGpuHandleFieldsCpuCompatible(effective, symbols))
-                return true;
-            return false;
+        if(const ClassDecl* c = symbols.findClass(baseName); c){
+            if(isMacroCustomized(c))
+                return false;
+            if(c->isGpuOnly){
+                if(!c->isExtern && !c->isGpuPipeline
+                    && GpuPartitionAnalyzer::NeedsCpuRunnerStruct(*resolvedTr, symbols)
+                    && GpuPartitionAnalyzer::AreAllGpuHandleFieldsCpuCompatible(effective, symbols))
+                    return true;
+                return false;
+            }
         }
-        if(const EnumDecl* e = symbols.findEnum(baseName); e && e->isGpuOnly)
+        if(const EnumDecl* e = symbols.findEnum(baseName); e && (e->isGpuOnly || isMacroCustomized(e)))
             return false;
         for(const TypeArg& ta : effective.templateArgs){
             if(ta.type && !self(self, *ta.type, depth + 1u))
@@ -5758,6 +5803,8 @@ struct CpuRunnerAnalysisState{
     };
 
     const auto validateHelperCallee = [&](const ClassDecl* const calleeOwner, const MethodDecl& fn, const Span<const TypeArg> rawArgs, const b8 recordAlwaysIfNonWrapped) -> b8{
+        if(isMacroCustomized(&fn))
+            return false;
         if(fn.isExtern)
             return !fn.isSlangExtern || fn.isCppExtern();
         if(fn.isGpuKernel)
@@ -5772,7 +5819,7 @@ struct CpuRunnerAnalysisState{
         const Span<const TypeArg> prevArgs = state.activeTemplateArgs;
         state.activeTemplateParams = fn.templateParams;
         state.activeTemplateArgs = concreteArgs;
-        const b8 ok = SupportsCpuKernelBodyImpl(calleeOwner, fn, symbols, state, false, allowGroupSync);
+        const b8 ok = SupportsCpuKernelBodyImpl(calleeOwner, fn, symbols, false, allowGroupSync, state);
         state.activeTemplateParams = prevParams;
         state.activeTemplateArgs = prevArgs;
         if(!ok)
@@ -5813,11 +5860,15 @@ struct CpuRunnerAnalysisState{
             }
             if(symbols.findShaderGlobal(e.text) != nullptr)
                 return false;
-            if(const Stmt* gc = symbols.findGlobalConstant(e.text); gc && !gc->isSpecConst && isSlangOnlyDecl(gc))
+            if(const Stmt* gc = symbols.findGlobalConstant(e.text); gc && !gc->isSpecConst && (isSlangOnlyDecl(gc) || isMacroCustomized(gc)))
+                return false;
+            if(e.resolvedCallee && isMacroCustomized(e.resolvedCallee))
                 return false;
         }
         if(e.kind == ExprKind::ScopeAccess && !e.scopeChain.empty()){
-            if(isSlangOnlyDecl(symbols.findEnum(e.scopeChain[0])) || isSlangOnlyDecl(symbols.findClass(e.scopeChain[0])))
+            const EnumDecl* const scopeEnum = symbols.findEnum(e.scopeChain[0]);
+            const ClassDecl* const scopeClass = symbols.findClass(e.scopeChain[0]);
+            if(isSlangOnlyDecl(scopeEnum) || isSlangOnlyDecl(scopeClass) || isMacroCustomized(scopeEnum) || isMacroCustomized(scopeClass))
                 return false;
         }
         if(e.kind == ExprKind::Call && e.lhs){
@@ -5835,9 +5886,9 @@ struct CpuRunnerAnalysisState{
                     e.arguments.size() == 1u,
                     true,
                     symbols,
-                    symbols.arena(),
                     checkMaterialClass,
-                    checkMaterialLoader
+                    checkMaterialLoader,
+                    symbols.arena()
                 ))
                     return false;
             }
@@ -5934,6 +5985,8 @@ struct CpuRunnerAnalysisState{
                     const b8 methodAllowGroupSync,
                     const b8 allowGpuOnlyMethod
                 ) -> b8{
+                    if(isMacroCustomized(&targetCls) || isMacroCustomized(&m))
+                        return false;
                     if(m.isGpuKernel || (m.isExtern && m.isSlangExtern && !m.isCppExtern()) || (m.isGpuOnly && !allowGpuOnlyMethod))
                         return false;
                     MVector<TemplateParamDecl> mergedParams(state.arena);
@@ -5960,7 +6013,7 @@ struct CpuRunnerAnalysisState{
                     const Span<const TypeArg> prevA = state.activeTemplateArgs;
                     state.activeTemplateParams = Span<const TemplateParamDecl>(mergedParams.data(), mergedParams.size());
                     state.activeTemplateArgs = Span<const TypeArg>(mergedArgs.data(), mergedArgs.size());
-                    const b8 mOk = SupportsCpuKernelBodyImpl(&targetCls, m, symbols, state, false, methodAllowGroupSync);
+                    const b8 mOk = SupportsCpuKernelBodyImpl(&targetCls, m, symbols, false, methodAllowGroupSync, state);
                     state.activeTemplateParams = prevP;
                     state.activeTemplateArgs = prevA;
                     return mOk;
@@ -6044,6 +6097,8 @@ struct CpuRunnerAnalysisState{
                     ? e.resolvedCallee
                     : symbols.findClassOperator(*cls, opSym, &arity);
                 if(opMethod){
+                    if(isMacroCustomized(cls) || isMacroCustomized(opMethod))
+                        return false;
                     const b8 recvIsHandleStruct = !cls->isExtern && !cls->isGpuPipeline
                         && GpuPartitionAnalyzer::NeedsCpuRunnerStruct(*resolvedRecv, symbols);
                     if((opMethod->isExtern && opMethod->isSlangExtern && !opMethod->isCppExtern()) || (opMethod->isGpuOnly && !recvIsHandleStruct))
@@ -6064,7 +6119,7 @@ struct CpuRunnerAnalysisState{
                         state.activeTemplateParams = Span<const TemplateParamDecl>(mergedParams.data(), mergedParams.size());
                         state.activeTemplateArgs = Span<const TypeArg>(mergedArgs.data(), mergedArgs.size());
                         const b8 opAllowSync = allowGroupSync && !GpuPartitionAnalyzer::NeedsCpuRunnerStruct(*resolvedRecv, symbols);
-                        const b8 opOk = SupportsCpuKernelBodyImpl(cls, *opMethod, symbols, state, false, opAllowSync);
+                        const b8 opOk = SupportsCpuKernelBodyImpl(cls, *opMethod, symbols, false, opAllowSync, state);
                         state.activeTemplateParams = prevP;
                         state.activeTemplateArgs = prevA;
                         if(!opOk)
@@ -6157,9 +6212,9 @@ struct CpuRunnerAnalysisState{
 b8 GpuPartitionAnalyzer::SupportsCpuKernelRun(
     const MethodDecl& kernel,
     const SymbolTable& symbols,
-    MVector<CpuRunnerHelperSpec>* const outCpuHelpers,
     const Span<const TemplateParamDecl> activeTemplateParams,
     const Span<const TypeArg> activeTemplateArgs,
+    MVector<CpuRunnerHelperSpec>* const outCpuHelpers,
     MString* const failure
 )noexcept{
     if(outCpuHelpers)
@@ -6170,15 +6225,15 @@ b8 GpuPartitionAnalyzer::SupportsCpuKernelRun(
         return false;
     __hidden_adhd_gpu_partition::CpuRunnerAnalysisState state(symbols.arena(), outCpuHelpers, activeTemplateParams, activeTemplateArgs);
     state.failure = failure;
-    return __hidden_adhd_gpu_partition::SupportsCpuKernelBodyImpl(nullptr, kernel, symbols, state, false, true);
+    return __hidden_adhd_gpu_partition::SupportsCpuKernelBodyImpl(nullptr, kernel, symbols, false, true, state);
 }
 
 b8 GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(
     const ClassDecl& pipeline,
     const SymbolTable& symbols,
-    MVector<CpuRunnerHelperSpec>* const outCpuHelpers,
     const Span<const TemplateParamDecl> activeTemplateParams,
     const Span<const TypeArg> activeTemplateArgs,
+    MVector<CpuRunnerHelperSpec>* const outCpuHelpers,
     MString* const failure
 )noexcept{
     if(outCpuHelpers)
@@ -6199,7 +6254,7 @@ b8 GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(
 
     __hidden_adhd_gpu_partition::CpuRunnerAnalysisState state(symbols.arena(), outCpuHelpers, activeTemplateParams, activeTemplateArgs);
     state.failure = failure;
-    return __hidden_adhd_gpu_partition::SupportsCpuKernelBodyImpl(&pipeline, *computeMethod, symbols, state, true, true);
+    return __hidden_adhd_gpu_partition::SupportsCpuKernelBodyImpl(&pipeline, *computeMethod, symbols, true, true, state);
 }
 
 b8 GpuPartitionAnalyzer::SupportsCpuMethodBody(
@@ -6212,7 +6267,7 @@ b8 GpuPartitionAnalyzer::SupportsCpuMethodBody(
     if(!method.hasBody || method.isExtern || method.isGpuKernel)
         return false;
     __hidden_adhd_gpu_partition::CpuRunnerAnalysisState state(symbols.arena(), nullptr, activeTemplateParams, activeTemplateArgs);
-    return __hidden_adhd_gpu_partition::SupportsCpuKernelBodyImpl(&ownerClass, method, symbols, state, false, false);
+    return __hidden_adhd_gpu_partition::SupportsCpuKernelBodyImpl(&ownerClass, method, symbols, false, false, state);
 }
 
 namespace __hidden_adhd_gpu_partition{
@@ -6612,7 +6667,8 @@ GpuNumericRequirements GpuPartitionAnalyzer::CpuRunnerNumericRequirements(
         usage.arguments(templateArgs);
         usage.parameters(callable, templateArgs);
     }
-    (void)__hidden_adhd_gpu_partition::CpuRunnerBodyMatches(callable, symbols, ownerPipeline, true, true, usage);
+    if(__hidden_adhd_gpu_partition::CpuRunnerBodyMatches(callable, symbols, ownerPipeline, true, true, usage)){
+    }
     if(usage.usesUniformBuffer){
         requirements.needsUniformAndStorageBuffer8BitAccess = requirements.needsStorageBuffer8BitAccess;
         requirements.needsUniformAndStorageBuffer16BitAccess = usage.usesStorage16;
@@ -7111,9 +7167,9 @@ void GpuPartitionAnalyzer::CollectReferencedSpecConstDecls(
                             e.arguments.size() == 1u,
                             true,
                             symbols,
-                            arena,
                             allowAll,
-                            scanLoader
+                            scanLoader,
+                            arena
                         ))
                             return;
                     }

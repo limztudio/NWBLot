@@ -489,8 +489,8 @@ void CompleteRendererTaskTimingSample(
 }
 
 RendererTaskTimingFeedbackDrainResult DrainRendererTaskTimingPendingSamples(
-    mut GpuTaskTimingHistoryStore history,
     in u16 deviceGeneration,
+    mut GpuTaskTimingHistoryStore history,
     mut Vector<RendererTaskTimingPendingSample> pendingSamples
 ){
     RendererTaskTimingFeedbackDrainResult result;

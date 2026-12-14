@@ -94,7 +94,7 @@ void AppendPhysicsDebugHullWithSkin<TSink : IPhysicsDebugLineSink>(
         if(cast<usize>(tailIdx) >= vertCount || cast<usize>(headIdx) >= vertCount)
             continue;
         if(edgePairs.size() + 2u > s_PhysicsDebugHullEdgePairCapacity){
-            EmitPhysicsDebugWorldIndexedEdges(sink, Span<f32x4>(worldVerts.data(), vertCount), Span<u32>(edgePairs.data(), edgePairs.size()), color, budget);
+            EmitPhysicsDebugWorldIndexedEdges(Span<f32x4>(worldVerts.data(), vertCount), Span<u32>(edgePairs.data(), edgePairs.size()), color, sink, budget);
             edgePairs.clear();
             if(IsPhysicsDebugPhaseFull(sink, budget))
                 return;
@@ -103,7 +103,7 @@ void AppendPhysicsDebugHullWithSkin<TSink : IPhysicsDebugLineSink>(
         edgePairs.push_back(headIdx);
     }
     if(!edgePairs.empty())
-        EmitPhysicsDebugWorldIndexedEdges(sink, Span<f32x4>(worldVerts.data(), vertCount), Span<u32>(edgePairs.data(), edgePairs.size()), color, budget);
+        EmitPhysicsDebugWorldIndexedEdges(Span<f32x4>(worldVerts.data(), vertCount), Span<u32>(edgePairs.data(), edgePairs.size()), color, sink, budget);
 
     if(skinRadius > 1.0e-4f && !IsPhysicsDebugPhaseFull(sink, budget)){
         const VectorSingle cenL = hull.centroid();

@@ -103,7 +103,7 @@ void VerifyUiPlatformInteraction_SpatialFocusGridNeighborsTrapSliderAndClipCulli
     sliderOpts.minimum = 0.0;
     sliderOpts.maximum = 100.0;
     sliderOpts.step = 10.0;
-    ASSERT_TRUE(self.m_builder.slider("slider", self.m_slider, sliderOpts));
+    ASSERT_TRUE(self.m_builder.slider("slider", sliderOpts, self.m_slider));
     ASSERT_TRUE(self.finishPanel() && self.m_context.commitFrame(1u));
 
     const WidgetId sliderId = self.id("slider", "panel");
@@ -222,10 +222,10 @@ void VerifyUiPlatformInteraction_AccessibilityHierarchyPasswordToastAndActions(m
     self.m_builder.setNextAccessibleDescription("Runs primary task");
     self.m_builder.button("actionBtn", "Run");
     self.m_builder.button("nextBtn", "Next");
-    ASSERT_TRUE(self.m_builder.editBox("secret", self.m_secretModel, self.m_secretState, secretOpts).valid);
+    ASSERT_TRUE(self.m_builder.editBox("secret", secretOpts, self.m_secretModel, self.m_secretState).valid);
     ASSERT_TRUE(self.m_builder.editBox("plain", self.m_plainModel, self.m_plainState).valid);
-    ASSERT_TRUE(self.m_builder.slider("slider", self.m_slider, sliderOpts));
-    ASSERT_TRUE(self.m_builder.toastStack("toasts", self.m_toasts, toastOpts).valid);
+    ASSERT_TRUE(self.m_builder.slider("slider", sliderOpts, self.m_slider));
+    ASSERT_TRUE(self.m_builder.toastStack("toasts", toastOpts, self.m_toasts).valid);
     ASSERT_TRUE(self.finishPanel() && self.m_context.commitFrame(1u));
 
     in AccessibleTree tree = self.m_context.accessibility();
@@ -275,10 +275,10 @@ void VerifyUiPlatformInteraction_AccessibilityHierarchyPasswordToastAndActions(m
     ASSERT_TRUE(self.panel(2u, "panel", Rect(0.0f, 0.0f, 500.0f, 400.0f)));
     const b8 actionActivated = self.m_builder.button("actionBtn", "Run");
     self.m_builder.button("nextBtn", "Next");
-    ASSERT_TRUE(self.m_builder.editBox("secret", self.m_secretModel, self.m_secretState, secretOpts).valid);
+    ASSERT_TRUE(self.m_builder.editBox("secret", secretOpts, self.m_secretModel, self.m_secretState).valid);
     ASSERT_TRUE(self.m_builder.editBox("plain", self.m_plainModel, self.m_plainState).valid);
-    ASSERT_TRUE(self.m_builder.slider("slider", self.m_slider, sliderOpts));
-    ASSERT_TRUE(self.m_builder.toastStack("toasts", self.m_toasts, toastOpts).valid);
+    ASSERT_TRUE(self.m_builder.slider("slider", sliderOpts, self.m_slider));
+    ASSERT_TRUE(self.m_builder.toastStack("toasts", toastOpts, self.m_toasts).valid);
     ASSERT_TRUE(self.finishPanel() && self.m_context.commitFrame(2u));
 
     EXPECT_TRUE(actionActivated);
@@ -293,13 +293,13 @@ void VerifyUiPlatformInteraction_AccessibilityHierarchyPasswordToastAndActions(m
         for(u32 ti = 0u; ti < 45u; ++ti)
             ASSERT_NE(self.m_toasts.push("Notice", "Queued entry", ToastSeverity::Info, 10.0f), 0u);
         ASSERT_TRUE(self.panel(frameIdx, "panel", Rect(0.0f, 0.0f, 500.0f, 400.0f)));
-        ASSERT_TRUE(self.m_builder.toastStack("toasts", self.m_toasts, bulkOpts).valid);
+        ASSERT_TRUE(self.m_builder.toastStack("toasts", bulkOpts, self.m_toasts).valid);
         ASSERT_TRUE(self.finishPanel() && self.m_context.commitFrame(frameIdx));
         EXPECT_EQ(tree.announcementCount(), 45u);
     }
 
     ASSERT_TRUE(self.panel(6u, "panel", Rect(0.0f, 0.0f, 500.0f, 400.0f)));
-    ASSERT_TRUE(self.m_builder.toastStack("toasts", self.m_toasts, bulkOpts).valid);
+    ASSERT_TRUE(self.m_builder.toastStack("toasts", bulkOpts, self.m_toasts).valid);
     ASSERT_TRUE(self.finishPanel() && self.m_context.commitFrame(6u));
     EXPECT_EQ(tree.announcementCount(), 0u);
 }

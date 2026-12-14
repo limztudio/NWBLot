@@ -78,12 +78,12 @@ class RendererFeatureEntry{
 
 
 Expected<GpuTaskId> DeclareRendererFeatureStagePasses(
-    mut Vector<RendererFeatureEntry> features,
     in RendererFeatureStage stage,
-    mut GpuTaskGraph graph,
-    mut GraphicsRuntime graphics,
     in GpuTaskId initialDependency,
-    in RendererFeatureFrameResources resources
+    in RendererFeatureFrameResources resources,
+    mut Vector<RendererFeatureEntry> features,
+    mut GpuTaskGraph graph,
+    mut GraphicsRuntime graphics
 ){
     GpuTaskId currentDependency = initialDependency;
     for(mut RendererFeatureEntry entry : features){

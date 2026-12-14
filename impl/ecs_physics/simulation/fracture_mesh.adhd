@@ -134,9 +134,9 @@ void EarClipAndAppendCapLoop(
     in VectorSingle capPlaneN,
     in f32 interiorUvScale,
     in b8 computeTangents,
+    in b8 reverseWinding,
     mut FractureMeshClipScratch scratch,
-    mut FractureChunkMesh mesh,
-    in b8 reverseWinding
+    mut FractureChunkMesh mesh
 ){
     const usize n = loopPts3D.size();
     if(n < 3u)
@@ -729,9 +729,9 @@ void StitchAndCapCutSegments(
     const usize loopCount = scratch.loops.size();
     if(loopCount == 1u){
         if(capNeg)
-            EarClipAndAppendCapLoop(Span<f32x4>(scratch.loops[0u].pts3D), planeN, interiorUvScale, computeTangents, scratch, negMesh, false);
+            EarClipAndAppendCapLoop(Span<f32x4>(scratch.loops[0u].pts3D), planeN, interiorUvScale, computeTangents, false, scratch, negMesh);
         if(capPos)
-            EarClipAndAppendCapLoop(Span<f32x4>(scratch.loops[0u].pts3D), planeN, interiorUvScale, computeTangents, scratch, posMesh, true);
+            EarClipAndAppendCapLoop(Span<f32x4>(scratch.loops[0u].pts3D), planeN, interiorUvScale, computeTangents, true, scratch, posMesh);
         return;
     }
 
@@ -785,9 +785,9 @@ void StitchAndCapCutSegments(
 
         if(scratch.finalOuter3D.size() >= 3u){
             if(capNeg)
-                EarClipAndAppendCapLoop(Span<f32x4>(scratch.finalOuter3D), planeN, interiorUvScale, computeTangents, scratch, negMesh, false);
+                EarClipAndAppendCapLoop(Span<f32x4>(scratch.finalOuter3D), planeN, interiorUvScale, computeTangents, false, scratch, negMesh);
             if(capPos)
-                EarClipAndAppendCapLoop(Span<f32x4>(scratch.finalOuter3D), planeN, interiorUvScale, computeTangents, scratch, posMesh, true);
+                EarClipAndAppendCapLoop(Span<f32x4>(scratch.finalOuter3D), planeN, interiorUvScale, computeTangents, true, scratch, posMesh);
         }
     }
 }

@@ -76,9 +76,9 @@ b8 ReserveAssetVolumePackManifest(const u64 plannedFileCount, AssetVolumePackMan
 }
 
 b8 AppendPayloadBytesToManifest(
+    AssetVolumePackManifest& manifest,
     const Name& virtualPath,
     const Span<const u8> payloadBytes,
-    AssetVolumePackManifest& manifest,
     const u64 cookKeyHash,
     const Core::Assets::CookEntrySourceLocation location,
     const NameHash assetTypeHash

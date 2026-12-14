@@ -80,11 +80,11 @@ b8 BuildRuntimeZippedPayload(in Mesh mesh, in Span<SkinInfluence4> skinStream, m
         runtimePositionRefs,
         runtimeAttributeRefs,
         true,
+        runtimeUnpackedMeshlets,
         lambda[](in usize meshletIndex, in auto reason) -> b8{
             error("MeshSkinningRuntimeCache: runtime meshlet {} {}", meshletIndex, reason);
             return false;
         },
-        runtimeUnpackedMeshlets,
         instance.meshlets,
         instance.meshletPositionRefDeltas,
         instance.meshletAttributeRefDeltas
@@ -188,12 +188,12 @@ b8 CreateTypedRuntimeBuffer<T>(
     in StringView suffix,
     in Span<T> payload,
     in StringView label,
-    mut GraphicsRuntime graphics,
     in b8 writable,
     in b8 raw,
     in b8 buildInput,
     in ResourceQueueSharing sharing,
     in b8 indexBuffer,
+    mut GraphicsRuntime graphics,
     mut BufferHandle outBuffer
 ){
     return CreateNamedRuntimeBuffer(
@@ -390,23 +390,23 @@ b8 MeshSkinningRuntimeCache::uploadRuntimeMeshBuffers(mut MeshSkinningRuntimeIns
     const b8 rtSupported = this.m_graphics.queryFeatureSupport(Feature::RayTracingAccelStruct);
     const ResourceQueueSharing sharedQueues = ResourceQueueSharing::GraphicsAndAsyncCompute;
     b8 created = CreateMeshSkinningLocalBoundsBuffers(this.m_graphics, instance);
-    created = created && CreateTypedRuntimeBuffer<f32x3u>(instance, s_RestPositionsSuffix, instance.restPositions, s_RuntimeCacheRestPositionLabel, this.m_graphics, false, false, false, sharedQueues, false, instance.restPositionBuffer);
-    created = created && CreateTypedRuntimeBuffer<f16x4u>(instance, s_RestNormalsSuffix, instance.restNormals, s_RuntimeCacheRestNormalLabel, this.m_graphics, false, false, false, sharedQueues, false, instance.restNormalBuffer);
-    created = created && CreateTypedRuntimeBuffer<f16x4u>(instance, s_RestTangentsSuffix, instance.restTangents, s_RuntimeCacheRestTangentLabel, this.m_graphics, false, false, false, sharedQueues, false, instance.restTangentBuffer);
-    created = created && CreateTypedRuntimeBuffer<f32x3u>(instance, s_SkinnedPositionsSuffix, instance.restPositions, s_RuntimeCacheSkinnedPositionLabel, this.m_graphics, true, true, rtSupported, sharedQueues, false, instance.skinnedPositionBuffer);
-    created = created && CreateTypedRuntimeBuffer<f16x4u>(instance, s_SkinnedNormalsSuffix, instance.restNormals, s_RuntimeCacheSkinnedNormalLabel, this.m_graphics, true, false, false, sharedQueues, false, instance.skinnedNormalBuffer);
-    created = created && CreateTypedRuntimeBuffer<f16x4u>(instance, s_SkinnedTangentsSuffix, instance.restTangents, s_RuntimeCacheSkinnedTangentLabel, this.m_graphics, true, false, false, sharedQueues, false, instance.skinnedTangentBuffer);
-    created = created && CreateTypedRuntimeBuffer<f32x2u>(instance, s_Uv0Suffix, instance.uv0, s_RuntimeCacheUv0Label, this.m_graphics, false, false, false, sharedQueues, false, instance.uv0Buffer);
-    created = created && CreateTypedRuntimeBuffer<f16x4u>(instance, s_ColorsSuffix, instance.colors, s_RuntimeCacheColorLabel, this.m_graphics, false, false, false, sharedQueues, false, instance.colorBuffer);
-    created = created && CreateTypedRuntimeBuffer<MeshletDesc>(instance, s_MeshletsSuffix, instance.meshlets, s_RuntimeCacheMeshletDescriptorLabel, this.m_graphics, false, false, false, sharedQueues, false, instance.meshletDescBuffer);
-    created = created && CreateTypedRuntimeBuffer<MeshletBounds>(instance, s_MeshletBoundsSuffix, instance.meshletBounds, s_RuntimeCacheMeshletBoundsLabel, this.m_graphics, true, true, false, sharedQueues, false, instance.meshletBoundsBuffer);
+    created = created && CreateTypedRuntimeBuffer<f32x3u>(instance, s_RestPositionsSuffix, instance.restPositions, s_RuntimeCacheRestPositionLabel, false, false, false, sharedQueues, false, this.m_graphics, instance.restPositionBuffer);
+    created = created && CreateTypedRuntimeBuffer<f16x4u>(instance, s_RestNormalsSuffix, instance.restNormals, s_RuntimeCacheRestNormalLabel, false, false, false, sharedQueues, false, this.m_graphics, instance.restNormalBuffer);
+    created = created && CreateTypedRuntimeBuffer<f16x4u>(instance, s_RestTangentsSuffix, instance.restTangents, s_RuntimeCacheRestTangentLabel, false, false, false, sharedQueues, false, this.m_graphics, instance.restTangentBuffer);
+    created = created && CreateTypedRuntimeBuffer<f32x3u>(instance, s_SkinnedPositionsSuffix, instance.restPositions, s_RuntimeCacheSkinnedPositionLabel, true, true, rtSupported, sharedQueues, false, this.m_graphics, instance.skinnedPositionBuffer);
+    created = created && CreateTypedRuntimeBuffer<f16x4u>(instance, s_SkinnedNormalsSuffix, instance.restNormals, s_RuntimeCacheSkinnedNormalLabel, true, false, false, sharedQueues, false, this.m_graphics, instance.skinnedNormalBuffer);
+    created = created && CreateTypedRuntimeBuffer<f16x4u>(instance, s_SkinnedTangentsSuffix, instance.restTangents, s_RuntimeCacheSkinnedTangentLabel, true, false, false, sharedQueues, false, this.m_graphics, instance.skinnedTangentBuffer);
+    created = created && CreateTypedRuntimeBuffer<f32x2u>(instance, s_Uv0Suffix, instance.uv0, s_RuntimeCacheUv0Label, false, false, false, sharedQueues, false, this.m_graphics, instance.uv0Buffer);
+    created = created && CreateTypedRuntimeBuffer<f16x4u>(instance, s_ColorsSuffix, instance.colors, s_RuntimeCacheColorLabel, false, false, false, sharedQueues, false, this.m_graphics, instance.colorBuffer);
+    created = created && CreateTypedRuntimeBuffer<MeshletDesc>(instance, s_MeshletsSuffix, instance.meshlets, s_RuntimeCacheMeshletDescriptorLabel, false, false, false, sharedQueues, false, this.m_graphics, instance.meshletDescBuffer);
+    created = created && CreateTypedRuntimeBuffer<MeshletBounds>(instance, s_MeshletBoundsSuffix, instance.meshletBounds, s_RuntimeCacheMeshletBoundsLabel, true, true, false, sharedQueues, false, this.m_graphics, instance.meshletBoundsBuffer);
     created = created && CreatePaddedRawRuntimeBuffer(instance, s_MeshletPositionRefDeltasSuffix, instance.meshletPositionRefDeltas, s_RuntimeCacheMeshletPositionRefDeltaLabel, this.m_graphics, instance.meshletPositionRefDeltaBuffer);
     created = created && CreatePaddedRawRuntimeBuffer(instance, s_MeshletAttributeRefDeltasSuffix, instance.meshletAttributeRefDeltas, s_RuntimeCacheMeshletAttributeRefDeltaLabel, this.m_graphics, instance.meshletAttributeRefDeltaBuffer);
-    created = created && CreateTypedRuntimeBuffer<MeshletLocalVertexRef>(instance, s_MeshletLocalVertexRefsSuffix, instance.meshletLocalVertexRefs, s_RuntimeCacheMeshletLocalVertexRefLabel, this.m_graphics, false, false, false, sharedQueues, false, instance.meshletLocalVertexRefBuffer);
+    created = created && CreateTypedRuntimeBuffer<MeshletLocalVertexRef>(instance, s_MeshletLocalVertexRefsSuffix, instance.meshletLocalVertexRefs, s_RuntimeCacheMeshletLocalVertexRefLabel, false, false, false, sharedQueues, false, this.m_graphics, instance.meshletLocalVertexRefBuffer);
     created = created && CreatePaddedRawRuntimeBuffer(instance, s_MeshletPrimitiveIndicesSuffix, instance.meshletPrimitiveIndices, s_RuntimeCacheMeshletPrimitiveIndexLabel, this.m_graphics, instance.meshletPrimitiveIndexBuffer);
-    created = created && CreateTypedRuntimeBuffer<u32>(instance, s_AttributeSkinsSuffix, instance.attributeSkins, s_RuntimeCacheAttributeSkinLabel, this.m_graphics, false, false, false, sharedQueues, false, instance.attributeSkinBuffer);
-    created = created && CreateTypedRuntimeBuffer<u32>(instance, s_RtTriangleIndicesBufferName, triangleIndices.value(), s_RuntimeCacheRtTriangleIndexLabel, this.m_graphics, false, true, rtSupported, sharedQueues, true, instance.triangleIndexBuffer);
-    created = created && CreateTypedRuntimeBuffer<AttribGpu>(instance, s_RtTriangleAttributesBufferName, triangleAttributes.value(), s_RuntimeCacheRtTriangleAttributeLabel, this.m_graphics, true, true, false, sharedQueues, false, instance.attributeBuffer);
+    created = created && CreateTypedRuntimeBuffer<u32>(instance, s_AttributeSkinsSuffix, instance.attributeSkins, s_RuntimeCacheAttributeSkinLabel, false, false, false, sharedQueues, false, this.m_graphics, instance.attributeSkinBuffer);
+    created = created && CreateTypedRuntimeBuffer<u32>(instance, s_RtTriangleIndicesBufferName, triangleIndices.value(), s_RuntimeCacheRtTriangleIndexLabel, false, true, rtSupported, sharedQueues, true, this.m_graphics, instance.triangleIndexBuffer);
+    created = created && CreateTypedRuntimeBuffer<AttribGpu>(instance, s_RtTriangleAttributesBufferName, triangleAttributes.value(), s_RuntimeCacheRtTriangleAttributeLabel, true, true, false, sharedQueues, false, this.m_graphics, instance.attributeBuffer);
     if(!created){
         ResetSkinningRuntimeUploadBuffers(instance);
         return false;

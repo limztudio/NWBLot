@@ -13,10 +13,10 @@ class RefractionClassifyTilesPipeline{
     [numthreads(s_ShaderRefractionGroupSize, s_ShaderRefractionGroupSize)]
     public void compute(
         in GpuTexture2D<f32x4> refractionDepth,
-        mut GpuBuffer<u32> tileList,
-        mut GpuBuffer<u32> tileArguments,
         in u32 width,
-        in u32 height
+        in u32 height,
+        mut GpuBuffer<u32> tileList,
+        mut GpuBuffer<u32> tileArguments
     ){
         const u32x3u dispatchThreadId = GpuIndex3();
         const u32x3u groupId = GpuGroupId3();

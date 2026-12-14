@@ -877,10 +877,10 @@ b8 MaterialMetadataExtractor::ExtractInterface(
 b8 MaterialMetadataExtractor::ExtractFromTranslationUnit(
     const TranslationUnit& unit,
     const SymbolTable& symbols,
+    const b8 includeImported,
     MetaArena& arena,
     MVector<ExtractedMaterialInterface>& outInterfaces,
-    MVector<ParseError>& outErrors,
-    const b8 includeImported
+    MVector<ParseError>& outErrors
 ){
     outInterfaces.clear();
     b8 ok = true;
@@ -963,12 +963,12 @@ b8 MaterialMetadataExtractor::MayDeclareMaterialInterface(
 b8 MaterialMetadataExtractor::ExtractFromSource(
     const MStringView sourceText,
     const MStringView virtualFilePath,
+    const Span<const MString> macroDefinitions,
+    const b8 includeImported,
     MetaArena& arena,
     MVector<ExtractedMaterialInterface>& outInterfaces,
     MVector<ParseError>& outErrors,
-    IIncludeResolver* const includeResolver,
-    const Span<const MString> macroDefinitions,
-    const b8 includeImported
+    IIncludeResolver* const includeResolver
 ){
     outInterfaces.clear();
     Alloc::ScratchArena scratchArena(MetascriptArenaScope::s_ParserScratch);
@@ -984,7 +984,7 @@ b8 MaterialMetadataExtractor::ExtractFromSource(
     ScopedAstNodePool astPoolScope(unit.astNodePool);
 
     const MStringView activeSource(preprocessedSource.data(), preprocessedSource.size());
-    ParserCursor cursor(activeSource, arena, scratchArena, outErrors, &preprocessor);
+    ParserCursor cursor(arena, scratchArena, outErrors, activeSource, &preprocessor);
     DeclParser declParser(cursor, activeSource, &preprocessor);
     if(!declParser.parseTranslationUnit(unit, includeResolver))
         return false;
@@ -993,7 +993,7 @@ b8 MaterialMetadataExtractor::ExtractFromSource(
     if(!symbols.build(unit, outErrors))
         return false;
 
-    return ExtractFromTranslationUnit(unit, symbols, arena, outInterfaces, outErrors, includeImported);
+    return ExtractFromTranslationUnit(unit, symbols, includeImported, arena, outInterfaces, outErrors);
 }
 
 void ResolveMaterialTypes(MetaArena& arena, TranslationUnit& unit, const SymbolTable& symbols, const b8 synthesizeHostTypes){

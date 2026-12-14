@@ -65,7 +65,7 @@ struct GamepadScanSchedule{
     return schedule;
 }
 
-inline void UpdateGamepadButtonState(InputDispatcher& input, const u32 slotIndex, const i32 button, const b8 pressed, u32& inOutButtons){
+inline void UpdateGamepadButtonState(const u32 slotIndex, const i32 button, const b8 pressed, InputDispatcher& input, u32& inOutButtons){
     if(button < 0 || button >= GamepadButton::kCount)
         return;
     const u32 bit = static_cast<u32>(1u) << static_cast<u32>(button);

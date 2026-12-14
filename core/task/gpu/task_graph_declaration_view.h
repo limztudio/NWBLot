@@ -309,10 +309,11 @@ public:
     [[nodiscard]] const GpuPresentEndpoint* presentEndpoint()const && = delete;
 
     [[nodiscard]] b8 appendAcceptedFrameGraphTelemetry(
-        const GpuTaskGraphAnalysis& analysis, Telemetry::FrameGraphBuilder& builder, const GpuTaskGraphQueueAssignments& assignments,
-        const GpuCompiledGraph::ReadView& compiledPlan, const GpuTaskGraphQueueAssignmentTelemetryTracker& telemetry
+        const GpuTaskGraphAnalysis& analysis, const GpuTaskGraphQueueAssignments& assignments,
+        const GpuCompiledGraph::ReadView& compiledPlan, const GpuTaskGraphQueueAssignmentTelemetryTracker& telemetry,
+        Telemetry::FrameGraphBuilder& builder
     )const;
-    [[nodiscard]] b8 appendFrameGraphTelemetry(const GpuTaskGraphAnalysis& analysis, Alloc::ScratchArena& scratchArena, Telemetry::FrameGraphBuilder& builder, const GpuTaskGraphTelemetryOptions& options = {})const;
+    [[nodiscard]] b8 appendFrameGraphTelemetry(Alloc::ScratchArena& scratchArena, Telemetry::FrameGraphBuilder& builder, const GpuTaskGraphAnalysis& analysis, const GpuTaskGraphTelemetryOptions& options = {})const;
 
 
 private:

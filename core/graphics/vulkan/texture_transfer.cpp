@@ -189,9 +189,9 @@ u8 Texture::queryTransferCapabilities()const noexcept{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void CommandList::copyTexture(Texture& dest, const TextureSlice& destSlice, Texture& src, const TextureSlice& srcSlice){
+void CommandList::copyTexture(Texture& dest, Texture& src, const TextureSlice& destSlice, const TextureSlice& srcSlice){
     constexpr TStringView s_OperationName = FOUNDATION_TEXT("copy texture");
-    if(!validateTextureTransferResources(dest, ResourceStates::CopyDest, src, ResourceStates::CopySource, s_OperationName))
+    if(!validateTextureTransferResources(dest, src, ResourceStates::CopyDest, ResourceStates::CopySource, s_OperationName))
         return;
 
     const auto contract = VulkanTextureDetail::ResolveTextureCopyContract(src.m_creationDesc, srcSlice, dest.m_creationDesc, destSlice);
@@ -269,13 +269,13 @@ void CommandList::copyTexture(Texture& dest, const TextureSlice& destSlice, Text
 
 void CommandList::recordBufferImageUploadCopy(
     Texture& dest,
+    Buffer& stagingBuffer,
     const u32 arraySlice,
     const u32 mipLevel,
     const VkImageAspectFlags aspectMask,
     const VkExtent3D& mipExtent,
     const u32 bufferRowLength,
     const u32 bufferImageHeight,
-    Buffer& stagingBuffer,
     const u64 stagingOffset
 ){
     endActiveRenderPass();
@@ -338,13 +338,13 @@ b8 CommandList::tryWriteTexture(Texture& dest, u32 arraySlice, u32 mipLevel, con
 
     recordBufferImageUploadCopy(
         dest,
+        stagingBuffer,
         arraySlice,
         mipLevel,
         plan->copyAspectMask,
         plan->mipExtent,
         plan->copyLayout.bufferRowLength,
         plan->copyLayout.bufferImageHeight,
-        stagingBuffer,
         stagingOffset
     );
     return !m_commandRecordingFailed;
@@ -408,23 +408,23 @@ b8 CommandList::tryCopyBufferToTexture(Texture& dest, u32 arraySlice, u32 mipLev
 
     recordBufferImageUploadCopy(
         dest,
+        *slice.buffer,
         arraySlice,
         mipLevel,
         plan->copyAspectMask,
         plan->mipExtent,
         plan->copyLayout.bufferRowLength,
         plan->copyLayout.bufferImageHeight,
-        *slice.buffer,
         slice.offsetBytes
     );
     return !m_commandRecordingFailed;
 }
 
-void CommandList::resolveTexture(Texture& dest, const TextureSubresourceSet& dstSubresources, Texture& src, const TextureSubresourceSet& srcSubresources){
+void CommandList::resolveTexture(Texture& dest, Texture& src, const TextureSubresourceSet& dstSubresources, const TextureSubresourceSet& srcSubresources){
     constexpr TStringView s_OperationName = FOUNDATION_TEXT("resolve texture");
     if(!recordAndValidateCommandCapability(GpuQueueCapability::Graphics, s_OperationName))
         return;
-    if(!validateTextureTransferResources(dest, ResourceStates::ResolveDest, src, ResourceStates::ResolveSource, s_OperationName))
+    if(!validateTextureTransferResources(dest, src, ResourceStates::ResolveDest, ResourceStates::ResolveSource, s_OperationName))
         return;
     FOUNDATION_ASSERT(
         VulkanTextureDetail::TextureShapePolicy::IsValid(src.m_creationDesc)
@@ -513,7 +513,7 @@ void CommandList::resolveTexture(Texture& dest, const TextureSubresourceSet& dst
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CommandList::validateTextureTransferResources(Texture& dest, const ResourceStates::Mask destState, Texture& src, const ResourceStates::Mask srcState, const TStringView operationName){
+b8 CommandList::validateTextureTransferResources(Texture& dest, Texture& src, const ResourceStates::Mask destState, const ResourceStates::Mask srcState, const TStringView operationName){
     if(&src.m_context != &m_context || &dest.m_context != &m_context){
         rejectCommandRecording(operationName, __hidden_texture_transfer::s_TexturesNotOwnedReason);
         return false;

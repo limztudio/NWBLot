@@ -154,8 +154,8 @@ Expected<OpaqueCsgIntervalStageTasks> OpaqueCsgIntervalStage::declare(in OpaqueC
     mut RendererCsgSystem csgSystem = this.m_computeIntervalInputs.csgSystem;
     mut DeferredFrameTargets csgTargets = this.m_computeIntervalInputs.targets;
     GpuGraphComputePass receiverSpanPass(
-        this.m_graph,
         csgReceiverSpanDesc,
+        this.m_graph,
         csgSystem.graphics(),
         csgSystem.kernelPipelineCache()
     );
@@ -194,8 +194,8 @@ Expected<OpaqueCsgIntervalStageTasks> OpaqueCsgIntervalStage::declare(in OpaqueC
         .setResourceUses(csgIntervalCombineResourceUses)
     ;
     GpuGraphComputePass intervalCombinePass(
-        this.m_graph,
         csgIntervalCombineDesc,
+        this.m_graph,
         csgSystem.graphics(),
         csgSystem.kernelPipelineCache()
     );
@@ -322,8 +322,8 @@ Expected<OpaqueCsgIntervalStageTasks> OpaqueCsgIntervalStage::declare(in OpaqueC
     GpuTaskId csgIntervalSampleDependency = tasks.intervalCombineTask;
     if(this.m_intervalSamplePayload.inputs.materialDrawBuffersUploaded && !objectGeometry.prepare(
         inputs.opaqueDrawItems.csg.indexedDrawItems,
-        inputs.frameBindings, csgIntervalSampleDependency, csgIntervalSampleResourceUses,
-        GraphicsPrefixTimingTicket(), inputs.intervalSampleTimingTicket
+        inputs.frameBindings, GraphicsPrefixTimingTicket(), inputs.intervalSampleTimingTicket,
+        csgIntervalSampleDependency, csgIntervalSampleResourceUses
     ))
         return MakeUnexpected(Failure());
     if(opaqueCsgIntervalSampleComputeEmulationOutputStatesGraphOwned){
@@ -375,7 +375,7 @@ Expected<OpaqueCsgIntervalStageTasks> OpaqueCsgIntervalStage::declare(in OpaqueC
         }
         const Shared<OpaqueCsgIntervalSampleComputeEmulationGraphTask> emulationShared = emulationSharedResult.value();
         mut Optional<GpuTimingMeasure> emulationTimingRef = this.m_intervalSampleComputeEmulationPayload.opaqueCsgTiming;
-        GpuGraphComputePass emulationPass(this.m_graph, opaqueCsgIntervalSampleComputeEmulationDesc, this.m_intervalSamplePayload.graphics, this.m_materialSystem.kernelPipelineCache());
+        GpuGraphComputePass emulationPass(opaqueCsgIntervalSampleComputeEmulationDesc, this.m_graph, this.m_intervalSamplePayload.graphics, this.m_materialSystem.kernelPipelineCache());
         emulationPass.setRebindableTimingTicket(this.m_intervalSampleComputeEmulationPayload.timingTicket);
         emulationPass.setDiscarded(lambda[mut emulationTimingRef]() -> void{
             DiscardGpuTimingMeasure(emulationTimingRef);
@@ -416,7 +416,7 @@ Expected<OpaqueCsgIntervalStageTasks> OpaqueCsgIntervalStage::declare(in OpaqueC
         return MakeUnexpected(Failure());
     }
     const Shared<OpaqueCsgIntervalSampleGraphTask> sampleShared = sampleSharedResult.value();
-    GpuGraphGraphicsPass intervalSamplePass(this.m_graph, csgIntervalSampleDesc, this.m_intervalSamplePayload.graphics, this.m_materialSystem.graphicsPipelineCache());
+    GpuGraphGraphicsPass intervalSamplePass(csgIntervalSampleDesc, this.m_graph, this.m_intervalSamplePayload.graphics, this.m_materialSystem.graphicsPipelineCache());
     intervalSamplePass.addRequiredCapabilities(GpuQueueCapability::Compute);
     intervalSamplePass.setRebindableTimingTicket(this.m_intervalSamplePayload.inputs.timingTicket);
     if(this.m_intervalSamplePayload.opaqueCsgComputeEmulationTiming.has_value()){

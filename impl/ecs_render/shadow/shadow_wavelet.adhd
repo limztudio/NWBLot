@@ -76,12 +76,12 @@ void NwbShadowWaveletRun(
     in GpuTexture2D<f32x4> geometry,
     in GpuTexture2DArray<f32x4> inputColor,
     in GpuTexture2DArray<f32x4> moments,
-    mut GpuRWTexture2DArray<f32x4> outputStorage,
     in u32x3u dispatchThreadID,
     in u32x3u groupThreadID,
     in u32x3u groupID,
     in u32 slotStart,
-    in u32 slotEnd
+    in u32 slotEnd,
+    mut GpuRWTexture2DArray<f32x4> outputStorage
 ){
     const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
     const i32 hw = cast<i32>(params.halfWidth);

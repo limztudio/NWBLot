@@ -580,8 +580,8 @@ void SoftBody::applyInertialFrameBlend(in PhysicsWorld world){
 }
 
 void SoftBody::prepareStepSubstepParams(
-    mut PhysicsWorld world,
     in f32 dt,
+    mut PhysicsWorld world,
     mut u32 outSubCount,
     mut u32 outIterCount,
     mut f32 outH,
@@ -668,7 +668,7 @@ void SoftBody::stepSerialBody(mut PhysicsWorld world, in f32 dt){
     VectorSingle gravityW(0.0f);
     Array<f32x3u, 1u> ptPts;
     SphereShape pSphere;
-    this.prepareStepSubstepParams(world, dt, subCount, iterCount, h, invDt2, dampScale, invH, invDtCol, effectiveMat, gravityW, ptPts, pSphere);
+    this.prepareStepSubstepParams(dt, world, subCount, iterCount, h, invDt2, dampScale, invH, invDtCol, effectiveMat, gravityW, ptPts, pSphere);
     const ShapeProxyView pView = MakeSpanProxyView(Span<f32x3u>(ptPts), this.particleRadius);
     const VectorSingle identRot(0.0f, 0.0f, 0.0f, 1.0f);
 
@@ -759,7 +759,7 @@ void SoftBody::step(mut PhysicsWorld world, in f32 dt){
     VectorSingle gravityW(0.0f);
     Array<f32x3u, 1u> ptPts;
     SphereShape pSphere;
-    this.prepareStepSubstepParams(world, dt, subCount, iterCount, h, invDt2, dampScale, invH, invDtCol, effectiveMat, gravityW, ptPts, pSphere);
+    this.prepareStepSubstepParams(dt, world, subCount, iterCount, h, invDt2, dampScale, invH, invDtCol, effectiveMat, gravityW, ptPts, pSphere);
     const f32 pRadius = this.particleRadius;
     const ShapeProxyView pView = MakeSpanProxyView(Span<f32x3u>(ptPts), this.particleRadius);
     const VectorSingle identRot(0.0f, 0.0f, 0.0f, 1.0f);

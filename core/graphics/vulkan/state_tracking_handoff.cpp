@@ -70,7 +70,7 @@ void CommandList::setResourceStatesForFramebufferValidated(Framebuffer& framebuf
         if(permanentState == ResourceStates::Unknown && resolved.numMipLevels == 1u && resolved.numArraySlices == 1u){
             retainResource(&texture);
             ResourceStates::Mask subresourceOldState = ResourceStates::Unknown;
-            if(m_stateTracker.tryTransitionSingleSubresourceTransientTexture(texture, resolved.baseMipLevel, resolved.baseArraySlice, stateBits, true, false, false, subresourceOldState))
+            if(m_stateTracker.tryTransitionSingleSubresourceTransientTexture(resolved.baseMipLevel, resolved.baseArraySlice, stateBits, true, false, false, texture, subresourceOldState))
                 appendBarrier(VulkanStateTrackingDetail::BuildTextureStateBarrier(texture.m_image, texture.m_aspectMask, resolved, subresourceOldState, stateBits, rayTracingStageAvailable));
             return true;
         }

@@ -100,7 +100,7 @@ b8 SelectBuildInputs(in AssetBuildOptions options, mut CookFileCatalog catalog){
     }
     Vector<u8> selected;
     selected.resize(catalog.files.size(), 0u);
-    if(!catalog.selectMask(options.inputs, selected, lambda[](in CookInputSelectionError failure) -> void{ LogCookInputSelectionFailure(failure, "AssetBuilder"); }))
+    if(!catalog.selectMask(options.inputs, lambda[](in CookInputSelectionError failure) -> void{ LogCookInputSelectionFailure(failure, "AssetBuilder"); }, selected))
         return false;
     catalog.compact(selected);
     return true;

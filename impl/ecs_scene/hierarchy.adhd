@@ -253,7 +253,7 @@ u32 AllocateSceneNameScopeId(mut World world){
     return maxScope + 1u;
 }
 
-void ResolveSceneParentNamesWithScratch(mut World world, in b8 useUnresolvedCache, mut SceneHierarchyScratch scratch){
+void ResolveSceneParentNamesWithScratch(in b8 useUnresolvedCache, mut World world, mut SceneHierarchyScratch scratch){
     if(world.view<SceneParentComponent>().candidateCount() == 0u)
         return;
 
@@ -318,8 +318,8 @@ void AppendSceneHierarchyNode(mut SceneHierarchyScratch scratch, in EntityID ent
     scratch.entityToIndex.try_emplace(entity, idx);
 }
 
-void PropagateSceneHierarchyTransformsWithScratch(mut World world, in b8 useUnresolvedCache, mut SceneHierarchyScratch scratch){
-    ResolveSceneParentNamesWithScratch(world, useUnresolvedCache, scratch);
+void PropagateSceneHierarchyTransformsWithScratch(in b8 useUnresolvedCache, mut World world, mut SceneHierarchyScratch scratch){
+    ResolveSceneParentNamesWithScratch(useUnresolvedCache, world, scratch);
     const usize parentCandidates = world.view<SceneParentComponent>().candidateCount();
     const usize localCandidates = world.view<LocalTransformComponent>().candidateCount();
     if(parentCandidates == 0u || localCandidates == 0u)
@@ -490,7 +490,7 @@ class SceneHierarchySystem{
     }
 
     public Expected<void, CpuTaskAdmissionError> update(mut World world, in f32 delta)override{
-        PropagateSceneHierarchyTransformsWithScratch(world, true, this.m_scratch);
+        PropagateSceneHierarchyTransformsWithScratch(true, world, this.m_scratch);
         return Expected<void, CpuTaskAdmissionError>();
     }
 }

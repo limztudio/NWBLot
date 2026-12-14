@@ -39,7 +39,7 @@ class CsgRayReadbackCopyTask{
     public GpuTaskCommandRequirements commandRequirements()const{ return ComputeTransferProbeCommands(); }
 
     public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
-        commands.copyBuffer(this.readback.deref(), 0u, this.output.deref(), 0u, s_CsgRayProbeWordCount * size_of<u32>());
+        commands.copyBuffer(this.readback.deref(), this.output.deref(), 0u, 0u, s_CsgRayProbeWordCount * size_of<u32>());
         return !commands.commandRecordingFailed();
     }
 }
@@ -57,7 +57,7 @@ Expected<GpuTaskId> DeclareCsgRayProbe(
         ProbeBufferImport(readback, "CSG ray probe readback", ResourceStates::CopyDest, GpuTaskResourceAccess::Write)
     );
     Array<GpuTaskResourceUse, 2u> imported;
-    if(!ImportProbeBufferUses(graph, buffers, imported))
+    if(!ImportProbeBufferUses(buffers, graph, imported))
         return MakeUnexpected(Failure());
     const GpuGraphResourceId outputId = imported[0u].resource;
     const GpuGraphResourceId readbackId = imported[1u].resource;
@@ -71,7 +71,7 @@ Expected<GpuTaskId> DeclareCsgRayProbe(
 
     GpuTaskDesc dispatchDesc;
     dispatchDesc.setIdentity(Name("tests/csg_ray/dispatch")).setMarkerLabel("CSG ray edge probe").setDependency(clearTask.value());
-    GpuGraphComputePass computePass(graph, dispatchDesc, graphics, pipelineCache);
+    GpuGraphComputePass computePass(dispatchDesc, graph, graphics, pipelineCache);
     const auto dispatchTask = GpuGraphDispatchGroups(computePass, CsgRayProbePipeline, 1u, 1u, 1u, outputBuffer);
     if(!dispatchTask.has_value() || !dispatchTask.value().valid())
         return MakeUnexpected(Failure());

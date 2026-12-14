@@ -380,11 +380,11 @@ Expected<Name> BuildPhysicsExportBufferName(in StringView prefix, in u32 generat
 }
 
 b8 AllocatePhysicsGpuTypedBuffer<T>(
-    mut GraphicsRuntime graphics,
-    mut GpuDescriptorHeap heap,
     in Name debugName,
     in u32 targetCount,
     in b8 isIndirectArgs,
+    mut GraphicsRuntime graphics,
+    mut GpuDescriptorHeap heap,
     mut PhysicsGpuTypedSlot<T> slot
 ){
     const u32 stride = cast<u32>(size_of<T>());
@@ -416,10 +416,10 @@ b8 AllocatePhysicsGpuTypedBuffer<T>(
 }
 
 b8 AllocatePhysicsGpuAtomicBuffer<T>(
-    mut GraphicsRuntime graphics,
-    mut GpuDescriptorHeap heap,
     in Name debugName,
     in u32 targetCount,
+    mut GraphicsRuntime graphics,
+    mut GpuDescriptorHeap heap,
     mut PhysicsGpuAtomicSlot<T> slot
 ){
     const u32 stride = cast<u32>(size_of<T>());
@@ -473,11 +473,11 @@ Expected<GpuTypedDescriptor<GpuRWRawBuffer>> RegisterPhysicsRawSlotDescriptor(
 }
 
 b8 AllocatePhysicsGpuRawBuffer<HandleT>(
-    mut GraphicsRuntime graphics,
-    mut GpuDescriptorHeap heap,
     in Name debugName,
     in u32 targetByteCount,
     in b8 isReadWrite,
+    mut GraphicsRuntime graphics,
+    mut GpuDescriptorHeap heap,
     mut PhysicsGpuRawSlot<HandleT> slot
 ){
     BufferDesc desc;

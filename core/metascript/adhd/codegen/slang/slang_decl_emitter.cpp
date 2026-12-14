@@ -98,8 +98,6 @@ MString NormalizeVkBindingValue(const MStringView raw, const SymbolTable& symbol
 }
 
 void EmitShaderCapabilityRequireAttr(MString& out, const u32 deducedShaderCapabilityMask, const b8 usesBindlessHandles){
-    // When no extra SPIR-V capability is required, Slang's target profile (-profile spirv_1_5)
-    // already supplies baseline + spvShaderNonUniformEXT without restricting stage capabilities.
     if(deducedShaderCapabilityMask == ShaderCapabilityBit::None)
         return;
     b8 usesSpirv16 = false;
@@ -662,7 +660,7 @@ void EmitStageTessAndGeomAttrs(
     }
 }
 
-void AppendKernelSemanticParams(MString& out, const u8 mask, b8& needComma, const b8 isEntryPoint = false){
+void AppendKernelSemanticParams(const u8 mask, const b8 isEntryPoint, MString& out, b8& needComma){
     for(const auto& entry : SlangKernelSemantics::s_Entries){
         if((mask & entry.bit) == 0u)
             continue;
@@ -709,10 +707,10 @@ void RecordClassifiedGpuHandle(
     const GpuHandleKind::Enum hk,
     const TypeRef* const elemType,
     const SlangTypeEmitter& typeEmitter,
-    MetaArena& arena,
-    UnitGpuHandleUsages& out,
     const b8 fromFieldOrLocal,
-    const b8 isGloballyCoherent = false
+    const b8 isGloballyCoherent,
+    MetaArena& arena,
+    UnitGpuHandleUsages& out
 ){
     if(hk == GpuHandleKind::Span){
         out.usesSpan = true;
@@ -772,11 +770,11 @@ void RecordClassifiedGpuHandle(
 }
 
 void RecordGpuHandleTypeRef(
+    MetaArena& arena,
+    UnitGpuHandleUsages& out,
     const TypeRef* type,
     const SlangTypeEmitter& typeEmitter,
     const SymbolTable& symbols,
-    MetaArena& arena,
-    UnitGpuHandleUsages& out,
     const b8 fromFieldOrLocal = false,
     const b8 isGloballyCoherent = false,
     const u32 depth = 0u
@@ -791,10 +789,10 @@ void RecordGpuHandleTypeRef(
     const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
     const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
     const TypeRef* elemType = (!effective.templateArgs.empty() ? effective.templateArgs[0].type : nullptr);
-    RecordClassifiedGpuHandle(hk, elemType, typeEmitter, arena, out, fromFieldOrLocal, isGloballyCoherent);
+    RecordClassifiedGpuHandle(hk, elemType, typeEmitter, fromFieldOrLocal, isGloballyCoherent, arena, out);
     for(const TypeArg& targ : effective.templateArgs){
         if(targ.type)
-            RecordGpuHandleTypeRef(targ.type, typeEmitter, symbols, arena, out, fromFieldOrLocal, isGloballyCoherent, depth + 1u);
+            RecordGpuHandleTypeRef(arena, out, targ.type, typeEmitter, symbols, fromFieldOrLocal, isGloballyCoherent, depth + 1u);
     }
     if(hk == GpuHandleKind::None){
         if(const ClassDecl* cls = symbols.findClass(baseName); cls && (!cls->isExtern || cls->isSlangStruct) && !cls->isGpuPipeline){
@@ -811,7 +809,7 @@ void RecordGpuHandleTypeRef(
             }
             for(const FieldDecl* f : cls->fields){
                 if(f && !f->isStatic && f->type)
-                    RecordGpuHandleTypeRef(f->type, typeEmitter, symbols, arena, out, !f->isConst, !f->isConst && (isGloballyCoherent || f->isGloballyCoherent), depth + 1u);
+                    RecordGpuHandleTypeRef(arena, out, f->type, typeEmitter, symbols, !f->isConst, !f->isConst && (isGloballyCoherent || f->isGloballyCoherent), depth + 1u);
             }
         }
     }
@@ -833,7 +831,7 @@ void RecordGpuHandleExpr(
     UnitGpuHandleUsages& out
 ){
     if(expr.targetType)
-        RecordGpuHandleTypeRef(expr.targetType, typeEmitter, symbols, arena, out, true);
+        RecordGpuHandleTypeRef(arena, out, expr.targetType, typeEmitter, symbols, true);
     if(expr.kind == ExprKind::Call && expr.lhs && expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->text == "subspan"
         && expr.lhs->lhs && expr.lhs->lhs->cachedTypeRef && symbols.resolveBaseTypeName(expr.lhs->lhs->cachedTypeRef->name) == "GpuBuffer")
         out.usesSpan = true;
@@ -845,11 +843,11 @@ void RecordGpuHandleExpr(
             const TypeRef* elemType = (rawElemType && !typeEmitter.activeTemplateParams().empty())
                 ? symbols.substituteTypeParams(*rawElemType, typeEmitter.activeTemplateParams(), typeEmitter.activeTemplateArgs())
                 : rawElemType;
-            RecordClassifiedGpuHandle(hk, elemType, typeEmitter, arena, out, true);
+            RecordClassifiedGpuHandle(hk, elemType, typeEmitter, true, false, arena, out);
         }
         for(const TypeArg& targ : expr.callTemplateArgs){
             if(targ.type)
-                RecordGpuHandleTypeRef(targ.type, typeEmitter, symbols, arena, out, true);
+                RecordGpuHandleTypeRef(arena, out, targ.type, typeEmitter, symbols, true);
         }
     }
     if(expr.lhs)
@@ -874,9 +872,9 @@ void RecordGpuHandleStmt(
     UnitGpuHandleUsages& out
 ){
     if(stmt.varType)
-        RecordGpuHandleTypeRef(stmt.varType, typeEmitter, symbols, arena, out, true);
+        RecordGpuHandleTypeRef(arena, out, stmt.varType, typeEmitter, symbols, true);
     if(stmt.inferredAutoType)
-        RecordGpuHandleTypeRef(stmt.inferredAutoType, typeEmitter, symbols, arena, out, true);
+        RecordGpuHandleTypeRef(arena, out, stmt.inferredAutoType, typeEmitter, symbols, true);
     if(stmt.initStmt)
         RecordGpuHandleStmt(*stmt.initStmt, typeEmitter, symbols, arena, out);
     if(stmt.condition)
@@ -916,11 +914,11 @@ void CollectUnitGpuHandleUsages(
 ){
     for(const TypeAliasDecl* a : unit.typeAliases){
         if(a && a->isGpuReachable)
-            RecordGpuHandleTypeRef(a->aliasedType, typeEmitter, symbols, arena, out, false);
+            RecordGpuHandleTypeRef(arena, out, a->aliasedType, typeEmitter, symbols, false);
     }
     for(const ShaderGlobalDecl* sg : unit.shaderGlobals){
         if(sg && sg->isGpuReachable && sg->type)
-            RecordGpuHandleTypeRef(sg->type, typeEmitter, symbols, arena, out, true);
+            RecordGpuHandleTypeRef(arena, out, sg->type, typeEmitter, symbols, true);
     }
     for(const ClassDecl* cls : unit.classes){
         if(!cls || !cls->isGpuReachable || (cls->isGpuPipeline && !cls->templateParams.empty()))
@@ -929,14 +927,14 @@ void CollectUnitGpuHandleUsages(
             out.usesParamSpill = true;
         for(const FieldDecl* f : cls->fields){
             if(f)
-                RecordGpuHandleTypeRef(f->type, typeEmitter, symbols, arena, out, true, f->isGloballyCoherent);
+                RecordGpuHandleTypeRef(arena, out, f->type, typeEmitter, symbols, true, f->isGloballyCoherent);
         }
         for(const MethodDecl* m : cls->methods){
             if(!m || !m->isGpuReachable)
                 continue;
-            RecordGpuHandleTypeRef(m->returnType, typeEmitter, symbols, arena, out, false);
+            RecordGpuHandleTypeRef(arena, out, m->returnType, typeEmitter, symbols, false);
             for(const ParamDecl& p : m->params)
-                RecordGpuHandleTypeRef(p.type, typeEmitter, symbols, arena, out, false, p.isGloballyCoherent);
+                RecordGpuHandleTypeRef(arena, out, p.type, typeEmitter, symbols, false, p.isGloballyCoherent);
             if(!m->isExtern && m->hasBody){
                 for(const Stmt* s : m->body){
                     if(s)
@@ -950,9 +948,9 @@ void CollectUnitGpuHandleUsages(
             continue;
         if(fn->isGpuKernel && GpuPartitionAnalyzer::ComputeGpuKernelParamsByteSize(*fn, symbols) > GpuPartitionAnalyzer::s_MaxGpuPushConstantBytes)
             out.usesParamSpill = true;
-        RecordGpuHandleTypeRef(fn->returnType, typeEmitter, symbols, arena, out, false);
+        RecordGpuHandleTypeRef(arena, out, fn->returnType, typeEmitter, symbols, false);
         for(const ParamDecl& p : fn->params)
-            RecordGpuHandleTypeRef(p.type, typeEmitter, symbols, arena, out, false, p.isGloballyCoherent);
+            RecordGpuHandleTypeRef(arena, out, p.type, typeEmitter, symbols, false, p.isGloballyCoherent);
         if(!fn->isExtern && fn->hasBody){
             for(const Stmt* s : fn->body){
                 if(s)
@@ -969,9 +967,9 @@ void CollectUnitGpuHandleUsages(
             typeEmitter.setActiveTemplateContext(inst->templateKernel->templateParams, inst->templateArgs);
             if(GpuPartitionAnalyzer::ComputeGpuKernelParamsByteSize(*inst->concreteKernel, symbols) > GpuPartitionAnalyzer::s_MaxGpuPushConstantBytes)
                 out.usesParamSpill = true;
-            RecordGpuHandleTypeRef(inst->concreteKernel->returnType, typeEmitter, symbols, arena, out, false);
+            RecordGpuHandleTypeRef(arena, out, inst->concreteKernel->returnType, typeEmitter, symbols, false);
             for(const ParamDecl& p : inst->concreteKernel->params)
-                RecordGpuHandleTypeRef(p.type, typeEmitter, symbols, arena, out, false, p.isGloballyCoherent);
+                RecordGpuHandleTypeRef(arena, out, p.type, typeEmitter, symbols, false, p.isGloballyCoherent);
             if(inst->concreteKernel->hasBody){
                 for(const Stmt* s : inst->concreteKernel->body){
                     if(s)
@@ -986,9 +984,9 @@ void CollectUnitGpuHandleUsages(
             for(const MethodDecl* cm : inst->concretePipeline->methods){
                 if(!cm || !cm->isGpuReachable)
                     continue;
-                RecordGpuHandleTypeRef(cm->returnType, typeEmitter, symbols, arena, out, false);
+                RecordGpuHandleTypeRef(arena, out, cm->returnType, typeEmitter, symbols, false);
                 for(const ParamDecl& p : cm->params)
-                    RecordGpuHandleTypeRef(p.type, typeEmitter, symbols, arena, out, false, p.isGloballyCoherent);
+                    RecordGpuHandleTypeRef(arena, out, p.type, typeEmitter, symbols, false, p.isGloballyCoherent);
                 if(cm->hasBody){
                     for(const Stmt* s : cm->body){
                         if(s)
@@ -1065,7 +1063,6 @@ void EmitBindlessBufferPreamble(
 
     const auto emitTypedBufferAtomicExtensions = [&](const MStringView structName, const MStringView arrName, const b8 hasSpanFields){
         const MStringView offsetPrefix = hasSpanFields ? MStringView("byteOffset + ") : MStringView("");
-        // uint specialization
         out.append("extension ").append(structName).append("<uint>\r\n{\r\n");
         for(const SlangAtomicOp& op : s_AtomicOps){
             out.append("    uint ").append(op.method).append("(uint i, uint value) { uint prev = 0u; ")
@@ -1077,7 +1074,6 @@ void EmitBindlessBufferPreamble(
             .append(arrName).append("[NonUniformResourceIndex(slot)].InterlockedCompareExchange(")
             .append(offsetPrefix).append("i * 4u, compareValue, newValue, prev); return prev; }\r\n};\r\n\r\n");
 
-        // int specialization
         out.append("extension ").append(structName).append("<int>\r\n{\r\n");
         for(const SlangAtomicOp& op : s_AtomicOps){
             if(!op.signedViaUnsigned)
@@ -1102,7 +1098,6 @@ void EmitBindlessBufferPreamble(
         emitCasCmp32("atomicMax", "int", ">", "asint", "asuint", "asint");
         out.append("};\r\n\r\n");
 
-        // uint64_t specialization
         out.append("extension ").append(structName).append("<uint64_t>\r\n{\r\n");
         for(const SlangAtomicOp& op : s_AtomicOps){
             out.append("    uint64_t ").append(op.method).append("(uint i, uint64_t value) { uint64_t prev = 0ull; ")
@@ -1114,7 +1109,6 @@ void EmitBindlessBufferPreamble(
             .append(arrName).append("[NonUniformResourceIndex(slot)].InterlockedCompareExchange64(")
             .append(offsetPrefix).append("i * 8u, compareValue, newValue, prev); return prev; }\r\n};\r\n\r\n");
 
-        // int64_t specialization
         out.append("extension ").append(structName).append("<int64_t>\r\n{\r\n");
         for(const SlangAtomicOp& op : s_AtomicOps){
             if(!op.signedViaUnsigned)
@@ -1137,7 +1131,6 @@ void EmitBindlessBufferPreamble(
         }
         out.append("};\r\n\r\n");
 
-        // float specialization
         out.append("extension ").append(structName).append("<float>\r\n{\r\n");
         out.append("    float atomicAdd(uint i, float value) { float prev = 0.0f; let __fb = __getEquivalentStructuredBuffer<float>(")
             .append(arrName).append("[NonUniformResourceIndex(slot)]); InterlockedAdd(__fb[(")
@@ -1157,7 +1150,6 @@ void EmitBindlessBufferPreamble(
             .append(offsetPrefix).append("i * 4u, asuint(compareValue), asuint(newValue), prev); return asfloat(prev); }\r\n");
         out.append("};\r\n\r\n");
 
-        // double specialization
         out.append("extension ").append(structName).append("<double>\r\n{\r\n");
         out.append("    double atomicAdd(uint i, double value) { uint off = ").append(offsetPrefix).append("i * 8u; uint slotIdx = NonUniformResourceIndex(slot); uint64_t cur = ").append(arrName).append("[slotIdx].Load<uint64_t>(off); for(;;) { double nextVal = bit_cast<double>(cur) + value; uint64_t prev = 0ull; ").append(arrName).append("[slotIdx].InterlockedCompareExchange64(off, cur, bit_cast<uint64_t>(nextVal), prev); if(prev == cur) return bit_cast<double>(prev); cur = prev; } }\r\n");
         out.append("    double atomicMul(uint i, double value) { uint off = ").append(offsetPrefix).append("i * 8u; uint slotIdx = NonUniformResourceIndex(slot); uint64_t cur = ").append(arrName).append("[slotIdx].Load<uint64_t>(off); for(;;) { double nextVal = bit_cast<double>(cur) * value; uint64_t prev = 0ull; ").append(arrName).append("[slotIdx].InterlockedCompareExchange64(off, cur, bit_cast<uint64_t>(nextVal), prev); if(prev == cur) return bit_cast<double>(prev); cur = prev; } }\r\n");
@@ -1167,7 +1159,6 @@ void EmitBindlessBufferPreamble(
         out.append("    double atomicCompareExchange(uint i, double compareValue, double newValue) { uint64_t prev = 0ull; ").append(arrName).append("[NonUniformResourceIndex(slot)].InterlockedCompareExchange64(").append(offsetPrefix).append("i * 8u, bit_cast<uint64_t>(compareValue), bit_cast<uint64_t>(newValue), prev); return bit_cast<double>(prev); }\r\n");
         out.append("};\r\n\r\n");
 
-        // half specialization (32-bit word CAS avoids Int16 SPIR-V capability)
         out.append("extension ").append(structName).append("<half>\r\n{\r\n");
         const auto emitHalfCasMethod = [&](const MStringView methodName, const MStringView exprBody){
             out.append("    half ").append(methodName).append("(uint i, half value) { uint byteOff = ").append(offsetPrefix)
@@ -1711,7 +1702,7 @@ public:
                 continue;
             usize size = 0u;
             usize align = 1u;
-            if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(*p.type, m_symbols, GpuDataLayoutKind::Scalar, size, align))
+            if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(size, align, *p.type, m_symbols, GpuDataLayoutKind::Scalar))
                 continue;
             offset = ::AlignUp(offset, align);
             m_path.assign(p.name);
@@ -1780,7 +1771,7 @@ private:
         const MStringView name = m_symbols.resolveBaseTypeName(effective.name);
         usize size = 0u;
         usize align = 1u;
-        if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(effective, m_symbols, GpuDataLayoutKind::Scalar, size, align))
+        if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(size, align, effective, m_symbols, GpuDataLayoutKind::Scalar))
             return false;
         if(!emit && align < sizeof(u32))
             return true;
@@ -1829,7 +1820,7 @@ private:
                 }
                 usize fieldSize = 0u;
                 usize fieldAlign = 1u;
-                if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(*ft, m_symbols, GpuDataLayoutKind::Scalar, fieldSize, fieldAlign))
+                if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(fieldSize, fieldAlign, *ft, m_symbols, GpuDataLayoutKind::Scalar))
                     continue;
                 next = ::AlignUp(next, fieldAlign);
                 m_path.push_back('.');
@@ -1935,9 +1926,9 @@ void EmitUsingNamespaces(
 }
 
 void EmitScopedUsingNamespace(
-    MString& out,
     const MStringView currentNs,
     const MStringView targetNs,
+    MString& out,
     MetaArena& arena
 ){
     if(targetNs.empty() || targetNs == currentNs)
@@ -1978,11 +1969,11 @@ void CollectGroupSharedLocalDecls(const Span<const Stmt* const> stmts, MVector<c
 }
 
 void EmitHoistedGroupSharedLocals(
-    MString& out,
     const SlangTypeEmitter& typeEmitter,
     const MStringView mangledOwnerPrefix,
     const Span<const Stmt* const> stmts,
     const MStringView qualifyNamespace,
+    MString& out,
     MetaArena& arena,
     HashMap<const Stmt*, MString, MetaArena>& outRemap
 ){
@@ -2607,7 +2598,7 @@ MString SlangDeclEmitter::emitSlang(const TranslationUnit& unit, const MStringVi
         }
         for(const Stmt* c : unit.globalConstants){
             if(c && c->isImported && !c->isExtern && c->isGpuReachable && effectiveImportedNs(c->cppNamespace) == impNs)
-                emitGlobalConstDecl(out, *c, 0u, initializers);
+                emitGlobalConstDecl(out, initializers, *c, 0u);
         }
         for(const InterfaceDecl* iface : sortedImpInterfaces){
             if(iface) emitInterfaceDecl(out, *iface, 0u);
@@ -2653,17 +2644,17 @@ MString SlangDeclEmitter::emitSlang(const TranslationUnit& unit, const MStringVi
 
         if(isInjected){
             if(!namespacePath.empty() && impNs != namespacePath)
-                __hidden_adhd_slang_decl_emitter::EmitScopedUsingNamespace(out, impNs, namespacePath, m_arena);
+                __hidden_adhd_slang_decl_emitter::EmitScopedUsingNamespace(impNs, namespacePath, out, m_arena);
             for(const MStringView regNs : regularImportedNamespaces){
                 if(!regNs.empty() && regNs != impNs && regNs != namespacePath)
-                    __hidden_adhd_slang_decl_emitter::EmitScopedUsingNamespace(out, impNs, regNs, m_arena);
+                    __hidden_adhd_slang_decl_emitter::EmitScopedUsingNamespace(impNs, regNs, out, m_arena);
             }
             if(!namespacePath.empty() || !regularImportedNamespaces.empty())
                 out.append("\r\n");
         }
         else if(!impNs.empty() && !openedImportedNamespaces.empty()){
             for(const MStringView prevNs : openedImportedNamespaces)
-                __hidden_adhd_slang_decl_emitter::EmitScopedUsingNamespace(out, impNs, prevNs, m_arena);
+                __hidden_adhd_slang_decl_emitter::EmitScopedUsingNamespace(impNs, prevNs, out, m_arena);
             out.append("\r\n");
         }
 
@@ -2707,7 +2698,7 @@ MString SlangDeclEmitter::emitSlang(const TranslationUnit& unit, const MStringVi
 
     const u32 topIndent = 0u;
     for(const MStringView ns : nonEmptyImportedNamespaces)
-        __hidden_adhd_slang_decl_emitter::EmitScopedUsingNamespace(out, namespacePath, ns, m_arena);
+        __hidden_adhd_slang_decl_emitter::EmitScopedUsingNamespace(namespacePath, ns, out, m_arena);
     if(!nonEmptyImportedNamespaces.empty())
         out.append("\r\n");
 
@@ -2726,7 +2717,7 @@ MString SlangDeclEmitter::emitSlang(const TranslationUnit& unit, const MStringVi
         b8 any = false;
         for(const Stmt* c : bucket){
             if(c && c->isGpuReachable){
-                emitGlobalConstDecl(out, *c, topIndent, initializers);
+                emitGlobalConstDecl(out, initializers, *c, topIndent);
                 any = true;
             }
         }
@@ -2900,7 +2891,7 @@ MString SlangDeclEmitter::emitSlang(const TranslationUnit& unit, const MStringVi
     return out;
 }
 
-void SlangDeclEmitter::emitGlobalConstDecl(MString& out, const Stmt& decl, const u32 indent, GlobalInitializerAnalysis& initializers)const{
+void SlangDeclEmitter::emitGlobalConstDecl(MString& out, GlobalInitializerAnalysis& initializers, const Stmt& decl, const u32 indent)const{
     m_lineTracker.emitLine(out, decl.span);
     const TypeRef* effectiveType = (decl.varType && !decl.varType->isAuto) ? decl.varType : decl.inferredAutoType;
     EmitCodegenIndent(out, indent);
@@ -3104,7 +3095,7 @@ void SlangDeclEmitter::emitDefaultArrayFactories(MString& out, const ClassDecl& 
         if(aggregate)
             out.append("This initial");
         else
-            __hidden_adhd_slang_decl_emitter::AppendKernelSemanticParams(out, mask, comma);
+            __hidden_adhd_slang_decl_emitter::AppendKernelSemanticParams(mask, false, out, comma);
         out.append("){\r\n");
         EmitCodegenIndent(out, indent + 1u);
         out.append("This").append(dimensions).append(" values;\r\n");
@@ -3121,7 +3112,7 @@ void SlangDeclEmitter::emitDefaultArrayFactories(MString& out, const ClassDecl& 
         if(aggregate)
             out.append("initial");
         else
-            SlangKernelSemantics::AppendArgs(out, mask, comma);
+            SlangKernelSemantics::AppendArgs(mask, out, comma);
         out.append(");\r\n");
         EmitCodegenIndent(out, indent + 1u);
         out.append("return values;\r\n");
@@ -3460,14 +3451,14 @@ void SlangDeclEmitter::emitMethodDecl(MString& out, const ClassDecl* const owner
     if(method.isConstructor){
         out.append("__init(");
         b8 needComma = false;
-        __hidden_adhd_slang_decl_emitter::AppendKernelSemanticParams(out, SlangKernelSemantics::CallableMask(&method), needComma);
+        __hidden_adhd_slang_decl_emitter::AppendKernelSemanticParams(SlangKernelSemantics::CallableMask(&method), false, out, needComma);
         if(ownerClass && SlangTypeEmitter::HasGenericFieldDefaults(*ownerClass)){
             if(needComma)
                 out.append(", ");
             out.append("__AdhdDefaults __adhd_defaults");
             needComma = true;
         }
-        m_typeEmitter.appendParams(out, method.params, needComma);
+        m_typeEmitter.appendParams(out, needComma, method.params);
         out.push_back(')');
         if(!emitBody){
             out.append(";\r\n");
@@ -3640,7 +3631,7 @@ void SlangDeclEmitter::emitMethodDecl(MString& out, const ClassDecl* const owner
         && method.deducedKernelSemanticMask != KernelSemanticBit::None;
     const auto appendNormalParams = [&](b8& needComma){
         if(!funcInfo || funcInfo->bindings.empty()){
-            m_typeEmitter.appendParams(out, method.params, needComma);
+            m_typeEmitter.appendParams(out, needComma, method.params);
             return;
         }
         for(usize pi = 0u; pi < method.params.size(); ++pi){
@@ -3666,7 +3657,7 @@ void SlangDeclEmitter::emitMethodDecl(MString& out, const ClassDecl* const owner
     if(emitKernelSemParams){
         out.push_back('(');
         b8 needComma = false;
-        __hidden_adhd_slang_decl_emitter::AppendKernelSemanticParams(out, method.deducedKernelSemanticMask, needComma);
+        __hidden_adhd_slang_decl_emitter::AppendKernelSemanticParams(method.deducedKernelSemanticMask, false, out, needComma);
         appendNormalParams(needComma);
         out.push_back(')');
     }
@@ -3711,7 +3702,7 @@ void SlangDeclEmitter::emitShaderStageHeader(
 
 void SlangDeclEmitter::emitGpuKernel(MString& out, const MethodDecl& method, const MStringView namespacePath)const{
     HashMap<const Stmt*, MString, MetaArena> gsRemap(m_arena);
-    __hidden_adhd_slang_decl_emitter::EmitHoistedGroupSharedLocals(out, m_typeEmitter, method.name, method.body, namespacePath, m_arena, gsRemap);
+    __hidden_adhd_slang_decl_emitter::EmitHoistedGroupSharedLocals(m_typeEmitter, method.name, method.body, namespacePath, out, m_arena, gsRemap);
 
     const usize paramsByteSize = GpuPartitionAnalyzer::ComputeGpuKernelParamsByteSize(method, m_symbols);
     const b8 useSpill = (paramsByteSize > GpuPartitionAnalyzer::s_MaxGpuPushConstantBytes);
@@ -3741,7 +3732,7 @@ void SlangDeclEmitter::emitGpuKernel(MString& out, const MethodDecl& method, con
     out.append(method.name.data(), method.name.size());
     out.append("(uint3 __adhd_tid");
     b8 needKernelComma = true;
-    __hidden_adhd_slang_decl_emitter::AppendKernelSemanticParams(out, semMask, needKernelComma);
+    __hidden_adhd_slang_decl_emitter::AppendKernelSemanticParams(semMask, false, out, needKernelComma);
     if(!method.params.empty()){
         MString plist(m_arena);
         m_typeEmitter.emitParamList(plist, method.params, namespacePath);
@@ -3767,7 +3758,7 @@ void SlangDeclEmitter::emitGpuKernel(MString& out, const MethodDecl& method, con
     out.append(method.name.data(), method.name.size());
     out.push_back('(');
     b8 needEntryComma = false;
-    __hidden_adhd_slang_decl_emitter::AppendKernelSemanticParams(out, semMask | KernelSemanticBit::DispatchThreadId, needEntryComma, true);
+    __hidden_adhd_slang_decl_emitter::AppendKernelSemanticParams(semMask | KernelSemanticBit::DispatchThreadId, true, out, needEntryComma);
     out.append("){\r\n");
     if(useSpill || useWords)
         __hidden_adhd_slang_decl_emitter::EmitParamsLoad(out, method.name, pcView, useWords);
@@ -3801,7 +3792,7 @@ void SlangDeclEmitter::emitGpuKernel(MString& out, const MethodDecl& method, con
     out.append(method.name.data(), method.name.size());
     out.append("(__adhd_tid");
     b8 needCallComma = true;
-    SlangKernelSemantics::AppendArgs(out, semMask, needCallComma);
+    SlangKernelSemantics::AppendArgs(semMask, out, needCallComma);
     for(const ParamDecl& p : method.params){
         out.append(", __adhd_arg_");
         out.append(p.name.data(), p.name.size());
@@ -3826,7 +3817,7 @@ void SlangDeclEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipe
             ownerPrefix.push_back('_');
             ownerPrefix.append(m->name.data(), m->name.size());
             methodGsRemaps.emplace_back(m, m_arena);
-            __hidden_adhd_slang_decl_emitter::EmitHoistedGroupSharedLocals(out, m_typeEmitter, MStringView(ownerPrefix.data(), ownerPrefix.size()), m->body, {}, m_arena, methodGsRemaps.back().remap);
+            __hidden_adhd_slang_decl_emitter::EmitHoistedGroupSharedLocals(m_typeEmitter, MStringView(ownerPrefix.data(), ownerPrefix.size()), m->body, {}, out, m_arena, methodGsRemaps.back().remap);
         }
     }
 
@@ -3895,7 +3886,7 @@ void SlangDeclEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipe
                 }
             }
             if(SymbolTable::StageSupportsThreadGroupSemantics(method->name)){
-                __hidden_adhd_slang_decl_emitter::AppendKernelSemanticParams(out, method->deducedKernelSemanticMask, needComma);
+                __hidden_adhd_slang_decl_emitter::AppendKernelSemanticParams(method->deducedKernelSemanticMask, false, out, needComma);
             }
             out.append("){\r\n");
             m_exprEmitter.setOwnerClass(&pipeline);
@@ -4063,7 +4054,7 @@ void SlangDeclEmitter::emitGpuPipelineEntrypoints(MString& out, const ClassDecl&
                 out.push_back(' ');
                 out.append(sbtRecordParam->name.data(), sbtRecordParam->name.size());
             }
-            __hidden_adhd_slang_decl_emitter::AppendKernelSemanticParams(out, threadGroupMask, needEntryComma, true);
+            __hidden_adhd_slang_decl_emitter::AppendKernelSemanticParams(threadGroupMask, true, out, needEntryComma);
             out.push_back(')');
         }
 
@@ -4129,7 +4120,7 @@ void SlangDeclEmitter::emitGpuPipelineEntrypoints(MString& out, const ClassDecl&
                 out.append(p.name.data(), p.name.size());
             }
         }
-        SlangKernelSemantics::AppendArgs(out, threadGroupMask, needCallComma);
+        SlangKernelSemantics::AppendArgs(threadGroupMask, out, needCallComma);
         out.append(");\r\n}\r\n\r\n");
     };
 
@@ -4391,7 +4382,7 @@ void SlangDeclEmitter::emitDispatchInterfaceHelpers(MString& out, const Translat
         const InterfaceDecl& iface = *site.iface;
         const MethodDecl& method = *site.method;
         const b8 isVoidReturn = !method.returnType || m_symbols.resolveBaseTypeName(method.returnType->name) == BuiltinTypeSemantics::VoidTypeName();
-        const MString helperName = SlangTypeEmitter::FormatDispatchInterfaceHelperName(iface, method, m_symbols, m_arena, site.statefulMode);
+        const MString helperName = SlangTypeEmitter::FormatDispatchInterfaceHelperName(m_arena, iface, method, m_symbols, site.statefulMode);
 
         if(isVoidReturn)
             out.append("void ");
@@ -5228,7 +5219,7 @@ void SlangDeclEmitter::emitCallableDeclsForNamespace(
         }
         out.push_back('(');
         b8 needArgComma = false;
-        SlangKernelSemantics::AppendArgs(out, fnSemMask, needArgComma);
+        SlangKernelSemantics::AppendArgs(fnSemMask, out, needArgComma);
         for(const ParamDecl& p : fn.params){
             if(needArgComma) out.append(", ");
             needArgComma = true;

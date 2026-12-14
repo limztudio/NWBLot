@@ -300,12 +300,12 @@ using CacheDetail::NormalizeSlashes;
 [[nodiscard]] b8 HasDefaultInitializerExpr(CXCursor parmCursor)noexcept;
 void VisitDirectChildren(CXCursor parent, MVector<CXCursor>& outChildren);
 [[nodiscard]] MStringView MapCppOperatorSpelling(MStringView spelling)noexcept;
-void CollectCallableParamCursors(MetaArena& arena, CXCursor cursor, b8 isTemplate, MVector<CXCursor>& outParams);
+void CollectCallableParamCursors(CXCursor cursor, b8 isTemplate, MetaArena& arena, MVector<CXCursor>& outParams);
 [[nodiscard]] TypeRef* RewriteTemplateTypeRefName(MetaArena& arena, TypeRef* ref, MStringView oldName, MStringView newName);
 [[nodiscard]] MStringView MapRawBuiltinScalarKind(CXTypeKind kind)noexcept;
 [[nodiscard]] b8 FormatNormalizedAdhdDeclName(
-    MetaArena& arena,
     CXCursor declCursor,
+    MetaArena& arena,
     MStringView& outName,
     MStringView& outNamespace,
     MStringView& outCppExportName,
@@ -321,18 +321,18 @@ using CacheDetail::QueryFileStamp;
 using CacheDetail::VerifyCachedFileStamps;
 using CacheDetail::AddExistingUnique;
 void BuildClangArguments(
-    MetaArena& arena,
     const CppHeaderImportOptions& options,
+    MetaArena& arena,
     MVector<MString>& argStorage,
     MVector<MString>& normalizedIncludeRoots,
     MVector<const char*>& outArgPtrs
 );
 [[nodiscard]] MString BuildVirtualTuPath(MetaArena& arena);
 void CollectTranslationUnitInclusions(
-    MetaArena& arena,
     CXTranslationUnit tu,
     MStringView projectRootNorm,
     b8 skipGeneratedHeaders,
+    MetaArena& arena,
     MVector<MString>& outAllFiles,
     MVector<MString>* outProjectFiles
 );
@@ -523,8 +523,8 @@ private:
     [[nodiscard]] TypeRef* mapType(CXType type, b8 isParamContext, u32 depth = 0u);
     [[nodiscard]] b8 evaluateIntegralConstant(CXCursor cursor, MStringView& outText);
     [[nodiscard]] MethodDecl* buildMethodDecl(CXCursor cursor, MStringView ownerClassName, b8 isTemplate, const ClassDecl* ownerClass = nullptr);
-    void inspectBaseAndSpecialMembers(CXCursor classCursor, ClassTraits& traits, HashSet<CursorKey, MetaArena, CursorKeyHash>& visitedTraitBases, b8 isBasePass);
-    void importClassMethodsFromCursor(CXCursor classCursor, ClassDecl& targetClass, b8 isBasePass, ClassImportDedupe& dedupe);
+    void inspectBaseAndSpecialMembers(CXCursor classCursor, b8 isBasePass, ClassTraits& traits, HashSet<CursorKey, MetaArena, CursorKeyHash>& visitedTraitBases);
+    void importClassMethodsFromCursor(CXCursor classCursor, b8 isBasePass, ClassDecl& targetClass, ClassImportDedupe& dedupe);
     void extractEnum(CXCursor enumCursor);
     void extractTypeAlias(CXCursor aliasCursor);
     void extractClass(CXCursor classCursor);
@@ -532,7 +532,7 @@ private:
     void extractFreeFunction(CXCursor fnCursor, b8 isTemplate);
     void visitScopeCursor(CXCursor parentCursor);
 
-    void tryAddClassField(ClassDecl& targetClass, CXCursor child, CXType recordType, b8 isStatic, ClassImportDedupe& dedupe);
+    void tryAddClassField(CXCursor child, CXType recordType, b8 isStatic, ClassDecl& targetClass, ClassImportDedupe& dedupe);
     void addUniqueMethod(ClassDecl& target, MethodDecl* method, ClassImportDedupe& dedupe);
 
 

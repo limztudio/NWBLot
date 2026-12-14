@@ -550,12 +550,12 @@ void VerifyAssetsGraphics_AssetCacheWritesLowercaseAbsolutePathSha1AndSharesAcro
         const GraphicsTestPath noCache(testArena.arena);
         ParsedAssetMetadata uncached(testArena.arena);
         ASSERT_TRUE(RegisterAutoCollectedCookEntryTypes(uncached.entryRegistry, scratch.arena));
-        ASSERT_TRUE(ParseGraphicsAssetMetadata(files, noCache, testArena.arena, scheduler, scratch.arena, uncached));
+        ASSERT_TRUE(ParseGraphicsAssetMetadata(testArena.arena, scheduler, scratch.arena, uncached, files, noCache));
         EXPECT_EQ(uncached.entryRegistry.entryCount(), 1u);
 
         ParsedAssetMetadata cached(testArena.arena);
         ASSERT_TRUE(RegisterAutoCollectedCookEntryTypes(cached.entryRegistry, scratch.arena));
-        ASSERT_TRUE(ParseGraphicsAssetMetadata(files, JoinGraphicsPath(root, s_CacheDirectory), testArena.arena, scheduler, scratch.arena, cached));
+        ASSERT_TRUE(ParseGraphicsAssetMetadata(testArena.arena, scheduler, scratch.arena, cached, files, JoinGraphicsPath(root, s_CacheDirectory)));
         EXPECT_EQ(cached.entryRegistry.entryCount(), 0u);
     }
 

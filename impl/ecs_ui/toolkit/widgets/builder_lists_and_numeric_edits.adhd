@@ -90,12 +90,12 @@ b8 IsListRowsFocused(in WidgetId focusId, in WidgetId listId, in WidgetId comman
 Optional<in UiSkinRegion> Builder::prepareListFrame(
     in borrow IListDataSource source,
     in Optional<in IListRowHeightProvider> rowHeights,
-    mut ListState state,
     in ListOptions options,
     in ControlToken token,
     in u64 rowCount,
     in b8 focusOnCommit,
     in WidgetId commandFocus,
+    mut ListState state,
     mut BuilderListFrame outFrame
 ){
     outFrame.source = Optional<in IListDataSource>(source);
@@ -193,21 +193,21 @@ b8 Builder::prepareListMetrics(mut BuilderListFrame frame){
     return this.listMatches(frame);
 }
 
-ListResult Builder::virtualList(in StringView stableKey, in borrow IListDataSource source, mut ListState state, in ListOptions options){
-    return this.declareVirtualList(stableKey, source, Optional<in IListRowHeightProvider>(), state, options);
+ListResult Builder::virtualList(in StringView stableKey, in borrow IListDataSource source, in ListOptions options, mut ListState state){
+    return this.declareVirtualList(stableKey, source, Optional<in IListRowHeightProvider>(), options, state);
 }
 
-ListResult Builder::virtualList(in StringView stableKey, in borrow IListDataSource source, in borrow IListRowHeightProvider rowHeights, mut ListState state, in ListOptions options){
-    return this.declareVirtualList(stableKey, source, Optional<in IListRowHeightProvider>(rowHeights), state, options);
+ListResult Builder::virtualList(in StringView stableKey, in borrow IListDataSource source, in borrow IListRowHeightProvider rowHeights, in ListOptions options, mut ListState state){
+    return this.declareVirtualList(stableKey, source, Optional<in IListRowHeightProvider>(rowHeights), options, state);
 }
 
 Optional<in UiSkinRegion> Builder::declareVirtualListPreamble(
     in StringView stableKey,
     in borrow IListDataSource source,
     in Optional<in IListRowHeightProvider> rowHeights,
-    mut ListState state,
     in ListOptions options,
     in b8 checkScopeDepth,
+    mut ListState state,
     mut WidgetState outWidget,
     mut BuilderListFrame outFrame,
     mut ListResult outResult
@@ -259,15 +259,15 @@ Optional<in UiSkinRegion> Builder::declareVirtualListPreamble(
         outWidget,
         token,
         options.enabled,
-        state,
         matches,
-        apply
+        apply,
+        state
     )){
         this.m_context.fail();
         outResult.valid = false;
         return Optional<in UiSkinRegion>();
     }
-    const auto background = this.prepareListFrame(source, rowHeights, state, options, token, source.rowCount(), options.enabled && previouslyFocused && !outResult.focused, WidgetId(), outFrame);
+    const auto background = this.prepareListFrame(source, rowHeights, options, token, source.rowCount(), options.enabled && previouslyFocused && !outResult.focused, WidgetId(), state, outFrame);
     if(!background.has_value()){
         this.m_context.fail();
         outResult.valid = false;
@@ -280,18 +280,18 @@ ListResult Builder::declareVirtualList(
     in StringView stableKey,
     in borrow IListDataSource source,
     in Optional<in IListRowHeightProvider> rowHeights,
-    mut ListState state,
-    in ListOptions options
+    in ListOptions options,
+    mut ListState state
 ){
     ListResult result;
     BuilderOperationEnd finish(this.m_declaring);
     WidgetState widget;
     auto frame = this.makeListFrame();
-    const auto background = this.declareVirtualListPreamble(stableKey, source, rowHeights, state, options, false, widget, frame, result);
+    const auto background = this.declareVirtualListPreamble(stableKey, source, rowHeights, options, false, state, widget, frame, result);
     if(!background.has_value())
         return result;
     if(rowHeights.has_value()){
-        ListLayoutPreparer preparer(this.m_scope.value(), this.m_context, this.m_text, this.m_paint);
+        ListLayoutPreparer preparer(this.m_scope.value(), this.m_context, this.m_paint, this.m_text);
         if(!preparer.ensureVariableRowOffsets(frame, state) || !this.listMatches(frame)){
             this.m_context.fail();
             result.valid = false;
@@ -303,7 +303,7 @@ ListResult Builder::declareVirtualList(
             LayoutBox provisional;
             provisional.rectangle = ResolveListProbeRect(background.value(), frame.padding, frame.style.scrollbarWidth, frame.rowHeight);
             provisional.clip = provisional.rectangle;
-            ListLayoutPreparer layout(this.m_scope.value(), this.m_context, this.m_text, this.m_paint);
+            ListLayoutPreparer layout(this.m_scope.value(), this.m_context, this.m_paint, this.m_text);
             const auto placed = layout.measureListPlacement(frame, provisional, provisional.clip);
             if(!placed.has_value()){
                 this.m_context.fail();
@@ -333,30 +333,30 @@ ListResult Builder::declareVirtualList(
     return result;
 }
 
-b8 Builder::beginVirtualList(in StringView stableKey, in borrow IListDataSource source, mut ListState state, in ListOptions options, mut ListResult outResult){
-    return this.beginVirtualListInternal(stableKey, source, Optional<in IListRowHeightProvider>(), state, options, outResult);
+b8 Builder::beginVirtualList(in StringView stableKey, in borrow IListDataSource source, in ListOptions options, mut ListState state, mut ListResult outResult){
+    return this.beginVirtualListInternal(stableKey, source, Optional<in IListRowHeightProvider>(), options, state, outResult);
 }
 
-b8 Builder::beginVirtualList(in StringView stableKey, in borrow IListDataSource source, in borrow IListRowHeightProvider rowHeights, mut ListState state, in ListOptions options, mut ListResult outResult){
-    return this.beginVirtualListInternal(stableKey, source, Optional<in IListRowHeightProvider>(rowHeights), state, options, outResult);
+b8 Builder::beginVirtualList(in StringView stableKey, in borrow IListDataSource source, in borrow IListRowHeightProvider rowHeights, in ListOptions options, mut ListState state, mut ListResult outResult){
+    return this.beginVirtualListInternal(stableKey, source, Optional<in IListRowHeightProvider>(rowHeights), options, state, outResult);
 }
 
 b8 Builder::beginVirtualListInternal(
     in StringView stableKey,
     in borrow IListDataSource source,
     in Optional<in IListRowHeightProvider> rowHeights,
-    mut ListState state,
     in ListOptions options,
+    mut ListState state,
     mut ListResult outResult
 ){
     outResult = ListResult();
     BuilderOperationEnd finish(this.m_declaring);
     WidgetState widget;
     auto frame = this.makeListFrame();
-    const auto background = this.declareVirtualListPreamble(stableKey, source, rowHeights, state, options, true, widget, frame, outResult);
+    const auto background = this.declareVirtualListPreamble(stableKey, source, rowHeights, options, true, state, widget, frame, outResult);
     if(!background.has_value())
         return false;
-    ListLayoutPreparer preparer(this.m_scope.value(), this.m_context, this.m_text, this.m_paint);
+    ListLayoutPreparer preparer(this.m_scope.value(), this.m_context, this.m_paint, this.m_text);
     if(!preparer.ensureVariableRowOffsets(frame, state) || !this.listMatches(frame)){
         this.m_context.fail();
         outResult.valid = false;
@@ -741,7 +741,7 @@ b8 Builder::paintList(in BuilderItem item, in LayoutBox box){
     if(!this.listMatches(frame))
         return false;
     const Rect clip = this.visibleClip(box.clip);
-    ListLayoutPreparer layout(this.m_scope.value(), this.m_context, this.m_text, this.m_paint);
+    ListLayoutPreparer layout(this.m_scope.value(), this.m_context, this.m_paint, this.m_text);
     const auto measuredPlacement = layout.measureListPlacement(frame, box, clip);
     if(!measuredPlacement.has_value())
         return false;
@@ -1051,7 +1051,7 @@ b8 Builder::paintVirtualListEnd(in BuilderItem item, in LayoutBox box){
     return this.paintListScrollbarsAndTargets(item, frame, scrollbars, clip) && this.listMatches(frame);
 }
 
-NumericEditBoxResult Builder::integerEdit(in StringView stableKey, mut IntegerEditModel model, mut EditBoxState state, in IntegerEditOptions options){
+NumericEditBoxResult Builder::integerEdit(in StringView stableKey, in IntegerEditOptions options, mut IntegerEditModel model, mut EditBoxState state){
     NumericEditBoxResult result;
     if(this.declarationBlocked() || !ValidateIntegerBounds(options.bounds)){
         this.m_context.fail();
@@ -1064,14 +1064,14 @@ NumericEditBoxResult Builder::integerEdit(in StringView stableKey, mut IntegerEd
     frame.revision = model.revision();
     NumericEditActions actions(options.bounds, this.m_context, model, result.numeric, frame.revision);
     const usize previousCount = this.m_scope.value().m_items.size();
-    result.edit = this.declareEditBox(stableKey, options.edit, model.lendDraft(), state, Optional<mut IEditActionSink>(actions), Optional<mut BuilderIntegerEditFrame>(frame), Optional<mut BuilderFloatEditFrame>());
+    result.edit = this.declareEditBox(stableKey, options.edit, Optional<mut IEditActionSink>(actions), Optional<mut BuilderIntegerEditFrame>(frame), Optional<mut BuilderFloatEditFrame>(), model.lendDraft(), state);
     result.numeric.valid = result.numeric.valid && result.edit.valid;
     if(result.edit.valid && this.m_scope.value().m_items.size() > previousCount)
         this.m_scope.value().m_integerEdits.push_back(frame);
     return result;
 }
 
-NumericEditBoxResult Builder::floatEdit(in StringView stableKey, mut FloatEditModel model, mut EditBoxState state, in FloatEditOptions options){
+NumericEditBoxResult Builder::floatEdit(in StringView stableKey, in FloatEditOptions options, mut FloatEditModel model, mut EditBoxState state){
     NumericEditBoxResult result;
     if(this.declarationBlocked() || !ValidateFloatBounds(options.bounds)){
         this.m_context.fail();
@@ -1084,7 +1084,7 @@ NumericEditBoxResult Builder::floatEdit(in StringView stableKey, mut FloatEditMo
     frame.revision = model.revision();
     NumericEditActions actions(options.bounds, this.m_context, model, result.numeric, frame.revision);
     const usize previousCount = this.m_scope.value().m_items.size();
-    result.edit = this.declareEditBox(stableKey, options.edit, model.lendDraft(), state, Optional<mut IEditActionSink>(actions), Optional<mut BuilderIntegerEditFrame>(), Optional<mut BuilderFloatEditFrame>(frame));
+    result.edit = this.declareEditBox(stableKey, options.edit, Optional<mut IEditActionSink>(actions), Optional<mut BuilderIntegerEditFrame>(), Optional<mut BuilderFloatEditFrame>(frame), model.lendDraft(), state);
     result.numeric.valid = result.numeric.valid && result.edit.valid;
     if(result.edit.valid && this.m_scope.value().m_items.size() > previousCount)
         this.m_scope.value().m_floatEdits.push_back(frame);

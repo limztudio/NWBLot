@@ -62,10 +62,10 @@ void PackResidentBodyFilterTable(in PhysicsWorld world, in u32 awakeCount, mut V
 
 void AppendFluidGerstnerWaves(
     in Span<FluidVolume> fluids,
-    mut Vector<GpuPhysicsFluidGerstnerWave> outWaves,
-    mut Vector<GpuPhysicsFluidVolume> outGpuFluids,
     in b8 filterBySoft,
-    in Filter softFilter
+    in Filter softFilter,
+    mut Vector<GpuPhysicsFluidGerstnerWave> outWaves,
+    mut Vector<GpuPhysicsFluidVolume> outGpuFluids
 ){
     outWaves.clear();
     outGpuFluids.clear();
@@ -354,8 +354,8 @@ void BuildSoftBodyAeroCsr(
 }
 
 void BuildSoftBodyShapeMatchingRestRel(
-    mut SoftBody softBody,
     in u32 particleCount,
+    mut SoftBody softBody,
     mut Vector<f32x4> outRestRel
 ){
     if(softBody.restLocalPositions.size() != cast<usize>(particleCount)){

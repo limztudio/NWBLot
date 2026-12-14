@@ -581,7 +581,7 @@ void VerifyUiTextRegionTests_EmptyControlTextRegionsDoNotLeakIntoPaddingOrClipTh
     EXPECT_FALSE(self.m_builder.selectable("selectable", "MMMM", false, options));
     options.width.value = 20.0f;
     b8 checked = false;
-    EXPECT_FALSE(self.m_builder.checkbox("checkbox", "MMMM", checked, options));
+    EXPECT_FALSE(self.m_builder.checkbox("checkbox", "MMMM", options, checked));
     EXPECT_FALSE(checked);
     options.width.value = 50.0f;
     options.height.value = 32.0f;
@@ -604,7 +604,7 @@ void VerifyUiTextRegionTests_CheckboxGlyphOverhangCannotEnterIndicatorReservatio
     options.width = LayoutSize(LayoutSizePolicy::Fixed, 120.0f);
     options.height = LayoutSize(LayoutSizePolicy::Fixed, 36.0f);
     b8 checked = false;
-    EXPECT_FALSE(self.m_builder.checkbox("checkbox", "jjjjjjjjjjjjjjjj", checked, options));
+    EXPECT_FALSE(self.m_builder.checkbox("checkbox", "jjjjjjjjjjjjjjjj", options, checked));
     EXPECT_FALSE(checked);
     ASSERT_TRUE(self.finishPanel());
     const DrawSnapshot snapshot = self.m_paint.freeze();

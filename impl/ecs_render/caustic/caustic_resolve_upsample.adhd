@@ -34,8 +34,8 @@ void NwbCausticResolveUpsampleRun(
     in GpuTexture2D<f32x4> inputColorTex,
     in GpuTexture2D<f32x4> geometryTex,
     in GpuBuffer<u32> activityInput,
-    out GpuRWTexture2D<f32x4> resolveOutput,
-    in u32x3u dispatchThreadID
+    in u32x3u dispatchThreadID,
+    out GpuRWTexture2D<f32x4> resolveOutput
 ){
     const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
     if(pixel.x >= params.width || pixel.y >= params.height)

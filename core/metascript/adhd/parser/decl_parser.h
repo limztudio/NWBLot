@@ -77,11 +77,11 @@ private:
         MStringView sourceFile;
     };
 
-    b8 inferSiblingHeader(TranslationUnit& unit, MStringView sourceFile, SourceSpan span, MStringView& header);
+    b8 inferSiblingHeader(MStringView sourceFile, SourceSpan span, TranslationUnit& unit, MStringView& header);
     void inferExternBindings(TranslationUnit& unit);
     [[nodiscard]] b8 computeCurrentTokenOffset(usize& outOffset)const noexcept;
     [[nodiscard]] ImportedTokenOrigin currentTokenImportOrigin()const noexcept;
-    [[nodiscard]] b8 tryParseExternAttribute(const ParsedAttribute& attr, ExternBindingAttrs& outAttrs, b8 isExtern, b8& outMatched);
+    [[nodiscard]] b8 tryParseExternAttribute(const ParsedAttribute& attr, b8 isExtern, ExternBindingAttrs& outAttrs, b8& outMatched);
     [[nodiscard]] b8 parseShaderGlobalDecl(TranslationUnit& outUnit, SourceSpan span, Span<const ParsedAttribute> attributes, b8 isExtern, b8 isImported, MStringView importedNamespace, MStringView importedTopInclude, MStringView importedSourceFile);
     [[nodiscard]] b8 parseRegistration(TranslationUnit& unit, const MVector<ParsedAttribute>& attributes, b8 isExtern, const ImportedTokenOrigin& origin);
     [[nodiscard]] b8 parseTopLevelDeclaration(TranslationUnit& outUnit);
@@ -90,31 +90,31 @@ private:
     [[nodiscard]] InterfaceDecl* parseInterfaceDecl(SourceSpan span, Span<const ParsedAttribute> attributes, b8 isExtern = false);
     [[nodiscard]] ClassDecl* parseClassDecl(SourceSpan span, Span<const ParsedAttribute> attributes, b8 isExtern = false, b8 isImported = false);
     void parseClassMethodQualifiers(MethodDecl& method);
-    [[nodiscard]] b8 parseClassMemberCallableBody(const ClassDecl& ownerClass, MethodDecl& method, MStringView missingTerminatorMessage);
+    [[nodiscard]] b8 parseClassMemberCallableBody(const ClassDecl& ownerClass, MStringView missingTerminatorMessage, MethodDecl& method);
     [[nodiscard]] b8 parseDestructorEmptyParams(MStringView missingLeftParenMessage);
     [[nodiscard]] b8 parseConstructorParamsAndRejectInitList(MethodDecl& method);
     [[nodiscard]] b8 parseMethodParamsAndValidateArity(MethodDecl& method, SourceSpan span);
     [[nodiscard]] b8 parseColonTypeList(MVector<TypeRef*>& outTypes, MStringView expectedTypeMsg, b8 rejectAccessSpecifiers);
     [[nodiscard]] b8 parseMethodOrOperatorName(MStringView& outName, b8& outIsOperator, MStringView expectedNameMsg);
     [[nodiscard]] b8 initializeDestructorDecl(
-        MethodDecl& method,
         MStringView ownerName,
         MStringView missingLeftParenMsg,
+        MethodDecl& method,
         MVector<MStringView>* ownerTemplateParams = nullptr,
         MVector<TemplateParamDecl>* ownerTemplateParamDecls = nullptr
     );
     [[nodiscard]] b8 initializeConstructorDecl(
-        MethodDecl& method,
         MStringView ownerName,
+        MethodDecl& method,
         MVector<MStringView>* ownerTemplateParams = nullptr,
         MVector<TemplateParamDecl>* ownerTemplateParamDecls = nullptr
     );
     [[nodiscard]] b8 parseClassMethodOrOperatorTail(
         ClassDecl& classDecl,
+        TypeRef* returnType,
         AccessSpecifier::Enum access,
         b8 isStatic,
         b8 isExtern,
-        TypeRef* returnType,
         MStringView name,
         b8 isOperator,
         MVector<TemplateParamDecl>&& templateParams,
@@ -125,7 +125,7 @@ private:
     [[nodiscard]] b8 parseClassMember(ClassDecl& classDecl);
     [[nodiscard]] b8 parseCallableOwnerOrTemplateHeader(b8 failOnInvalidTemplateParams, MVector<MStringView>& outOwnerTemplateParams, MVector<TemplateParamDecl>& outOwnerTemplateParamDecls, MVector<TemplateParamDecl>& outTemplateParams);
     [[nodiscard]] MethodDecl* parseFreeOrOutOfLineCallable(SourceSpan span, Span<const ParsedAttribute> attributes, b8 isExtern = false, b8 isImported = false);
-    [[nodiscard]] b8 applyCallableAttributes(Span<const ParsedAttribute> attributes, MethodDecl& decl, b8 allowShaderAttributes = false, b8 allowPipelineStageAttributes = false);
+    [[nodiscard]] b8 applyCallableAttributes(MethodDecl& decl, Span<const ParsedAttribute> attributes, b8 allowShaderAttributes = false, b8 allowPipelineStageAttributes = false);
     [[nodiscard]] b8 parseOperatorName(MStringView& outOpName);
 
 

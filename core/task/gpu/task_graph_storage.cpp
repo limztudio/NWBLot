@@ -484,7 +484,7 @@ Expected<GpuGraphResourceId> GpuTaskGraph::appendResourceWithinMutation(const Gp
 
     const NameHash& identityKey = desc.identity.identityHash();
     GpuGraphResourceImportIndex::Publication publication;
-    if(!m_resourceImportIndexes.publishResource(identityKey, pointerKey, index, publication, lookupHint)){
+    if(!m_resourceImportIndexes.publishResource(publication, identityKey, pointerKey, index, lookupHint)){
         m_resourceImportIndexes.rollbackResource(identityKey, pointerKey, publication);
         const auto rollbackTail = [](auto& container, const usize prevSize)noexcept{
             while(container.size() > prevSize)
@@ -598,7 +598,7 @@ Expected<GpuGraphResourceSetId> GpuTaskGraph::appendResourceSet(const GpuGraphRe
     ScopeExit indexRollback([&]()noexcept{ m_resourceImportIndexes.rollbackResourceSet(identityKey, identityInserted); });
     const u32 index = static_cast<u32>(m_resourceSets.size());
     m_resourceSets.emplace_back(Move(resourceSet));
-    if(!m_resourceImportIndexes.publishResourceSet(identityKey, index, identityInserted, lookupHint))
+    if(!m_resourceImportIndexes.publishResourceSet(identityInserted, identityKey, index, lookupHint))
         return MakeUnexpected(Failure{});
     markerRollback.commit();
     memberRollback.commit();

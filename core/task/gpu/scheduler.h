@@ -422,13 +422,13 @@ private:
         const GpuPhysicalQueueId& batchQueue,
         const GpuTaskSubmissionDetail::TaskSubmissionBindings& bindings,
         const GpuTaskSubmissionDetail::TaskCallbackBindings<GpuTaskGraphTaskAcceptedCallback>& taskAcceptedCallbacks,
+        b8 packetsValidatedReady,
         GpuTaskSubmissionDetail::CpuTaskHostSignalCache& cpuHostSignalCache,
         GpuTaskSubmissionDetail::TaskCompletionBindings* taskCompletionBindings,
         Alloc::ScratchArena& scratchArena,
         GpuTaskGraph& graph,
         GpuGraphSubmissionTransaction& transaction,
-        GpuSubmissionPacketId* outFailedPacket,
-        b8 packetsValidatedReady = false
+        GpuSubmissionPacketId* outFailedPacket
     )const;
 
 

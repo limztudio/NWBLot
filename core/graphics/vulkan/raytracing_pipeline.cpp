@@ -68,7 +68,7 @@ Expected<RayTracingHandleLayout> ComputeRayTracingHandleLayout(const VulkanConte
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-RayTracingPipeline::RayTracingPipeline(const VulkanContext& context, Device& device, const b8 allowClusterAccelerationStructures)noexcept
+RayTracingPipeline::RayTracingPipeline(const VulkanContext& context, const b8 allowClusterAccelerationStructures, Device& device)noexcept
     : RefCounter<GraphicsResource>(context.cpuScheduler)
     , m_desc(context.objectArena)
     , m_shaderGroupHandles(context.objectArena)
@@ -165,7 +165,7 @@ Expected<RayTracingPipelineHandle> Device::createRayTracingPipeline(const RayTra
         return MakeUnexpected(Failure{});
     }
 
-    RayTracingPipelineHandle pso(NewArenaObject<RayTracingPipeline>(m_context.objectArena, m_context, *this, desc.allowClusterAccelerationStructures), RayTracingPipelineHandle::deleter_type(&m_context.objectArena), s_AdoptRef);
+    RayTracingPipelineHandle pso(NewArenaObject<RayTracingPipeline>(m_context.objectArena, m_context, desc.allowClusterAccelerationStructures, *this), RayTracingPipelineHandle::deleter_type(&m_context.objectArena), s_AdoptRef);
     if(!pso){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create ray tracing pipeline: object allocation failed"));
         return MakeUnexpected(Failure{});
@@ -216,7 +216,7 @@ Expected<RayTracingPipelineHandle> Device::createRayTracingPipeline(const RayTra
         group.anyHitShader = VK_SHADER_UNUSED_KHR;
         group.intersectionShader = VK_SHADER_UNUSED_KHR;
 
-        if(!appendPipelineShaderStage(s, vkStage, specInfos, subgroupSizeInfos, stages, s_OperationName))
+        if(!appendPipelineShaderStage(s, vkStage, s_OperationName, specInfos, subgroupSizeInfos, stages))
             return MakeUnexpected(Failure{});
         groups.push_back(group);
 
@@ -238,17 +238,17 @@ Expected<RayTracingPipelineHandle> Device::createRayTracingPipeline(const RayTra
 
         if(hitGroup.closestHitShader){
             group.closestHitShader = static_cast<u32>(stages.size());
-            if(!appendPipelineShaderStage(*MakeNotNull(hitGroup.closestHitShader.get()), VK_SHADER_STAGE_CLOSEST_HIT_BIT_KHR, specInfos, subgroupSizeInfos, stages, s_OperationName))
+            if(!appendPipelineShaderStage(*MakeNotNull(hitGroup.closestHitShader.get()), VK_SHADER_STAGE_CLOSEST_HIT_BIT_KHR, s_OperationName, specInfos, subgroupSizeInfos, stages))
                 return MakeUnexpected(Failure{});
         }
         if(hitGroup.anyHitShader){
             group.anyHitShader = static_cast<u32>(stages.size());
-            if(!appendPipelineShaderStage(*MakeNotNull(hitGroup.anyHitShader.get()), VK_SHADER_STAGE_ANY_HIT_BIT_KHR, specInfos, subgroupSizeInfos, stages, s_OperationName))
+            if(!appendPipelineShaderStage(*MakeNotNull(hitGroup.anyHitShader.get()), VK_SHADER_STAGE_ANY_HIT_BIT_KHR, s_OperationName, specInfos, subgroupSizeInfos, stages))
                 return MakeUnexpected(Failure{});
         }
         if(hitGroup.intersectionShader){
             group.intersectionShader = static_cast<u32>(stages.size());
-            if(!appendPipelineShaderStage(*MakeNotNull(hitGroup.intersectionShader.get()), VK_SHADER_STAGE_INTERSECTION_BIT_KHR, specInfos, subgroupSizeInfos, stages, s_OperationName))
+            if(!appendPipelineShaderStage(*MakeNotNull(hitGroup.intersectionShader.get()), VK_SHADER_STAGE_INTERSECTION_BIT_KHR, s_OperationName, specInfos, subgroupSizeInfos, stages))
                 return MakeUnexpected(Failure{});
         }
         groups.push_back(group);

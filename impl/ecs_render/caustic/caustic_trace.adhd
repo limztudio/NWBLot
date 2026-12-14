@@ -419,8 +419,6 @@ b8 NwbCausticBootstrapFiniteOrigin<TBackend : INwbCausticTraceBackend>(
     NwbCausticBoundary boundary;
     f32 tolerance = 0.0f;
     const f32 sourceTolerance = s_OpticsPositionToleranceScale * NwbOpticsPositionUncertainty(origin);
-    // Check for a boundary at the source before tracing back to reconstruct its medium.
-    // Keep both ray intervals in one traversal site so CSG collection is only inlined once.
     [loop] for(u32 passIndex = 0u; passIndex < 2u; ++passIndex){
         const b8 reverse = passIndex != 0u;
         VectorSingle probe = direction;

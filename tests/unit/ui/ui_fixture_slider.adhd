@@ -129,7 +129,7 @@ Point ComputeSliderTrackPoint(in SliderPlacement placement, in f64 normalized){
 }
 
 b8 DeclareSliderFixture(mut SliderFixture self, in u64 generation, in SliderOptions settings, in Rect bounds){
-    return self.begin(generation) && self.m_builder.beginPanel(s_SliderPanelKey, bounds) && self.m_builder.slider(s_SliderKey, self.m_state, settings);
+    return self.begin(generation) && self.m_builder.beginPanel(s_SliderPanelKey, bounds) && self.m_builder.slider(s_SliderKey, settings, self.m_state);
 }
 
 b8 PrepareSliderFixture(mut SliderFixture self, in u64 generation, in SliderOptions settings, in Rect bounds){
@@ -141,7 +141,7 @@ b8 AcceptSliderFixture(mut SliderFixture self, in u64 generation, in SliderOptio
 }
 
 b8 DeclareSliderSibling(mut SliderFixture self, in StringView key){
-    return self.m_builder.virtualList(key, self.m_laterSource, self.m_laterState, MakeSliderSiblingListOptions()).valid;
+    return self.m_builder.virtualList(key, self.m_laterSource, MakeSliderSiblingListOptions(), self.m_laterState).valid;
 }
 
 WidgetId SliderFixtureHost(in SliderFixture self){

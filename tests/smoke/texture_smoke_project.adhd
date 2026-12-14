@@ -64,7 +64,7 @@ class SrgbClearEdgeReadbackTask{
     public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
         if(!this.source.valid() || !this.destination.valid() || context.hasCommandIrCapture())
             return false;
-        commands.copyTexture(this.destination.deref(), TextureSlice(), this.source.deref(), TextureSlice());
+        commands.copyTexture(this.destination.deref(), this.source.deref(), TextureSlice(), TextureSlice());
         return !commands.commandRecordingFailed();
     }
 }
@@ -75,9 +75,9 @@ class TextureSmokeProject : IProjectEntryCallbacks{
         this.m_context = context;
         this.m_world = TakeSmokeWorld(world);
         this.m_captureConfigurationValid = ConfigureSmokeFramebufferCapture(
-            this.m_context,
             "TextureSmokeProject",
             s_TextureFramebufferCaptureDefaultFrameCount,
+            this.m_context,
             this.m_framebufferCapture
         );
     }

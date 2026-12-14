@@ -106,7 +106,7 @@ struct TokenDescription{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-ParserCursor::ParserCursor(const MStringView source, MetaArena& arena, Alloc::ScratchArena& scratchArena, MVector<ParseError>& errors, const Preprocessor* const preprocessor)
+ParserCursor::ParserCursor(MetaArena& arena, Alloc::ScratchArena& scratchArena, MVector<ParseError>& errors, const MStringView source, const Preprocessor* const preprocessor)
     : m_lexer(source)
     , m_arena(arena)
     , m_scratchArena(scratchArena)

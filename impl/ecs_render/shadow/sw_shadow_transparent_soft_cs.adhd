@@ -27,11 +27,11 @@ class SwShadowTransparentSoftPipeline{
     public void compute(
         in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
         in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-        mut GpuRWTexture2DArray<f32x4> outputStorage,
         in GpuTexture2D<f32x4> geometryCurr,
         in GpuTexture2D<f32x4> geometryPrev,
         in GpuTexture2DArray<f32x4> momentsIn,
-        in NwbSwTransparentSoftParams params
+        in NwbSwTransparentSoftParams params,
+        mut GpuRWTexture2DArray<f32x4> outputStorage
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         NwbSwShadowSoftTraceConfig config;

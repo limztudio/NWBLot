@@ -12,9 +12,9 @@
 void SoftBodyDeformPositionsDirectKernel(
     in GpuBuffer<f32x4> particles,
     in GpuSpan<u32> vertToParticle,
-    out GpuSpan<f32x3u> outPositions,
     in u32 particleOffset,
-    in SoftBodyDeformTransformParams worldToLocal
+    in SoftBodyDeformTransformParams worldToLocal,
+    out GpuSpan<f32x3u> outPositions
 ){
     const u32 idx = GpuIndex();
     const u32 pIdx = vertToParticle[idx];
@@ -28,9 +28,9 @@ void SoftBodyDeformPositionsCageKernel(
     in GpuBuffer<f32x4> particles,
     in GpuSpan<u32x4> cageParticleIndices,
     in GpuSpan<f32x4> cageBaryWeights,
-    mut GpuSpan<f32x3u> outPositions,
     in u32 particleOffset,
-    in SoftBodyDeformTransformParams worldToLocal
+    in SoftBodyDeformTransformParams worldToLocal,
+    mut GpuSpan<f32x3u> outPositions
 ){
     const u32 idx = GpuIndex();
     const u32x4 cp = cageParticleIndices[idx];

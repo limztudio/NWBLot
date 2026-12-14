@@ -40,7 +40,7 @@ GpuGraphResourceSetDesc MakeGpuResVersionValidationSetDesc(
     return desc;
 }
 
-b8 GpuResVersionFillValidationResources(mut GpuTaskGraph graph, in usize count, mut Vector<GpuGraphResourceId> members){
+b8 GpuResVersionFillValidationResources(in usize count, mut GpuTaskGraph graph, mut Vector<GpuGraphResourceId> members){
     members.clear();
     members.reserve(count);
     for(usize index = 0u; index < count; ++index){
@@ -170,7 +170,7 @@ void VerifyGpuResVersion_RejectsMalformedQueueSharingWithoutDeclarationMutation(
     }
 }
 
-b8 GpuResVersionFillResources(mut GpuTaskGraph graph, in usize count, mut Vector<GpuGraphResourceId> members){
+b8 GpuResVersionFillResources(in usize count, mut GpuTaskGraph graph, mut Vector<GpuGraphResourceId> members){
     members.clear();
     members.reserve(count);
     for(usize index = 0u; index < count; ++index){
@@ -206,7 +206,7 @@ void VerifyGpuResVersion_SmallSetsAndBlockedMutationLeaveTheScratchOwnerUnalloca
         TestArena testArena = TestArena(s_GpuCaseResourceSetMemorySmall);
         GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
         Vector<GpuGraphResourceId> members = Vector<GpuGraphResourceId>();
-        ASSERT_TRUE(GpuResVersionFillResources(graph, 64u, members));
+        ASSERT_TRUE(GpuResVersionFillResources(64u, graph, members));
         GpuGraphResourceSetId lastSet = GpuGraphResourceSetId();
         Array<usize, 4> counts = Array<usize, 4>();
         counts[0u] = 0u;
@@ -257,7 +257,7 @@ void VerifyGpuResVersion_LargeSmallLargeScopesReclaimUsageAndReuseBackingAcrossG
         for(usize cycle = 0u; cycle < 8u; ++cycle){
             if(cycle != 0u)
                 graph.reset();
-            ASSERT_TRUE(GpuResVersionFillResources(graph, 4096u, members));
+            ASSERT_TRUE(GpuResVersionFillResources(4096u, graph, members));
             const ArenaMemoryStats heapBefore = HeapBackingMemoryStats();
             usize phase = 0u;
             for(in usize count : counts){
@@ -315,7 +315,7 @@ void VerifyGpuResVersion_LateRejectedMembersRetireTemporaryStorageBeforeTheNextD
         TestArena testArena = TestArena(s_GpuCaseResourceSetMemoryRejection);
         GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
         Vector<GpuGraphResourceId> members = Vector<GpuGraphResourceId>();
-        ASSERT_TRUE(GpuResVersionFillResources(graph, 1024u, members));
+        ASSERT_TRUE(GpuResVersionFillResources(1024u, graph, members));
         const usize lastIndex = members.size() - 1u;
         const GpuGraphResourceId saved = members[lastIndex];
         const GpuGraphResourceSetDesc rejected = MakeGpuResVersionSetDesc(s_GpuCaseResourceSetMemoryRejected, members, members.size());
@@ -379,7 +379,7 @@ void VerifyGpuResVersion_CopiesOrderedMembersAndReusesOnlyTheSameOrderedIdentity
     TestArena testArena = TestArena(s_GpuCaseResourceSetValidationGraph);
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
     Vector<GpuGraphResourceId> members = Vector<GpuGraphResourceId>();
-    ASSERT_TRUE(GpuResVersionFillValidationResources(graph, 64u, members));
+    ASSERT_TRUE(GpuResVersionFillValidationResources(64u, graph, members));
     GpuGraphResourceSetDesc desc = MakeGpuResVersionValidationSetDesc(s_ResourceSetValidationOrdered, members);
     const Expected<GpuGraphResourceSetId> setResult = graph.importResourceSet(desc);
     ASSERT_TRUE(setResult.has_value());
@@ -449,7 +449,7 @@ void VerifyGpuResVersion_EarlyAndLateDuplicatesOrInvalidIdsDoNotPublishPartialSe
         TestArena testArena = TestArena(s_GpuCaseResourceSetValidationGraph);
         GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
         Vector<GpuGraphResourceId> members = Vector<GpuGraphResourceId>();
-        ASSERT_TRUE(GpuResVersionFillValidationResources(graph, count, members));
+        ASSERT_TRUE(GpuResVersionFillValidationResources(count, graph, members));
         const GpuGraphResourceSetDesc desc = MakeGpuResVersionValidationSetDesc(s_GpuCaseResourceSetValidationRejected, members);
         u64 revision = 0u;
         {
@@ -500,7 +500,7 @@ void VerifyGpuResVersion_EmptySetsRemainValidAndMalformedDescriptorsRemainUnpubl
     TestArena testArena = TestArena(s_GpuCaseResourceSetValidationGraph);
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
     Vector<GpuGraphResourceId> members = Vector<GpuGraphResourceId>();
-    ASSERT_TRUE(GpuResVersionFillValidationResources(graph, 1u, members));
+    ASSERT_TRUE(GpuResVersionFillValidationResources(1u, graph, members));
     GpuGraphResourceSetDesc desc = MakeGpuResVersionValidationSetDesc(s_GpuCaseResourceSetValidationEmpty, members);
     desc.setMembers(Span<GpuGraphResourceId>());
     const Expected<GpuGraphResourceSetId> emptyResult = graph.importResourceSet(desc);
@@ -538,7 +538,7 @@ void VerifyGpuResVersion_ResetRejectsOldGenerationsAndAcceptsFreshIdsAtTheSameIn
     TestArena testArena = TestArena(s_GpuCaseResourceSetValidationGraph);
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
     Vector<GpuGraphResourceId> members = Vector<GpuGraphResourceId>();
-    ASSERT_TRUE(GpuResVersionFillValidationResources(graph, 64u, members));
+    ASSERT_TRUE(GpuResVersionFillValidationResources(64u, graph, members));
     const Expected<GpuGraphResourceSetId> previousSetResult = graph.importResourceSet(MakeGpuResVersionValidationSetDesc(s_ResourceSetValidationReset, members));
     ASSERT_TRUE(previousSetResult.has_value());
     const GpuGraphResourceSetId previousSet = previousSetResult.value();
@@ -546,7 +546,7 @@ void VerifyGpuResVersion_ResetRejectsOldGenerationsAndAcceptsFreshIdsAtTheSameIn
     const usize lastIndex = members.size() - 1u;
     const GpuGraphResourceId previousMember = members[lastIndex];
     graph.reset();
-    ASSERT_TRUE(GpuResVersionFillValidationResources(graph, 64u, members));
+    ASSERT_TRUE(GpuResVersionFillValidationResources(64u, graph, members));
     const GpuGraphResourceId freshMember = members[lastIndex];
     EXPECT_EQ(freshMember.index, previousMember.index);
     EXPECT_NE(freshMember.generation, previousMember.generation);
@@ -1089,7 +1089,7 @@ void VerifyGpuResVersion_ExportsDependencyAndLifetimeReasonsWithExplicitOverlap(
     {
         const GpuTaskGraphDeclarationReadView declarations = GpuTaskGraphDeclarationReadView(graph);
         ASSERT_TRUE(declarations.valid());
-        ASSERT_TRUE(declarations.appendFrameGraphTelemetry(analysis, scratch.scratchArena, builder));
+        ASSERT_TRUE(declarations.appendFrameGraphTelemetry(scratch.scratchArena, builder, analysis));
         taskNodeOffset = cast<u32>(declarations.resourceCount());
     }
     const u32 producerNode = taskNodeOffset + producer.index;

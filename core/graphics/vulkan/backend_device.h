@@ -146,7 +146,7 @@ public:
     void unmapStagingTexture(StagingTexture& staging);
     template<GpuMutableContiguousPodContainer OutContainer>
     [[nodiscard]] b8 readStagingTexture(StagingTexture& staging, const TextureSlice& slice, OutContainer&& outValues, const usize dstRowPitch = 0u, const usize dstRowCount = 0u){
-        return readStagingTextureBytes(staging, slice, outValues.data(), ContiguousContainerByteSize(outValues), dstRowPitch, dstRowCount);
+        return readStagingTextureBytes(staging, outValues.data(), slice, ContiguousContainerByteSize(outValues), dstRowPitch, dstRowCount);
     }
     [[nodiscard]] Expected<BufferHandle> createBuffer(const BufferDesc& d);
     [[nodiscard]] Expected<void*> mapBuffer(Buffer& buffer, CpuAccessMode::Enum requestedAccess);
@@ -321,7 +321,7 @@ private:
         Status status = Status::ValidationFailed;
     };
 
-    [[nodiscard]] b8 readStagingTextureBytes(StagingTexture& staging, const TextureSlice& slice, void* outBytes, usize byteSize, usize dstRowPitch = 0u, usize dstRowCount = 0u);
+    [[nodiscard]] b8 readStagingTextureBytes(StagingTexture& staging, void* outBytes, const TextureSlice& slice, usize byteSize, usize dstRowPitch = 0u, usize dstRowCount = 0u);
     [[nodiscard]] b8 readMappedBufferBytes(Buffer& buffer, void* outData, usize byteSize, u64 srcOffsetBytes = 0);
     [[nodiscard]] b8 writeMappedBufferBytes(Buffer& buffer, const void* data, usize byteSize, u64 dstOffsetBytes = 0);
     [[nodiscard]] Expected<QueueSubmissionReceipt> executeGraphCommandLists(CommandList* const* commandLists, usize numCommandLists, const GpuPhysicalQueueId& executionQueue, const QueueSubmissionDesc& submitDesc);
@@ -398,8 +398,8 @@ private:
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create {}: {}"), operationName, ResultToString(res));
         return false;
     }
-    [[nodiscard]] b8 appendPipelineShaderStage(const Shader& shader, VkShaderStageFlagBits stage, PipelineSpecializationInfoVector& specializationInfos, PipelineRequiredSubgroupSizeInfoVector& subgroupSizeInfos, PipelineShaderStageVector& shaderStages, TStringView operationName)const;
-    [[nodiscard]] b8 appendHostSignalWaits(Span<const GpuHostSignalToken> hostSignals, GraphicsVector<Queue::SubmissionWait>& localWaits, usize waitOffset);
+    [[nodiscard]] b8 appendPipelineShaderStage(const Shader& shader, VkShaderStageFlagBits stage, TStringView operationName, PipelineSpecializationInfoVector& specializationInfos, PipelineRequiredSubgroupSizeInfoVector& subgroupSizeInfos, PipelineShaderStageVector& shaderStages)const;
+    [[nodiscard]] b8 appendHostSignalWaits(Span<const GpuHostSignalToken> hostSignals, usize waitOffset, GraphicsVector<Queue::SubmissionWait>& localWaits);
     void detachHostSignalBridgeAnchor()noexcept;
     void destroyHostSignalSlots()noexcept;
     [[nodiscard]] b8 ensureCompletionWatcherStartedLocked();

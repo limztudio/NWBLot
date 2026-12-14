@@ -6,13 +6,13 @@
 extern class FrameTimingBeginGraphTask;
 
 [cpp_name("::NWB::Core::AddFrameTimingBeginTask")]
-extern Expected<GpuTaskId> AddFrameTimingBeginTask(mut GpuTaskGraph graph, in GpuTaskDesc desc, mut GpuTimingFrameTransaction transaction, mut Device device, in GpuTimingScopeDefinition scope);
+extern Expected<GpuTaskId> AddFrameTimingBeginTask(in GpuTaskDesc desc, in GpuTimingScopeDefinition scope, mut GpuTaskGraph graph, mut GpuTimingFrameTransaction transaction, mut Device device);
 
 [cpp_name("::NWB::Core::FrameTimingEndGraphTask")]
 extern class FrameTimingEndGraphTask;
 
 [cpp_name("::NWB::Core::AddFrameTimingEndTask")]
-extern Expected<GpuTaskId> AddFrameTimingEndTask(mut GpuTaskGraph graph, in GpuTaskDesc desc, mut GpuTimingFrameTransaction transaction);
+extern Expected<GpuTaskId> AddFrameTimingEndTask(in GpuTaskDesc desc, mut GpuTaskGraph graph, mut GpuTimingFrameTransaction transaction);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

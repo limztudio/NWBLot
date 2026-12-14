@@ -1214,21 +1214,22 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 : Span<const TypeArg>{};
             MVector<GpuPipelineMergedParam> paramMeta(m_arena);
             GpuPartitionAnalyzer::CollectGpuLaunchParams(
-                effectiveKernel, effectivePipeline, kind, m_symbols, paramMeta,
+                paramMeta, effectiveKernel, effectivePipeline, kind, m_symbols,
                 expr.resolvedGpuTemplateInst ? Span<const TemplateParamDecl>{} : targetTmplParams, targetTmplArgs
             );
 
             const auto isStagedDualResource = [](const MStringView baseName)noexcept -> b8{
-                return BuiltinTypeSemantics::IsGpuOwnedDualBufferTypeName(baseName)
+                return
+                    BuiltinTypeSemantics::IsGpuOwnedDualBufferTypeName(baseName)
                     || BuiltinTypeSemantics::IsGpuOwnedDualRawBufferTypeName(baseName)
                     || BuiltinTypeSemantics::IsGpuOwnedDualTextureTypeName(baseName)
                     || BuiltinTypeSemantics::IsGpuDualSpanTypeName(baseName)
                     || BuiltinTypeSemantics::IsGpuDualBufferTypeName(baseName)
-                    || BuiltinTypeSemantics::IsGpuDualRawBufferTypeName(baseName);
+                    || BuiltinTypeSemantics::IsGpuDualRawBufferTypeName(baseName)
+                ;
             };
             const auto isDirectDualResource = [](const MStringView baseName)noexcept -> b8{
-                return BuiltinTypeSemantics::IsGpuDualTextureCubeTypeName(baseName)
-                    || BuiltinTypeSemantics::IsGpuDualAccelStructTypeName(baseName);
+                return BuiltinTypeSemantics::IsGpuDualTextureCubeTypeName(baseName) || BuiltinTypeSemantics::IsGpuDualAccelStructTypeName(baseName);
             };
             const auto isDualResource = [&](const MStringView baseName)noexcept -> b8{
                 return isStagedDualResource(baseName) || isDirectDualResource(baseName);
@@ -1681,8 +1682,8 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 if(explicitThreshold || dependentTarget)
                     return true;
                 if(effectiveKernel)
-                    return GpuPartitionAnalyzer::SupportsCpuKernelRun(*effectiveKernel, m_symbols, nullptr, targetTmplParams, targetTmplArgs);
-                return effectivePipeline && GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(*effectivePipeline, m_symbols, nullptr, targetTmplParams, targetTmplArgs);
+                    return GpuPartitionAnalyzer::SupportsCpuKernelRun(*effectiveKernel, m_symbols, targetTmplParams, targetTmplArgs);
+                return effectivePipeline && GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(*effectivePipeline, m_symbols, targetTmplParams, targetTmplArgs);
             };
             if(autoDispatch && cmdExpr && supportsCpuDispatch()){
                 emitLaunchContext(true);

@@ -265,10 +265,10 @@ b8 BuildIndexedRuntimeMeshlets(
                 metaKind,
                 contextName,
                 triData,
+                currentMeshletStamp,
                 scratch.localSourceVertexRefs,
                 scratch.vertexMeshletStamps,
                 scratch.vertexLocalIndices,
-                currentMeshletStamp,
                 current,
                 outPrimitiveIndices
             ))
@@ -357,11 +357,11 @@ b8 BuildIndexedRuntimeMeshlets(
         outPositionStreamRefs,
         scratch.meshletAttributeStreamRefs,
         false,
+        unpackedMeshlets,
         lambda[in logLabel](in usize meshletIndex, in auto reason) -> b8{
             error("{}: runtime meshlet {} {}", logLabel, meshletIndex, reason);
             return false;
         },
-        unpackedMeshlets,
         outMeshlets,
         outPositionRefDeltas,
         outAttributeRefDeltas

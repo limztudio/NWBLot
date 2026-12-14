@@ -29,14 +29,14 @@ class LightSpaceResolvePipeline{
         in GpuTexture2DArray<f32x4> depthTex,
         in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
         in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-        mut GpuRWTexture2DArray<f32x4> outputStorage,
-        mut GpuBuffer<u32> csgContext,
         in GpuBuffer<u32> csgOpaqueDepth,
         in GpuConstant<NwbMeshViewBuffer> receiverView,
         in GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
+        in NwbLightSpaceResolveParams params,
+        mut GpuRWTexture2DArray<f32x4> outputStorage,
+        mut GpuBuffer<u32> csgContext,
         mut GpuBuffer<u32> fallbackList,
-        mut GpuBuffer<u32> fallbackArgs,
-        in NwbLightSpaceResolveParams params
+        mut GpuBuffer<u32> fallbackArgs
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32 groupIndex = GpuGroupIndex();
@@ -49,14 +49,14 @@ class LightSpaceResolvePipeline{
             depthTex,
             deferredResources,
             materialContextSlots,
-            outputStorage,
-            csgContext,
             csgOpaqueDepth,
             receiverView,
             receiverCsgSampleState,
+            params,
+            outputStorage,
+            csgContext,
             fallbackList,
-            fallbackArgs,
-            params
+            fallbackArgs
         );
     }
 }

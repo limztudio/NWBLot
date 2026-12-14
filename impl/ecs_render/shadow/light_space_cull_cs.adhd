@@ -21,8 +21,8 @@ class LightSpaceCullPipeline{
         in GpuBuffer<u32> csgContext,
         in GpuBuffer<MeshletDesc> meshletDescs,
         in GpuBuffer<NwbRuntimeMeshBounds> meshletBounds,
-        mut GpuBuffer<u32> outputDrawArgs,
-        in NwbLightSpaceCullParams params
+        in NwbLightSpaceCullParams params,
+        mut GpuBuffer<u32> outputDrawArgs
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32 commandIndex = dispatchThreadID.x + dispatchThreadID.z * s_ShaderLightSpaceCullMaxGroupsX * s_ShaderLightSpaceCullGroupSize;

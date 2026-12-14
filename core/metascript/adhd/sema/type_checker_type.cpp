@@ -44,7 +44,7 @@ b8 TypeChecker::checkTemplateParamBounds(const Span<const TemplateParamDecl> par
             }
         }
         if(param.constValueType){
-            if(!checkTypeRef(*param.constValueType, enclosingClass, effectiveMethod, errors)){
+            if(!checkTypeRef(*param.constValueType, errors, enclosingClass, effectiveMethod)){
                 ok = false;
             }
             else{
@@ -74,7 +74,7 @@ b8 TypeChecker::checkTemplateParamBounds(const Span<const TemplateParamDecl> par
                 reportError(errors, param.span, "unknown interface bound on template parameter");
                 ok = false;
             }
-            else if(!checkTypeRef(*boundRef, enclosingClass, effectiveMethod, errors)){
+            else if(!checkTypeRef(*boundRef, errors, enclosingClass, effectiveMethod)){
                 ok = false;
             }
         }
@@ -139,7 +139,7 @@ b8 TypeChecker::classImplementsInterface(const ClassDecl& cls, const TypeRef* im
     return false;
 }
 
-b8 TypeChecker::checkTemplateArgBounds(const Span<const TemplateParamDecl> params, const Span<TypeArg> args, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, const SourceSpan span, MVector<ParseError>& errors){
+b8 TypeChecker::checkTemplateArgBounds(const Span<const TemplateParamDecl> params, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, const SourceSpan span, const Span<TypeArg> args, MVector<ParseError>& errors){
     b8 ok = true;
     if(args.size() != params.size()){
         reportError(errors, span, "template argument count does not match template parameter list");
@@ -151,7 +151,7 @@ b8 TypeChecker::checkTemplateArgBounds(const Span<const TemplateParamDecl> param
         TypeArg& arg = args[i];
         if(param.constValueType){
             b8 deferred = false;
-            if(!NormalizeConstantTemplateArg(arg, m_arena, enclosingClass, enclosingMethod, m_symbols, &deferred)){
+            if(!NormalizeConstantTemplateArg(enclosingClass, enclosingMethod, m_symbols, arg, m_arena, &deferred)){
                 reportError(errors, span, "expected constant value argument for template value parameter");
                 ok = false;
                 continue;
@@ -245,7 +245,7 @@ b8 TypeChecker::checkTemplateArgBounds(const Span<const TemplateParamDecl> param
     return ok;
 }
 
-b8 TypeChecker::checkTemplateArgTypes(const Span<TypeArg> templateArgs, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, const SourceSpan fallbackSpan, MVector<ParseError>& errors, const b8 allowFirstVoidArg, const b8 allowInterfaceArgs){
+b8 TypeChecker::checkTemplateArgTypes(MVector<ParseError>& errors, const Span<TypeArg> templateArgs, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, const SourceSpan fallbackSpan, const b8 allowFirstVoidArg, const b8 allowInterfaceArgs){
     b8 ok = true;
     for(usize i = 0u; i < templateArgs.size(); ++i){
         TypeArg& targ = templateArgs[i];
@@ -277,7 +277,7 @@ b8 TypeChecker::checkTemplateArgTypes(const Span<TypeArg> templateArgs, const Cl
             recordConstExprHeaders(recordConstExprHeaders, targ.constantExpr);
         }
         if(targ.type){
-            if(!checkTypeRef(*targ.type, enclosingClass, enclosingMethod, allowFirstVoidArg && i == 0u, errors))
+            if(!checkTypeRef(*targ.type, errors, enclosingClass, enclosingMethod, allowFirstVoidArg && i == 0u))
                 ok = false;
             const ParamPassingMode::Enum argRefMode = m_symbols.resolveRefMode(targ.type);
             const MStringView argBaseName = m_symbols.resolveBaseTypeName(targ.type->name);
@@ -291,7 +291,7 @@ b8 TypeChecker::checkTemplateArgTypes(const Span<TypeArg> templateArgs, const Cl
     return ok;
 }
 
-b8 TypeChecker::checkTypeRef(TypeRef& typeRef, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, const b8 allowVoid, MVector<ParseError>& errors){
+b8 TypeChecker::checkTypeRef(TypeRef& typeRef, MVector<ParseError>& errors, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, const b8 allowVoid){
     b8 ok = true;
     if(!FindTemplateParam(enclosingClass, enclosingMethod, typeRef.name))
         recordBuiltinTypeHeader(typeRef.name);
@@ -319,11 +319,11 @@ b8 TypeChecker::checkTypeRef(TypeRef& typeRef, const ClassDecl* enclosingClass, 
         }
     }
     if(typeRef.isFuncType){
-        if(typeRef.funcReturnType && !checkReturnTypeRef(*typeRef.funcReturnType, enclosingClass, enclosingMethod, typeRef.span, errors))
+        if(typeRef.funcReturnType && !checkReturnTypeRef(*typeRef.funcReturnType, errors, enclosingClass, enclosingMethod, typeRef.span))
             ok = false;
         for(const FuncParamType& fp : typeRef.funcParams){
             if(fp.type){
-                if(!checkTypeRef(*fp.type, enclosingClass, enclosingMethod, errors))
+                if(!checkTypeRef(*fp.type, errors, enclosingClass, enclosingMethod))
                     ok = false;
                 if(!fp.type->isFuncType && SymbolTable::IsSimdStorageType(m_symbols.resolveBaseTypeName(fp.type->name))){
                     reportError(errors, fp.type->span, "SIMD memory-layout type cannot be used as a parameter; use 'VectorHalf', 'VectorSingle', 'VectorDouble', 'MatrixSingle', or 'MatrixDouble' instead");
@@ -340,19 +340,19 @@ b8 TypeChecker::checkTypeRef(TypeRef& typeRef, const ClassDecl* enclosingClass, 
     const BuiltinGenericTypeInfo* genericInfo = hasTypeSym ? nullptr : FindBuiltinGenericType(typeRef.name);
     if(targetCls){
         if(!targetCls->templateParams.empty() || !typeRef.templateArgs.empty()){
-            if(!checkTemplateArgBounds(targetCls->templateParams, typeRef.templateArgs, enclosingClass, enclosingMethod, typeRef.span, errors))
+            if(!checkTemplateArgBounds(targetCls->templateParams, enclosingClass, enclosingMethod, typeRef.span, typeRef.templateArgs, errors))
                 ok = false;
         }
     }
     else if(targetIface){
         if(!targetIface->templateParams.empty() || !typeRef.templateArgs.empty()){
-            if(!checkTemplateArgBounds(targetIface->templateParams, typeRef.templateArgs, enclosingClass, enclosingMethod, typeRef.span, errors))
+            if(!checkTemplateArgBounds(targetIface->templateParams, enclosingClass, enclosingMethod, typeRef.span, typeRef.templateArgs, errors))
                 ok = false;
         }
     }
     else if(targetAlias){
         if(!targetAlias->templateParams.empty() || !typeRef.templateArgs.empty()){
-            if(!checkTemplateArgBounds(targetAlias->templateParams, typeRef.templateArgs, enclosingClass, enclosingMethod, typeRef.span, errors))
+            if(!checkTemplateArgBounds(targetAlias->templateParams, enclosingClass, enclosingMethod, typeRef.span, typeRef.templateArgs, errors))
                 ok = false;
         }
     }
@@ -396,7 +396,7 @@ b8 TypeChecker::checkTypeRef(TypeRef& typeRef, const ClassDecl* enclosingClass, 
         case GenericParamKind::TypeAndCount:{
             b8 validCapacity = typeRef.templateArgs.size() == 2u
                 && typeRef.templateArgs[0].type != nullptr
-                && NormalizeConstantTemplateArg(typeRef.templateArgs[1], m_arena, enclosingClass, enclosingMethod, m_symbols);
+                && NormalizeConstantTemplateArg(enclosingClass, enclosingMethod, m_symbols, typeRef.templateArgs[1], m_arena);
             if(validCapacity){
                 const Expr* const capExpr = typeRef.templateArgs[1].constantExpr;
                 if(!capExpr || IsBoolValuedConstExpr(capExpr, m_symbols) || IsValidScopedEnumTemplateArg(capExpr, m_symbols)){
@@ -433,7 +433,7 @@ b8 TypeChecker::checkTypeRef(TypeRef& typeRef, const ClassDecl* enclosingClass, 
         }
         case GenericParamKind::SingleConst:{
             const b8 validConstArg = typeRef.templateArgs.size() == 1u
-                && NormalizeConstantTemplateArg(typeRef.templateArgs[0], m_arena, enclosingClass, enclosingMethod, m_symbols);
+                && NormalizeConstantTemplateArg(enclosingClass, enclosingMethod, m_symbols, typeRef.templateArgs[0], m_arena);
             if(!validConstArg){
                 reportError(errors, typeRef.span, "built-in shader type requires 1 compile-time constant argument");
                 ok = false;
@@ -443,7 +443,7 @@ b8 TypeChecker::checkTypeRef(TypeRef& typeRef, const ClassDecl* enclosingClass, 
         }
     }
     else if(const BuiltinObjectTypeInfo* obj = hasTypeSym ? nullptr : FindBuiltinObjectType(typeRef.name); obj && !obj->templateParams.empty()){
-        if(!checkTemplateArgBounds(obj->templateParams, typeRef.templateArgs, enclosingClass, enclosingMethod, typeRef.span, errors))
+        if(!checkTemplateArgBounds(obj->templateParams, enclosingClass, enclosingMethod, typeRef.span, typeRef.templateArgs, errors))
             ok = false;
     }
     else if(!typeRef.templateArgs.empty()){
@@ -458,7 +458,7 @@ b8 TypeChecker::checkTypeRef(TypeRef& typeRef, const ClassDecl* enclosingClass, 
         const b8 allowInterfaceArgs = (genericInfo && genericInfo->isAssetHandle)
             || IsAssetHandleType(typeRef.name)
             || AllowsInterfaceTypeArg(outerBaseName);
-        if(!checkTemplateArgTypes(typeRef.templateArgs, enclosingClass, enclosingMethod, typeRef.span, errors, allowFirstVoidArg, allowInterfaceArgs))
+        if(!checkTemplateArgTypes(errors, typeRef.templateArgs, enclosingClass, enclosingMethod, typeRef.span, allowFirstVoidArg, allowInterfaceArgs))
             ok = false;
         const b8 allowsDirectSimdValueArg = genericInfo && (genericInfo->inlineLayoutKind == InlineLayoutKind::Expected || genericInfo->inlineLayoutKind == InlineLayoutKind::Optional);
         for(usize argIdx = 0u; argIdx < typeRef.templateArgs.size(); ++argIdx){
@@ -495,8 +495,8 @@ b8 TypeChecker::checkTypeRef(TypeRef& typeRef, const ClassDecl* enclosingClass, 
     return ok;
 }
 
-b8 TypeChecker::checkReturnTypeRef(TypeRef& returnType, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, const SourceSpan errorSpan, MVector<ParseError>& errors){
-    b8 ok = checkTypeRef(returnType, enclosingClass, enclosingMethod, true, errors);
+b8 TypeChecker::checkReturnTypeRef(TypeRef& returnType, MVector<ParseError>& errors, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, const SourceSpan errorSpan){
+    b8 ok = checkTypeRef(returnType, errors, enclosingClass, enclosingMethod, true);
     const MStringView retBaseName = m_symbols.resolveBaseTypeName(returnType.name);
     if(m_symbols.resolveRefMode(&returnType) == ParamPassingMode::None && (m_symbols.findInterface(retBaseName) || m_symbols.isAbstractBuiltinType(retBaseName))){
         reportError(errors, errorSpan, "cannot return an 'interface' type by value");

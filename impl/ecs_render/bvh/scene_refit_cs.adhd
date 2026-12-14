@@ -33,13 +33,13 @@ class SceneRefitPipeline{
 
     [numthreads(s_ShaderSceneBvhRefitGroupSize)]
     public void compute(
-        [globallycoherent] mut GpuBuffer<NwbBvhNode> sceneNodes,
         in GpuBuffer<NwbSceneRefitInstance> refitInputs,
-        mut GpuBuffer<u32> parents,
-        [globallycoherent] mut GpuBuffer<u32> visitCounters,
         in u32 nodeCount,
         in u32 instanceCount,
-        in u32 passMode
+        in u32 passMode,
+        [globallycoherent] mut GpuBuffer<NwbBvhNode> sceneNodes,
+        mut GpuBuffer<u32> parents,
+        [globallycoherent] mut GpuBuffer<u32> visitCounters
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32 index = dispatchThreadID.x;

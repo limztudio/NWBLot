@@ -15,8 +15,8 @@ class HardwareTransparentEvaluatePipeline{
         in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
         in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
         in GpuBuffer<u32> crossings,
-        mut GpuRWTexture2DArray<f32x4> outputStorage,
-        in NwbHardwareTransparentShadowParams params
+        in NwbHardwareTransparentShadowParams params,
+        mut GpuRWTexture2DArray<f32x4> outputStorage
     ){
         const u32x3u dispatchThreadId = GpuIndex3();
         const u32x2u halfPixel = u32x2u(dispatchThreadId.x, dispatchThreadId.y);
@@ -31,7 +31,7 @@ class HardwareTransparentEvaluatePipeline{
         RayDesc ray;
         if(count != 0u && NwbHwShadowBuildRay(params, deferredResources.loadUniform(), halfPixel, ray))
             visibility = NwbHwShadowEvaluateGathered(materialContextSlots.loadUniform(), crossings, ray, pixel, extent.x * extent.y);
-        NwbHwShadowStoreVisibility(params, outputStorage, halfPixel, visibility);
+        NwbHwShadowStoreVisibility(params, halfPixel, visibility, outputStorage);
     }
 }
 

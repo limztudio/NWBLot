@@ -420,7 +420,7 @@ Expected<SoftwareSceneRefitGraphTasks> DeclareSoftwareSceneRefit(
     if(snapshot.deref().needsInitParents){
         GpuTaskDesc initDesc;
         initDesc.setIdentity(Name("shadow.prepare.sw_bvh_refit.init_parents")).setMarkerLabel("Software Scene BVH Init Parents").setScheduling(scheduling).setDependency(refitDependency);
-        GpuGraphComputePass initPass(graph, initDesc, Span<GpuTaskResourceUse>(meshNodeUses), snapshot.deref().graphics, snapshot.deref().pipelineCache);
+        GpuGraphComputePass initPass(initDesc, Span<GpuTaskResourceUse>(meshNodeUses), graph, snapshot.deref().graphics, snapshot.deref().pipelineCache);
         initPass.endRenderPassBeforeLaunch();
         initPass.setRequiresPrimaryGraphicsQueue(true);
         initPass.setRecordGuard(lambda[in keepAlive, in expectedQueue](in GpuTaskRecordContext context) -> GpuGraphPassGuardResult{
@@ -434,13 +434,13 @@ Expected<SoftwareSceneRefitGraphTasks> DeclareSoftwareSceneRefit(
             groupCount,
             1u,
             1u,
-            sceneNodesHandle,
             refitInputsHandle,
-            parentsHandle,
-            visitCountersHandle,
             nodeCount,
             instanceCount,
-            s_ShaderSceneBvhRefitModeInitParents
+            s_ShaderSceneBvhRefitModeInitParents,
+            sceneNodesHandle,
+            parentsHandle,
+            visitCountersHandle
         );
         if(!initResult.has_value())
             return MakeUnexpected(initResult.error());
@@ -449,7 +449,7 @@ Expected<SoftwareSceneRefitGraphTasks> DeclareSoftwareSceneRefit(
 
     GpuTaskDesc desc;
     desc.setIdentity(Name(s_RenderNameRenderShadowPrepareSceneRefit)).setMarkerLabel("Software Scene BVH Refit").setScheduling(scheduling).setDependency(refitDependency);
-    GpuGraphComputePass refitPass(graph, desc, Span<GpuTaskResourceUse>(meshNodeUses), snapshot.deref().graphics, snapshot.deref().pipelineCache);
+    GpuGraphComputePass refitPass(desc, Span<GpuTaskResourceUse>(meshNodeUses), graph, snapshot.deref().graphics, snapshot.deref().pipelineCache);
     refitPass.endRenderPassBeforeLaunch();
     refitPass.setRequiresPrimaryGraphicsQueue(true);
     refitPass.setRecordGuard(lambda[in keepAlive, in expectedQueue](in GpuTaskRecordContext context) -> GpuGraphPassGuardResult{
@@ -463,13 +463,13 @@ Expected<SoftwareSceneRefitGraphTasks> DeclareSoftwareSceneRefit(
         groupCount,
         1u,
         1u,
-        sceneNodesHandle,
         refitInputsHandle,
-        parentsHandle,
-        visitCountersHandle,
         nodeCount,
         instanceCount,
-        s_ShaderSceneBvhRefitModeRefit
+        s_ShaderSceneBvhRefitModeRefit,
+        sceneNodesHandle,
+        parentsHandle,
+        visitCountersHandle
     );
     if(!refitResult.has_value())
         return MakeUnexpected(refitResult.error());

@@ -31,8 +31,8 @@ struct FrameTimingBeginGraphTask{
 
 
 public:
-    [[nodiscard]] static b8 Record(const Payload& payload, CommandList& commandList, [[maybe_unused]] const GpuTaskRecordContext& context){
-        return payload.frameTimingTransaction.begin(payload.scopeDefinition, payload.device, commandList);
+    [[nodiscard]] static b8 Record(const Payload& payload, [[maybe_unused]] const GpuTaskRecordContext& context, CommandList& commandList){
+        return payload.frameTimingTransaction.begin(payload.device, commandList, payload.scopeDefinition);
     }
 
     static void Accepted(Payload& payload, const QueueSubmissionToken& token){
@@ -45,7 +45,7 @@ public:
 
 
 inline Expected<GpuTaskId> AddFrameTimingBeginTask(
-    GpuTaskGraph& graph, const GpuTaskDesc& desc, GpuTimingFrameTransaction& transaction, Device& device, const GpuTimingScopeDefinition& scope
+    const GpuTaskDesc& desc, const GpuTimingScopeDefinition& scope, GpuTaskGraph& graph, GpuTimingFrameTransaction& transaction, Device& device
 ){
     return graph.addTask<FrameTimingBeginGraphTask>(desc, { transaction, device, scope });
 }
@@ -60,14 +60,14 @@ struct FrameTimingEndGraphTask{
 
 
 public:
-    [[nodiscard]] static b8 Record(const Payload& payload, CommandList& commandList, [[maybe_unused]] const GpuTaskRecordContext& context){
+    [[nodiscard]] static b8 Record(const Payload& payload, [[maybe_unused]] const GpuTaskRecordContext& context, CommandList& commandList){
         return payload.frameTimingTransaction.recordEnd(commandList);
     }
 };
 
 
 inline Expected<GpuTaskId> AddFrameTimingEndTask(
-    GpuTaskGraph& graph, const GpuTaskDesc& desc, GpuTimingFrameTransaction& transaction
+    const GpuTaskDesc& desc, GpuTaskGraph& graph, GpuTimingFrameTransaction& transaction
 ){
     return graph.addTask<FrameTimingEndGraphTask>(desc, { transaction });
 }

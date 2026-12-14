@@ -18,7 +18,7 @@ extern class GpuTaskGraphDeclarationReadView{
     Optional<mut MeshletPipeline> borrowMeshletPipeline(in GpuGraphPipelineId id)const;
     Optional<mut RayTracingPipeline> borrowRayTracingPipeline(in GpuGraphPipelineId id)const;
     Optional<mut Buffer> borrowBuffer(in GpuGraphResourceId id)const;
-    b8 appendAcceptedFrameGraphTelemetry(in GpuTaskGraphAnalysis analysis, mut FrameGraphBuilder builder, in GpuTaskGraphQueueAssignments assignments, in GpuCompiledGraphReadView compiledPlan, in GpuTaskGraphQueueAssignmentTelemetryTracker telemetry)const;
+    b8 appendAcceptedFrameGraphTelemetry(in GpuTaskGraphAnalysis analysis, in GpuTaskGraphQueueAssignments assignments, in GpuCompiledGraphReadView compiledPlan, in GpuTaskGraphQueueAssignmentTelemetryTracker telemetry, mut FrameGraphBuilder builder)const;
     b8 hasGraphicsPipeline(in GpuGraphPipelineId pipeline)const;
     b8 hasComputePipeline(in GpuGraphPipelineId pipeline)const;
     b8 hasMeshletPipeline(in GpuGraphPipelineId pipeline)const;

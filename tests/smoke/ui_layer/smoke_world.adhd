@@ -49,7 +49,7 @@ class UiSmokeInputSubscription<T : IUiSmokeInputScene> : IInputEventHandler, IUi
     private mut InputDispatcher m_input;
     public Shared<T> scene;
 
-    public UiSmokeInputSubscription(mut InputDispatcher input, in Shared<T> scene){
+    public UiSmokeInputSubscription(in Shared<T> scene, mut InputDispatcher input){
         this.m_input = input;
         this.scene = scene;
         input.addHandlerToBack(this);
@@ -343,66 +343,66 @@ b8 InstallUiSmokePaint<T : IUiSmokeScene>(mut UiPaintSlot slot, in Expected<Shar
 
 Expected<Shared<UiSmokeInputSubscription<T>>> SubscribeUiSmokeInput<T : IUiSmokeInputScene>(
     in SharedPool pool,
-    mut InputDispatcher input,
-    in Expected<Shared<T>> created
+    in Expected<Shared<T>> created,
+    mut InputDispatcher input
 ){
     if(!created.has_value())
         return MakeUnexpected(Failure());
-    return pool.make<UiSmokeInputSubscription<T>>(input, created.value());
+    return pool.make<UiSmokeInputSubscription<T>>(created.value(), input);
 }
 
-b8 AttachUiLayerSmokeScene(mut ProjectRuntimeContext context, mut World world, in UiLayerSmokeModeFlags modes){
+b8 AttachUiLayerSmokeScene(in UiLayerSmokeModeFlags modes, mut ProjectRuntimeContext context, mut World world){
     SharedPool pool();
     auto entity = world.createEntity();
     mut UiPaintComponent paint = entity.addComponent<UiPaintComponent>();
     if(modes.textureImageSmoke){
-        const auto subscribed = SubscribeUiSmokeInput<UiTextureImageSmokeScene>(pool, context.input, pool.make<UiTextureImageSmokeScene>(context.assetManager));
+        const auto subscribed = SubscribeUiSmokeInput<UiTextureImageSmokeScene>(pool, pool.make<UiTextureImageSmokeScene>(context.assetManager), context.input);
         return InstallUiSmokePaint<UiSmokeInputSubscription<UiTextureImageSmokeScene>>(paint.paint, subscribed, "texture-image UI paint failed");
     }
     if(modes.imageSmoke){
-        const auto subscribed = SubscribeUiSmokeInput<UiImageSmokeScene>(pool, context.input, pool.make<UiImageSmokeScene>());
+        const auto subscribed = SubscribeUiSmokeInput<UiImageSmokeScene>(pool, pool.make<UiImageSmokeScene>(), context.input);
         return InstallUiSmokePaint<UiSmokeInputSubscription<UiImageSmokeScene>>(paint.paint, subscribed, "image UI paint failed");
     }
     if(modes.progressSmoke){
-        const auto subscribed = SubscribeUiSmokeInput<UiProgressSmokeScene>(pool, context.input, pool.make<UiProgressSmokeScene>());
+        const auto subscribed = SubscribeUiSmokeInput<UiProgressSmokeScene>(pool, pool.make<UiProgressSmokeScene>(), context.input);
         return InstallUiSmokePaint<UiSmokeInputSubscription<UiProgressSmokeScene>>(paint.paint, subscribed, "progress UI paint failed");
     }
     if(modes.sliderSmoke){
-        const auto subscribed = SubscribeUiSmokeInput<UiSliderSmokeScene>(pool, context.input, pool.make<UiSliderSmokeScene>());
+        const auto subscribed = SubscribeUiSmokeInput<UiSliderSmokeScene>(pool, pool.make<UiSliderSmokeScene>(), context.input);
         return InstallUiSmokePaint<UiSmokeInputSubscription<UiSliderSmokeScene>>(paint.paint, subscribed, "slider UI paint failed");
     }
     if(modes.radioGroupSmoke){
-        const auto subscribed = SubscribeUiSmokeInput<UiRadioGroupSmokeScene>(pool, context.input, pool.make<UiRadioGroupSmokeScene>());
+        const auto subscribed = SubscribeUiSmokeInput<UiRadioGroupSmokeScene>(pool, pool.make<UiRadioGroupSmokeScene>(), context.input);
         return InstallUiSmokePaint<UiSmokeInputSubscription<UiRadioGroupSmokeScene>>(paint.paint, subscribed, "radio group UI paint failed");
     }
     if(modes.textAreaSmoke)
         return InstallUiSmokePaint<UiTextAreaSmokeScene>(paint.paint, pool.make<UiTextAreaSmokeScene>(context.clipboard), "text area UI paint failed");
     if(modes.numericEditSmoke){
-        const auto subscribed = SubscribeUiSmokeInput<UiNumericEditSmokeScene>(pool, context.input, pool.make<UiNumericEditSmokeScene>());
+        const auto subscribed = SubscribeUiSmokeInput<UiNumericEditSmokeScene>(pool, pool.make<UiNumericEditSmokeScene>(), context.input);
         return InstallUiSmokePaint<UiSmokeInputSubscription<UiNumericEditSmokeScene>>(paint.paint, subscribed, "numeric editor UI paint failed");
     }
     if(modes.nestedPopupSmoke){
-        const auto subscribed = SubscribeUiSmokeInput<UiNestedPopupSmokeScene>(pool, context.input, pool.make<UiNestedPopupSmokeScene>());
+        const auto subscribed = SubscribeUiSmokeInput<UiNestedPopupSmokeScene>(pool, pool.make<UiNestedPopupSmokeScene>(), context.input);
         return InstallUiSmokePaint<UiSmokeInputSubscription<UiNestedPopupSmokeScene>>(paint.paint, subscribed, "nested popup UI paint failed");
     }
     if(modes.popupToolsSmoke){
-        const auto subscribed = SubscribeUiSmokeInput<UiPopupToolsSmokeScene>(pool, context.input, pool.make<UiPopupToolsSmokeScene>());
+        const auto subscribed = SubscribeUiSmokeInput<UiPopupToolsSmokeScene>(pool, pool.make<UiPopupToolsSmokeScene>(), context.input);
         return InstallUiSmokePaint<UiSmokeInputSubscription<UiPopupToolsSmokeScene>>(paint.paint, subscribed, "tooltip/context menu UI paint failed");
     }
     if(modes.searchComboSmoke){
-        const auto subscribed = SubscribeUiSmokeInput<UiSearchComboSmokeScene>(pool, context.input, pool.make<UiSearchComboSmokeScene>());
+        const auto subscribed = SubscribeUiSmokeInput<UiSearchComboSmokeScene>(pool, pool.make<UiSearchComboSmokeScene>(), context.input);
         return InstallUiSmokePaint<UiSmokeInputSubscription<UiSearchComboSmokeScene>>(paint.paint, subscribed, "searchable combo UI paint failed");
     }
     if(modes.comboSmoke){
-        const auto subscribed = SubscribeUiSmokeInput<UiComboSmokeScene>(pool, context.input, pool.make<UiComboSmokeScene>());
+        const auto subscribed = SubscribeUiSmokeInput<UiComboSmokeScene>(pool, pool.make<UiComboSmokeScene>(), context.input);
         return InstallUiSmokePaint<UiSmokeInputSubscription<UiComboSmokeScene>>(paint.paint, subscribed, "combo UI paint failed");
     }
     if(modes.listSmoke){
-        const auto subscribed = SubscribeUiSmokeInput<UiListSmokeScene>(pool, context.input, pool.make<UiListSmokeScene>());
+        const auto subscribed = SubscribeUiSmokeInput<UiListSmokeScene>(pool, pool.make<UiListSmokeScene>(), context.input);
         return InstallUiSmokePaint<UiSmokeInputSubscription<UiListSmokeScene>>(paint.paint, subscribed, "virtual list paint failed");
     }
     if(modes.popupSmoke){
-        const auto subscribed = SubscribeUiSmokeInput<UiPopupSmokeScene>(pool, context.input, pool.make<UiPopupSmokeScene>());
+        const auto subscribed = SubscribeUiSmokeInput<UiPopupSmokeScene>(pool, pool.make<UiPopupSmokeScene>(), context.input);
         if(!subscribed.has_value())
             return false;
         const Shared<UiSmokeInputSubscription<UiPopupSmokeScene>> popup = subscribed.value();
@@ -419,7 +419,7 @@ b8 AttachUiLayerSmokeScene(mut ProjectRuntimeContext context, mut World world, i
         return true;
     }
     if(modes.editSmoke){
-        const auto subscribed = SubscribeUiSmokeInput<UiEditSmokeScene>(pool, context.input, pool.make<UiEditSmokeScene>());
+        const auto subscribed = SubscribeUiSmokeInput<UiEditSmokeScene>(pool, pool.make<UiEditSmokeScene>(), context.input);
         return InstallUiSmokePaint<UiSmokeInputSubscription<UiEditSmokeScene>>(paint.paint, subscribed, "edit UI paint failed");
     }
     if(modes.windowSmoke)
@@ -484,7 +484,7 @@ Expected<NotNullUniquePtr<World>> CreateUiLayerSmokeWorld(mut ProjectRuntimeCont
         return MakeUnexpected(Failure());
 
     SpawnManySmokeRootsIfEnabled(SmokeWorldRef(world));
-    if(!AttachUiLayerSmokeScene(context, SmokeWorldRef(world), modes))
+    if(!AttachUiLayerSmokeScene(modes, context, SmokeWorldRef(world)))
         return MakeUnexpected(Failure());
     return TakeSmokeWorld(world);
 }
@@ -522,7 +522,7 @@ b8 ConfigureUiLayerSmokeStartup(
         captureOptions.requiredWidth = 800u;
         captureOptions.requiredHeight = 600u;
     }
-    return ConfigureSmokeFramebufferCapture(context, "UiLayerSmokeProject", s_DefaultCaptureFrameCount, captureOptions, outFramebufferCapture);
+    return ConfigureSmokeFramebufferCapture("UiLayerSmokeProject", s_DefaultCaptureFrameCount, captureOptions, context, outFramebufferCapture);
 }
 
 b8 TickUiLayerSmokeWorld(in f32 delta, mut NotNullUniquePtr<World> world, mut UniquePtr<FramebufferCapture> framebufferCapture){

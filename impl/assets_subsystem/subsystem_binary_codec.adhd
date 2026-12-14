@@ -70,10 +70,10 @@ class SubsystemBinaryCodec{
 
     private Expected<usize> validatePayloadSlice(
         in Span<u8> binary,
-        mut usize inOutOffset,
         in u64 rawCount,
         in usize strideBytes,
-        in StringView label
+        in StringView label,
+        mut usize inOutOffset
     )const{
         if(rawCount > cast<u64>(usize.max / strideBytes)){
             error("ISubsystem::loadBinary failed: '{}' payload byte size overflows", label);
@@ -163,28 +163,28 @@ class SubsystemBinaryCodec{
         usize payloadOffset = cursor;
         const Expected<usize> subsystemCount = this.validatePayloadSlice(
             binary,
-            payloadOffset,
             header.subsystemCount,
             s_SubsystemNameHashBinaryBytes,
-            "subsystems"
+            "subsystems",
+            payloadOffset
         );
         if(!subsystemCount.has_value())
             return MakeUnexpected(Failure());
         const Expected<usize> fieldCount = this.validatePayloadSlice(
             binary,
-            payloadOffset,
             header.fieldCount,
             s_SubsystemFieldCountBinaryBytes,
-            "field counts"
+            "field counts",
+            payloadOffset
         );
         if(!fieldCount.has_value())
             return MakeUnexpected(Failure());
         const Expected<usize> assetCount = this.validatePayloadSlice(
             binary,
-            payloadOffset,
             header.assetCount,
             s_SubsystemNameHashBinaryBytes,
-            "assets"
+            "assets",
+            payloadOffset
         );
         if(!assetCount.has_value())
             return MakeUnexpected(Failure());

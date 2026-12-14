@@ -97,7 +97,7 @@ class UiListLoanTests : WidgetFixture{
         ListOptions options;
         options.width = LayoutSize(LayoutSizePolicy::Fixed, 280.0f);
         options.height = LayoutSize(LayoutSizePolicy::Fixed, 120.0f);
-        return this.m_builder.virtualList("list", this.m_source, this.m_state, options).valid;
+        return this.m_builder.virtualList("list", this.m_source, options, this.m_state).valid;
     }
     public b8 acceptFirst(){
         return this.declareList(1u) && this.finishPanel() && this.m_context.commitFrame(1u);
@@ -350,7 +350,7 @@ void VerifyUiListBuilderSelectionTests_SourceRevisionChangedDuringScopeRejectsTh
     ASSERT_TRUE(self.accept(1u));
     ASSERT_TRUE(self.begin(2u));
     ASSERT_TRUE(self.m_builder.beginPanel(s_UiListCasePanelKey, Rect(10.0f, 10.0f, 320.0f, 260.0f)));
-    const ListResult result = self.m_builder.virtualList(s_UiListCaseListKey, self.m_source, self.m_state, MakeListFixtureOptions());
+    const ListResult result = self.m_builder.virtualList(s_UiListCaseListKey, self.m_source, MakeListFixtureOptions(), self.m_state);
     ASSERT_TRUE(result.valid);
     ++self.m_source.contentRevision;
     EXPECT_FALSE(self.m_builder.endPanel());
@@ -366,7 +366,7 @@ void VerifyUiListBuilderSelectionTests_ContentPreflightRowsCannotHideAChangedSou
     ASSERT_TRUE(self.begin(2u));
     ASSERT_TRUE(self.m_builder.beginPanel(s_UiListCasePanelKey, Rect(10.0f, 10.0f, 320.0f, 260.0f)));
     self.m_source.textCalls.value() = 0u;
-    ASSERT_TRUE(self.m_builder.virtualList(s_UiListCaseListKey, self.m_source, self.m_state, options).valid);
+    ASSERT_TRUE(self.m_builder.virtualList(s_UiListCaseListKey, self.m_source, options, self.m_state).valid);
     ASSERT_GT(self.m_source.textCalls.value(), 0u);
     ++self.m_source.contentRevision;
     EXPECT_FALSE(self.m_builder.endPanel());
@@ -405,14 +405,14 @@ void VerifyUiListBuilderTests_InvisibleTallMaximumIsInvalidatedByFontShapingDisp
         ArithmeticSource source = ArithmeticSource();
         source.specialIndex = 50000u;
         DisplayMetrics display = DisplayMetrics(800.0f, 600.0f, 1.0f, 1.0f);
-        ASSERT_TRUE(self.prepareSource(generation, source, state, MakeListFixtureOptions(), display));
+        ASSERT_TRUE(self.prepareSource(generation, source, MakeListFixtureOptions(), display, state));
         ASSERT_TRUE(self.m_context.commitFrame(generation));
         ++generation;
         const Expected<HitTarget> seedOpt = self.tryTarget(self.row(1u));
         ASSERT_TRUE(seedOpt.has_value());
         const f32 seed = seedOpt.value().rectangle.height;
         ASSERT_TRUE(state.scrollTo(cast<f64>(source.specialIndex) * cast<f64>(seed)));
-        ASSERT_TRUE(self.prepareSource(generation, source, state, MakeListFixtureOptions(), display));
+        ASSERT_TRUE(self.prepareSource(generation, source, MakeListFixtureOptions(), display, state));
         ASSERT_TRUE(self.m_context.commitFrame(generation));
         ++generation;
         const Expected<HitTarget> grownOpt = self.tryTarget(self.row(source.specialIndex + 1u));
@@ -420,7 +420,7 @@ void VerifyUiListBuilderTests_InvisibleTallMaximumIsInvalidatedByFontShapingDisp
         const f32 grown = grownOpt.value().rectangle.height;
         ASSERT_GT(grown, seed);
         ASSERT_TRUE(state.scrollTo(0.0));
-        ASSERT_TRUE(self.prepareSource(generation, source, state, MakeListFixtureOptions(), display));
+        ASSERT_TRUE(self.prepareSource(generation, source, MakeListFixtureOptions(), display, state));
         ASSERT_TRUE(self.m_context.commitFrame(generation));
         ++generation;
         const Expected<HitTarget> cachedOpt = self.tryTarget(self.row(1u));
@@ -453,7 +453,7 @@ void VerifyUiListBuilderTests_InvisibleTallMaximumIsInvalidatedByFontShapingDisp
             break;
         }
         source.textCalls.value() = 0u;
-        ASSERT_TRUE(self.prepareSource(generation, source, state, MakeListFixtureOptions(), display));
+        ASSERT_TRUE(self.prepareSource(generation, source, MakeListFixtureOptions(), display, state));
         ASSERT_TRUE(self.m_context.commitFrame(generation));
         ++generation;
         const Expected<HitTarget> refreshedOpt = self.tryTarget(self.row(1u));
@@ -510,7 +510,7 @@ void VerifyUiListBuilderTests_ReplacingTextServiceWithTheSameGenerationInvalidat
     CopyUiListBuilderStyles(self.m_builder, builder);
     ASSERT_TRUE(self.begin(4u));
     ASSERT_TRUE(builder.beginPanel(s_UiListCasePanelKey, Rect(10.0f, 10.0f, 320.0f, 260.0f)));
-    ASSERT_TRUE(builder.virtualList(s_UiListCaseListKey, self.m_source, self.m_state, MakeListFixtureOptions()).valid);
+    ASSERT_TRUE(builder.virtualList(s_UiListCaseListKey, self.m_source, MakeListFixtureOptions(), self.m_state).valid);
     ASSERT_TRUE(builder.endPanel());
     ASSERT_TRUE(self.m_context.endRoot());
     ASSERT_TRUE(self.m_context.finishFrame());

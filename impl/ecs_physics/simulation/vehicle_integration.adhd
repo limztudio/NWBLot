@@ -348,13 +348,13 @@ void VehicleController::applyEnvironment(mut PhysicsWorld world, mut PhysicsEnvi
         VectorSingle waveT2(0.0f);
         fl.computeSurfaceTangentBasis(surfNorm, waveT1, waveT2);
         const b8 trustCache = fl.isPreparedCacheValidForBatch(surfNorm);
-        ApplyFluidVolumeToSingleBodyPrepared(world, this.chassisBodyId, fl, surfNorm, waveT1, waveT2, grav, env.elapsedTimeSec, invDt, trustCache, this.m_buoyancyScratch);
+        ApplyFluidVolumeToSingleBodyPrepared(this.chassisBodyId, fl, surfNorm, waveT1, waveT2, grav, env.elapsedTimeSec, invDt, trustCache, world, this.m_buoyancyScratch);
         if(hasTrailer)
-            ApplyFluidVolumeToSingleBodyPrepared(world, this.trailerBodyId, fl, surfNorm, waveT1, waveT2, grav, env.elapsedTimeSec, invDt, trustCache, this.m_buoyancyScratch);
+            ApplyFluidVolumeToSingleBodyPrepared(this.trailerBodyId, fl, surfNorm, waveT1, waveT2, grav, env.elapsedTimeSec, invDt, trustCache, world, this.m_buoyancyScratch);
         for(usize ci = 0u; ci < chainCount; ++ci){
             const BodyId cbId = this.trailerChainBodyIds[ci];
             if(cbId.valid() && world.isValidBody(cbId))
-                ApplyFluidVolumeToSingleBodyPrepared(world, cbId, fl, surfNorm, waveT1, waveT2, grav, env.elapsedTimeSec, invDt, trustCache, this.m_buoyancyScratch);
+                ApplyFluidVolumeToSingleBodyPrepared(cbId, fl, surfNorm, waveT1, waveT2, grav, env.elapsedTimeSec, invDt, trustCache, world, this.m_buoyancyScratch);
         }
     }
     if(env.forceFields.empty())
@@ -432,7 +432,7 @@ void VehicleController::prepareVehicleSubstep(
     this.prepareWheelTransformsAndSteer(chassisPos, chassisRot, hasTrailer, trailerPos, trailerRot, outChassisUp, outChassisSide, worldUp, gravMag, wheelCount, input.steer, dt);
 }
 
-b8 VehicleController::beginVehicleStepFrame(mut PhysicsWorld world, in f32 dt, mut usize outWheelCount, mut Transform3D outInitChassisXf){
+b8 VehicleController::beginVehicleStepFrame(in f32 dt, mut PhysicsWorld world, mut usize outWheelCount, mut Transform3D outInitChassisXf){
     this.stepEvents.clear();
     if(dt <= 0.0f || !this.chassisBodyId.valid() || !world.isValidBody(this.chassisBodyId))
         return false;

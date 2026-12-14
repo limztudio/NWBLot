@@ -122,10 +122,10 @@ Expected<GpuTaskId> FrameGraphAvboitStage::declare(in FrameGraphAvboitStageInput
     AvboitGeneratedGeometryReuse generatedGeometry;
     AvboitUploadedStreamState uploadedStreams;
     const auto refractionCaptureTaskResult = DeclareAvboitRefractionCapture(
-        this.m_graph, this.m_materialSystem, this.m_csgSystem,
         inputs.csgFrameState, inputs.csgResources, inputs.frameBindings, inputs.meshViewState, avboitIntervalCompletionTask,
         inputs.refractionCaptureEnabled,
         inputs.instanceTransformPatchContributor,
+        this.m_graph, this.m_materialSystem, this.m_csgSystem,
         inputs.targets, objectGeometry, generatedGeometry, uploadedStreams
     );
     if(!refractionCaptureTaskResult.has_value()){
@@ -148,7 +148,7 @@ Expected<GpuTaskId> FrameGraphAvboitStage::declare(in FrameGraphAvboitStageInput
         return MakeUnexpected(Failure());
     }
 
-    const auto avboitClearChainResult = DeclareAvboitClearChain(this.m_graph, this.m_avboitSystem.taskGraphStage(),
+    const auto avboitClearChainResult = DeclareAvboitClearChain(
         AvboitClearChainInputs(
             inputs.resources.avboitLowRaster,
             inputs.resources.avboitAccumColor,
@@ -164,6 +164,8 @@ Expected<GpuTaskId> FrameGraphAvboitStage::declare(in FrameGraphAvboitStageInput
             occupancyUploadChainResult.value().uploadTask,
             inputs.clearTargets
         ),
+        this.m_graph,
+        this.m_avboitSystem.taskGraphStage(),
         timing.clearTimingState
     );
     if(!avboitClearChainResult.has_value()){
@@ -172,8 +174,8 @@ Expected<GpuTaskId> FrameGraphAvboitStage::declare(in FrameGraphAvboitStageInput
         return MakeUnexpected(Failure());
     }
 
-    AvboitRasterRecordInputs occupancyRecord(inputs.targets, inputs.resources, occupancyUploadChainResult.value(), timing.preTimingTicket, timing.occupancyComputeEmulationTiming, avboitClearChainResult.value().clearTask);
-    if(!DeclareAvboitOccupancyRecord(this.m_graph, this.m_graphics, this.m_materialSystem, this.m_avboitSystem, inputs.frameBindings, objectGeometry, occupancyRecord, avboitOccupancyPayload, avboitOccupancyComputeEmulationPayload)){
+    AvboitRasterRecordInputs occupancyRecord(inputs.resources, occupancyUploadChainResult.value(), avboitClearChainResult.value().clearTask, inputs.targets, timing.preTimingTicket, timing.occupancyComputeEmulationTiming);
+    if(!DeclareAvboitOccupancyRecord(inputs.frameBindings, occupancyRecord, this.m_graph, this.m_graphics, this.m_materialSystem, this.m_avboitSystem, objectGeometry, avboitOccupancyPayload, avboitOccupancyComputeEmulationPayload)){
         this.m_avboitSystem.taskGraphStage().reset();
         warning("RendererSystem: could not declare deferred AVBOIT occupancy graph task");
         return MakeUnexpected(Failure());
@@ -190,15 +192,15 @@ Expected<GpuTaskId> FrameGraphAvboitStage::declare(in FrameGraphAvboitStageInput
 
     AvboitComputeEffectChainBuilder avboitComputeEffectChainBuilder(this.m_graph, this.m_avboitSystem);
     AvboitDepthWarpStageInputs depthWarpInputs(
-        inputs.targets.avboit,
         inputs.resources.avboitCoverage,
         inputs.resources.avboitDepthWarp,
         inputs.resources.avboitControl,
         inputs.resources.currentBindlessSlots,
         this.m_avboitSystem.taskGraphStage().m_occupancyTask,
+        inputs.hasTransparentRenderers,
+        inputs.targets.avboit,
         timing.depthWarpTimingTicket,
-        this.m_timingFeedback,
-        inputs.hasTransparentRenderers
+        this.m_timingFeedback
     );
     const auto avboitDepthWarpStageResult = avboitComputeEffectChainBuilder.declareDepthWarp(depthWarpInputs);
     if(!avboitDepthWarpStageResult.has_value()){
@@ -255,8 +257,8 @@ b8 FrameGraphAvboitStage::declareExtinction(
         return false;
     }
 
-    AvboitRasterRecordInputs extinctionRecord(inputs.targets, inputs.resources, extinctionUploadChainResult.value(), timing.extinctionTimingTicket, timing.extinctionComputeEmulationTiming, avboitDepthWarpCompletionTask);
-    if(!DeclareAvboitExtinctionRecord(this.m_graph, this.m_graphics, this.m_materialSystem, this.m_avboitSystem, inputs.frameBindings, objectGeometry, extinctionRecord, avboitExtinctionPayload, avboitExtinctionComputeEmulationPayload)){
+    AvboitRasterRecordInputs extinctionRecord(inputs.resources, extinctionUploadChainResult.value(), avboitDepthWarpCompletionTask, inputs.targets, timing.extinctionTimingTicket, timing.extinctionComputeEmulationTiming);
+    if(!DeclareAvboitExtinctionRecord(inputs.frameBindings, extinctionRecord, this.m_graph, this.m_graphics, this.m_materialSystem, this.m_avboitSystem, objectGeometry, avboitExtinctionPayload, avboitExtinctionComputeEmulationPayload)){
         warning("RendererSystem: could not declare deferred AVBOIT extinction graph task");
         return false;
     }
@@ -269,13 +271,13 @@ b8 FrameGraphAvboitStage::declareExtinction(
     }
 
     AvboitIntegrationStageInputs integrationInputs(
-        inputs.targets.avboit,
         inputs.resources.avboitExtinction,
         inputs.resources.avboitControl,
         inputs.resources.avboitExtinctionOverflow,
         inputs.resources.avboitTransmittance,
         inputs.resources.currentBindlessSlots,
         this.m_avboitSystem.taskGraphStage().m_extinctionTask,
+        inputs.targets.avboit,
         timing.integrationTimingTicket,
         this.m_timingFeedback
     );
@@ -317,8 +319,8 @@ b8 FrameGraphAvboitStage::declareAccumulation(
         return false;
     }
 
-    AvboitRasterRecordInputs accumulationRecord(inputs.targets, inputs.resources, accumulationUploadChainResult.value(), timing.accumulationTimingTicket, timing.accumulationComputeEmulationTiming, this.m_avboitSystem.taskGraphStage().m_integrationTask);
-    if(!DeclareAvboitAccumulationRecord(this.m_graph, this.m_graphics, this.m_materialSystem, this.m_avboitSystem, inputs.frameBindings, objectGeometry, accumulationRecord, avboitAccumulationPayload, avboitAccumulationComputeEmulationPayload)){
+    AvboitRasterRecordInputs accumulationRecord(inputs.resources, accumulationUploadChainResult.value(), this.m_avboitSystem.taskGraphStage().m_integrationTask, inputs.targets, timing.accumulationTimingTicket, timing.accumulationComputeEmulationTiming);
+    if(!DeclareAvboitAccumulationRecord(inputs.frameBindings, accumulationRecord, this.m_graph, this.m_graphics, this.m_materialSystem, this.m_avboitSystem, objectGeometry, avboitAccumulationPayload, avboitAccumulationComputeEmulationPayload)){
         warning("RendererSystem: could not declare deferred AVBOIT accumulation graph task");
         return false;
     }
@@ -342,7 +344,7 @@ GpuTaskDesc AvboitClearTaskDesc(in GpuTaskSchedulingHint scheduling, in Name ide
     return desc;
 }
 
-Expected<AvboitClearChainResult> DeclareAvboitClearChain(mut GpuTaskGraph graph, mut RendererAvboitTaskGraphStageState stageState, in AvboitClearChainInputs inputs, mut GraphClearTimingRecordState clearTimingState){
+Expected<AvboitClearChainResult> DeclareAvboitClearChain(in AvboitClearChainInputs inputs, mut GpuTaskGraph graph, mut RendererAvboitTaskGraphStageState stageState, mut GraphClearTimingRecordState clearTimingState){
     AvboitClearChainResult result;
     if(!inputs.uploadTask.valid()){
         stageState.m_clearFirstTask = GpuTaskId();

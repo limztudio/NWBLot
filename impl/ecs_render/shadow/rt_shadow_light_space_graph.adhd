@@ -284,7 +284,7 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
     viewParams.viewCount = snapshot.plan.viewCount;
     viewParams.instanceCount = snapshot.instanceCount;
     viewParams.csgFlags = snapshot.csgFlags;
-    GpuGraphComputePass viewPass(graph, viewDesc, inputs.graphics, inputs.kernelPipelineCache);
+    GpuGraphComputePass viewPass(viewDesc, graph, inputs.graphics, inputs.kernelPipelineCache);
     viewPass.setTimingScope(s_TimingScopeLightSpaceShadowViews);
     viewPass.setRecordGuard(lambda[in shadowPreparedRef, in frozenSnapshot](in GpuTaskRecordContext context) -> GpuGraphPassGuardResult{
         if(context.hasCommandIrCapture())
@@ -367,7 +367,7 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
         .setResourceUses(uses)
         .setResourceSetUses(inputs.sceneReadSets)
     ;
-    GpuGraphComputePass cullPass(graph, cullDesc, inputs.graphics, inputs.kernelPipelineCache);
+    GpuGraphComputePass cullPass(cullDesc, graph, inputs.graphics, inputs.kernelPipelineCache);
     cullPass.setTimingScope(s_TimingScopeLightSpaceShadowCull);
     cullPass.setRecordGuard(lambda[in shadowPreparedRef, in frozenSnapshot](in GpuTaskRecordContext context) -> GpuGraphPassGuardResult{
         if(context.hasCommandIrCapture())
@@ -405,7 +405,7 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
         .setDependency(result.drawCull)
         .setResourceUses(uses)
     ;
-    GpuGraphGraphicsPass opaquePass(graph, opaqueDesc, inputs.graphics, inputs.graphicsPipelineCache);
+    GpuGraphGraphicsPass opaquePass(opaqueDesc, graph, inputs.graphics, inputs.graphicsPipelineCache);
     opaquePass.setTimingScope(LightSpaceCaptureTimingScope(false));
     opaquePass.setRecordGuard(lambda[in shadowPreparedRef, in frozenSnapshot](in GpuTaskRecordContext context) -> GpuGraphPassGuardResult{
         if(context.hasCommandIrCapture())
@@ -438,7 +438,7 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
         .setDependency(result.opaqueCapture)
         .setResourceUses(uses)
     ;
-    GpuGraphGraphicsPass transparentPass(graph, transparentDesc, inputs.graphics, inputs.graphicsPipelineCache);
+    GpuGraphGraphicsPass transparentPass(transparentDesc, graph, inputs.graphics, inputs.graphicsPipelineCache);
     transparentPass.setTimingScope(LightSpaceCaptureTimingScope(true));
     transparentPass.setRecordGuard(lambda[in shadowPreparedRef, in frozenSnapshot](in GpuTaskRecordContext context) -> GpuGraphPassGuardResult{
         if(context.hasCommandIrCapture())
@@ -497,7 +497,7 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
     u32 shadeGroupsX = 0u;
     u32 shadeGroupsY = 0u;
     ResolveWrappedLinearDispatchGroups(shadeParams.totalPixels, s_ShaderLightSpaceShadeGroupSize, s_ShaderLightSpaceShadeMaxGroupsX, shadeGroupsX, shadeGroupsY);
-    GpuGraphComputePass shadePass(graph, shadeDesc, inputs.graphics, inputs.kernelPipelineCache);
+    GpuGraphComputePass shadePass(shadeDesc, graph, inputs.graphics, inputs.kernelPipelineCache);
     shadePass.setTimingScope(s_TimingScopeLightSpaceShadowShade);
     shadePass.setRecordGuard(lambda[in shadowPreparedRef, in frozenSnapshot](in GpuTaskRecordContext context) -> GpuGraphPassGuardResult{
         if(context.hasCommandIrCapture())
@@ -524,12 +524,12 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
         shadeGroupsY,
         1u,
         snapshot.viewsDescriptor,
-        snapshot.countsDescriptor,
-        snapshot.eventsDescriptor,
         snapshot.materialContextDescriptor,
         shadeCsgContext,
-        shadeCsgOpaqueDepth,
-        shadeParams
+        shadeParams,
+        snapshot.countsDescriptor,
+        snapshot.eventsDescriptor,
+        shadeCsgOpaqueDepth
     );
     if(!shadeResult.has_value())
         return MakeUnexpected(shadeResult.error());

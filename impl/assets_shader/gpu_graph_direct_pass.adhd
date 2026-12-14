@@ -33,11 +33,11 @@ class GpuGraphBatchResources{
             this.bindings.push_back(resources[i]);
     }
 
-    public b8 collect(mut GpuTaskGraph graph, in GpuDescriptorHeap heap, mut Vector<GpuTaskResourceUse> uses)const{
-        if(!graph.collectBindlessResourceUses(heap, Span<GpuResourceBinding>(this.bindings), uses))
+    public b8 collect(in GpuDescriptorHeap heap, mut GpuTaskGraph graph, mut Vector<GpuTaskResourceUse> uses)const{
+        if(!graph.collectBindlessResourceUses(uses, heap, Span<GpuResourceBinding>(this.bindings)))
             return false;
         for(in ResolvedIndirectBuffer resolved : this.indirect){
-            if(!graph.collectBindlessResourceUses(heap, Span<GpuResourceBinding>(), uses, resolved.buffer.deref(), resolved.range))
+            if(!graph.collectBindlessResourceUses(uses, heap, Span<GpuResourceBinding>(), resolved.buffer.deref(), resolved.range))
                 return false;
         }
         return true;
@@ -82,9 +82,9 @@ class GpuGraphDirectPassTask<CacheT : IGpuSpillSubmissionRecorder, ContextT : IG
     private Shared<GpuGraphDirectPassRecordState> m_recordState;
 
     public GpuGraphDirectPassTask(
-        in Shared<GpuGraphDirectPassRecordState> recordState,
         mut GraphicsRuntime graphics,
         mut CacheT pipelineCache,
+        in Shared<GpuGraphDirectPassRecordState> recordState,
         in GpuQueueCapability requiredCapabilities,
         in b8 requiresPrimaryGraphicsQueue,
         in GpuPhysicalQueueId externalQueue,
@@ -292,9 +292,9 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
 
     public GpuGraphDirectPass(
         mut GpuTaskGraph graph,
-        in GpuTaskDesc desc,
         mut GraphicsRuntime graphics,
         mut CacheT pipelineCache,
+        in GpuTaskDesc desc,
         in GpuQueueCapability requiredCapabilities,
         in Func<64u, b8(mut GraphicsRuntime, mut CacheT, mut CommandList, in GpuTaskRecordContext, in Func<64u, b8(mut ContextT, in GpuTaskRecordContext)>)> withContextFn
     ){
@@ -308,10 +308,10 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
 
     public GpuGraphDirectPass(
         mut GpuTaskGraph graph,
-        in GpuTaskDesc desc,
-        in Span<GpuTaskResourceUse> extraUses,
         mut GraphicsRuntime graphics,
         mut CacheT pipelineCache,
+        in GpuTaskDesc desc,
+        in Span<GpuTaskResourceUse> extraUses,
         in GpuQueueCapability requiredCapabilities,
         in Func<64u, b8(mut GraphicsRuntime, mut CacheT, mut CommandList, in GpuTaskRecordContext, in Func<64u, b8(mut ContextT, in GpuTaskRecordContext)>)> withContextFn
     ){
@@ -495,7 +495,7 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
 
     public b8 hasBatchDependencies<const usize N>(in GpuResourceBindings<N> bindings, in GpuGraphBatchResources batch)const{
         Vector<GpuTaskResourceUse> prior;
-        if(!batch.collect(this.m_graph, this.m_graphics.getDevice().getDescriptorHeap(), prior))
+        if(!batch.collect(this.m_graphics.getDevice().getDescriptorHeap(), this.m_graph, prior))
             return true;
         return this.hasResourceDependencies<N>(bindings, Span<GpuTaskResourceUse>(prior));
     }
@@ -556,8 +556,8 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
             return GpuSpan<T>();
         }
         const BufferHandle stagedBuffer = this.m_pipelineCache.spillAllocator().uploadReadOnlySpanWithBuffer<T>(
-            this.m_graphics,
             values,
+            this.m_graphics,
             stagedSpan
         );
         if(!this.prepared(this.importSpillBufferToGraph(stagedBuffer)))
@@ -579,8 +579,8 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
             return GpuBuffer<T>();
         }
         const BufferHandle stagedBuffer = this.m_pipelineCache.spillAllocator().uploadReadOnlyBufferWithBuffer<T>(
-            this.m_graphics,
             values,
+            this.m_graphics,
             stagedBuf
         );
         if(!this.prepared(this.importSpillBufferToGraph(stagedBuffer)))
@@ -602,8 +602,8 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
             return GpuRawBuffer();
         }
         const BufferHandle stagedBuffer = this.m_pipelineCache.spillAllocator().uploadReadOnlyRawWithBuffer(
-            this.m_graphics,
             bytes,
+            this.m_graphics,
             stagedRaw
         );
         if(!this.prepared(this.importSpillBufferToGraph(stagedBuffer)))
@@ -614,8 +614,8 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
     public GpuConstant<T> uploadConstant<T>(in T value){
         GpuConstant<T> stagedConst;
         const BufferHandle stagedBuffer = this.m_pipelineCache.spillAllocator().uploadConstantWithBuffer<T>(
-            this.m_graphics,
             value,
+            this.m_graphics,
             stagedConst
         );
         if(!this.prepared(this.importSpillBufferToGraph(stagedBuffer)))
@@ -796,8 +796,8 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
             mut GpuGraphWriteBackState wbState = this.m_writeBackState.deref();
             const FutexGuard lock = AcquireFutex(wbState.mutex);
             allocOk = AllocateWriteBackSimdLaneEntry<f32>(
-                device,
                 hostAddr,
+                device,
                 wbState.pendingWriteBacks,
                 handle
             );
@@ -822,8 +822,8 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
             mut GpuGraphWriteBackState wbState = this.m_writeBackState.deref();
             const FutexGuard lock = AcquireFutex(wbState.mutex);
             allocOk = AllocateWriteBackSimdLaneEntry<f64>(
-                device,
                 hostAddr,
+                device,
                 wbState.pendingWriteBacks,
                 handle
             );
@@ -1023,9 +1023,9 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
         const Expected<GpuTaskId> submitted = this.m_graph.addPayloadTaskWithUploads(
             desc,
             GpuGraphDirectPassTask<CacheT, ContextT, LaunchFnT>(
-                recordStateRes.value(),
                 this.m_graphics,
                 this.m_pipelineCache,
+                recordStateRes.value(),
                 this.m_requiredCapabilities,
                 this.m_requiresPrimaryGraphicsQueue,
                 this.m_externalQueue,
@@ -1102,7 +1102,7 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
         in LaunchFnT launchFn
     ){
         Vector<GpuTaskResourceUse> uses = this.buildBaseUses();
-        if(!this.m_graph.collectBindlessResourceUses(this.m_graphics.getDevice().getDescriptorHeap(), bindings, uses)){
+        if(!this.m_graph.collectBindlessResourceUses(uses, this.m_graphics.getDevice().getDescriptorHeap(), bindings)){
             return this.rejectDispatch();
         }
 
@@ -1127,7 +1127,7 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
             return this.rejectDispatch();
         }
         Vector<GpuTaskResourceUse> uses = this.buildBaseUses();
-        if(!this.m_graph.collectBindlessResourceUses(this.m_graphics.getDevice().getDescriptorHeap(), bindings, uses, resolvedIndirect.buffer.deref(), resolvedIndirect.range)){
+        if(!this.m_graph.collectBindlessResourceUses(uses, this.m_graphics.getDevice().getDescriptorHeap(), bindings, resolvedIndirect.buffer.deref(), resolvedIndirect.range)){
             return this.rejectDispatch();
         }
 
@@ -1166,7 +1166,7 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
 
     public Expected<GpuTaskId> submitBatch<const usize N, BodyFnT>(in GpuResourceBindings<N> bindings, in BodyFnT bodyFn){
         Vector<GpuTaskResourceUse> uses = this.buildBaseUses();
-        if(!this.m_graph.collectBindlessResourceUses(this.m_graphics.getDevice().getDescriptorHeap(), bindings, uses)){
+        if(!this.m_graph.collectBindlessResourceUses(uses, this.m_graphics.getDevice().getDescriptorHeap(), bindings)){
             return this.rejectDispatch();
         }
         return this.submitBatchUses(uses, bodyFn);
@@ -1174,7 +1174,7 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
 
     public Expected<GpuTaskId> submitCollectedBatch<BodyFnT>(in GpuGraphBatchResources resources, in BodyFnT bodyFn){
         Vector<GpuTaskResourceUse> uses = this.buildBaseUses();
-        if(!resources.collect(this.m_graph, this.m_graphics.getDevice().getDescriptorHeap(), uses)){
+        if(!resources.collect(this.m_graphics.getDevice().getDescriptorHeap(), this.m_graph, uses)){
             return this.rejectDispatch();
         }
         return this.submitBatchUses(uses, bodyFn);

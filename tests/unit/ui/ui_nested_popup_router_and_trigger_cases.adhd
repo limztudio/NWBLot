@@ -165,7 +165,7 @@ class UiNestedPopupLoanTests : WidgetFixture{
         this.m_child.open();
     }
     public b8 beginParent(in u64 generation){
-        return this.begin(generation) && this.m_builder.beginPopup(s_ParentPopupKey, this.m_parent, MakeNestedParentPopupOptions());
+        return this.begin(generation) && this.m_builder.beginPopup(s_ParentPopupKey, MakeNestedParentPopupOptions(), this.m_parent);
     }
     public b8 acceptBase(in u64 generation){
         if(!this.begin(generation) || !this.m_builder.beginPanel("base", Rect(0.0f, 0.0f, 100.0f, 80.0f)))
@@ -175,9 +175,9 @@ class UiNestedPopupLoanTests : WidgetFixture{
         return this.m_context.commitFrame(generation);
     }
     public b8 declareLists(in u64 generation){
-        if(!this.beginParent(generation) || !this.m_builder.virtualList(s_UiNestedPopupRouterListKey, this.m_parentSource, this.m_parentList, MakeLargeLoanListOptions()).valid)
+        if(!this.beginParent(generation) || !this.m_builder.virtualList(s_UiNestedPopupRouterListKey, this.m_parentSource, MakeLargeLoanListOptions(), this.m_parentList).valid)
             return false;
-        if(!this.m_builder.beginPopup(s_ChildPopupKey, this.m_child, MakeNestedChildPopupOptions()) || !this.m_builder.virtualList(s_UiNestedPopupRouterListKey, this.m_childSource, this.m_childList, MakeLargeLoanListOptions()).valid)
+        if(!this.m_builder.beginPopup(s_ChildPopupKey, MakeNestedChildPopupOptions(), this.m_child) || !this.m_builder.virtualList(s_UiNestedPopupRouterListKey, this.m_childSource, MakeLargeLoanListOptions(), this.m_childList).valid)
             return false;
         return this.m_builder.endPopup();
     }
@@ -185,14 +185,14 @@ class UiNestedPopupLoanTests : WidgetFixture{
         return this.declareLists(generation) && this.m_builder.endPopup() && this.finishRoot() && this.m_context.commitFrame(generation);
     }
     public b8 declareChildCompounds(in u64 generation){
-        if(!this.beginParent(generation) || !this.m_builder.beginPopup(s_ChildPopupKey, this.m_child, MakeNestedChildPopupOptions()))
+        if(!this.beginParent(generation) || !this.m_builder.beginPopup(s_ChildPopupKey, MakeNestedChildPopupOptions(), this.m_child))
             return false;
-        if(!this.m_builder.virtualList(s_UiNestedPopupRouterListKey, this.m_childSource, this.m_childList, MakeLargeLoanListOptions()).valid || !this.m_builder.comboBox(s_ComboKey, this.m_comboSource, this.m_combo, MakeComboFixtureOptions()).valid)
+        if(!this.m_builder.virtualList(s_UiNestedPopupRouterListKey, this.m_childSource, MakeLargeLoanListOptions(), this.m_childList).valid || !this.m_builder.comboBox(s_ComboKey, this.m_comboSource, MakeComboFixtureOptions(), this.m_combo).valid)
             return false;
         SearchComboOptions searchOptions;
         searchOptions.combo = MakeComboFixtureOptions();
         searchOptions.combo.popupHeight = 220.0f;
-        if(!this.m_builder.searchComboBox("search", this.m_searchSource, this.m_search, searchOptions).combo.valid)
+        if(!this.m_builder.searchComboBox("search", searchOptions, this.m_searchSource, this.m_search).combo.valid)
             return false;
         WidgetOptions anchorOptions;
         anchorOptions.width = LayoutSize(LayoutSizePolicy::Fixed, 220.0f);
@@ -377,12 +377,12 @@ class UiNestedPopupReentryTests : WidgetFixture{
             return false;
         return this.finishPanel() && this.m_context.commitFrame(1u);
     }
-    public b8 beginParent(){ return this.begin(2u) && this.m_builder.beginPopup(s_ParentPopupKey, this.m_parent, MakeNestedParentPopupOptions()); }
+    public b8 beginParent(){ return this.begin(2u) && this.m_builder.beginPopup(s_ParentPopupKey, MakeNestedParentPopupOptions(), this.m_parent); }
     public b8 declareChild(){
-        return this.m_builder.beginPopup(s_ChildPopupKey, this.m_child, MakeNestedChildPopupOptions()) && this.m_builder.virtualList(s_UiNestedPopupRouterListKey, this.m_childSource, this.m_childList, MakeLargeLoanListOptions()).valid && this.m_builder.endPopup();
+        return this.m_builder.beginPopup(s_ChildPopupKey, MakeNestedChildPopupOptions(), this.m_child) && this.m_builder.virtualList(s_UiNestedPopupRouterListKey, this.m_childSource, MakeLargeLoanListOptions(), this.m_childList).valid && this.m_builder.endPopup();
     }
     public b8 declareSibling(){
-        return this.m_builder.beginPopup("sibling", this.m_sibling, MakeNestedChildPopupOptions()) && this.m_builder.virtualList(s_UiNestedPopupRouterListKey, this.m_siblingSource, this.m_siblingList, MakeLargeLoanListOptions()).valid && this.m_builder.endPopup();
+        return this.m_builder.beginPopup("sibling", MakeNestedChildPopupOptions(), this.m_sibling) && this.m_builder.virtualList(s_UiNestedPopupRouterListKey, this.m_siblingSource, MakeLargeLoanListOptions(), this.m_siblingList).valid && this.m_builder.endPopup();
     }
     public UiNestedPopupReentryAcceptedFrame accepted()const{
         UiNestedPopupReentryAcceptedFrame frame;
@@ -610,11 +610,11 @@ void VerifyUiNestedPopupLoanTests_ParentSourceCallbackCannotMutateTheEndedChildS
     ASSERT_TRUE(self.acceptBase(1u));
     self.m_search.combo().open();
     ASSERT_TRUE(self.beginParent(2u));
-    ASSERT_TRUE(self.m_builder.virtualList(s_UiNestedPopupRouterListKey, self.m_parentSource, self.m_parentList, MakeLargeLoanListOptions()).valid);
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiNestedPopupRouterChildKey, self.m_child, MakeNestedChildPopupOptions()));
+    ASSERT_TRUE(self.m_builder.virtualList(s_UiNestedPopupRouterListKey, self.m_parentSource, MakeLargeLoanListOptions(), self.m_parentList).valid);
+    ASSERT_TRUE(self.m_builder.beginPopup(s_UiNestedPopupRouterChildKey, MakeNestedChildPopupOptions(), self.m_child));
     SearchComboOptions searchOptions = SearchComboOptions();
     searchOptions.combo = MakeComboFixtureOptions();
-    ASSERT_TRUE(self.m_builder.searchComboBox("search", self.m_searchSource, self.m_search, searchOptions).combo.valid);
+    ASSERT_TRUE(self.m_builder.searchComboBox("search", searchOptions, self.m_searchSource, self.m_search).combo.valid);
     ASSERT_TRUE(self.m_builder.endPopup());
     const u64 externalRevision = self.m_search.query().externalRevision();
     self.m_parentSource.armQueryOnText(self.m_search.query());
@@ -630,8 +630,8 @@ void VerifyUiNestedPopupLoanTests_ChildSourceCallbackCannotCloseTheParentContext
     ASSERT_TRUE(self.beginParent(2u));
     EXPECT_FALSE(self.m_builder.button(s_UiNestedPopupRouterAnchorKey, "Commands"));
     ASSERT_TRUE(self.m_builder.contextMenu("menu", s_UiNestedPopupRouterAnchorKey, self.m_menuSource, self.m_menu).valid);
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiNestedPopupRouterChildKey, self.m_child, MakeNestedChildPopupOptions()));
-    ASSERT_TRUE(self.m_builder.virtualList(s_UiNestedPopupRouterListKey, self.m_childSource, self.m_childList, MakeLargeLoanListOptions()).valid);
+    ASSERT_TRUE(self.m_builder.beginPopup(s_UiNestedPopupRouterChildKey, MakeNestedChildPopupOptions(), self.m_child));
+    ASSERT_TRUE(self.m_builder.virtualList(s_UiNestedPopupRouterListKey, self.m_childSource, MakeLargeLoanListOptions(), self.m_childList).valid);
     ASSERT_TRUE(self.m_builder.endPopup());
     const u64 revision = self.m_menu.revision();
     self.m_childSource.armCloseMenuOnText(self.m_menu);
@@ -682,8 +682,8 @@ void VerifyUiNestedPopupLoanTests_ReopeningTheParentBeforeOuterEndSuppressesItsO
 void VerifyUiNestedPopupLoanTests_ClosingTheEndedChildSkipsItsCallbacksAndKeepsParentControlsPainted(mut UiNestedPopupLoanTests self){
     ASSERT_TRUE(self.beginParent(1u));
     EXPECT_FALSE(self.m_builder.button("before", "Parent before"));
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiNestedPopupRouterChildKey, self.m_child, MakeNestedChildPopupOptions()));
-    ASSERT_TRUE(self.m_builder.virtualList(s_UiNestedPopupRouterListKey, self.m_childSource, self.m_childList, MakeLargeLoanListOptions()).valid);
+    ASSERT_TRUE(self.m_builder.beginPopup(s_UiNestedPopupRouterChildKey, MakeNestedChildPopupOptions(), self.m_child));
+    ASSERT_TRUE(self.m_builder.virtualList(s_UiNestedPopupRouterListKey, self.m_childSource, MakeLargeLoanListOptions(), self.m_childList).valid);
     ASSERT_TRUE(self.m_builder.endPopup());
     self.m_childSource.resetAllCounters();
     self.m_child.close();
@@ -722,8 +722,8 @@ void VerifyUiNestedPopupLoanTests_ChildFirstRowReopeningItsAncestorRejectsBefore
     sibling.open();
     UiNestedPopupLoanMutationSource siblingSource = UiNestedPopupLoanMutationSource(2301u);
     ListState siblingList = ListState();
-    ASSERT_TRUE(self.m_builder.beginPopup("sibling", sibling, MakeNestedChildPopupOptions()));
-    ASSERT_TRUE(self.m_builder.virtualList(s_UiNestedPopupRouterListKey, siblingSource, siblingList, MakeLargeLoanListOptions()).valid);
+    ASSERT_TRUE(self.m_builder.beginPopup("sibling", MakeNestedChildPopupOptions(), sibling));
+    ASSERT_TRUE(self.m_builder.virtualList(s_UiNestedPopupRouterListKey, siblingSource, MakeLargeLoanListOptions(), siblingList).valid);
     ASSERT_TRUE(self.m_builder.endPopup());
     self.m_parentSource.resetAllCounters();
     self.m_childSource.resetAllCounters();
@@ -803,7 +803,7 @@ void VerifyUiNestedPopupReentryTests_LateParentRevisionScopeReentryRejectsAfterA
     ASSERT_TRUE(self.acceptBase());
     const UiNestedPopupReentryAcceptedFrame frame = self.accepted();
     ASSERT_TRUE(self.beginParent());
-    ASSERT_TRUE(self.m_builder.virtualList(s_UiNestedPopupRouterListKey, self.m_parentSource, self.m_parentList, MakeLargeLoanListOptions()).valid);
+    ASSERT_TRUE(self.m_builder.virtualList(s_UiNestedPopupRouterListKey, self.m_parentSource, MakeLargeLoanListOptions(), self.m_parentList).valid);
     ASSERT_TRUE(self.declareChild());
     ASSERT_TRUE(self.declareSibling());
     const u64 parentGeneration = self.m_parentList.inputGeneration();

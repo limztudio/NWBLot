@@ -45,13 +45,13 @@ Expected<Queue::SubmissionReceipt, Queue::SubmissionFailure> Queue::submit(
         .forceNativeSubmission = forceNativeSubmission,
     };
     SubmissionReceipt receipt;
-    const BatchSubmissionResult result = submitBatch(Span<const BatchSubmitEntry>(&entry, 1u), Span<SubmissionReceipt>(&receipt, 1u));
+    const BatchSubmissionResult result = submitBatch(Span<SubmissionReceipt>(&receipt, 1u), Span<const BatchSubmitEntry>(&entry, 1u));
     if(result.status == BatchSubmissionResult::Accepted)
         return receipt;
     return MakeUnexpected(SubmissionFailure{ result.lastSubmittedID, result.nativeResult });
 }
 
-Queue::BatchSubmissionResult Queue::submitBatch(const Span<const BatchSubmitEntry> entries, Span<SubmissionReceipt> outReceipts, const b8 callerPreValidated){
+Queue::BatchSubmissionResult Queue::submitBatch(Span<SubmissionReceipt> outReceipts, const Span<const BatchSubmitEntry> entries, const b8 callerPreValidated){
     ScopedLock lock(m_mutex);
     DescriptorSubmission descriptorSubmission(*this);
     static_assert(IsTriviallyCopyable_V<DescriptorHeapUseCommitTicket>, "accepted descriptor-use tickets must remain scalar-only");
@@ -303,7 +303,7 @@ Queue::BatchSubmissionResult Queue::submitBatch(const Span<const BatchSubmitEntr
         }
     }
 
-    if(!descriptorSubmission.lockAndValidate(entries, submissionDescriptorHeap, requiresDescriptorBufferLifecycle, requiresDescriptorBufferValidation))
+    if(!descriptorSubmission.lockAndValidate(entries, requiresDescriptorBufferLifecycle, requiresDescriptorBufferValidation, submissionDescriptorHeap))
         return BatchSubmissionResult{ BatchSubmissionResult::Status::ValidationFailed, m_lastSubmittedID, VK_SUCCESS };
 
     if(hasRetainedTlas){

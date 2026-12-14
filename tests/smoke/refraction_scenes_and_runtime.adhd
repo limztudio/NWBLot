@@ -86,7 +86,7 @@ class RefractionQueryDiagnostics : ISmokeCapturePredicate{
     public void update(mut World world){
         if(!this.m_enabled || this.m_reported)
             return;
-        const auto observation = ObserveRefractionTargetFrames(this.m_context.graphics, s_RefractionDiagnosticsRequiredTargetFrames, this.m_targetStart);
+        const auto observation = ObserveRefractionTargetFrames(s_RefractionDiagnosticsRequiredTargetFrames, this.m_context.graphics, this.m_targetStart);
         if(!observation.has_value())
             return;
         const RefractionTargetFrames frames = observation.value();
@@ -310,7 +310,7 @@ class RefractionSmokeProjectImpl : IProjectEntryCallbacks{
     private b8 updateFrameGraphSnapshot(){
         if(this.m_frameGraphSnapshotPath.empty() || this.m_frameGraphSnapshotCompleted)
             return true;
-        const auto observation = ObserveRefractionTargetFrames(this.m_context.graphics, s_RefractionFrameGraphRequiredFrames, this.m_frameGraphTargetStart);
+        const auto observation = ObserveRefractionTargetFrames(s_RefractionFrameGraphRequiredFrames, this.m_context.graphics, this.m_frameGraphTargetStart);
         if(!observation.has_value())
             return true;
         const RefractionTargetFrames frames = observation.value();
@@ -357,8 +357,8 @@ class RefractionSmokeProjectImpl : IProjectEntryCallbacks{
             return StartNewSmokeFramebufferCapture(
                 firstPath,
                 captureFrames.value(),
-                this.m_context,
                 options,
+                this.m_context,
                 this.m_framebufferCapture
             );
         }
@@ -570,7 +570,7 @@ RefractionLifecyclePhase RefractionLifecyclePhaseAt(in usize phase){
     return RefractionLifecyclePhase("reenabled", 0.0f, true);
 }
 
-Optional<RefractionTargetFrames> ObserveRefractionTargetFrames(mut GraphicsRuntime graphics, in u64 requiredFrames, mut Optional<u64> targetStart){
+Optional<RefractionTargetFrames> ObserveRefractionTargetFrames(in u64 requiredFrames, mut GraphicsRuntime graphics, mut Optional<u64> targetStart){
     i32 width = 0;
     i32 height = 0;
     graphics.getWindowDimensions(width, height);

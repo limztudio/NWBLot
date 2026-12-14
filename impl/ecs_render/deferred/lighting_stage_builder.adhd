@@ -145,7 +145,7 @@ class DeferredLightingStageBuilder : NoCopy{
             .setExternalDependencies(external)
             .setResourceUses(resourceUses)
         ;
-        const auto lighting = this.m_deferredSystem.declareDeferredLightingTask(this.m_graph, desc, useLaggedLightingHistory, inputs.targets, timingTicket);
+        const auto lighting = this.m_deferredSystem.declareDeferredLightingTask(desc, useLaggedLightingHistory, this.m_graph, inputs.targets, timingTicket);
         if(!lighting.has_value())
             return MakeUnexpected(Failure());
         result.lightingTask = lighting.value();

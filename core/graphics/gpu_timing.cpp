@@ -186,7 +186,7 @@ void GpuTimingRecorder::beginFrame(const u64 frameIndex)noexcept{
     m_currentFrameIndex = frameIndex;
 }
 
-b8 GpuTimingRecorder::prepareScopeQueries(const Name& scopeName, Device& device, const u32 queryCount){
+b8 GpuTimingRecorder::prepareScopeQueries(const Name& scopeName, const u32 queryCount, Device& device){
     ScopedLock lock(m_mutex);
     syncActiveState();
     if(!scopeName)

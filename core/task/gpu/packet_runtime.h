@@ -341,7 +341,7 @@ private:
 
 private:
     [[nodiscard]] static b8 WaitForSubmissionExceptionClosing(GpuGraphSubmissionTransaction& transaction, GpuTaskGraph& graph, const GpuCompiledGraph& compiledGraph, u64 recordingAttemptGeneration, const GpuGraphSubmissionBinding& submissionBinding)noexcept;
-    [[nodiscard]] static b8 AcquireExceptionClosingStep(b8 acquired, GpuGraphSubmissionTransaction& transaction, const GpuCompiledGraph& compiledGraph, u64 recordingAttemptGeneration, const GpuGraphSubmissionBinding& submissionBinding)noexcept{
+    [[nodiscard]] static b8 AcquireExceptionClosingStep(GpuGraphSubmissionTransaction& transaction, b8 acquired, const GpuCompiledGraph& compiledGraph, u64 recordingAttemptGeneration, const GpuGraphSubmissionBinding& submissionBinding)noexcept{
         if(!acquired){
             if(transaction.submissionExceptionClosingResolved(compiledGraph, recordingAttemptGeneration, submissionBinding))
                 return false;
@@ -458,7 +458,6 @@ private:
         const GpuTaskSubmissionDetail::TaskCallbackBindings<GpuTaskGraphTaskAcceptedCallback>& taskAcceptedCallbacks
     );
     [[nodiscard]] b8 acceptSubmittingPacketBatch(
-        GpuTaskGraph& graph,
         const GpuCompiledGraph& compiledGraph,
         Span<const GpuSubmissionPacketId> packets,
         const QueueSubmissionReceipt* receipts,
@@ -468,6 +467,7 @@ private:
         const usize* timingTicketOffsets,
         const usize* timingTicketCounts,
         const GpuTaskSubmissionDetail::TaskCallbackBindings<GpuTaskGraphTaskAcceptedCallback>& taskAcceptedCallbacks,
+        GpuTaskGraph& graph,
         GpuSubmissionPacketId* outFailedPacket = nullptr
     );
     void commitAcceptedPacket(const GpuTaskGraph& graph, const GpuCompiledGraph& compiledGraph, GpuSubmissionPacketId packetID, const QueueSubmissionToken& token, const NativeSubmissionInfo& nativeSubmissionInfo)noexcept;

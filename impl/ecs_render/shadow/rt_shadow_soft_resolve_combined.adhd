@@ -138,14 +138,14 @@ b8 RendererRayTracingSystem::renderSoftShadowCombinedTemporalMerge(mut GpuKernel
         bindless.shadowSoftHalfA,
         opaqueHistoryIn,
         opaqueMomentsIn,
-        opaqueHistoryOut,
-        opaqueMomentsOut,
         bindless.transparentSoftHalf,
         transparentHistoryIn,
         transparentMomentsIn,
+        params,
+        opaqueHistoryOut,
+        opaqueMomentsOut,
         transparentHistoryOut,
-        transparentMomentsOut,
-        params
+        transparentMomentsOut
     ))
         return false;
     this.m_rayTracingState.softShadow.m_transparentShadowSamplingHistory.record(this.m_rayTracingState.softShadow.m_softShadowSlotMask);
@@ -209,9 +209,9 @@ b8 RendererRayTracingSystem::renderSoftShadowCombinedWavelet(mut GpuKernelComman
         transparentInput,
         opaqueMoments,
         transparentMoments,
+        params,
         bindless.shadowSoftHalfBStorage,
-        bindless.shadowSoftHalfAStorage,
-        params
+        bindless.shadowSoftHalfAStorage
     );
 }
 
@@ -268,9 +268,9 @@ b8 RendererRayTracingSystem::renderSoftShadowTerminalUpsample(mut GpuKernelComma
             bindless.slots.gbufferNormal,
             inputColor,
             bindless.shadowSoftHalfB,
-            bindless.shadowVisibilityStorage,
             bindless.slots.sceneShading,
-            params
+            params,
+            bindless.shadowVisibilityStorage
         );
     else{
         dispatched = GpuDispatchGroupsVariant(
@@ -285,9 +285,9 @@ b8 RendererRayTracingSystem::renderSoftShadowTerminalUpsample(mut GpuKernelComma
             bindless.slots.gbufferWorldPosition,
             bindless.slots.gbufferNormal,
             inputColor,
-            bindless.shadowVisibilityStorage,
             bindless.slots.sceneShading,
-            params
+            params,
+            bindless.shadowVisibilityStorage
         );
     }
     if(!dispatched)

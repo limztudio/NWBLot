@@ -26,7 +26,7 @@ namespace __hidden_adhd_expr_parser{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] Expr* MakeBinaryExpr(MetaArena& arena, const Token& opTok, Expr* lhs, Expr* rhs){
+[[nodiscard]] Expr* MakeBinaryExpr(const Token& opTok, MetaArena& arena, Expr* lhs, Expr* rhs){
     Expr* node = AllocateAstNode<Expr>(arena);
     node->kind = ExprKind::Binary;
     node->op = opTok.type;
@@ -37,7 +37,7 @@ namespace __hidden_adhd_expr_parser{
     return node;
 }
 
-[[nodiscard]] Expr* MakeUnaryExpr(MetaArena& arena, const Token& opTok, Expr* operand, const b8 isPostfix){
+[[nodiscard]] Expr* MakeUnaryExpr(const Token& opTok, const b8 isPostfix, MetaArena& arena, Expr* operand){
     Expr* node = AllocateAstNode<Expr>(arena);
     node->kind = ExprKind::Unary;
     node->op = opTok.type;
@@ -255,7 +255,7 @@ Expr* ExprParser::parseAssignment(){
         if(!rhs)
             return nullptr;
 
-        return __hidden_adhd_expr_parser::MakeBinaryExpr(m_cursor.arena(), opTok, lhs, rhs);
+        return __hidden_adhd_expr_parser::MakeBinaryExpr(opTok, m_cursor.arena(), lhs, rhs);
     }
 
     return lhs;
@@ -279,7 +279,7 @@ Expr* ExprParser::parseBinaryTailFromPrecedence(Expr* left, const u8 minPreceden
         Expr* right = parseBinaryFromPrecedence(static_cast<u8>(prec + 1u), stopAtGreater);
         if(!right)
             return nullptr;
-        left = __hidden_adhd_expr_parser::MakeBinaryExpr(m_cursor.arena(), opTok, left, right);
+        left = __hidden_adhd_expr_parser::MakeBinaryExpr(opTok, m_cursor.arena(), left, right);
     }
     return left;
 }
@@ -297,7 +297,7 @@ Expr* ExprParser::parseUnary(){
         Expr* operand = parseUnary();
         if(!operand)
             return nullptr;
-        return __hidden_adhd_expr_parser::MakeUnaryExpr(m_cursor.arena(), opTok, operand, false);
+        return __hidden_adhd_expr_parser::MakeUnaryExpr(opTok, false, m_cursor.arena(), operand);
     }
 
     return parsePostfix();
@@ -427,7 +427,7 @@ Expr* ExprParser::parsePostfix(){
         if(OperatorSemantics::IsIncrementOrDecrementOperatorToken(m_cursor.current().type)){
             const Token opTok = m_cursor.current();
             m_cursor.advance();
-            expr = __hidden_adhd_expr_parser::MakeUnaryExpr(m_cursor.arena(), opTok, expr, true);
+            expr = __hidden_adhd_expr_parser::MakeUnaryExpr(opTok, true, m_cursor.arena(), expr);
             continue;
         }
 
@@ -693,7 +693,7 @@ Expr* ExprParser::parseLambda(const SourceSpan span){
             return nullptr;
     }
 
-    if(!m_typeParser.parseParamList(node->lambdaParams, true))
+    if(!m_typeParser.parseParamList(node->lambdaParams, nullptr, nullptr, nullptr, true))
         return nullptr;
 
     if(!m_cursor.expect(TokenType::Arrow, "expected '-> ReturnType' after lambda parameters"))

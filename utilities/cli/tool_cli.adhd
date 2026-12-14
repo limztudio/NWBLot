@@ -37,11 +37,11 @@ extern class ToolCliParseResult{
 [cpp_name("::NWB::Utilities::ToolCli")]
 extern class ToolCli{
     void setHelpFlag(in StringView names, in StringView description);
-    ToolCliOption addText(in StringView names, mut String value, in StringView description);
-    ToolCliOption addTexts(in StringView names, mut Vector<String> value, in StringView description);
-    ToolCliOption addFlag(in StringView names, mut b8 value, in StringView description);
-    ToolCliOption addF64(in StringView names, mut f64 value, in StringView description);
-    ToolCliOption addU32(in StringView names, mut u32 value, in StringView description);
+    ToolCliOption addText(in StringView names, in StringView description, mut String value);
+    ToolCliOption addTexts(in StringView names, in StringView description, mut Vector<String> value);
+    ToolCliOption addFlag(in StringView names, in StringView description, mut b8 value);
+    ToolCliOption addF64(in StringView names, in StringView description, mut f64 value);
+    ToolCliOption addU32(in StringView names, in StringView description, mut u32 value);
     ToolCliParseResult parse(in ConsoleArguments arguments);
     i32 validationExit(in StringView name, in StringView message)const;
     usize count(in StringView name)const;

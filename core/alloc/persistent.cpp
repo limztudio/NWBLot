@@ -200,7 +200,7 @@ inline void StoreBlockForAllocation(NotNull<void*> p, Block& block)noexcept{
     return AllocationLayout{ .userOffset = userOffset, .spanBytes = spanBytes, };
 }
 
-[[nodiscard]] inline Block& CreateBlock(NotNull<void*> address, const usize spanBytes, Block* const previous, Block* const next, const b8 isFree)noexcept{
+[[nodiscard]] inline Block& CreateBlock(const usize spanBytes, const b8 isFree, NotNull<void*> address, Block* const previous, Block* const next)noexcept{
     return *new(address.get()) Block{ .spanAndFlags = (spanBytes & ~s_FreeFlagBit) | (isFree ? s_FreeFlagBit : 0u), .requestedBytes = 0u, .previous = previous, .next = next };
 }
 
@@ -264,7 +264,7 @@ FOUNDATION_INLINE void SplitUsedBlock(Array<void*, s_FreeBinCount>& bins, u64& b
         return;
 
     Block* const oldNext = block.next;
-    Block& tail = CreateBlock(MakeNotNull(static_cast<void*>(BlockData(block).get() + requestedSpan)), remainder - sizeof(Block), &block, oldNext, true);
+    Block& tail = CreateBlock(remainder - sizeof(Block), true, MakeNotNull(static_cast<void*>(BlockData(block).get() + requestedSpan)), &block, oldNext);
     block.setSpanBytes(requestedSpan);
     block.next = &tail;
     if(oldNext)
@@ -462,7 +462,7 @@ PersistentArena::PersistentArena(const Name& allocationLog, const usize maxSize)
     if(managedBytes < sizeof(__hidden_persistent::Block) + __hidden_persistent::MinimumFreeSpan())
         return;
 
-    auto& first = __hidden_persistent::CreateBlock(MakeNotNull(m_bucket), managedBytes - sizeof(__hidden_persistent::Block), nullptr, nullptr, true);
+    auto& first = __hidden_persistent::CreateBlock(managedBytes - sizeof(__hidden_persistent::Block), true, MakeNotNull(m_bucket), nullptr, nullptr);
     __hidden_persistent::InsertFreeBlock(m_freeBins, m_nonEmptyBinMask, first);
 }
 

@@ -20,7 +20,7 @@ NWB_METASCRIPT_BEGIN
 class StatementParser final{
 public:
     StatementParser(const MStringView source, MetaArena& arena, Alloc::ScratchArena& scratchArena, MVector<ParseError>& errors, MStringMap<Value>& variables, Document::DeclarationList& declarations)
-        : m_cursor(source, arena, scratchArena, errors)
+        : m_cursor(arena, scratchArena, errors, source)
         , m_validator(m_cursor)
         , m_expressions(m_cursor, m_validator, variables)
         , m_arena(arena)

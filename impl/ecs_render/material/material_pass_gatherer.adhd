@@ -121,18 +121,18 @@ class MaterialDrawGather{
     private MaterialPassDrawSnapshotCache m_snapshotCache;
 
     public MaterialDrawGather(
-        mut RendererMaterialSystem system,
-        mut World world,
-        mut RendererMeshSystem meshes,
-        mut RendererCsgSystem csg,
         in CsgShapeRegistry registry,
         in RendererOpticalVolumeSelection opticalVolumes,
-        mut Framebuffer framebuffer,
         in MaterialPipelinePass pass,
         in b8 transparent,
         in RendererResourceLookupMode lookupMode,
         in Optional<in NwbMeshViewBuffer> meshView,
         in MaterialPassGatherOutputs outputs,
+        mut RendererMaterialSystem system,
+        mut World world,
+        mut RendererMeshSystem meshes,
+        mut RendererCsgSystem csg,
+        mut Framebuffer framebuffer,
         mut MaterialTypedStager typedStager
     ){
         this.m_system = system;
@@ -152,12 +152,12 @@ class MaterialDrawGather{
 
     private Expected<MaterialInstanceAppend> appendInstance(in EntityID entity, in MaterialSurfaceInfo material, in MeshResources mesh, in Optional<in TransformComponent> transform, in b8 hasReceiverLookup){
         const auto appended = AppendMaterialPassInstance(
-            this.m_typedStager,
-            this.m_meshes,
             entity,
             material,
             mesh,
             transform,
+            this.m_typedStager,
+            this.m_meshes,
             this.m_outputs.instanceData,
             this.m_outputs.materialTypedRanges
         );
@@ -169,7 +169,7 @@ class MaterialDrawGather{
     }
 
     private b8 prepareGeometry(mut MeshResources mesh, in MaterialPipelineResources resources){
-        return PrepareMaterialPassGeometry(this.m_meshes, this.m_lookupMode, mesh, resources);
+        return PrepareMaterialPassGeometry(this.m_lookupMode, resources, this.m_meshes, mesh);
     }
 
     private Expected<mut MaterialPipelineResources> pipeline(in MaterialSurfaceInfo material, in MaterialPipelineKey key){
@@ -178,7 +178,7 @@ class MaterialDrawGather{
         return this.m_system.findRendererPipeline(key);
     }
 
-    private b8 appendDraw(in EntityID entity, mut MaterialSurfaceInfo material, mut MeshResources mesh, in CsgReceiverDrawState receiver, in Optional<in CsgFrameReceiverLookup> lookup){
+    private b8 appendDraw(in EntityID entity, in CsgReceiverDrawState receiver, in Optional<in CsgFrameReceiverLookup> lookup, mut MaterialSurfaceInfo material, mut MeshResources mesh){
         assert(mesh.valid() && GeometryHeapHandlesReady(mesh.geometryHeapHandles));
         assert(material.transparent == this.m_transparent);
         Optional<in TransformComponent> transform;
@@ -321,7 +321,7 @@ class MaterialDrawGather{
             if(state.has_value())
                 receiver = state.value();
         }
-        if(!this.appendDraw(entity, material.value(), mesh.value(), receiver, lookup))
+        if(!this.appendDraw(entity, receiver, lookup, material.value(), mesh.value()))
             return;
     }
 
@@ -353,23 +353,23 @@ class TransparentBatchGatherState : NoCopy{
     private MaterialPassDrawSnapshotCache m_snapshotCache;
 
     public TransparentBatchGatherState(
-        mut RendererMaterialSystem system,
-        mut World world,
-        mut RendererMeshSystem meshes,
-        mut RendererCsgSystem csg,
         in CsgShapeRegistry registry,
         in RendererOpticalVolumeSelection opticalVolumes,
         in borrow MeshSystem ecsMeshes,
         in Span<TransparentPassPrepareDesc> passes,
         in Optional<in NwbMeshViewBuffer> meshView,
-        mut MaterialTypedStager typedStager,
-        mut PreparedMaterialStreamCache streams,
-        mut Array<PreparedMaterialPassCacheSlot, s_MaterialPipelinePassCount> passSlots,
-        mut Array<CsgFrameGpuData, s_MaterialPipelinePassCount> dimFrames,
         in Array<u32, s_MaterialPipelinePassCount> dimWidths,
         in Array<u32, s_MaterialPipelinePassCount> dimHeights,
         in Array<usize, s_MaterialPipelinePassCount> dimIndexPerPass,
         in usize dimCount,
+        mut RendererMaterialSystem system,
+        mut World world,
+        mut RendererMeshSystem meshes,
+        mut RendererCsgSystem csg,
+        mut MaterialTypedStager typedStager,
+        mut PreparedMaterialStreamCache streams,
+        mut Array<PreparedMaterialPassCacheSlot, s_MaterialPipelinePassCount> passSlots,
+        mut Array<CsgFrameGpuData, s_MaterialPipelinePassCount> dimFrames,
         mut Array<b8, s_MaterialPipelinePassCount> fallbackPass
     ){
         this.system = system;
@@ -464,7 +464,7 @@ class TransparentBatchGatherState : NoCopy{
             in FramebufferInfoEx fbInfo = this.passes[p].framebuffer.deref().getFramebufferInfo();
             const MaterialPipelineKey key = BuildMaterialPassPipelineKey(material.materialName, FramebufferInfo(fbInfo), pass, material.twoSided, clipActive, revision);
             const auto primary = this.system.createRendererPipeline(material, key, this.passes[p].framebuffer.deref());
-            if(!primary.has_value() || !PrepareMaterialPassGeometry(this.meshes, RendererResourceLookupMode::CreateMissing, mesh, primary.value())){
+            if(!primary.has_value() || !PrepareMaterialPassGeometry(RendererResourceLookupMode::CreateMissing, primary.value(), this.meshes, mesh)){
                 this.fallbackPass[p] = true;
                 continue;
             }
@@ -492,12 +492,12 @@ class TransparentBatchGatherState : NoCopy{
         }
 
         const auto appended = AppendMaterialPassInstance(
-            this.typedStager,
-            this.meshes,
             entity,
             material,
             mesh,
             transform,
+            this.typedStager,
+            this.meshes,
             this.streams.instanceData,
             this.streams.materialTypedRanges
         );
@@ -669,7 +669,7 @@ MaterialPassMeshSnapshotKey MakeMaterialPassMeshSnapshotKey(in MeshResources mes
     return key;
 }
 
-b8 PrepareMaterialPassGeometry(mut RendererMeshSystem meshes, in RendererResourceLookupMode lookupMode, mut MeshResources mesh, in MaterialPipelineResources resources){
+b8 PrepareMaterialPassGeometry(in RendererResourceLookupMode lookupMode, in MaterialPipelineResources resources, mut RendererMeshSystem meshes, mut MeshResources mesh){
     switch(resources.renderPath){
     case RenderPath::MeshShader:
         return true;
@@ -691,12 +691,12 @@ b8 PrepareMaterialPassGeometry(mut RendererMeshSystem meshes, in RendererResourc
 }
 
 Expected<MaterialInstanceAppend> AppendMaterialPassInstance(
-    mut MaterialTypedStager stager,
-    mut RendererMeshSystem meshes,
     in EntityID entity,
     in MaterialSurfaceInfo material,
     in MeshResources mesh,
     in Optional<in TransformComponent> transform,
+    mut MaterialTypedStager stager,
+    mut RendererMeshSystem meshes,
     mut InstanceGpuDataVector instanceData,
     mut MaterialTypedInstanceRangeVector materialTypedRanges
 ){
@@ -871,9 +871,9 @@ void RendererMaterialSystem::gatherDraws(
     if(s_RuntimeAssertionsEnabled)
         outputs.materialTypedRanges.reserve(capacity);
     outputs.materialTypedBytes.reserve(ResolveMaterialTypedReserve(capacity));
-    MaterialTypedStager stager(this, this.m_world, lookupMode, outputs.materialTypedBytes, capacity);
-    MaterialDrawGather gather(this, this.m_world, this.m_meshSystem, this.m_csgSystem, this.m_csgShapeRegistry, this.m_opticalVolumes,
-        framebuffer.deref(), pass, transparent, lookupMode, csgWorkRegionMeshViewState, outputs, stager);
+    MaterialTypedStager stager(lookupMode, capacity, this, this.m_world, outputs.materialTypedBytes);
+    MaterialDrawGather gather(this.m_csgShapeRegistry, this.m_opticalVolumes, pass, transparent, lookupMode, csgWorkRegionMeshViewState, outputs,
+        this, this.m_world, this.m_meshSystem, this.m_csgSystem, framebuffer.deref(), stager);
     if(csgActiveForPass){
         CsgFrameReceiverLookup lookup(this.m_world);
         if(!lookup.empty()){
@@ -1050,26 +1050,26 @@ b8 RendererMaterialSystem::prepareTransparentMaterialPassesImpl(
         slot.drawItems.reserveForPath(meshSupported, regularCap, csgCap, receiverCap);
     }
 
-    MaterialTypedStager stager(this, world, RendererResourceLookupMode::CreateMissing, streams.materialTypedBytes, capacity);
+    MaterialTypedStager stager(RendererResourceLookupMode::CreateMissing, capacity, this, world, streams.materialTypedBytes);
     {
         TransparentBatchGatherState batchState(
-            this,
-            world,
-            this.m_meshSystem,
-            this.m_csgSystem,
             this.m_csgShapeRegistry,
             this.m_opticalVolumes,
             ecsMeshes,
             passes,
             csgWorkRegionMeshViewState,
-            stager,
-            streams,
-            this.m_materialState.m_preparedPassCache,
-            dimFrames,
             dimWidths,
             dimHeights,
             dimIndexPerPass,
             dimCount,
+            this,
+            world,
+            this.m_meshSystem,
+            this.m_csgSystem,
+            stager,
+            streams,
+            this.m_materialState.m_preparedPassCache,
+            dimFrames,
             fallbackPass
         );
         for(in auto row : world.view<RendererComponent>())

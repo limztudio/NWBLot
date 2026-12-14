@@ -184,7 +184,7 @@ void Articulation::applyForceField(in PhysicsWorld world, in ForceField field, i
     this.applyForceFieldInternal(world, field, timeSec, dt, true, this.m_envGravSubtractedScratch);
 }
 
-void Articulation::applyEnvironment(in PhysicsWorld world, mut PhysicsEnvironment env, in f32 dt){
+void Articulation::applyEnvironment(in PhysicsWorld world, in f32 dt, mut PhysicsEnvironment env){
     if(dt <= 0.0f || this.linkDefs.empty())
         return;
     b8 anyFluidSubmerged = false;

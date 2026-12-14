@@ -882,7 +882,7 @@ b8 RunGpuParitySubsystemsSubtest(mut PhysicsGpuDispatcher gpuDispatcher){
             cpuSb.applyForceField(softWorld, windField, softWorld.gravity(), softEnv.elapsedTimeSec + dt, dt);
             cpuSb.step(softWorld, dt);
             Aabb3D gpuSoftAabb;
-            if(!gpuDispatcher.stepSoftBodyGpu(cast<u64>(1u), gpuSb, softWorld, softEnvOpt, dt, gpuSoftAabb, false)){
+            if(!gpuDispatcher.stepSoftBodyGpu(cast<u64>(1u), softWorld, softEnvOpt, dt, false, gpuSb, gpuSoftAabb)){
                 error("PhysicsStressSmoke: stepSoftBodyGpu failed at step {}", s);
                 return false;
             }

@@ -64,7 +64,7 @@ EditBoxResult UiEditBoxHost::editNavigated(
     mut IEditActionSink actions
 ){
     UiEditNavigationBorrow borrowed(navigation, resolver);
-    return this.editBorrowed(widget, options, popup, model, Optional<mut IEditActionSink>(actions), Optional<mut UiEditNavigationBorrow>(borrowed));
+    return this.editBorrowed(widget, options, popup, Optional<mut IEditActionSink>(actions), Optional<mut UiEditNavigationBorrow>(borrowed), model);
 }
 
 b8 UiEditBoxHost::publish(in WidgetState widget, in EditBoxView view, in EditBoxPlacement placement, in EditBoxOptions options){

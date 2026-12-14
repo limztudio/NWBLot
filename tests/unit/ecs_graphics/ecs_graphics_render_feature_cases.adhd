@@ -226,12 +226,12 @@ void VerifyRenderFeatureStagePassChainingAndValidation(){
     resources.height = 64u;
 
     const Expected<GpuTaskId> chainedRes = DeclareRendererFeatureStagePasses(
-        entries,
         RendererFeatureStage::AfterGBuffer,
-        graph,
-        graphics,
         seedTask,
-        resources
+        resources,
+        entries,
+        graph,
+        graphics
     );
     ASSERT_TRUE(chainedRes.has_value());
     EXPECT_EQ(chainedRes.value(), featB.declaredTask);
@@ -257,12 +257,12 @@ void VerifyRenderFeatureStagePassChainingAndValidation(){
     ASSERT_TRUE(seedRes2.has_value());
     featNoop.shouldReturnInvalidTask = true;
     const Expected<GpuTaskId> invalidTaskRes = DeclareRendererFeatureStagePasses(
-        entries,
         RendererFeatureStage::AfterGBuffer,
-        graph,
-        graphics,
         seedRes2.value(),
-        resources
+        resources,
+        entries,
+        graph,
+        graphics
     );
     EXPECT_FALSE(invalidTaskRes.has_value());
     EXPECT_EQ(logger.sawMessageContainingUtf8("returned an invalid task id"), s_RuntimeWarningsEnabled);
@@ -273,12 +273,12 @@ void VerifyRenderFeatureStagePassChainingAndValidation(){
     featNoop.shouldReturnInvalidTask = false;
     featNoop.shouldFailDeclare = true;
     const Expected<GpuTaskId> failDeclareRes = DeclareRendererFeatureStagePasses(
-        entries,
         RendererFeatureStage::AfterGBuffer,
-        graph,
-        graphics,
         seedRes3.value(),
-        resources
+        resources,
+        entries,
+        graph,
+        graphics
     );
     EXPECT_FALSE(failDeclareRes.has_value());
     EXPECT_EQ(logger.sawMessageContainingUtf8("failed to declare graph passes"), s_RuntimeWarningsEnabled);

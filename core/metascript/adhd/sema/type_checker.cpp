@@ -46,7 +46,7 @@ namespace __hidden_adhd_type_checker{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] Expr* MakeTemplateValueCast(MetaArena& arena, const TypeRef* target, Expr* value){
+[[nodiscard]] Expr* MakeTemplateValueCast(const TypeRef* target, MetaArena& arena, Expr* value){
     Expr* cast = AllocateAstNode<Expr>(arena);
     cast->kind = ExprKind::Cast;
     cast->targetType = CloneTypeRef(arena, target);
@@ -230,7 +230,7 @@ namespace __hidden_adhd_type_checker{
         return nullptr;
     };
     MVector<MStringView> emptyShadow(arena);
-    return CloneExprAstWithSubstitution(arena, *srcExpr, subTypeFn, subConstFn, emptyShadow);
+    return CloneExprAstWithSubstitution(*srcExpr, subTypeFn, subConstFn, arena, emptyShadow);
 }
 
 [[nodiscard]] b8 CheckAttrExprTemplateParamDependency(
@@ -238,10 +238,10 @@ namespace __hidden_adhd_type_checker{
     const ClassDecl* const enclosingClass,
     const MethodDecl* const enclosingMethod,
     const SymbolTable& symbols,
-    MetaArena& arena,
-    MVector<ParseError>& errors,
     const SourceSpan span,
     const MStringView expectedKind,
+    MetaArena& arena,
+    MVector<ParseError>& errors,
     b8& outIsDependent
 ){
     if(!expr)
@@ -326,7 +326,7 @@ const ScopedVarInfo* TypeChecker::FindScopedVar(const Span<const ScopedVarInfo> 
     return nullptr;
 }
 
-ScopedVarInfo* TypeChecker::FindMutableScopedVar(const Span<ScopedVarInfo> scope, const MStringView name, usize* const outIndex)noexcept{
+ScopedVarInfo* TypeChecker::FindMutableScopedVar(const MStringView name, const Span<ScopedVarInfo> scope, usize* const outIndex)noexcept{
     for(usize i = scope.size(); i > 0u; --i){
         if(scope[i - 1u].name == name){
             if(outIndex)
@@ -492,7 +492,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
                 ++autoFlagBitIndex;
             }
             if(entry.valueExpr){
-                if(!checkExpr(nullptr, enumScope, false, dummyEnumCtx, *entry.valueExpr, errors)){
+                if(!checkExpr(false, nullptr, enumScope, dummyEnumCtx, *entry.valueExpr, errors)){
                     ok = false;
                 }
                 else{
@@ -534,7 +534,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
             }
             MethodDecl aliasScope(m_arena);
             aliasScope.templateParams = aliasDecl->templateParams;
-            if(!checkTypeRef(*aliasDecl->aliasedType, nullptr, &aliasScope, true, errors))
+            if(!checkTypeRef(*aliasDecl->aliasedType, errors, nullptr, &aliasScope, true))
                 ok = false;
         }
     }
@@ -619,7 +619,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
                     continue;
                 m->injectsCallerArena = __hidden_adhd_type_checker::ComputeCallableInjectsCallerArena(*m, m_symbols);
                 m->hasSynthesizedArenaParams = __hidden_adhd_type_checker::ComputeCallableHasSynthesizedArenaParams(*m, m_symbols);
-                if(m->isConstructor && !ConstructorArgumentChecker(*this).markRetainedParameters(*cls, *m, m->body, errors))
+                if(m->isConstructor && !ConstructorArgumentChecker(*this).markRetainedParameters(*cls, m->body, *m, errors))
                     ok = false;
             }
         }
@@ -647,15 +647,18 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
         const Expr* cur = expr;
         if(cur && cur->kind == ExprKind::Unary && !cur->isPostfix && (cur->op == TokenType::Minus || cur->op == TokenType::Plus))
             cur = cur->lhs;
-        return cur != nullptr && (cur->kind == ExprKind::BoolLiteral || cur->kind == ExprKind::IntegerLiteral
-            || cur->kind == ExprKind::FloatLiteral || cur->kind == ExprKind::DoubleLiteral);
+        return
+            cur != nullptr
+            && (cur->kind == ExprKind::BoolLiteral || cur->kind == ExprKind::IntegerLiteral
+                || cur->kind == ExprKind::FloatLiteral || cur->kind == ExprKind::DoubleLiteral)
+        ;
     };
 
     const auto checkGlobalInitializer = [&](Stmt& gc, MethodDecl& dummyGlobalCtx){
         b8 valid = true;
         MVector<ScopedVarInfo> emptyScope(m_arena);
         if(gc.expr){
-            if(!checkExpr(nullptr, emptyScope, false, dummyGlobalCtx, *gc.expr, errors))
+            if(!checkExpr(false, nullptr, emptyScope, dummyGlobalCtx, *gc.expr, errors))
                 valid = false;
             if(gc.varType && gc.varType->isAuto)
                 deduceGlobalConstantAutoType(gc, dummyGlobalCtx, emptyScope);
@@ -665,10 +668,10 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
             valid = false;
         }
         if(!ConstructorArgumentChecker(*this).check(
-            nullptr,
             gc.isCtorInit ? gc.varType : nullptr,
-            emptyScope,
             gc.span,
+            nullptr,
+            emptyScope,
             dummyGlobalCtx,
             gc.arguments,
             errors,
@@ -677,7 +680,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
             valid = false;
         }
         if(valid)
-            adaptSimdStorageInitializer(gc.varType, gc.expr, gc.isCtorInit, gc.arguments, gc.span);
+            adaptSimdStorageInitializer(gc.varType, gc.span, gc.expr, gc.isCtorInit, gc.arguments);
         return valid;
     };
     for(Stmt* gc : unit.globalConstants){
@@ -686,7 +689,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
         MethodDecl dummyGlobalCtx(m_arena);
         if(gc->isExtern){
             m_recordGlobalHeaders = false;
-            if(gc->varType && !checkTypeRef(*gc->varType, nullptr, nullptr, errors))
+            if(gc->varType && !checkTypeRef(*gc->varType, errors, nullptr, nullptr))
                 ok = false;
             continue;
         }
@@ -715,7 +718,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
             }
         }
         if(gc->varType){
-            if(!checkTypeRef(*gc->varType, nullptr, nullptr, errors))
+            if(!checkTypeRef(*gc->varType, errors, nullptr, nullptr))
                 ok = false;
             const MStringView baseGcType = m_symbols.resolveBaseTypeName(gc->varType->name);
             if(gc->isSpecConst && !gc->varType->isAuto && baseGcType != "b8" && baseGcType != "i32" && baseGcType != "u32" && baseGcType != "f32"){
@@ -744,7 +747,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
             continue;
         if(sg->isImported){
             m_recordGlobalHeaders = false;
-            if(sg->type && !checkTypeRef(*sg->type, nullptr, nullptr, errors))
+            if(sg->type && !checkTypeRef(*sg->type, errors, nullptr, nullptr))
                 ok = false;
             continue;
         }
@@ -754,7 +757,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
             ok = false;
             continue;
         }
-        if(!checkTypeRef(*sg->type, nullptr, nullptr, errors))
+        if(!checkTypeRef(*sg->type, errors, nullptr, nullptr))
             ok = false;
         if(m_symbols.resolveRefMode(sg->type) != ParamPassingMode::None){
             reportError(errors, sg->span, "shader global declaration cannot have 'in', 'mut', or 'out' reference semantics");
@@ -777,7 +780,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
             ok = false;
     }
 
-    if(!prepareGpuDeclarations(unit, true, errors))
+    if(!prepareGpuDeclarations(true, unit, errors))
         ok = false;
 
     for(ClassDecl* classDecl : unit.classes){
@@ -887,7 +890,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
             reportError(errors, registration.span, "register_asset requires an asset or a subsystem");
             ok = false;
         }
-        if(!checkTypeRef(*registration.registrar, nullptr, nullptr, errors)){
+        if(!checkTypeRef(*registration.registrar, errors, nullptr, nullptr)){
             ok = false;
             continue;
         }
@@ -908,7 +911,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
     }
     for(const StaticAssertion& assertion : unit.staticAssertions){
         MethodDecl fileScope(m_arena);
-        if(!checkExpr(nullptr, {}, false, fileScope, *assertion.condition, errors))
+        if(!checkExpr(false, nullptr, {}, fileScope, *assertion.condition, errors))
             ok = false;
     }
 
@@ -916,7 +919,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
         ok = false;
 
     m_recordGlobalHeaders = false;
-    GpuPartitionAnalyzer::Analyze(unit, m_symbols, m_arena);
+    GpuPartitionAnalyzer::Analyze(unit, m_arena, m_symbols);
 
     HashSet<const void*, MetaArena> checkedImported(m_arena);
     HashSet<const ClassDecl*, MetaArena> dispatchImplClasses(m_arena);
@@ -996,14 +999,14 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
             for(PendingAggregateCall& pending : m_pendingAggregateCalls){
                 if(!pending.call || !pending.caller->isGpuReachable)
                     continue;
-                specializeNumericHelper(*pending.call, *pending.target, pending.receiver, nullptr, errors);
+                specializeNumericHelper(*pending.target, pending.receiver, nullptr, *pending.call, errors);
                 pending.call = nullptr;
                 checkedAny = true;
             }
             if(checkedAny){
                 if(!checkPendingGpuTemplateInstantiationBodies(unit, errors))
                     ok = false;
-                GpuPartitionAnalyzer::Analyze(unit, m_symbols, m_arena);
+                GpuPartitionAnalyzer::Analyze(unit, m_arena, m_symbols);
             }
         }
     };
@@ -1015,7 +1018,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
 
     drainImportedAndGpuConvergence(true);
     m_recordGlobalHeaders = false;
-    GpuPartitionAnalyzer::CollectCppIncludes(unit, m_symbols, m_arena);
+    GpuPartitionAnalyzer::CollectCppIncludes(unit, m_arena, m_symbols);
 
     if(ok && !BorrowLifetimeAnalyzer(*this).checkGpuWriteBackLifetimes(m_checkedHostMethods, errors))
         ok = false;
@@ -1028,8 +1031,8 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
     for(const PendingCpuRunCheck& chk : m_pendingCpuRunChecks){
         MString failure(m_arena);
         const b8 supported = chk.kernel
-            ? GpuPartitionAnalyzer::SupportsCpuKernelRun(*chk.kernel, m_symbols, nullptr, chk.tmplParams, chk.tmplArgs, &failure)
-            : GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(*chk.pipeline, m_symbols, nullptr, chk.tmplParams, chk.tmplArgs, &failure);
+            ? GpuPartitionAnalyzer::SupportsCpuKernelRun(*chk.kernel, m_symbols, chk.tmplParams, chk.tmplArgs, nullptr, &failure)
+            : GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(*chk.pipeline, m_symbols, chk.tmplParams, chk.tmplArgs, nullptr, &failure);
         if(!supported){
             MString message(chk.errorMessage, m_arena);
             if(!failure.empty())
@@ -1100,7 +1103,7 @@ b8 TypeChecker::collectImplicitGpuTemplateInstantiations(TranslationUnit& unit, 
     m_checkedGpuInstantiations.clear();
     m_localResolvedGpuVirtualNames.clear();
 
-    if(!prepareGpuDeclarations(unit, false, errors))
+    if(!prepareGpuDeclarations(false, unit, errors))
         ok = false;
 
     auto processCall = [&](
@@ -1154,9 +1157,9 @@ b8 TypeChecker::collectImplicitGpuTemplateInstantiations(TranslationUnit& unit, 
                 targetArgIdx,
                 targetQual,
                 targetName,
+                targetTmplParams,
                 kernel,
                 pipeline,
-                targetTmplParams,
                 chosenArgs,
                 deduceErr
             )){
@@ -1197,10 +1200,10 @@ b8 TypeChecker::collectImplicitGpuTemplateInstantiations(TranslationUnit& unit, 
                 return;
         }
         if(!findOrSynthesizeGpuTemplateInstantiation(
-            kernel,
-            pipeline,
             Span<const TypeArg>(chosenArgs.data(), chosenArgs.size()),
             targetIdent->span,
+            kernel,
+            pipeline,
             errors
         )){
             ok = false;
@@ -1338,10 +1341,10 @@ b8 TypeChecker::collectImplicitGpuTemplateInstantiations(TranslationUnit& unit, 
 }
 
 const GpuTemplateInstantiation* TypeChecker::findOrSynthesizeGpuTemplateInstantiation(
-    MethodDecl* const kernel,
-    ClassDecl* const pipeline,
     const Span<const TypeArg> args,
     const SourceSpan span,
+    MethodDecl* const kernel,
+    ClassDecl* const pipeline,
     MVector<ParseError>& errors
 ){
     if(!kernel && !pipeline)
@@ -1359,7 +1362,7 @@ const GpuTemplateInstantiation* TypeChecker::findOrSynthesizeGpuTemplateInstanti
         copy.constantExpr = ta.constantExpr ? CloneExprAst(m_arena, *ta.constantExpr) : nullptr;
         canonArgs.push_back(copy);
     }
-    if(!canonicalizeGpuTemplateArgs(canonArgs, tmplParams, span, errors))
+    if(!canonicalizeGpuTemplateArgs(tmplParams, span, canonArgs, errors))
         return nullptr;
 
     const MStringView targetQual = kernel
@@ -1375,7 +1378,7 @@ const GpuTemplateInstantiation* TypeChecker::findOrSynthesizeGpuTemplateInstanti
 
     MString canonicalSig(m_arena);
     MStringView canonErr;
-    if(!ShaderMetadataExtractor::TryFormatCanonicalGpuTemplateArgs(canonView, m_arena, canonicalSig, canonErr, &m_symbols)){
+    if(!ShaderMetadataExtractor::TryFormatCanonicalGpuTemplateArgs(m_arena, canonicalSig, canonErr, canonView, &m_symbols)){
         reportError(errors, span, canonErr.empty() ? MStringView("non-canonical argument for implicit GPU template instantiation") : canonErr);
         return nullptr;
     }
@@ -1467,10 +1470,12 @@ b8 TypeChecker::isConstructibleTypeName(const MStringView calleeName, const MStr
         return false;
     if(const BuiltinObjectTypeInfo* objInfo = FindBuiltinObjectType(baseCallee))
         return !objInfo->isAbstract;
-    return BuiltinTypeSemantics::IsNumericScalarType(baseCallee)
+    return
+        BuiltinTypeSemantics::IsNumericScalarType(baseCallee)
         || SymbolTable::IsSimdType(baseCallee)
         || SymbolTable::IsArenaBackedContainer(baseCallee)
-        || m_symbols.isSelfDefaultedType(baseCallee);
+        || m_symbols.isSelfDefaultedType(baseCallee)
+    ;
 }
 
 b8 TypeChecker::isRvalueTemporaryExpr(const ClassDecl* ownerClass, const MethodDecl* method, const Expr& expr, const Span<const ScopedVarInfo> scope)const noexcept{
@@ -1636,10 +1641,12 @@ b8 TypeChecker::isUnshadowedTypeScopeAccess(const Span<const ScopedVarInfo> scop
 }
 
 b8 TypeChecker::isOwnedStackLocalVar(const ScopedVarInfo& local)const noexcept{
-    return !local.isParam
+    return
+        !local.isParam
         && local.mode == ParamPassingMode::None
         && m_symbols.resolveRefMode(local.type) == ParamPassingMode::None
-        && !m_symbols.isBorrowViewType(resolveScopedVarBaseType(local));
+        && !m_symbols.isBorrowViewType(resolveScopedVarBaseType(local))
+    ;
 }
 
 const TypeRef* TypeChecker::wrappedReferenceType(const TypeRef* wrapper)const noexcept{
@@ -1650,7 +1657,7 @@ const TypeRef* TypeChecker::wrappedReferenceType(const TypeRef* wrapper)const no
     return m_symbols.resolveRefMode(value) != ParamPassingMode::None ? value : nullptr;
 }
 
-b8 TypeChecker::checkWrappedReferenceArgument(const ClassDecl* ownerClass, const MethodDecl& method, const TypeRef& target, Expr& argument, const Span<const ScopedVarInfo> scope, MVector<ParseError>& errors)const{
+b8 TypeChecker::checkWrappedReferenceArgument(const ClassDecl* ownerClass, const MethodDecl& method, const TypeRef& target, const Span<const ScopedVarInfo> scope, Expr& argument, MVector<ParseError>& errors)const{
     const TypeRef* const value = wrappedReferenceType(&target);
     const TypeRef* const source = m_symbols.unwrapTypeAlias(inferExprTypeRef(ownerClass, &method, argument, scope));
     if(!value || (source && source->name == m_symbols.resolveBaseTypeName(target.name) && source->name != m_symbols.resolveBaseTypeName(value->name) && wrappedReferenceType(source)))
@@ -1689,7 +1696,7 @@ void TypeChecker::initSimdConstructor(Expr& expr, const MStringView expected, co
         expr.resolvedSimdType = expected;
 }
 
-void TypeChecker::adaptSimdStorageInitializer(const TypeRef* type, Expr*& value, b8& directInit, MVector<Expr*>& args, const SourceSpan span){
+void TypeChecker::adaptSimdStorageInitializer(const TypeRef* type, const SourceSpan span, Expr*& value, b8& directInit, MVector<Expr*>& args){
     if(!type || type->isAuto || m_symbols.resolveRefMode(type) != ParamPassingMode::None)
         return;
     const MStringView expected = m_symbols.resolveBaseTypeName(type->name);
@@ -1746,8 +1753,8 @@ b8 TypeChecker::adaptSimdInput(
     const MethodDecl& method,
     const Span<const ScopedVarInfo> scope,
     const MStringView expected,
-    Expr& expr,
     const b8 writable,
+    Expr& expr,
     MVector<ParseError>& errors
 ){
     if(!SymbolTable::IsSimdRegisterType(expected)){
@@ -1795,9 +1802,9 @@ void TypeChecker::markSimdResultWrapperAdaptation(const TypeRef* const targetTyp
 void TypeChecker::markFormatArgWrap(
     const ClassDecl* ownerClass,
     const MethodDecl* method,
-    Expr& arg,
     const Span<const ScopedVarInfo> scope,
-    const b8 requireDiagnosticWrapFlag
+    const b8 requireDiagnosticWrapFlag,
+    Expr& arg
 )const noexcept{
     const MStringView fmtArgType = inferExprBaseType(ownerClass, method, arg, scope);
     if(m_symbols.hasTypeSymbol(fmtArgType))
@@ -1833,11 +1840,11 @@ b8 TypeChecker::checkBuiltinVectorOrMatrixCtorCall(
     const ClassDecl* ownerClass,
     const MethodDecl& method,
     const MStringView baseCallee,
-    const Span<Expr* const> arguments,
     const Span<const ScopedVarInfo> scope,
     const SourceSpan errorSpan,
-    MVector<ParseError>& errors,
-    const b8 checkSingleValueMaxArity
+    const b8 checkSingleValueMaxArity,
+    const Span<Expr* const> arguments,
+    MVector<ParseError>& errors
 )const{
     b8 ok = true;
     const b8 isBuiltin = !m_symbols.hasTypeSymbol(baseCallee);
@@ -1850,8 +1857,10 @@ b8 TypeChecker::checkBuiltinVectorOrMatrixCtorCall(
                     if(arguments.size() != 2u || !arguments[0] || !arguments[1])
                         return false;
                     const MStringView coords = inferExprTypeName(ownerClass, &method, *arguments[0], scope);
-                    return (SymbolTable::IsSimdVectorType(coords, targetLanes) || SymbolTable::IsUnalignedVectorType(coords, targetLanes))
-                        && targetLanes >= 3u && BuiltinTypeSemantics::IsScalarType(inferExprTypeName(ownerClass, &method, *arguments[1], scope));
+                    return
+                        (SymbolTable::IsSimdVectorType(coords, targetLanes) || SymbolTable::IsUnalignedVectorType(coords, targetLanes))
+                        && targetLanes >= 3u && BuiltinTypeSemantics::IsScalarType(inferExprTypeName(ownerClass, &method, *arguments[1], scope))
+                    ;
                 }
                 targetLanes = vInfo->lanes;
             }
@@ -1985,7 +1994,7 @@ b8 TypeChecker::instantiateGpuForCalls(TranslationUnit& unit, MVector<ParseError
                 return;
             }
             if(!call.caller){
-                if(!findOrSynthesizeGpuTemplateInstantiation(kernel, nullptr, args, call.call->span, errors))
+                if(!findOrSynthesizeGpuTemplateInstantiation(args, call.call->span, kernel, nullptr, errors))
                     ok = false;
                 return;
             }
@@ -2056,7 +2065,7 @@ b8 TypeChecker::evaluateAttrIntExpr(
         reportError(errors, span, "invalid constant integer expression in shader stage or pipeline attribute");
         return false;
     }
-    if(!__hidden_adhd_type_checker::CheckAttrExprTemplateParamDependency(expr, enclosingClass, enclosingMethod, m_symbols, m_arena, errors, span, "int", outDependent))
+    if(!__hidden_adhd_type_checker::CheckAttrExprTemplateParamDependency(expr, enclosingClass, enclosingMethod, m_symbols, span, "int", m_arena, errors, outDependent))
         return false;
     if(outDependent)
         return true;
@@ -2089,7 +2098,7 @@ b8 TypeChecker::evaluateAttrBoolExpr(
         reportError(errors, span, "invalid constant boolean expression in pipeline attribute");
         return false;
     }
-    if(!__hidden_adhd_type_checker::CheckAttrExprTemplateParamDependency(expr, enclosingClass, enclosingMethod, m_symbols, m_arena, errors, span, "bool", outDependent))
+    if(!__hidden_adhd_type_checker::CheckAttrExprTemplateParamDependency(expr, enclosingClass, enclosingMethod, m_symbols, span, "bool", m_arena, errors, outDependent))
         return false;
     if(outDependent)
         return true;
@@ -2120,7 +2129,7 @@ b8 TypeChecker::evaluateAttrFloatExpr(
         reportError(errors, span, "invalid constant floating-point expression in attribute");
         return false;
     }
-    if(!__hidden_adhd_type_checker::CheckAttrExprTemplateParamDependency(expr, enclosingClass, enclosingMethod, m_symbols, m_arena, errors, span, "float", outDependent))
+    if(!__hidden_adhd_type_checker::CheckAttrExprTemplateParamDependency(expr, enclosingClass, enclosingMethod, m_symbols, span, "float", m_arena, errors, outDependent))
         return false;
     if(outDependent)
         return true;
@@ -2138,12 +2147,12 @@ b8 TypeChecker::evaluateAttrFloatExpr(
 }
 
 b8 TypeChecker::evaluatePipelineStateExprs(
-    GpuPipelineStateDesc& ps,
     const ClassDecl* const enclosingClass,
     const Span<const TemplateParamDecl> subParams,
     const Span<const TypeArg> subArgs,
     const SourceSpan span,
     const b8 allowDependent,
+    GpuPipelineStateDesc& ps,
     MVector<ParseError>& errors
 )const{
     b8 ok = true;
@@ -2332,9 +2341,9 @@ b8 TypeChecker::evaluatePipelineStateExprs(
 }
 
 b8 TypeChecker::canonicalizeGpuTemplateArgs(
-    MVector<TypeArg>& args,
     const Span<const TemplateParamDecl> tmplParams,
     const SourceSpan span,
+    MVector<TypeArg>& args,
     MVector<ParseError>& errors
 )const{
     (void)span;
@@ -2361,7 +2370,7 @@ b8 TypeChecker::canonicalizeGpuTemplateArgs(
         }
         else
             literal = AllocateSignedIntegerLiteral(m_arena, evalVal, srcExpr->span, wide);
-        return expectedEnum ? __hidden_adhd_type_checker::MakeTemplateValueCast(m_arena, expectedConstType, literal) : literal;
+        return expectedEnum ? __hidden_adhd_type_checker::MakeTemplateValueCast(expectedConstType, m_arena, literal) : literal;
     };
 
     const auto canonicalizeType = [&](const auto& self, const TypeRef* const tr, const u32 depth) -> TypeRef*{
@@ -2393,7 +2402,7 @@ b8 TypeChecker::canonicalizeGpuTemplateArgs(
     for(usize i = 0u; i < args.size(); ++i){
         TypeArg& ta = args[i];
         const TypeRef* expectedConstType = (i < tmplParams.size()) ? tmplParams[i].constValueType : nullptr;
-        if(expectedConstType && ta.type && !NormalizeConstantTemplateArg(ta, m_arena, nullptr, nullptr, m_symbols))
+        if(expectedConstType && ta.type && !NormalizeConstantTemplateArg(nullptr, nullptr, m_symbols, ta, m_arena))
             return false;
         if(ta.type)
             ta.type = canonicalizeType(canonicalizeType, ta.type, 0u);
@@ -2434,9 +2443,11 @@ b8 TypeChecker::isValueHelperTemplate(const MethodDecl& method, const b8 allowAg
             if(value->name == "Array" || (cls && !cls->isExtern && !cls->isGpuPipeline))
                 return true;
         }
-        return value->templateArgs.empty() && value->nestedMemberName.empty() && !value->isFuncType
+        return
+            value->templateArgs.empty() && value->nestedMemberName.empty() && !value->isFuncType
             && (FindTemplateParam(owner, &method, value->name) || __hidden_adhd_type_checker::IsNumericHelperType(value->name)
-                || BuiltinTypeSemantics::IsBoolScalarType(value->name));
+                || BuiltinTypeSemantics::IsBoolScalarType(value->name))
+        ;
     };
     const b8 returnsValue = method.returnType->name != BuiltinTypeSemantics::VoidTypeName();
     if(returnsValue && !isValueType(*method.returnType))
@@ -2462,7 +2473,7 @@ b8 TypeChecker::canDeferTemplateOperator(const ClassDecl* ownerClass, const Meth
     return true;
 }
 
-void TypeChecker::specializeNumericHelper(Expr& call, const MethodDecl& target, const TypeRef* receiver, const MethodDecl* caller, MVector<ParseError>& errors){
+void TypeChecker::specializeNumericHelper(const MethodDecl& target, const TypeRef* receiver, const MethodDecl* caller, Expr& call, MVector<ParseError>& errors){
     const Span<const TypeArg> args = EffectiveCallTemplateArgs(call);
     if(!m_activeUnit || args.size() != target.templateParams.size())
         return;
@@ -2485,7 +2496,7 @@ void TypeChecker::specializeNumericHelper(Expr& call, const MethodDecl& target, 
         params.push_back(param);
     for(const TypeArg& arg : args)
         canonical.push_back(arg);
-    if(!canonicalizeGpuTemplateArgs(canonical, params, call.span, errors))
+    if(!canonicalizeGpuTemplateArgs(params, call.span, canonical, errors))
         return;
     b8 hasAggregate = false;
     for(usize i = 0u; i < canonical.size(); ++i){
@@ -2509,7 +2520,7 @@ void TypeChecker::specializeNumericHelper(Expr& call, const MethodDecl& target, 
                 return;
             MString sig(m_arena);
             MStringView error;
-            if(!ShaderMetadataExtractor::TryFormatCanonicalGpuTemplateArgs(Span<const TypeArg>(&arg, 1u), m_arena, sig, error, &m_symbols))
+            if(!ShaderMetadataExtractor::TryFormatCanonicalGpuTemplateArgs(m_arena, sig, error, Span<const TypeArg>(&arg, 1u), &m_symbols))
                 return;
             hasAggregate = true;
             name.append("_").append(ShaderMetadataExtractor::FormatGpuTemplateMangledSuffix(sig, m_arena));
@@ -2608,7 +2619,7 @@ MethodDecl* TypeChecker::cloneSpecializedMethod(
                 const MStringView target = m_symbols.resolveBaseTypeName(params[i].constValueType->name);
                 const auto* type = BuiltinTypeSemantics::FindBuiltinScalarType(target);
                 if(type && type->isInteger && (type->byteSize < sizeof(u32) || target == "u32"))
-                    return __hidden_adhd_type_checker::MakeTemplateValueCast(m_arena, params[i].constValueType, value);
+                    return __hidden_adhd_type_checker::MakeTemplateValueCast(params[i].constValueType, m_arena, value);
                 return value;
             }
             if(args[i].type && (__hidden_adhd_type_checker::IsNumericHelperType(args[i].type->name)
@@ -2640,7 +2651,7 @@ MethodDecl* TypeChecker::cloneSpecializedMethod(
     }
     result->body.reserve(original.body.size());
     for(const Stmt* stmt : original.body)
-        result->body.push_back(stmt ? CloneStmtAstWithSubstitution(m_arena, *stmt, subType, subIdentifier, locals) : nullptr);
+        result->body.push_back(stmt ? CloneStmtAstWithSubstitution(*stmt, subType, subIdentifier, m_arena, locals) : nullptr);
     return result;
 }
 
@@ -2838,7 +2849,7 @@ b8 TypeChecker::concretizeGpuTemplateInstantiation(
                 return nullptr;
             };
             MVector<MStringView> emptyShadow(m_arena);
-            cm->gpuCpuThresholdExpr = CloneExprAstWithSubstitution(m_arena, *orig.gpuCpuThresholdExpr, subTypeFn, subConstFn, emptyShadow);
+            cm->gpuCpuThresholdExpr = CloneExprAstWithSubstitution(*orig.gpuCpuThresholdExpr, subTypeFn, subConstFn, m_arena, emptyShadow);
         }
         cm->noParamSpill = orig.noParamSpill;
         cm->isMaterialLoader = orig.isMaterialLoader;
@@ -2885,12 +2896,12 @@ b8 TypeChecker::concretizeGpuTemplateInstantiation(
                 ok = false;
             concrete->numThreads = subDims;
             concrete->numThreadExprs = subExprs;
-            if(!validateThreadgroupDimensions(concrete->numThreadExprs, inst.span, errors, nullptr, concrete, &concrete->resolvedNumThreads, &concrete->hasResolvedNumThreads))
+            if(!validateThreadgroupDimensions(concrete->numThreadExprs, inst.span, nullptr, concrete, errors, &concrete->resolvedNumThreads, &concrete->hasResolvedNumThreads))
                 ok = false;
         }
         if(concrete->hasWaveSize){
             concrete->waveSizeText = substituteIntAttrTextForInst(kernel->waveSizeExpr, kernel->waveSizeText, inst.span, concrete->waveSizeExpr);
-            if(!validateWaveSizeAttribute(concrete->waveSizeExpr, inst.span, concrete->waveSize, errors))
+            if(!validateWaveSizeAttribute(concrete->waveSize, errors, concrete->waveSizeExpr, inst.span))
                 ok = false;
         }
         for(const ParamDecl& cp : concrete->params){
@@ -2932,7 +2943,7 @@ b8 TypeChecker::concretizeGpuTemplateInstantiation(
                 return nullptr;
             };
             MVector<MStringView> emptyShadow(m_arena);
-            concrete->gpuCpuThresholdExpr = CloneExprAstWithSubstitution(m_arena, *pipeline->gpuCpuThresholdExpr, subTypeFn, subConstFn, emptyShadow);
+            concrete->gpuCpuThresholdExpr = CloneExprAstWithSubstitution(*pipeline->gpuCpuThresholdExpr, subTypeFn, subConstFn, m_arena, emptyShadow);
         }
         concrete->noParamSpill = pipeline->noParamSpill;
         const auto cloneSubAttrExpr = [&](const Expr* const srcExpr) -> Expr*{
@@ -2951,7 +2962,7 @@ b8 TypeChecker::concretizeGpuTemplateInstantiation(
                 return nullptr;
             };
             MVector<MStringView> emptyShadow(m_arena);
-            return CloneExprAstWithSubstitution(m_arena, *srcExpr, subTypeFn, subConstFn, emptyShadow);
+            return CloneExprAstWithSubstitution(*srcExpr, subTypeFn, subConstFn, m_arena, emptyShadow);
         };
         concrete->pipelineState.hasTopology = pipeline->pipelineState.hasTopology;
         concrete->pipelineState.primitiveType = pipeline->pipelineState.primitiveType;
@@ -3090,12 +3101,12 @@ b8 TypeChecker::concretizeGpuTemplateInstantiation(
                         ok = false;
                     cm->numThreads = subDims;
                     cm->numThreadExprs = subExprs;
-                    if(!validateThreadgroupDimensions(cm->numThreadExprs, inst.span, errors, concrete, cm, &cm->resolvedNumThreads, &cm->hasResolvedNumThreads))
+                    if(!validateThreadgroupDimensions(cm->numThreadExprs, inst.span, concrete, cm, errors, &cm->resolvedNumThreads, &cm->hasResolvedNumThreads))
                         ok = false;
                 }
                 if(cm->hasWaveSize){
                     cm->waveSizeText = substituteIntAttrTextForInst(origM->waveSizeExpr, origM->waveSizeText, inst.span, cm->waveSizeExpr);
-                    if(!validateWaveSizeAttribute(cm->waveSizeExpr, inst.span, cm->waveSize, errors))
+                    if(!validateWaveSizeAttribute(cm->waveSize, errors, cm->waveSizeExpr, inst.span))
                         ok = false;
                 }
                 cm->outputControlPointsText = substituteIntAttrTextForInst(origM->outputControlPointsExpr, origM->outputControlPointsText, inst.span, cm->outputControlPointsExpr);
@@ -3119,11 +3130,11 @@ b8 TypeChecker::concretizeGpuTemplateInstantiation(
             const b8 isPatchConst = cm && (cm == patchConstMethod);
             if(!isPublicStage && !isPatchConst)
                 continue;
-            if(isPublicStage && !validateGpuPipelineStageAttrs(concrete, *cm, cm->name, inst.span, errors))
+            if(isPublicStage && !validateGpuPipelineStageAttrs(concrete, cm->name, inst.span, *cm, errors))
                 ok = false;
             for(usize pi = 0u; pi < cm->params.size(); ++pi){
                 ParamDecl& cp = cm->params[pi];
-                if(!validateGpuPipelineStageParamAttribute(*concrete, *cm, cp, inst.span, errors))
+                if(!validateGpuPipelineStageParamAttribute(*concrete, *cm, inst.span, cp, errors))
                     ok = false;
                 if(GpuPartitionAnalyzer::IsGpuPipelineStageIoParam(*concrete, *cm, pi, cp, m_symbols) || !cp.type)
                     continue;
@@ -3139,7 +3150,7 @@ b8 TypeChecker::concretizeGpuTemplateInstantiation(
             ok = false;
         if(!validateGpuPipelineMeshAndFragment(*concrete, errors))
             ok = false;
-        if(!evaluatePipelineStateExprs(concrete->pipelineState, pipeline, tmplParams, instArgs, inst.span, false, errors))
+        if(!evaluatePipelineStateExprs(pipeline, tmplParams, instArgs, inst.span, false, concrete->pipelineState, errors))
             ok = false;
         if(!validateGpuPipelineState(*concrete, errors))
             ok = false;
@@ -3166,7 +3177,7 @@ void TypeChecker::queueCpuRunCheck(
 }
 
 b8 TypeChecker::checkCpuThresholdExpr(ClassDecl* pipeline, MethodDecl& context, Expr& threshold, MVector<ParseError>& errors){
-    const b8 ok = checkExpr(pipeline, {}, false, context, threshold, errors);
+    const b8 ok = checkExpr(false, pipeline, {}, context, threshold, errors);
     const MStringView base = inferExprBaseType(pipeline, &context, threshold, {});
     if(!base.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(base)){
         reportError(errors, threshold.span, "'[cpu_threshold(...)]' value must be an integer scalar");
@@ -3184,7 +3195,7 @@ b8 TypeChecker::checkCpuThresholdExpr(ClassDecl* pipeline, MethodDecl& context, 
     return ok;
 }
 
-b8 TypeChecker::prepareGpuDeclarations(TranslationUnit& unit, const b8 fullCheck, MVector<ParseError>& errors){
+b8 TypeChecker::prepareGpuDeclarations(const b8 fullCheck, TranslationUnit& unit, MVector<ParseError>& errors){
     b8 ok = true;
     MVector<const ClassDecl*> visitingPipelines(m_arena);
     for(ClassDecl* pipeline : unit.classes){
@@ -3293,15 +3304,15 @@ b8 TypeChecker::checkGpuTemplateInstantiations(TranslationUnit& unit, MVector<Pa
 
         const ClassDecl* const enclosingClass = pipeline;
         const MethodDecl* const enclosingMethod = kernel;
-        if(!checkTemplateArgBounds(tmplParams, Span<TypeArg>(inst->templateArgs.data(), inst->templateArgs.size()), enclosingClass, enclosingMethod, inst->span, errors)){
+        if(!checkTemplateArgBounds(tmplParams, enclosingClass, enclosingMethod, inst->span, Span<TypeArg>(inst->templateArgs.data(), inst->templateArgs.size()), errors)){
             ok = false;
             continue;
         }
-        if(!checkTemplateArgTypes(Span<TypeArg>(inst->templateArgs.data(), inst->templateArgs.size()), enclosingClass, enclosingMethod, inst->span, errors)){
+        if(!checkTemplateArgTypes(errors, Span<TypeArg>(inst->templateArgs.data(), inst->templateArgs.size()), enclosingClass, enclosingMethod, inst->span)){
             ok = false;
             continue;
         }
-        if(!canonicalizeGpuTemplateArgs(inst->templateArgs, tmplParams, inst->span, errors)){
+        if(!canonicalizeGpuTemplateArgs(tmplParams, inst->span, inst->templateArgs, errors)){
             ok = false;
             continue;
         }
@@ -3309,10 +3320,10 @@ b8 TypeChecker::checkGpuTemplateInstantiations(TranslationUnit& unit, MVector<Pa
         MString canonicalSig(m_arena);
         MStringView canonErr;
         if(!ShaderMetadataExtractor::TryFormatCanonicalGpuTemplateArgs(
-                Span<const TypeArg>(inst->templateArgs.data(), inst->templateArgs.size()),
                 m_arena,
                 canonicalSig,
                 canonErr,
+                Span<const TypeArg>(inst->templateArgs.data(), inst->templateArgs.size()),
                 &m_symbols
             )){
             reportError(errors, inst->span, canonErr.empty() ? MStringView("non-canonical argument in 'gpu_instantiate'") : canonErr);

@@ -1431,8 +1431,8 @@ namespace GpuSpanDetail{
     template<u32 WaveSize, typename WaveMask>
     inline void RunCpuCoroutineWorkgroup(
         const u32 groupLanes,
-        CpuLaneTask<WaveMask>* const laneTasks,
         const bool usesWaveSync,
+        CpuLaneTask<WaveMask>* const laneTasks,
         CpuWaveState<WaveMask>* const waves = nullptr
     )noexcept{
         struct ActiveCoroBuffer final{
@@ -4073,31 +4073,31 @@ public:
 
     template<typename T>
     b8 bindTexture1D(const u64 slot, const GpuCpuTexture1D<T>& tex)noexcept{
-        return storeTexture(slot, 1u, tex.texels, sizeof(std::remove_const_t<T>), TypeTag<std::remove_const_t<T>>(), alignof(std::remove_const_t<T>), tex.mipLevels, tex.width, 1u, 1u, tex.width, 0u, !std::is_const_v<T>);
+        return storeTexture(slot, 1u, sizeof(std::remove_const_t<T>), TypeTag<std::remove_const_t<T>>(), alignof(std::remove_const_t<T>), tex.mipLevels, tex.width, 1u, 1u, tex.width, 0u, !std::is_const_v<T>, tex.texels);
     }
     template<typename T>
     b8 bindTexture2D(const u64 slot, const GpuCpuTexture2D<T>& tex)noexcept{
-        return storeTexture(slot, 2u, tex.texels, sizeof(std::remove_const_t<T>), TypeTag<std::remove_const_t<T>>(), alignof(std::remove_const_t<T>), tex.mipLevels, tex.width, tex.height, 1u, tex.rowPitchTexels, 0u, !std::is_const_v<T>);
+        return storeTexture(slot, 2u, sizeof(std::remove_const_t<T>), TypeTag<std::remove_const_t<T>>(), alignof(std::remove_const_t<T>), tex.mipLevels, tex.width, tex.height, 1u, tex.rowPitchTexels, 0u, !std::is_const_v<T>, tex.texels);
     }
     template<typename T>
     b8 bindTexture3D(const u64 slot, const GpuCpuTexture3D<T>& tex)noexcept{
-        return storeTexture(slot, 3u, tex.texels, sizeof(std::remove_const_t<T>), TypeTag<std::remove_const_t<T>>(), alignof(std::remove_const_t<T>), tex.mipLevels, tex.width, tex.height, tex.depth, tex.rowPitchTexels, tex.slicePitchTexels, !std::is_const_v<T>);
+        return storeTexture(slot, 3u, sizeof(std::remove_const_t<T>), TypeTag<std::remove_const_t<T>>(), alignof(std::remove_const_t<T>), tex.mipLevels, tex.width, tex.height, tex.depth, tex.rowPitchTexels, tex.slicePitchTexels, !std::is_const_v<T>, tex.texels);
     }
     template<typename T>
     b8 bindTexture2DArray(const u64 slot, const GpuCpuTexture2DArray<T>& tex)noexcept{
-        return storeTexture(slot, 4u, tex.texels, sizeof(std::remove_const_t<T>), TypeTag<std::remove_const_t<T>>(), alignof(std::remove_const_t<T>), tex.mipLevels, tex.width, tex.height, tex.arraySize, tex.rowPitchTexels, tex.slicePitchTexels, !std::is_const_v<T>);
+        return storeTexture(slot, 4u, sizeof(std::remove_const_t<T>), TypeTag<std::remove_const_t<T>>(), alignof(std::remove_const_t<T>), tex.mipLevels, tex.width, tex.height, tex.arraySize, tex.rowPitchTexels, tex.slicePitchTexels, !std::is_const_v<T>, tex.texels);
     }
     template<typename T>
     b8 bindTexture2DMS(const u64 slot, const GpuCpuTexture2DMS<T>& tex)noexcept{
-        return storeTexture(slot, 5u, tex.texels, sizeof(std::remove_const_t<T>), TypeTag<std::remove_const_t<T>>(), alignof(std::remove_const_t<T>), {}, tex.width, tex.height, tex.sampleCount, tex.rowPitchTexels, 0u, false);
+        return storeTexture(slot, 5u, sizeof(std::remove_const_t<T>), TypeTag<std::remove_const_t<T>>(), alignof(std::remove_const_t<T>), {}, tex.width, tex.height, tex.sampleCount, tex.rowPitchTexels, 0u, false, tex.texels);
     }
     template<typename T>
     b8 bindTextureCube(const u64 slot, const GpuCpuTextureCube<T>& tex)noexcept{
-        return storeTexture(slot, 6u, tex.texels, sizeof(std::remove_const_t<T>), TypeTag<std::remove_const_t<T>>(), alignof(std::remove_const_t<T>), tex.mipLevels, tex.faceSize, tex.faceSize, 1u, tex.rowPitchTexels, tex.faceStrideTexels, false);
+        return storeTexture(slot, 6u, sizeof(std::remove_const_t<T>), TypeTag<std::remove_const_t<T>>(), alignof(std::remove_const_t<T>), tex.mipLevels, tex.faceSize, tex.faceSize, 1u, tex.rowPitchTexels, tex.faceStrideTexels, false, tex.texels);
     }
     template<typename T>
     b8 bindTextureCubeArray(const u64 slot, const GpuCpuTextureCubeArray<T>& tex)noexcept{
-        return storeTexture(slot, 7u, tex.texels, sizeof(std::remove_const_t<T>), TypeTag<std::remove_const_t<T>>(), alignof(std::remove_const_t<T>), tex.mipLevels, tex.faceSize, tex.faceSize, tex.cubeCount, tex.rowPitchTexels, tex.faceStrideTexels, false);
+        return storeTexture(slot, 7u, sizeof(std::remove_const_t<T>), TypeTag<std::remove_const_t<T>>(), alignof(std::remove_const_t<T>), tex.mipLevels, tex.faceSize, tex.faceSize, tex.cubeCount, tex.rowPitchTexels, tex.faceStrideTexels, false, tex.texels);
     }
 
     b8 bindSampler(const u64 slot, const GpuCpuSampler& sampler)noexcept{
@@ -4128,13 +4128,13 @@ public:
         if(gpuAddress % alignof(ValueT) != 0u || reinterpret_cast<uintptr_t>(span.data()) % alignof(ValueT) != 0u)
             return false;
         const auto bytes = TryMultiply<u64>(static_cast<u64>(span.size()), sizeof(ValueT));
-        return bytes.has_value() && bindDeviceAddress(gpuAddress, const_cast<ValueT*>(span.data()), bytes.value(), !std::is_const_v<T>, TypeTag<ValueT>());
+        return bytes.has_value() && bindDeviceAddress(gpuAddress, bytes.value(), !std::is_const_v<T>, TypeTag<ValueT>(), const_cast<ValueT*>(span.data()));
     }
     b8 bindRawBufferDeviceAddress(const u64 gpuAddress, const Span<u8> bytes)noexcept{
-        return bindDeviceAddress(gpuAddress, bytes.data(), static_cast<u64>(bytes.size()), true, nullptr);
+        return bindDeviceAddress(gpuAddress, static_cast<u64>(bytes.size()), true, nullptr, bytes.data());
     }
     b8 bindRawBufferDeviceAddress(const u64 gpuAddress, const Span<const u8> bytes)noexcept{
-        return bindDeviceAddress(gpuAddress, const_cast<u8*>(bytes.data()), static_cast<u64>(bytes.size()), false, nullptr);
+        return bindDeviceAddress(gpuAddress, static_cast<u64>(bytes.size()), false, nullptr, const_cast<u8*>(bytes.data()));
     }
 
     template<typename T>
@@ -4344,7 +4344,7 @@ private:
         return &s_Tag;
     }
 
-    b8 bindDeviceAddress(const u64 gpuAddress, void* const data, const u64 byteSize, const b8 isWritable, const void* const typeTag)noexcept{
+    b8 bindDeviceAddress(const u64 gpuAddress, const u64 byteSize, const b8 isWritable, const void* const typeTag, void* const data)noexcept{
         if(!gpuAddress || !data || !byteSize || byteSize - 1u > Limit<u64>::s_Max - gpuAddress)
             return false;
         DeviceAddressEntry* entry = nullptr;
@@ -4367,7 +4367,6 @@ private:
     b8 storeTexture(
         const u64 slot,
         const u8 dimKind,
-        const Span<ElemT> texels,
         const usize elemByteSize,
         const void* const typeTag,
         const usize elemAlign,
@@ -4377,7 +4376,8 @@ private:
         const u32 depthOrArray,
         const u32 rowPitchTexels,
         const u32 slicePitchTexels,
-        const b8 isWritable
+        const b8 isWritable,
+        const Span<ElemT> texels
     )noexcept{
         TextureEntry* const e = m_textures.allocOrFindBySlot(slot);
         if(!e)
@@ -5280,8 +5280,16 @@ private:
 
 template<typename Command>
 inline void AdhdRejectLaunch(Command& cmd){
-    if constexpr(requires{ cmd.rejectDispatch(); })
-        (void)cmd.rejectDispatch();
+    if constexpr(requires{ cmd.rejectDispatch().has_value(); }){
+        if(cmd.rejectDispatch().has_value())
+            TerminateInvariant();
+    }
+    else if constexpr(requires{ static_cast<b8>(cmd.rejectDispatch()); }){
+        if(cmd.rejectDispatch())
+            TerminateInvariant();
+    }
+    else if constexpr(requires{ cmd.rejectDispatch(); })
+        cmd.rejectDispatch();
     else
         TerminateInvariant();
 }

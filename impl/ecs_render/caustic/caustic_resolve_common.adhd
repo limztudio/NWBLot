@@ -148,7 +148,7 @@ b8 NwbCausticResolveInputInactive(in NwbCausticResolveParams params, in GpuBuffe
     return g_NwbCausticResolveInputActivity == 0u;
 }
 
-void NwbCausticResolvePublishActivity(in NwbCausticResolveParams params, mut GpuBuffer<u32> activityOutput, in VectorHalf color, in b8 inBounds, in u32x2u group, in u32 threadIndex){
+void NwbCausticResolvePublishActivity(in NwbCausticResolveParams params, in VectorHalf color, in b8 inBounds, in u32x2u group, in u32 threadIndex, mut GpuBuffer<u32> activityOutput){
     if((params.activityFlags & s_ShaderCausticResolveActivityOutputFlag) == 0u)
         return;
     if(threadIndex == 0u)

@@ -61,6 +61,7 @@ class GraphicsPrefixGraphCoordinator : NoCopy{
         in Span<GpuGraphResourceId> shadowTraceGeometryResources,
         in GpuGraphResourceSetId shadowTraceGeometrySet,
         in borrow b8 asyncPrefixTimingSpansOnePacket,
+        in Span<GraphicsPrefixTimingTicket> timingTickets,
         mut DeferredFrameTargets deferredTargets,
         mut ObjectGeometryCacheGraph objectGeometry,
         mut Optional<GpuTimingMeasure> asyncPrefixTiming,
@@ -68,8 +69,7 @@ class GraphicsPrefixGraphCoordinator : NoCopy{
         mut GraphClearTimingRecordState deferredClearTimingState,
         mut GraphClearTimingRecordState csgIntervalClearTimingState,
         mut Optional<GpuTimingMeasure> opaqueRegularSharedComputeEmulationTiming,
-        mut Optional<GpuTimingMeasure> opaqueCsgIntervalSampleComputeEmulationTiming,
-        in Span<GraphicsPrefixTimingTicket> timingTickets
+        mut Optional<GpuTimingMeasure> opaqueCsgIntervalSampleComputeEmulationTiming
     );
     public void resetGraphicsPrefixTaskState();
 

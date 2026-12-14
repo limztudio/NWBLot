@@ -83,7 +83,7 @@ struct CopyBufferQueuePayload final{
         Core::Buffer* const src = context.declarations.bufferForResource(source);
         if(!dst || !src)
             return false;
-        commandList.copyBuffer(*dst, 0u, *src, 0u, dataSizeBytes);
+        commandList.copyBuffer(*dst, *src, 0u, 0u, dataSizeBytes);
         return true;
     }
 };

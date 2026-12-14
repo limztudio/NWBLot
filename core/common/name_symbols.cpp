@@ -175,7 +175,7 @@ void RecordSymbol(const NameHash& hash, const AStringView text, void* const user
         return;
 }
 
-[[nodiscard]] b8 ResolveSymbol(char* const outText, const usize outTextSize, const NameHash& hash, void* const userData){
+[[nodiscard]] b8 ResolveSymbol(void* const userData, char* const outText, const usize outTextSize, const NameHash& hash){
     auto* const registry = static_cast<RuntimeRegistry*>(userData);
     return registry && registry->resolve(outText, outTextSize, hash);
 }

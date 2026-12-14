@@ -146,7 +146,7 @@ b8 Builder::applySliderInput(mut SliderFrame frame, in SliderPlacement placement
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-ContextMenuResult Builder::contextMenu(in StringView stableKey, in StringView anchorKey, in borrow IListDataSource source, mut ContextMenuState state, in ContextMenuOptions options){
+ContextMenuResult Builder::contextMenu(in StringView stableKey, in StringView anchorKey, in borrow IListDataSource source, in ContextMenuOptions options, mut ContextMenuState state){
     ContextMenuResult result;
     const auto anchorIndex = this.annotationAnchorIndex(anchorKey);
     if(this.panelDeclarationBlocked() || !anchorIndex.has_value() || !IsValidContextMenuDeclarationOptions(options, this.m_scope.value().m_contextMenus.size(), s_InputMaxPopups)){
@@ -257,7 +257,7 @@ ContextMenuResult Builder::contextMenu(in StringView stableKey, in StringView an
     listOptions.selectOnNavigate = false;
     const b8 focusOnCommit = frame.open && frame.options.enabled && previouslyListFocused && this.m_context.input().focus() != frame.rows.id;
     auto list = this.makeListFrame();
-    if(!this.prepareListFrame(source, state.m_list, listOptions, frame.listToken, frame.rowCount, focusOnCommit, WidgetId(), list).has_value() || !this.contextMenuMatches(frame)){
+    if(!this.prepareListFrame(source, listOptions, frame.listToken, frame.rowCount, focusOnCommit, WidgetId(), state.m_list, list).has_value() || !this.contextMenuMatches(frame)){
         this.m_context.fail();
         return result;
     }
@@ -325,8 +325,8 @@ b8 Builder::applyContextMenuInput(mut BuilderContextMenuFrame frame, mut Context
         frame.popupToken,
         frame.options.wheelRows,
         frame.source.value(),
-        frame.state.value().m_list,
         matches,
+        frame.state.value().m_list,
         activated,
         key
     ))
@@ -439,11 +439,11 @@ b8 Builder::contextMenuMatches(in BuilderContextMenuFrame frame)const{
 EditBoxResult Builder::declareEditBox(
     in StringView stableKey,
     in EditBoxOptions options,
-    mut EditModel model,
-    mut EditBoxState state,
     in Optional<mut IEditActionSink> actions,
     in Optional<mut BuilderIntegerEditFrame> integerFrame,
-    in Optional<mut BuilderFloatEditFrame> floatFrame
+    in Optional<mut BuilderFloatEditFrame> floatFrame,
+    mut EditModel model,
+    mut EditBoxState state
 ){
     if(
         this.itemDeclarationBlocked()
@@ -536,19 +536,19 @@ EditBoxResult Builder::declareEditBox(
 }
 
 b8 Builder::prepareEditBox(in EditBoxResult result, mut EditModel model, mut EditBoxState state, mut BuilderItem item, mut BuilderEditBoxFrame editFrame){
-    return this.prepareEditBox(result, model, state, item, editFrame, TextWrapMode::None, 0.0f, s_TextDefaultTabStopSpaces, false);
+    return this.prepareEditBox(result, TextWrapMode::None, 0.0f, s_TextDefaultTabStopSpaces, false, model, state, item, editFrame);
 }
 
 b8 Builder::prepareEditBox(
     in EditBoxResult result,
-    mut EditModel model,
-    mut EditBoxState state,
-    mut BuilderItem item,
-    mut BuilderEditBoxFrame editFrame,
     in TextWrapMode wrapMode,
     in f32 wrapWidth,
     in u32 tabStopSpaces,
-    in b8 preserveWrapSpaces
+    in b8 preserveWrapSpaces,
+    mut EditModel model,
+    mut EditBoxState state,
+    mut BuilderItem item,
+    mut BuilderEditBoxFrame editFrame
 ){
     state.updateFromModel(model.stamp(), result.focused, this.m_deltaSeconds);
 

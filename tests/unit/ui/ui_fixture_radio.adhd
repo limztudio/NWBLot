@@ -152,10 +152,10 @@ class RadioGroupFixture : WidgetFixture{
     public b8 declare(in u64 generation, in RadioGroupOptions options, in Rect bounds){
         return DeclareRadioGroupFixture(this, generation, options, bounds);
     }
-    public b8 declareSource(in u64 generation, in IListDataSource source, mut RadioGroupState state){ return this.declareSource(generation, source, state, RadioGroupOptions()); }
-    public b8 declareSource(in u64 generation, in IListDataSource source, mut RadioGroupState state, in RadioGroupOptions options){ return this.declareSource(generation, source, state, options, Rect(10.0f, 10.0f, 340.0f, 320.0f)); }
-    public b8 declareSource(in u64 generation, in IListDataSource source, mut RadioGroupState state, in RadioGroupOptions options, in Rect bounds){
-        return DeclareRadioGroupFixtureSource(this, generation, source, state, options, bounds);
+    public b8 declareSource(in u64 generation, in IListDataSource source, mut RadioGroupState state){ return this.declareSource(generation, source, RadioGroupOptions(), state); }
+    public b8 declareSource(in u64 generation, in IListDataSource source, in RadioGroupOptions options, mut RadioGroupState state){ return this.declareSource(generation, source, options, Rect(10.0f, 10.0f, 340.0f, 320.0f), state); }
+    public b8 declareSource(in u64 generation, in IListDataSource source, in RadioGroupOptions options, in Rect bounds, mut RadioGroupState state){
+        return DeclareRadioGroupFixtureSource(generation, source, options, bounds, this, state);
     }
     public b8 prepare(in u64 generation){ return this.prepare(generation, RadioGroupOptions()); }
     public b8 prepare(in u64 generation, in RadioGroupOptions options){ return this.prepare(generation, options, Rect(10.0f, 10.0f, 340.0f, 320.0f)); }
@@ -211,7 +211,7 @@ u64 ComputeRadioFixtureRawKey(in u64 count, in u64 removed, in b8 reverse, in b8
 }
 
 b8 DeclareRadioGroupFixture(mut RadioGroupFixture self, in u64 generation, in RadioGroupOptions options, in Rect bounds){
-    return self.declareSource(generation, self.m_source, self.m_state, options, bounds);
+    return self.declareSource(generation, self.m_source, options, bounds, self.m_state);
 }
 
 b8 PrepareRadioGroupFixture(mut RadioGroupFixture self, in u64 generation, in RadioGroupOptions options, in Rect bounds){
@@ -296,10 +296,10 @@ void SetUpRadioGroupFixture(mut RadioGroupFixture self){
     self.m_state.select(10u);
 }
 
-b8 DeclareRadioGroupFixtureSource(mut RadioGroupFixture self, in u64 generation, in IListDataSource source, mut RadioGroupState state, in RadioGroupOptions options, in Rect bounds){
+b8 DeclareRadioGroupFixtureSource(in u64 generation, in IListDataSource source, in RadioGroupOptions options, in Rect bounds, mut RadioGroupFixture self, mut RadioGroupState state){
     if(!self.begin(generation) || !self.m_builder.beginPanel(s_RadioPanelKey, bounds))
         return false;
-    self.m_result = self.m_builder.radioGroup(s_RadioGroupKey, source, state, options);
+    self.m_result = self.m_builder.radioGroup(s_RadioGroupKey, source, options, state);
     return self.m_result.valid;
 }
 

@@ -103,8 +103,8 @@ b8 ParseRigVehicleDataFromMapWithExtra(
     in Path file,
     in MetascriptValue mapVal,
     in StringView prefix,
-    mut VehicleAssetData outData,
-    in Func<64u, b8(in StringView, in MetascriptValue, mut b8)> onExtraField
+    in Func<64u, b8(in StringView, in MetascriptValue, mut b8)> onExtraField,
+    mut VehicleAssetData outData
 ){
     return mapVal.forEachMapEntry(lambda[in file, in prefix, mut outData, in onExtraField](in StringView key, in MetascriptValue fieldVal) -> b8{
         mut VehicleEngineDef e = outData.engine;
@@ -269,11 +269,11 @@ Expected<VehicleCookEntry> ParseVehicleCookMetadata(in Name virtualPath, in Path
         file,
         value,
         s_VehicleDiagnosticPrefix,
-        entry.vehicle,
         lambda[](in StringView key, in MetascriptValue fieldVal, mut b8 outHandled) -> b8{
             outHandled = false;
             return true;
-        }
+        },
+        entry.vehicle
     ))
         return MakeUnexpected(Failure());
 

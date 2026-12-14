@@ -41,7 +41,7 @@ struct ReadbackBufferPayload{
 };
 
 struct ReadbackBufferTask : public GpuTaskGraphBuiltinDetail::HookedSingletonTokenTaskBase<ReadbackBufferPayload>{
-    [[nodiscard]] static b8 Record(const Payload& payload, CommandList& commandList, const GpuTaskRecordContext& context){
+    [[nodiscard]] static b8 Record(const Payload& payload, const GpuTaskRecordContext& context, CommandList& commandList){
         FOUNDATION_ASSERT(payload.source && payload.stagingBuffer && payload.dataSizeBytes != 0u);
         if(payload.hooks.record && !payload.hooks.record(commandList, context))
             return false;
@@ -52,7 +52,7 @@ struct ReadbackBufferTask : public GpuTaskGraphBuiltinDetail::HookedSingletonTok
                 return false;
         }
         commandList.endRenderPass();
-        commandList.copyBuffer(*payload.stagingBuffer, payload.destinationOffsetBytes, *payload.source, payload.sourceOffsetBytes, payload.dataSizeBytes);
+        commandList.copyBuffer(*payload.stagingBuffer, *payload.source, payload.destinationOffsetBytes, payload.sourceOffsetBytes, payload.dataSizeBytes);
         return !commandList.commandRecordingFailed();
     }
 };
@@ -66,12 +66,12 @@ struct ReadbackTexturePayload{
 };
 
 struct ReadbackTextureTask : public GpuTaskGraphBuiltinDetail::SingletonTokenTaskBase<ReadbackTexturePayload>{
-    [[nodiscard]] static b8 Record(const Payload& payload, CommandList& commandList, const GpuTaskRecordContext& context){
+    [[nodiscard]] static b8 Record(const Payload& payload, const GpuTaskRecordContext& context, CommandList& commandList){
         FOUNDATION_ASSERT(payload.source && payload.stagingTexture);
         if(context.commandIrCapture)
             return false;
         commandList.endRenderPass();
-        commandList.copyTexture(*payload.stagingTexture, payload.destinationSlice, *payload.source, payload.sourceSlice);
+        commandList.copyTexture(*payload.stagingTexture, *payload.source, payload.destinationSlice, payload.sourceSlice);
         return !commandList.commandRecordingFailed();
     }
 };

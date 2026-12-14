@@ -43,7 +43,7 @@ public:
 
 
 public:
-    [[nodiscard]] b8 begin(const GpuTimingScopeDefinition& scopeDefinition, Device& device, CommandList& commandList, GpuTimingSampleAttribution attribution = s_NoGpuTimingSampleAttribution);
+    [[nodiscard]] b8 begin(Device& device, CommandList& commandList, const GpuTimingScopeDefinition& scopeDefinition, GpuTimingSampleAttribution attribution = s_NoGpuTimingSampleAttribution);
     [[nodiscard]] b8 recordEnd(CommandList& commandList);
     [[nodiscard]] b8 confirmBeginSubmission(const QueueSubmissionToken& token)noexcept;
     [[nodiscard]] b8 confirmEndSubmission(const QueueSubmissionToken& token, b8 publishSample)noexcept;

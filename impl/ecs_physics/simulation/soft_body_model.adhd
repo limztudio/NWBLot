@@ -292,7 +292,7 @@ class SoftBody{
     );
     public Aabb3D computeWorldAabb()const;
 
-    private void solveDistancePair(in u32 i0, in u32 i1, in f32 restLen, in f32 compliance, mut f32 lambdaVal, in f32 invDt2){
+    private void solveDistancePair(in u32 i0, in u32 i1, in f32 restLen, in f32 compliance, in f32 invDt2, mut f32 lambdaVal){
         SolveSoftBodyDistancePairItem(i0, i1, restLen, compliance, invDt2, lambdaVal, this.particles);
     }
 
@@ -542,7 +542,7 @@ class SoftBody{
                 for(usize k = bStart; k < bEnd; ++k){
                     mut TConstraint item = constraints[colorIndices[k]];
                     f32 lam = item.lambda;
-                    this.solveDistancePair(item.p0, item.p1, item.restLength, item.compliance, lam, invDt2);
+                    this.solveDistancePair(item.p0, item.p1, item.restLength, item.compliance, invDt2, lam);
                     item.lambda = lam;
                 }
             }
@@ -781,7 +781,7 @@ class SoftBody{
         this.applyFluidVolumeInternal(fluid, worldGravity, timeSec, dt, false, Aabb3D(), false, unusedPos, unusedVel, unusedRad, unusedMass);
     }
 
-    public void applyEnvironment(in PhysicsWorld world, mut PhysicsEnvironment env, in VectorSingle worldGravity, in f32 dt);
+    public void applyEnvironment(in PhysicsWorld world, in VectorSingle worldGravity, in f32 dt, mut PhysicsEnvironment env);
     private void commitWorldCollisionImpulses(mut PhysicsWorld world, in Span<SoftBodyColImpulse> impulses);
     public b8 checkAndResetWakeOrSleepWithAabb(in PhysicsWorld world, in Optional<Aabb3D> worldAabbOverride);
 
@@ -793,8 +793,8 @@ class SoftBody{
     public void updatePostStepSleep(in f32 dt);
     private void applyInertialFrameBlend(in PhysicsWorld world);
     private void prepareStepSubstepParams(
-        mut PhysicsWorld world,
         in f32 dt,
+        mut PhysicsWorld world,
         mut u32 outSubCount,
         mut u32 outIterCount,
         mut f32 outH,
@@ -821,30 +821,28 @@ class SoftBody{
     private void resolveParticlePairAgainst(
         in f32 wa,
         in VectorSingle pAPrev,
-        mut VectorSingle pA,
-        mut b8 aMoved,
         in usize ib,
         in f32 minDist,
         in f32 minDistSq,
         in f32 stiff,
         in f32 fric,
+        mut VectorSingle pA,
+        mut b8 aMoved,
         mut b8 outSelfMoved
     );
     public void collideParticlesWithSpatialHash(
-        mut SoftBody ptBody,
         in Aabb3D ptBox,
         in Aabb3D selfBox,
         in f32 minDist,
         in f32 minDistSq,
         in f32 stiff,
         in f32 fric,
+        mut SoftBody ptBody,
         mut b8 outPtMoved,
         mut b8 outSelfMoved
     );
     private void resolveExternalPointTriangle(
         in f32 wp,
-        mut VectorSingle pCur,
-        mut b8 pMoved,
         in VectorSingle pPrev,
         in usize ti,
         in usize triPCnt,
@@ -853,16 +851,18 @@ class SoftBody{
         in f32 stiff,
         in f32 fric,
         in VectorSingle padVec,
+        mut VectorSingle pCur,
+        mut b8 pMoved,
         mut b8 outSelfMoved
     );
     public void resolvePointTriangleAgainst(
-        mut SoftBody ptBody,
         in Aabb3D ptBox,
         in Aabb3D selfBox,
         in f32 minDist,
         in f32 minDistSq,
         in f32 stiff,
         in f32 fric,
+        mut SoftBody ptBody,
         mut b8 outPtMoved,
         mut b8 outSelfMoved
     );
@@ -886,13 +886,13 @@ class SoftBody{
         mut b8 outSelfMoved
     );
     public void resolveEdgeEdgeAgainst(
-        mut SoftBody edgeBody,
         in Aabb3D edgeBox,
         in Aabb3D selfBox,
         in f32 minDist,
         in f32 minDistSq,
         in f32 stiff,
         in f32 fric,
+        mut SoftBody edgeBody,
         mut b8 outEdgeMoved,
         mut b8 outSelfMoved
     );

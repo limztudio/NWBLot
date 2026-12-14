@@ -35,14 +35,14 @@ b8 AvboitPreGraphTaskPayload::record(mut CommandList commandList)const{
 
     if(AvboitPreRecordPolicy().shouldRenderTransparentCsgIntervals(this.hasTransparentRenderers, this.transparentCsgStreamsUploaded)){
         this.avboitSystem.renderAvboitTransparentCsgIntervals(
-            commandList,
-            this.targets,
             this.transparentCsgSnapshot.receiverSurfaceDrawItemsView(),
             this.transparentCsgSnapshot.csgFrameDataView(),
             this.csgResources,
             this.frameBindings,
             this.transparentCsgSnapshot.instanceCount,
             this.transparentCsgSnapshot.materialTypedByteCount,
+            commandList,
+            this.targets,
             this.transparentCsgIntervalsTiming
         );
     }
@@ -81,18 +81,18 @@ GpuTaskTimingMetadata BuildAvboitComputeStageTimingMetadata(in AvboitFrameTarget
 
 
 b8 DeclareAvboitRasterRecordPhase(
-    mut GpuTaskGraph graph,
-    mut GraphicsRuntime graphics,
-    mut RendererMaterialSystem materialSystem,
     in MeshFrameBindingSnapshot frameBindings,
-    mut ObjectGeometryCacheGraph objectGeometry,
     in AvboitRasterRecordInputs inputs,
     in GpuTaskId initialRasterDependency,
     in Span<GpuTaskResourceUse> baseResourceUses,
     in AvboitRasterRecordPhaseDesc phaseDesc,
+    in AvboitRasterRecordStageOutputs stageOutputs,
+    mut GpuTaskGraph graph,
+    mut GraphicsRuntime graphics,
+    mut RendererMaterialSystem materialSystem,
+    mut ObjectGeometryCacheGraph objectGeometry,
     mut AvboitRasterPassTaskPayload rasterPayload,
-    mut AvboitComputeEmulationTaskPayload computeEmulationPayload,
-    in AvboitRasterRecordStageOutputs stageOutputs
+    mut AvboitComputeEmulationTaskPayload computeEmulationPayload
 ){
     const b8 generatedGeometryReused = inputs.upload.reusedGeometryProducer.valid();
     if((generatedGeometryReused || inputs.upload.producesReusableGeometry) && (!inputs.upload.regularComputeEmulationPlanCaptured || inputs.upload.csgComputeEmulationPlanCaptured || inputs.upload.sharedComputeEmulationPlanCaptured))
@@ -105,7 +105,7 @@ b8 DeclareAvboitRasterRecordPhase(
     assert(!hasCsgIntervalReads || (rasterPayload.phasePrepared && rasterPayload.snapshot.captured));
 
     AvboitComputeEmulationOutputs emulationOutputs;
-    if(!PrepareAvboitEmulationOutputs(graph, inputs.upload, phaseDesc, rasterPayload, computeEmulationPayload, inputs.computeEmulationTiming, emulationOutputs))
+    if(!PrepareAvboitEmulationOutputs(inputs.upload, phaseDesc, computeEmulationPayload, graph, rasterPayload, inputs.computeEmulationTiming, emulationOutputs))
         return false;
     const auto computeEmulationOutputSet = emulationOutputs.computeEmulationOutputSet;
     const b8 computeEmulationOutputStatesGraphOwned = emulationOutputs.computeEmulationOutputStatesGraphOwned;
@@ -161,9 +161,9 @@ b8 DeclareAvboitRasterRecordPhase(
     if(streamsUploaded && inputs.upload.declaredUploadTask)
         stageOutputs.streamTask = inputs.upload.uploadTask;
     GpuTaskId rasterDependency = initialRasterDependency;
-    if(streamsUploaded && !objectGeometry.prepare(rasterPayload.snapshot.regular.indexedDrawItems, frameBindings, rasterDependency, resourceUses, GraphicsPrefixTimingTicket(inputs.timingTicket), Optional<in GraphicsPrefixTimingTicket>()))
+    if(streamsUploaded && !objectGeometry.prepare(rasterPayload.snapshot.regular.indexedDrawItems, frameBindings, GraphicsPrefixTimingTicket(inputs.timingTicket), Optional<in GraphicsPrefixTimingTicket>(), rasterDependency, resourceUses))
         return false;
-    if(streamsUploaded && !objectGeometry.prepare(rasterPayload.snapshot.csg.indexedDrawItems, frameBindings, rasterDependency, resourceUses, GraphicsPrefixTimingTicket(inputs.timingTicket), Optional<in GraphicsPrefixTimingTicket>()))
+    if(streamsUploaded && !objectGeometry.prepare(rasterPayload.snapshot.csg.indexedDrawItems, frameBindings, GraphicsPrefixTimingTicket(inputs.timingTicket), Optional<in GraphicsPrefixTimingTicket>(), rasterDependency, resourceUses))
         return false;
 
     GpuTaskSchedulingHint rasterScheduling;
@@ -227,7 +227,7 @@ b8 DeclareAvboitRasterRecordPhase(
         }
         const Shared<AvboitComputeEmulationTaskPayload> emulationShared = emulationSharedResult.value();
         mut Optional<GpuTimingMeasure> emulationTimingRef = computeEmulationPayload.timing;
-        GpuGraphComputePass computeEmulationPass(graph, computeEmulationDesc, graphics, materialSystem.kernelPipelineCache());
+        GpuGraphComputePass computeEmulationPass(computeEmulationDesc, graph, graphics, materialSystem.kernelPipelineCache());
         computeEmulationPass.setTimingTicket(computeEmulationPayload.timingTicket);
         computeEmulationPass.setDiscarded(lambda[mut emulationTimingRef]() -> void{
             DiscardGpuTimingMeasure(emulationTimingRef);
@@ -298,25 +298,25 @@ b8 DeclareAvboitRasterRecordPhase(
                 sharedPhase = SharedComputeEmulationPhase::Raster;
             Expected<GpuTaskId> sharedTaskResult = MakeUnexpected(Failure());
             if(!isRasterPhase){
-                GpuGraphComputePass sharedComputePass(graph, desc, graphics, materialSystem.kernelPipelineCache());
+                GpuGraphComputePass sharedComputePass(desc, graph, graphics, materialSystem.kernelPipelineCache());
                 sharedComputePass.setTimingTicket(inputs.timingTicket);
                 sharedComputePass.setDiscarded(lambda[mut sharedTimingRef]() -> void{
                     DiscardGpuTimingMeasure(sharedTimingRef);
                 });
                 sharedTaskResult = sharedComputePass.submitBatch(
                     lambda[mut gfxRef, mut materialSystemRef, in targetsRef, mut sharedTimingRef, in sharedPass, in frameBindings, in sharedInstanceCount, in sharedMaterialTypedByteCount, in streamsUploaded, in sharedPlan, in drawIndex, in beginTiming, in finishTiming, in sharedPhase](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
-                        return AvboitSharedComputeEmulation().record(gfxRef, materialSystemRef, targetsRef, sharedTimingRef, sharedPass, frameBindings, sharedInstanceCount, sharedMaterialTypedByteCount, streamsUploaded, sharedPlan, drawIndex, beginTiming, finishTiming, sharedPhase, cmdCtx.commandList());
+                        return AvboitSharedComputeEmulation().record(targetsRef, sharedPass, frameBindings, sharedInstanceCount, sharedMaterialTypedByteCount, streamsUploaded, sharedPlan, drawIndex, beginTiming, finishTiming, sharedPhase, gfxRef, materialSystemRef, sharedTimingRef, cmdCtx.commandList());
                     });
             }
             else{
-                GpuGraphGraphicsPass sharedGraphicsPass(graph, desc, graphics, materialSystem.graphicsPipelineCache());
+                GpuGraphGraphicsPass sharedGraphicsPass(desc, graph, graphics, materialSystem.graphicsPipelineCache());
                 sharedGraphicsPass.setTimingTicket(inputs.timingTicket);
                 sharedGraphicsPass.setDiscarded(lambda[mut sharedTimingRef]() -> void{
                     DiscardGpuTimingMeasure(sharedTimingRef);
                 });
                 sharedTaskResult = sharedGraphicsPass.submitBatch(
                     lambda[mut gfxRef, mut materialSystemRef, in targetsRef, mut sharedTimingRef, in sharedPass, in frameBindings, in sharedInstanceCount, in sharedMaterialTypedByteCount, in streamsUploaded, in sharedPlan, in drawIndex, in beginTiming, in finishTiming, in sharedPhase](mut GpuGraphicsCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
-                        return AvboitSharedComputeEmulation().record(gfxRef, materialSystemRef, targetsRef, sharedTimingRef, sharedPass, frameBindings, sharedInstanceCount, sharedMaterialTypedByteCount, streamsUploaded, sharedPlan, drawIndex, beginTiming, finishTiming, sharedPhase, cmdCtx.commandList());
+                        return AvboitSharedComputeEmulation().record(targetsRef, sharedPass, frameBindings, sharedInstanceCount, sharedMaterialTypedByteCount, streamsUploaded, sharedPlan, drawIndex, beginTiming, finishTiming, sharedPhase, gfxRef, materialSystemRef, sharedTimingRef, cmdCtx.commandList());
                     });
             }
             if(!sharedTaskResult.has_value()){
@@ -353,7 +353,7 @@ b8 DeclareAvboitRasterRecordPhase(
         return false;
     }
     const Shared<AvboitRasterPassTaskPayload> rasterShared = rasterSharedResult.value();
-    GpuGraphGraphicsPass rasterPass(graph, rasterDesc, graphics, materialSystem.graphicsPipelineCache());
+    GpuGraphGraphicsPass rasterPass(rasterDesc, graph, graphics, materialSystem.graphicsPipelineCache());
     rasterPass.addRequiredCapabilities(GpuQueueCapability::Compute);
     rasterPass.setTimingTicket(rasterPayload.timingTicket);
     if(rasterPayload.computeEmulationTiming.has_value()){
@@ -376,13 +376,13 @@ b8 DeclareAvboitRasterRecordPhase(
 }
 
 b8 DeclareAvboitOccupancyRecord(
+    in MeshFrameBindingSnapshot frameBindings,
+    in AvboitRasterRecordInputs inputs,
     mut GpuTaskGraph graph,
     mut GraphicsRuntime graphics,
     mut RendererMaterialSystem materialSystem,
     mut RendererAvboitSystem avboitSystem,
-    in MeshFrameBindingSnapshot frameBindings,
     mut ObjectGeometryCacheGraph objectGeometry,
-    in AvboitRasterRecordInputs inputs,
     mut AvboitRasterPassTaskPayload occupancyPayload,
     mut AvboitComputeEmulationTaskPayload computeEmulationPayload
 ){
@@ -417,29 +417,29 @@ b8 DeclareAvboitOccupancyRecord(
     phaseDesc.resourceBaseCapacity = s_AvboitOccupancyResourceBaseCount;
     mut RendererAvboitTaskGraphStageState stage = avboitSystem.taskGraphStage();
     return DeclareAvboitRasterRecordPhase(
-        graph,
-        graphics,
-        materialSystem,
         frameBindings,
-        objectGeometry,
         inputs,
         inputs.predecessor,
         baseResourceUses,
         phaseDesc,
-        occupancyPayload,
-        computeEmulationPayload,
         AvboitRasterRecordStageOutputs(stage.m_occupancyReusedGeometryProducer, stage.m_occupancyStreamTask, stage.m_occupancyComputeEmulationTask, stage.m_occupancySharedComputeEmulationTasks,
-            stage.m_occupancySharedComputeEmulationTaskCount, stage.m_occupancyTask));
+            stage.m_occupancySharedComputeEmulationTaskCount, stage.m_occupancyTask),
+        graph,
+        graphics,
+        materialSystem,
+        objectGeometry,
+        occupancyPayload,
+        computeEmulationPayload);
 }
 
 b8 DeclareAvboitExtinctionRecord(
+    in MeshFrameBindingSnapshot frameBindings,
+    in AvboitRasterRecordInputs inputs,
     mut GpuTaskGraph graph,
     mut GraphicsRuntime graphics,
     mut RendererMaterialSystem materialSystem,
     mut RendererAvboitSystem avboitSystem,
-    in MeshFrameBindingSnapshot frameBindings,
     mut ObjectGeometryCacheGraph objectGeometry,
-    in AvboitRasterRecordInputs inputs,
     mut AvboitRasterPassTaskPayload extinctionPayload,
     mut AvboitComputeEmulationTaskPayload computeEmulationPayload
 ){
@@ -477,29 +477,29 @@ b8 DeclareAvboitExtinctionRecord(
     phaseDesc.resourceBaseCapacity = s_AvboitResourceBaseCount;
     mut RendererAvboitTaskGraphStageState stage = avboitSystem.taskGraphStage();
     return DeclareAvboitRasterRecordPhase(
-        graph,
-        graphics,
-        materialSystem,
         frameBindings,
-        objectGeometry,
         inputs,
         inputs.upload.uploadTask,
         baseResourceUses,
         phaseDesc,
-        extinctionPayload,
-        computeEmulationPayload,
         AvboitRasterRecordStageOutputs(stage.m_extinctionReusedGeometryProducer, stage.m_extinctionStreamTask, stage.m_extinctionComputeEmulationTask, stage.m_extinctionSharedComputeEmulationTasks,
-            stage.m_extinctionSharedComputeEmulationTaskCount, stage.m_extinctionTask));
+            stage.m_extinctionSharedComputeEmulationTaskCount, stage.m_extinctionTask),
+        graph,
+        graphics,
+        materialSystem,
+        objectGeometry,
+        extinctionPayload,
+        computeEmulationPayload);
 }
 
 b8 DeclareAvboitAccumulationRecord(
+    in MeshFrameBindingSnapshot frameBindings,
+    in AvboitRasterRecordInputs inputs,
     mut GpuTaskGraph graph,
     mut GraphicsRuntime graphics,
     mut RendererMaterialSystem materialSystem,
     mut RendererAvboitSystem avboitSystem,
-    in MeshFrameBindingSnapshot frameBindings,
     mut ObjectGeometryCacheGraph objectGeometry,
-    in AvboitRasterRecordInputs inputs,
     mut AvboitRasterPassTaskPayload accumulationPayload,
     mut AvboitComputeEmulationTaskPayload computeEmulationPayload
 ){
@@ -540,19 +540,19 @@ b8 DeclareAvboitAccumulationRecord(
     phaseDesc.resourceBaseCapacity = s_AvboitResourceBaseCount;
     mut RendererAvboitTaskGraphStageState stage = avboitSystem.taskGraphStage();
     if(!DeclareAvboitRasterRecordPhase(
-        graph,
-        graphics,
-        materialSystem,
         frameBindings,
-        objectGeometry,
         inputs,
         inputs.upload.uploadTask,
         baseResourceUses,
         phaseDesc,
-        accumulationPayload,
-        computeEmulationPayload,
         AvboitRasterRecordStageOutputs(stage.m_accumulationReusedGeometryProducer, stage.m_accumulationStreamTask, stage.m_accumulationComputeEmulationTask, stage.m_accumulationSharedComputeEmulationTasks,
-            stage.m_accumulationSharedComputeEmulationTaskCount, stage.m_accumulationTask)))
+            stage.m_accumulationSharedComputeEmulationTaskCount, stage.m_accumulationTask),
+        graph,
+        graphics,
+        materialSystem,
+        objectGeometry,
+        accumulationPayload,
+        computeEmulationPayload))
         return false;
 
     const Array<GpuTaskResourceUse, 5u> accumulationFinalizeResourceUses(
@@ -591,21 +591,21 @@ b8 DeclareAvboitAccumulationRecord(
 
 
 Expected<GpuTaskId> DeclareAvboitComputeEffectTask(
-    mut GpuTaskGraph graph,
     in GpuTaskDesc desc,
+    in GpuTimingScopeDefinition scope,
+    in b8 integration,
+    mut GpuTaskGraph graph,
     mut RendererAvboitSystem avboitSystem,
     mut AvboitFrameTargets targets,
     mut GpuTimingSubmissionTicket ticket,
-    mut RendererTaskTimingFeedback feedback,
-    in GpuTimingScopeDefinition scope,
-    in b8 integration
+    mut RendererTaskTimingFeedback feedback
 ){
     const SharedPool samplePool = SharedPool();
     const auto sampleResult = samplePool.make<GpuTimingRecordedSample>();
     if(!sampleResult.has_value())
         return MakeUnexpected(Failure());
     const Shared<GpuTimingRecordedSample> sample = sampleResult.value();
-    GpuGraphComputePass effectPass(graph, desc, avboitSystem.graphics(), avboitSystem.kernelPipelineCache());
+    GpuGraphComputePass effectPass(desc, graph, avboitSystem.graphics(), avboitSystem.kernelPipelineCache());
     effectPass.setTimingTicket(ticket);
     mut RendererTaskTimingFeedback feedbackRef = feedback;
     effectPass.setAccepted(
@@ -633,9 +633,9 @@ Expected<GpuTaskId> DeclareAvboitComputeEffectTask(
             sample.deref().record(attribution);
             b8 timingRecorded = false;
             if(integration)
-                avboitSystemRef.dispatchAvboitIntegration(cmdContext.commandList(), targetsRef, attribution, timingRecorded);
+                avboitSystemRef.dispatchAvboitIntegration(attribution, cmdContext.commandList(), targetsRef, timingRecorded);
             else
-                avboitSystemRef.dispatchAvboitDepthWarp(cmdContext.commandList(), targetsRef, attribution, timingRecorded);
+                avboitSystemRef.dispatchAvboitDepthWarp(attribution, cmdContext.commandList(), targetsRef, timingRecorded);
             if(!timingRecorded){
                 feedbackRef.discardRecording(attribution);
                 sample.deref().record(s_NoGpuTimingSampleAttribution);
@@ -664,7 +664,7 @@ Expected<AvboitDepthWarpStageResult> AvboitComputeEffectChainBuilder::declareDep
     desc.setIdentity(Name(s_AvboitDepthWarpName)).setMarkerLabel(s_AvboitDepthWarpLabel)
         .setScheduling(BuildAvboitComputeEffectSchedulingHint()).setTiming(BuildAvboitComputeStageTimingMetadata(inputs.targets))
         .setDependency(inputs.occupancyTask).setResourceUses(uses);
-    const auto task = DeclareAvboitComputeEffectTask(this.m_graph, desc, this.m_avboitSystem, inputs.targets, inputs.depthWarpTimingTicket, inputs.timingFeedback, s_TimingScopeAvboitDepthWarp, false);
+    const auto task = DeclareAvboitComputeEffectTask(desc, s_TimingScopeAvboitDepthWarp, false, this.m_graph, this.m_avboitSystem, inputs.targets, inputs.depthWarpTimingTicket, inputs.timingFeedback);
     if(!task.has_value()){
         this.m_avboitSystem.taskGraphStage().m_depthWarpTask = GpuTaskId();
         warning("RendererSystem: could not declare deferred AVBOIT depth-warp graph task");
@@ -687,7 +687,7 @@ b8 AvboitComputeEffectChainBuilder::declareIntegration(mut AvboitIntegrationStag
     desc.setIdentity(Name(s_RenderIdentityRenderAvboitIntegration)).setMarkerLabel(s_AvboitIntegrationLabel)
         .setScheduling(BuildAvboitComputeEffectSchedulingHint()).setTiming(BuildAvboitComputeStageTimingMetadata(inputs.targets))
         .setDependency(inputs.extinctionTask).setResourceUses(uses);
-    const auto task = DeclareAvboitComputeEffectTask(this.m_graph, desc, this.m_avboitSystem, inputs.targets, inputs.integrationTimingTicket, inputs.timingFeedback, s_TimingScopeAvboitIntegration, true);
+    const auto task = DeclareAvboitComputeEffectTask(desc, s_TimingScopeAvboitIntegration, true, this.m_graph, this.m_avboitSystem, inputs.targets, inputs.integrationTimingTicket, inputs.timingFeedback);
     if(!task.has_value()){
         this.m_avboitSystem.taskGraphStage().m_integrationTask = GpuTaskId();
         warning("RendererSystem: could not declare deferred AVBOIT integration graph task");

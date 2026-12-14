@@ -105,10 +105,7 @@ class AvboitRasterPassTaskPayload{
 
 class AvboitSharedComputeEmulation{
     public b8 record(
-        mut GraphicsRuntime graphics,
-        mut RendererMaterialSystem materialSystem,
         in DeferredFrameTargets targets,
-        mut Optional<GpuTimingMeasure> timing,
         in MaterialPipelinePass pass,
         in MeshFrameBindingSnapshot frameBindings,
         in usize instanceCount,
@@ -119,6 +116,9 @@ class AvboitSharedComputeEmulation{
         in b8 beginTiming,
         in b8 finishTiming,
         in SharedComputeEmulationPhase phase,
+        mut GraphicsRuntime graphics,
+        mut RendererMaterialSystem materialSystem,
+        mut Optional<GpuTimingMeasure> timing,
         mut CommandList commands
     )const;
 }

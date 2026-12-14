@@ -486,17 +486,17 @@ b8 NwbPhysicsSubsysFluidCoarseMayOverlap(
 }
 
 void NwbPhysicsSubsysCommitResidentForceTorque(
+    in u32 maxEvents,
+    in u32 tid,
+    in VectorSingle addForce,
+    in VectorSingle addTorque,
     mut GpuBuffer<GpuPhysicsBodySim> bodySims,
     mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
     mut GpuRWRawBuffer prepCounters,
     mut GpuBuffer<GpuPhysicsEvent> events,
-    in u32 maxEvents,
-    in u32 tid,
     mut GpuPhysicsBodySim sim,
     mut GpuPhysicsBodyState st,
-    mut u32 bFlags,
-    in VectorSingle addForce,
-    in VectorSingle addTorque
+    mut u32 bFlags
 ){
     if(Any(addForce != VectorSingle(0.0f)) || Any(addTorque != VectorSingle(0.0f))){
         const VectorSingle simForceLinDamp = sim.forceLinearDamping;

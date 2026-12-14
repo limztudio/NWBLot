@@ -554,12 +554,12 @@ void BuildRagdollWorldTargetPose(
 void WriteBackEcsRagdollRootPoses(
     in PhysicsWorld physicsWorld,
     in EcsScopedEntityNames scopedNames,
-    mut HashMap<EntityID, EcsTrackedRagdoll> activeRagdolls,
     in Vector<EcsBodyTransformSnapshot> bodyTransformSnapshots,
     in Vector<u32> bodyTransformSnapshotMeta,
     in b8 interpolateTransforms,
     in f32 interpolationAlpha,
     in b8 hasAnyPhysicsParents,
+    mut HashMap<EntityID, EcsTrackedRagdoll> activeRagdolls,
     mut World world,
     mut EcsPhysicsSyncScratch scratch
 ){

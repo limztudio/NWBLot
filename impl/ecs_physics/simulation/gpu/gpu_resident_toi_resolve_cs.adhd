@@ -25,9 +25,9 @@ class ResidentToiReducePipeline{
         in u32 maxEvents,
         in GpuBuffer<GpuPhysicsBodyOut> bodyOuts,
         in GpuBuffer<GpuPhysicsNarrowphaseManifold> toiManifolds,
-        mut GpuBuffer<GpuPhysicsBulletToiMeta> bulletMetas,
         in GpuBuffer<GpuPhysicsShapeMaterial> shapeMats,
         in GpuBuffer<GpuPhysicsShapeProxy> shapes,
+        mut GpuBuffer<GpuPhysicsBulletToiMeta> bulletMetas,
         mut GpuRWRawBuffer prepCounters,
         mut GpuBuffer<GpuPhysicsEvent> events,
         mut GpuRWRawBuffer toiCounters
@@ -197,22 +197,22 @@ class ResidentToiReducePipeline{
 
 [gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
 void ResidentToiApplyKernel(
-    mut GpuBuffer<GpuPhysicsBodySim> bodySims,
-    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
-    mut GpuBuffer<GpuPhysicsBodyOut> bodyOuts,
     in GpuBuffer<GpuPhysicsNarrowphaseManifold> toiManifolds,
     in GpuBuffer<GpuPhysicsBulletToiMeta> bulletMetas,
     in GpuBuffer<GpuPhysicsShapeMaterial> shapeMats,
     in GpuBuffer<GpuPhysicsShapeProxy> shapes,
-    mut GpuRWRawBuffer prepCounters,
-    mut GpuBuffer<GpuPhysicsEvent> events,
     in GpuBuffer<f32x4> prevPoses,
     in u32 bulletBaseOffset,
     in u32 residentBodyCount,
     in u32 maxEvents,
     in f32 deltaTime,
     in f32 restitutionThreshold,
-    in f32 hitEventThreshold
+    in f32 hitEventThreshold,
+    mut GpuBuffer<GpuPhysicsBodySim> bodySims,
+    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
+    mut GpuBuffer<GpuPhysicsBodyOut> bodyOuts,
+    mut GpuRWRawBuffer prepCounters,
+    mut GpuBuffer<GpuPhysicsEvent> events
 ){
     const u32 tid = GpuIndex();
     f32 restThresh = s_RestitutionThreshold;
@@ -228,20 +228,20 @@ void ResidentToiApplyKernel(
         meta.defaultShapeId,
         meta.winManifoldIndex,
         meta.toiFraction,
-        bodySims,
-        bodyStates,
-        bodyOuts,
         toiManifolds,
         shapeMats,
         shapes,
-        prepCounters,
-        events,
         prevPoses,
         maxEvents,
         hitEventThreshold,
         restThresh,
         deltaTime,
-        residentBodyCount
+        residentBodyCount,
+        bodySims,
+        bodyStates,
+        bodyOuts,
+        prepCounters,
+        events
     );
 }
 
@@ -250,9 +250,9 @@ b8 NwbPhysicsResToiDynClearItem(
     in GpuBuffer<GpuPhysicsNarrowphaseManifold> toiManifolds,
     in GpuBuffer<GpuPhysicsShapeProxy> shapes,
     in GpuBuffer<GpuPhysicsShapeMaterial> shapeMats,
-    mut GpuBuffer<u32> claims,
     in u32 metaIdx,
-    in u32 residentBodyCount
+    in u32 residentBodyCount,
+    mut GpuBuffer<u32> claims
 ){
     const GpuPhysicsBulletToiMeta meta = bulletMetas[metaIdx];
     if(meta.winManifoldIndex == s_NullIndex || (meta.flags & s_GpuToiMetaFlagDynamicPair) == 0u)
@@ -272,9 +272,9 @@ void NwbPhysicsResToiDynClaimItem(
     in GpuBuffer<GpuPhysicsNarrowphaseManifold> toiManifolds,
     in GpuBuffer<GpuPhysicsShapeProxy> shapes,
     in GpuBuffer<GpuPhysicsShapeMaterial> shapeMats,
-    mut GpuBuffer<u32> claims,
     in u32 metaIdx,
-    in u32 residentBodyCount
+    in u32 residentBodyCount,
+    mut GpuBuffer<u32> claims
 ){
     const GpuPhysicsBulletToiMeta meta = bulletMetas[metaIdx];
     if(meta.winManifoldIndex == s_NullIndex || (meta.flags & s_GpuToiMetaFlagDynamicPair) == 0u)
@@ -295,17 +295,17 @@ b8 NwbPhysicsResToiDynApplyItem(
     in f32 deltaTime,
     in f32 restThresh,
     in f32 hitEventThreshold,
+    in GpuBuffer<GpuPhysicsNarrowphaseManifold> toiManifolds,
+    in GpuBuffer<GpuPhysicsShapeMaterial> shapeMats,
+    in GpuBuffer<GpuPhysicsShapeProxy> shapes,
+    in GpuBuffer<u32> claims,
+    in GpuBuffer<f32x4> prevPoses,
     mut GpuBuffer<GpuPhysicsBodySim> bodySims,
     mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
     mut GpuBuffer<GpuPhysicsBodyOut> bodyOuts,
-    in GpuBuffer<GpuPhysicsNarrowphaseManifold> toiManifolds,
     mut GpuBuffer<GpuPhysicsBulletToiMeta> bulletMetas,
-    in GpuBuffer<GpuPhysicsShapeMaterial> shapeMats,
-    in GpuBuffer<GpuPhysicsShapeProxy> shapes,
     mut GpuRWRawBuffer prepCounters,
-    mut GpuBuffer<GpuPhysicsEvent> events,
-    in GpuBuffer<u32> claims,
-    in GpuBuffer<f32x4> prevPoses
+    mut GpuBuffer<GpuPhysicsEvent> events
 ){
     const GpuPhysicsBulletToiMeta meta = bulletMetas[metaIdx];
     if(meta.winManifoldIndex == s_NullIndex || (meta.flags & s_GpuToiMetaFlagDynamicPair) == 0u)
@@ -322,20 +322,20 @@ b8 NwbPhysicsResToiDynApplyItem(
         meta.defaultShapeId,
         meta.winManifoldIndex,
         meta.toiFraction,
-        bodySims,
-        bodyStates,
-        bodyOuts,
         toiManifolds,
         shapeMats,
         shapes,
-        prepCounters,
-        events,
         prevPoses,
         maxEvents,
         hitEventThreshold,
         restThresh,
         deltaTime,
-        residentBodyCount
+        residentBodyCount,
+        bodySims,
+        bodyStates,
+        bodyOuts,
+        prepCounters,
+        events
     );
     GpuPhysicsBulletToiMeta clearedMeta = meta;
     clearedMeta.winManifoldIndex = s_NullIndex;
@@ -349,15 +349,15 @@ void ResidentToiDynClearKernel(
     in GpuBuffer<GpuPhysicsBulletToiMeta> bulletMetas,
     in GpuBuffer<GpuPhysicsShapeMaterial> shapeMats,
     in GpuBuffer<GpuPhysicsShapeProxy> shapes,
-    out GpuBuffer<u32> claims,
     in GpuBuffer<GpuPhysicsToiCounters> toiCounters,
     in u32 bulletBaseOffset,
-    in u32 residentBodyCount
+    in u32 residentBodyCount,
+    out GpuBuffer<u32> claims
 ){
     const u32 tid = GpuIndex();
     if(toiCounters.valid() && toiCounters[0u].dynamicBulletCount == 0u)
         return;
-    NwbPhysicsResToiDynClearItem(bulletMetas, toiManifolds, shapes, shapeMats, claims, bulletBaseOffset + tid, residentBodyCount);
+    NwbPhysicsResToiDynClearItem(bulletMetas, toiManifolds, shapes, shapeMats, bulletBaseOffset + tid, residentBodyCount, claims);
 }
 
 [gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
@@ -366,37 +366,37 @@ void ResidentToiDynClaimKernel(
     in GpuBuffer<GpuPhysicsBulletToiMeta> bulletMetas,
     in GpuBuffer<GpuPhysicsShapeMaterial> shapeMats,
     in GpuBuffer<GpuPhysicsShapeProxy> shapes,
-    mut GpuBuffer<u32> claims,
     in GpuBuffer<GpuPhysicsToiCounters> toiCounters,
     in u32 bulletBaseOffset,
-    in u32 residentBodyCount
+    in u32 residentBodyCount,
+    mut GpuBuffer<u32> claims
 ){
     const u32 tid = GpuIndex();
     if(toiCounters.valid() && toiCounters[0u].dynamicBulletCount == 0u)
         return;
-    NwbPhysicsResToiDynClaimItem(tid, bulletMetas, toiManifolds, shapes, shapeMats, claims, bulletBaseOffset + tid, residentBodyCount);
+    NwbPhysicsResToiDynClaimItem(tid, bulletMetas, toiManifolds, shapes, shapeMats, bulletBaseOffset + tid, residentBodyCount, claims);
 }
 
 [gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
 void ResidentToiDynApplyKernel(
-    mut GpuBuffer<GpuPhysicsBodySim> bodySims,
-    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
-    mut GpuBuffer<GpuPhysicsBodyOut> bodyOuts,
     in GpuBuffer<GpuPhysicsNarrowphaseManifold> toiManifolds,
-    mut GpuBuffer<GpuPhysicsBulletToiMeta> bulletMetas,
     in GpuBuffer<GpuPhysicsShapeMaterial> shapeMats,
     in GpuBuffer<GpuPhysicsShapeProxy> shapes,
-    mut GpuRWRawBuffer prepCounters,
-    mut GpuBuffer<GpuPhysicsEvent> events,
     in GpuBuffer<u32> claims,
-    mut GpuRWRawBuffer toiCounters,
     in GpuBuffer<f32x4> prevPoses,
     in u32 bulletBaseOffset,
     in u32 residentBodyCount,
     in u32 maxEvents,
     in f32 deltaTime,
     in f32 restitutionThreshold,
-    in f32 hitEventThreshold
+    in f32 hitEventThreshold,
+    mut GpuBuffer<GpuPhysicsBodySim> bodySims,
+    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
+    mut GpuBuffer<GpuPhysicsBodyOut> bodyOuts,
+    mut GpuBuffer<GpuPhysicsBulletToiMeta> bulletMetas,
+    mut GpuRWRawBuffer prepCounters,
+    mut GpuBuffer<GpuPhysicsEvent> events,
+    mut GpuRWRawBuffer toiCounters
 ){
     const u32 tid = GpuIndex();
     if(toiCounters.valid() && toiCounters.loadU32(s_GpuToiCounterDynamicBulletCountOff) == 0u)
@@ -412,17 +412,17 @@ void ResidentToiDynApplyKernel(
         deltaTime,
         restThresh,
         hitEventThreshold,
+        toiManifolds,
+        shapeMats,
+        shapes,
+        claims,
+        prevPoses,
         bodySims,
         bodyStates,
         bodyOuts,
-        toiManifolds,
         bulletMetas,
-        shapeMats,
-        shapes,
         prepCounters,
-        events,
-        claims,
-        prevPoses
+        events
     ))
         return;
     if(toiCounters.valid())
@@ -440,18 +440,18 @@ class ResidentToiDynWorkgroupPipeline{
         in f32 deltaTime,
         in f32 restitutionThreshold,
         in f32 hitEventThreshold,
+        in GpuBuffer<GpuPhysicsNarrowphaseManifold> toiManifolds,
+        in GpuBuffer<GpuPhysicsShapeMaterial> shapeMats,
+        in GpuBuffer<GpuPhysicsShapeProxy> shapes,
+        in GpuBuffer<GpuPhysicsToiCounters> toiCounters,
+        in GpuBuffer<f32x4> prevPoses,
         mut GpuBuffer<GpuPhysicsBodySim> bodySims,
         mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
         mut GpuBuffer<GpuPhysicsBodyOut> bodyOuts,
-        in GpuBuffer<GpuPhysicsNarrowphaseManifold> toiManifolds,
         mut GpuBuffer<GpuPhysicsBulletToiMeta> bulletMetas,
-        in GpuBuffer<GpuPhysicsShapeMaterial> shapeMats,
-        in GpuBuffer<GpuPhysicsShapeProxy> shapes,
         mut GpuRWRawBuffer prepCounters,
         mut GpuBuffer<GpuPhysicsEvent> events,
-        mut GpuBuffer<u32> claims,
-        in GpuBuffer<GpuPhysicsToiCounters> toiCounters,
-        in GpuBuffer<f32x4> prevPoses
+        mut GpuBuffer<u32> claims
     ){
         const u32x3u groupID = GpuGroupId3();
         const u32x3u groupThreadID = GpuLocalIndex3();
@@ -475,7 +475,7 @@ class ResidentToiDynWorkgroupPipeline{
             GroupMemoryBarrierWithGroupSync();
 
             for(u32 bi = localTid; bi < bulletCount; bi += s_GpuWorkgroupSize){
-                if(NwbPhysicsResToiDynClearItem(bulletMetas, toiManifolds, shapes, shapeMats, claims, bulletBaseOffset + bi, residentBodyCount))
+                if(NwbPhysicsResToiDynClearItem(bulletMetas, toiManifolds, shapes, shapeMats, bulletBaseOffset + bi, residentBodyCount, claims))
                     InterlockedOr(s_DynToiAnyActive, 1u);
             }
             AllMemoryBarrierWithGroupSync();
@@ -483,7 +483,7 @@ class ResidentToiDynWorkgroupPipeline{
                 break;
 
             for(u32 bi = localTid; bi < bulletCount; bi += s_GpuWorkgroupSize)
-                NwbPhysicsResToiDynClaimItem(bi, bulletMetas, toiManifolds, shapes, shapeMats, claims, bulletBaseOffset + bi, residentBodyCount);
+                NwbPhysicsResToiDynClaimItem(bi, bulletMetas, toiManifolds, shapes, shapeMats, bulletBaseOffset + bi, residentBodyCount, claims);
             AllMemoryBarrierWithGroupSync();
 
             for(u32 bi = localTid; bi < bulletCount; bi += s_GpuWorkgroupSize){
@@ -495,17 +495,17 @@ class ResidentToiDynWorkgroupPipeline{
                     deltaTime,
                     restThresh,
                     hitEventThreshold,
+                    toiManifolds,
+                    shapeMats,
+                    shapes,
+                    claims,
+                    prevPoses,
                     bodySims,
                     bodyStates,
                     bodyOuts,
-                    toiManifolds,
                     bulletMetas,
-                    shapeMats,
-                    shapes,
                     prepCounters,
-                    events,
-                    claims,
-                    prevPoses
+                    events
                 );
             }
             AllMemoryBarrierWithGroupSync();

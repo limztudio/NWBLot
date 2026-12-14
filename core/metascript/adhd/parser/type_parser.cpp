@@ -405,7 +405,7 @@ b8 TypeParser::parseTypeArgList(MVector<TypeArg>& outArgs){
     return expectClosingAngle();
 }
 
-b8 TypeParser::parseParamList(MVector<ParamDecl>& outParams, const b8 allowAuto, const b8 isExtern, usize* outMinArgCount, b8* outHasDefaultArgs, b8* outIsVariadic){
+b8 TypeParser::parseParamList(MVector<ParamDecl>& outParams, usize* outMinArgCount, b8* outHasDefaultArgs, b8* outIsVariadic, const b8 allowAuto, const b8 isExtern){
     if(!m_cursor.expect(TokenType::LeftParen, "expected '(' for parameter list"))
         return false;
 

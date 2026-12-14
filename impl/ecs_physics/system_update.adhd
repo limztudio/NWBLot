@@ -32,9 +32,9 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, in 
         }
     }
     ResolvePhysicsConfigSettings(
+        this.m_assetManager,
         world,
         this.m_physicsWorld,
-        this.m_assetManager,
         this.m_collisionLayerMatrix,
         this.m_syncScratch,
         fixedDt,
@@ -90,10 +90,10 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, in 
         this.m_assetManager,
         this.m_scopedNames,
         hasAnyPhysicsParents,
+        this.m_entityRecords,
         this.m_assetCache,
         world,
         this.m_physicsWorld,
-        this.m_entityRecords,
         this.m_syncScratch
     );
     this.m_hasAnyPhysicsParents = hasAnyPhysicsParents;
@@ -314,16 +314,11 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, in 
 
         const b8 writeBackCharacters = isFinalStep && !interpolateTransforms;
         if(!StepEcsPhysicsSubsystemBridges(
-            world,
-            this.m_physicsWorld,
             this.m_entityRecords,
             this.m_scopedNames,
             this.m_collisionLayerMatrix,
             collisionLayerMatrixDirty,
             this.m_assetManager,
-            this.m_bodyIndexToEntity,
-            this.m_shapeIndexToEntity,
-            this.m_jointIndexToEntity,
             fixedDt,
             useCollectedEnv,
             gpuResidentNoReadbackActive,
@@ -332,6 +327,11 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, in 
             hasAnyPhysicsParents,
             isFinalStep,
             wantSoftBodyImpactEvents,
+            world,
+            this.m_physicsWorld,
+            this.m_bodyIndexToEntity,
+            this.m_shapeIndexToEntity,
+            this.m_jointIndexToEntity,
             this.m_environmentScratch,
             this.m_activeRagdolls,
             this.m_activeFractures,

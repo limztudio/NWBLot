@@ -437,10 +437,10 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
                 sceneShadingHandle,
                 lightListHandle,
                 materialContextSlotsHandle,
+                this.m_rayTracingState.sceneBvh.m_tlasHeapHandle.handle,
                 poolHandle,
                 guidePoolHandle,
-                counterHandle,
-                this.m_rayTracingState.sceneBvh.m_tlasHeapHandle.handle
+                counterHandle
             );
             if(dispatched && !this.m_rayTracingState.surfelGi.m_surfelHwTraceDispatchLogged){
                 [essential]

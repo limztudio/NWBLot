@@ -47,7 +47,7 @@ public:
         : m_workspace(workspace), manifest(workspace.arena), m_source(workspace.arena), m_builtEntries(workspace.arena){}
 
     [[nodiscard]] b8 reserve(const u64 count){ return Core::Assets::AssetsVolumeCookDetail::ReserveAssetVolumePackManifest(count, manifest); }
-    [[nodiscard]] b8 append(const Name path, const Span<const u8> bytes){ return Core::Assets::AssetsVolumeCookDetail::AppendPayloadBytesToManifest(path, bytes, manifest); }
+    [[nodiscard]] b8 append(const Name path, const Span<const u8> bytes){ return Core::Assets::AssetsVolumeCookDetail::AppendPayloadBytesToManifest(manifest, path, bytes); }
     template<typename A>
     [[nodiscard]] Expected<usize> readBuiltAsset(const ::Path<A>& file){
         const auto payloads = Core::Assets::BuiltAssetDetail::ReadBuiltAsset(Path(m_workspace.arena, file), m_source, m_workspace.scratch);
@@ -87,7 +87,7 @@ public:
     [[nodiscard]] b8 registerEntryTypes(){ return Core::Assets::RegisterAutoCollectedCookEntryTypes(m_parsed.entryRegistry, m_workspace.scratch); }
     [[nodiscard]] b8 parse(Core::CpuTaskScheduler& scheduler){
         const b8 allowEmptyMetadata = !m_catalog.paths.shaderSources.empty();
-        return Core::Assets::ParseAssetMetadata(m_catalog.files, m_catalog.paths.cacheDirectory, m_workspace.arena, scheduler, m_workspace.scratch, m_parsed, allowEmptyMetadata);
+        return Core::Assets::ParseAssetMetadata(m_workspace.arena, scheduler, m_workspace.scratch, m_parsed, m_catalog.files, m_catalog.paths.cacheDirectory, allowEmptyMetadata);
     }
     void setConfiguration(const AStringView value){ m_configuration.assign(value); }
     void setEmitShaderDebugInfo(const b8 enabled){ m_context.emitShaderDebugInfo = enabled; }

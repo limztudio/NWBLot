@@ -141,8 +141,8 @@ Expected<CanonicalizeMeshStreamsResult> CanonicalizeMeshStreams(
     in Span<Vec4> colors,
     in Span<MeshSkinInfluence> skin,
     in usize indexCount,
-    mut Span<SourceVertexRef> inOutVertexRefs,
-    in PositionSkinRemap positionSkin
+    in PositionSkinRemap positionSkin,
+    mut Span<SourceVertexRef> inOutVertexRefs
 ){
     const b8 preserveIndices = positionSkin == PositionSkinRemap::PreserveIndices;
     if(preserveIndices && !ValidateSkinnedMeshCanonicalizeCounts(positions.size(), skin.size()))

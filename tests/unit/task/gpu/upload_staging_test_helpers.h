@@ -493,7 +493,7 @@ struct PendingUpload final{
     if(!verifyCmd)
         return false;
     (*verifyCmd)->open();
-    (*verifyCmd)->copyBuffer(**rbBuf1, 0u, **dstBuf1, 0u, 64u);
+    (*verifyCmd)->copyBuffer(**rbBuf1, **dstBuf1, 0u, 0u, 64u);
     (*verifyCmd)->close();
     Core::CommandList* const verifyPtr = verifyCmd->get();
     if(!device->executeCommandLists(&verifyPtr, 1u, gfxQueue, Core::QueueSubmissionDesc{}) || !device->waitForIdle())

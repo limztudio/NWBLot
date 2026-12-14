@@ -18,13 +18,13 @@ NWB_VULKAN_BEGIN
 
 
 b8 CommandList::validateTopLevelAccelStructBuildPrefix(
-    RayTracingAccelStruct* const accelStructResource,
     const void* const instanceSource,
     const TStringView nullSourceReason,
     const usize numInstances,
     const RayTracingAccelStructBuildFlags::Mask buildFlags,
     const TStringView capabilityOperation,
     const TStringView operationName,
+    RayTracingAccelStruct* const accelStructResource,
     VkBuildAccelerationStructureFlagsKHR& outVkBuildFlags
 ){
     outVkBuildFlags = 0u;
@@ -104,7 +104,7 @@ b8 CommandList::validateTopLevelAccelStructReferences(const TlasBuildReferences&
 void CommandList::buildTopLevelAccelStruct(RayTracingAccelStruct* accelStructResource, const RayTracingInstanceDesc* instances, usize numInstances, RayTracingAccelStructBuildFlags::Mask buildFlags){
     constexpr TStringView s_BuildTlasOperation = FOUNDATION_TEXT("build TLAS");
     VkBuildAccelerationStructureFlagsKHR vkBuildFlags = 0u;
-    if(!validateTopLevelAccelStructBuildPrefix(accelStructResource, instances, FOUNDATION_TEXT("instance data is null"), numInstances, buildFlags, FOUNDATION_TEXT("build top-level acceleration structure"), s_BuildTlasOperation, vkBuildFlags))
+    if(!validateTopLevelAccelStructBuildPrefix(instances, FOUNDATION_TEXT("instance data is null"), numInstances, buildFlags, FOUNDATION_TEXT("build top-level acceleration structure"), s_BuildTlasOperation, accelStructResource, vkBuildFlags))
         return;
 
     auto& as = *MakeNotNull(accelStructResource);
@@ -151,7 +151,7 @@ void CommandList::buildTopLevelAccelStruct(RayTracingAccelStruct* accelStructRes
 void CommandList::buildTopLevelAccelStructFromBuffer(RayTracingAccelStruct* accelStructResource, Buffer* instanceBuffer, u64 instanceBufferOffset, usize numInstances, const Span<const RayTracingAccelStructHandle> referencedBlases, RayTracingAccelStructBuildFlags::Mask buildFlags){
     constexpr TStringView s_BuildTlasFromBufferOperation = FOUNDATION_TEXT("build TLAS from buffer");
     VkBuildAccelerationStructureFlagsKHR vkBuildFlags = 0u;
-    if(!validateTopLevelAccelStructBuildPrefix(accelStructResource, instanceBuffer, FOUNDATION_TEXT("instance buffer is null"), numInstances, buildFlags, FOUNDATION_TEXT("build top-level acceleration structure from buffer"), s_BuildTlasFromBufferOperation, vkBuildFlags))
+    if(!validateTopLevelAccelStructBuildPrefix(instanceBuffer, FOUNDATION_TEXT("instance buffer is null"), numInstances, buildFlags, FOUNDATION_TEXT("build top-level acceleration structure from buffer"), s_BuildTlasFromBufferOperation, accelStructResource, vkBuildFlags))
         return;
 
     auto& as = *MakeNotNull(accelStructResource);

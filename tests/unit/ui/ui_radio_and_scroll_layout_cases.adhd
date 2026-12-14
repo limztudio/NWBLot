@@ -70,14 +70,14 @@ WidgetId GetUiRadioGroupPopupParentHost(in UiRadioGroupPopupTests self){
 }
 
 b8 BeginUiRadioGroupPopupParent(mut UiRadioGroupPopupTests self, in u64 generation){
-    if(!self.begin(generation) || !self.m_builder.beginPopup(s_UiFixtureParentPopupKey, self.m_parent, MakeNestedParentPopupOptions()))
+    if(!self.begin(generation) || !self.m_builder.beginPopup(s_UiFixtureParentPopupKey, MakeNestedParentPopupOptions(), self.m_parent))
         return false;
     self.m_result = self.m_builder.radioGroup(s_RadioGroupKey, self.m_source, self.m_state);
     return self.m_result.valid;
 }
 
 b8 DeclareUiRadioGroupPopupFamily(mut UiRadioGroupPopupTests self, in u64 generation){
-    if(!BeginUiRadioGroupPopupParent(self, generation) || !self.m_builder.beginPopup(s_UiFixtureChildPopupKey, self.m_child, MakeNestedChildPopupOptions()))
+    if(!BeginUiRadioGroupPopupParent(self, generation) || !self.m_builder.beginPopup(s_UiFixtureChildPopupKey, MakeNestedChildPopupOptions(), self.m_child))
         return false;
     self.m_childResult = self.m_builder.radioGroup(s_RadioGroupKey, self.m_childSource, self.m_childState);
     return self.m_childResult.valid && self.m_builder.endPopup();
@@ -457,7 +457,7 @@ void VerifyUiRadioGroupPopupTests_AParentStateCannotBeAliasedByItsLiveChildRadio
     ASSERT_TRUE(self.acceptFamily(1u));
     const UiFixtureAcceptedInputState<128u> displayed = self.accepted();
     ASSERT_TRUE(self.beginParent(2u));
-    ASSERT_TRUE(self.m_builder.beginPopup("child", self.m_child, MakeNestedChildPopupOptions()));
+    ASSERT_TRUE(self.m_builder.beginPopup("child", MakeNestedChildPopupOptions(), self.m_child));
     self.m_childSource.resetCounters();
     EXPECT_FALSE(self.m_builder.radioGroup("radio", self.m_childSource, self.m_state).valid);
     EXPECT_TRUE(self.m_context.failed());
@@ -490,7 +490,7 @@ void VerifyUiRadioGroupPopupTests_AncestorClosureSuppressesMetadataAndRetiresCap
     EXPECT_EQ(self.m_childState.selectedKey(), 20u);
     self.m_parent.open();
     ASSERT_TRUE(self.beginParent(3u));
-    EXPECT_FALSE(self.m_builder.beginPopup("child", self.m_child, MakeNestedChildPopupOptions()));
+    EXPECT_FALSE(self.m_builder.beginPopup("child", MakeNestedChildPopupOptions(), self.m_child));
     EXPECT_FALSE(self.m_child.isOpen());
     ASSERT_TRUE(self.finishParent());
     ASSERT_TRUE(self.m_context.commitFrame(3u));

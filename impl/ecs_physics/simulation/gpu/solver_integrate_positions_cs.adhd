@@ -11,8 +11,8 @@
 [gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
 void SolverIntegratePositionsKernel(
     in GpuSpan<GpuPhysicsBodySim> bodySims,
-    mut GpuSpan<GpuPhysicsBodyState> bodyStates,
-    in f32 deltaTime
+    in f32 deltaTime,
+    mut GpuSpan<GpuPhysicsBodyState> bodyStates
 ){
     const u32 idx = GpuIndex();
     GpuPhysicsBodyState state = bodyStates[idx];

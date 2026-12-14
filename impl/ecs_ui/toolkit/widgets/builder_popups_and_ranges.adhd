@@ -107,7 +107,7 @@ PopupOptions BuildCompoundPopupReservationOptions(){
     return options;
 }
 
-b8 Builder::beginPopup(in StringView stableKey, mut PopupState state, in PopupOptions options){
+b8 Builder::beginPopup(in StringView stableKey, in PopupOptions options, mut PopupState state){
     const b8 nested = this.m_scope.value().m_popupState.has_value() && this.m_scope.value().m_panelActive;
     if(this.declarationBlocked() || (!this.balanced() && !nested) || !this.m_skin.has_value() || this.m_context.failed()){
         this.m_context.fail();
@@ -363,7 +363,7 @@ b8 Builder::paintPopup(){
     return itemsOk;
 }
 
-RadioGroupResult Builder::radioGroup(in StringView stableKey, in borrow IListDataSource source, mut RadioGroupState state, in RadioGroupOptions options){
+RadioGroupResult Builder::radioGroup(in StringView stableKey, in borrow IListDataSource source, in RadioGroupOptions options, mut RadioGroupState state){
     RadioGroupResult result;
     if(this.itemDeclarationBlocked() || !this.m_skin.has_value()){
         this.m_context.fail();
@@ -596,7 +596,7 @@ b8 Builder::paintRadioGroup(in BuilderItem item, in LayoutBox box){
     return true;
 }
 
-b8 Builder::slider(in StringView stableKey, mut SliderState state, in SliderOptions options){
+b8 Builder::slider(in StringView stableKey, in SliderOptions options, mut SliderState state){
     if(this.itemDeclarationBlocked() || !this.m_skin.has_value()){
         this.m_context.fail();
         return false;

@@ -188,7 +188,7 @@ extern void SetImplNamespacePreambles(mut CompilerOptions options);
 extern void SetImplReservedShaderDefines(mut CompilerOptions options);
 
 [cpp_name("::NWB::Tests::Metascript::SetSlangImportDirsAndOutput")]
-extern void SetSlangImportDirsAndOutput(mut CompilerOptions options, in HeapStorageVector<GlobalString> cppIncludeDirs, in HeapStorageVector<GlobalString> slangIncludeDirs, mut GlobalString emittedSlangExterns);
+extern void SetSlangImportDirsAndOutput(in HeapStorageVector<GlobalString> cppIncludeDirs, in HeapStorageVector<GlobalString> slangIncludeDirs, mut CompilerOptions options, mut GlobalString emittedSlangExterns);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::Compiler::Compile")]
 extern b8 Compile(in StringView source, in StringView path, mut HeapStorage arena, mut CompileResult result);
@@ -203,7 +203,7 @@ extern GlobalString DeriveNamespaceFromPath(in StringView path, mut HeapStorage 
 extern b8 ImportCompilerHeaders(in CompilerCppHeaderImportOptions options, mut HeapStorage arena, mut CompilerTranslationUnit unit, mut HeapStorageVector<MetascriptParseError> errors);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::CppHeaderImporter::FormatExternAdhd")]
-extern GlobalString FormatExternAdhd(in CompilerTranslationUnit unit, mut HeapStorage arena);
+extern GlobalString FormatExternAdhd(mut HeapStorage arena, in CompilerTranslationUnit unit);
 
 [cpp_name("::NWB::Tests::Metascript::SetConstantType")]
 extern void SetConstantType(mut CompilerTemplateParam param, mut CompilerTypeRef type);

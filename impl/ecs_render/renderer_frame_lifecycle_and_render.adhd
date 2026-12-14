@@ -78,10 +78,10 @@ b8 ShouldFailFrameRenderRecoveryOnRejection(in b8 recovered, in b8 presentationS
 
 
 b8 LaggedLightingHistoryTokenPending(
-    mut Device device,
     in u64 historyGeneration,
     in QueueSubmissionToken token,
     in u64 tokenGeneration,
+    mut Device device,
     mut CpuTaskHandle completionTask
 ){
     if(!token.valid() || tokenGeneration != historyGeneration || !device.matchesPhysicalQueueIdentity(token.queue, token.physicalQueueIndex, token.deviceGeneration))
@@ -97,12 +97,12 @@ b8 LaggedLightingHistoryTokenPending(
 }
 
 void DiscardRendererFramePackets(
-    mut FrameExecuteTimingState timing,
-    mut FrameExecuteRecovery recovery,
     in GpuCompiledGraphReadView plan,
-    mut GpuGraphSubmissionTransaction transaction,
     in GpuTaskId shadowPrepareTask,
     in FrameExecuteCpuSnapshot snapshot,
+    mut FrameExecuteTimingState timing,
+    mut FrameExecuteRecovery recovery,
+    mut GpuGraphSubmissionTransaction transaction,
     mut GraphicsRuntime graphics,
     mut RendererMeshSystem mesh,
     mut RendererDeferredSystem deferred,
@@ -188,14 +188,14 @@ void RendererFramePipeline::render(in FramebufferPtr framebuffer){
 
     const u64 laggedLightingHistoryTargetGeneration = deferredTargets.laggedLightingHistory.generation;
     const QueueSubmissionToken laggedLightingHistorySubmissionToken = this.m_laggedLightingHistorySubmissionToken;
-    const b8 laggedLightingHistorySubmissionPending = LaggedLightingHistoryTokenPending(device, laggedLightingHistoryTargetGeneration, laggedLightingHistorySubmissionToken, this.m_laggedLightingHistoryGeneration, this.m_laggedLightingHistoryCompletionTask);
+    const b8 laggedLightingHistorySubmissionPending = LaggedLightingHistoryTokenPending(laggedLightingHistoryTargetGeneration, laggedLightingHistorySubmissionToken, this.m_laggedLightingHistoryGeneration, device, this.m_laggedLightingHistoryCompletionTask);
 
     if(laggedLightingHistorySubmissionPending){
         this.m_laggedLightingHistoryWriterDrainToken = laggedLightingHistorySubmissionToken;
         this.m_laggedLightingHistoryWriterDrainCompletionTask = this.m_laggedLightingHistoryCompletionTask;
         this.m_laggedLightingHistoryWriterDrainGeneration = this.m_laggedLightingHistoryGeneration;
     }
-    else if(this.m_laggedLightingHistoryWriterDrainToken.valid() && !LaggedLightingHistoryTokenPending(device, laggedLightingHistoryTargetGeneration, this.m_laggedLightingHistoryWriterDrainToken, this.m_laggedLightingHistoryWriterDrainGeneration, this.m_laggedLightingHistoryWriterDrainCompletionTask))
+    else if(this.m_laggedLightingHistoryWriterDrainToken.valid() && !LaggedLightingHistoryTokenPending(laggedLightingHistoryTargetGeneration, this.m_laggedLightingHistoryWriterDrainToken, this.m_laggedLightingHistoryWriterDrainGeneration, device, this.m_laggedLightingHistoryWriterDrainCompletionTask))
         this.invalidateLaggedLightingHistoryWriterDrain();
 
     if(laggedAsyncLightingRequested){
@@ -301,7 +301,6 @@ void RendererFramePipeline::render(in FramebufferPtr framebuffer){
     const Expected<DeferredFrameTopologyResult> topologyResult = topologyValidator.validate(
         deferredCompiledPlan,
         deferredTaskGraphView,
-        timing,
         primaryGraphicsQueue,
         deferredGraphScheduled,
         captureLaggedLightingHistory,
@@ -311,7 +310,8 @@ void RendererFramePipeline::render(in FramebufferPtr framebuffer){
         clearAvboitTargets,
         laggedAsyncLightingSchedule,
         laggedLightingHistoryWriterWaitPending,
-        surfelCounterReadbackCompletionToken.valid()
+        surfelCounterReadbackCompletionToken.valid(),
+        timing
     );
     if(!topologyResult.has_value()){
         timing.discardTickets();
@@ -335,8 +335,8 @@ void RendererFramePipeline::render(in FramebufferPtr framebuffer){
     if(!normalTimingTicketCount.has_value()){
         error("RendererSystem: failed to bind normal deferred graph timing");
         DiscardRendererFramePackets(
-            timing, recovery, deferredCompiledPlan, this.m_deferredLightingSubmissionTransaction, this.m_shadowPrepareGraph.m_deferredShadowPrepareTask,
-            executeCpuRestoreSnapshot, this.m_graphics, this.m_meshSystem, this.m_deferredSystem, this.m_rayTracingState, this.m_avboitSystem, this.m_raytracingSystem, deferredTargets
+            deferredCompiledPlan, this.m_shadowPrepareGraph.m_deferredShadowPrepareTask, executeCpuRestoreSnapshot,
+            timing, recovery, this.m_deferredLightingSubmissionTransaction, this.m_graphics, this.m_meshSystem, this.m_deferredSystem, this.m_rayTracingState, this.m_avboitSystem, this.m_raytracingSystem, deferredTargets
         );
         return;
     }
@@ -425,8 +425,8 @@ void RendererFramePipeline::render(in FramebufferPtr framebuffer){
         b8 recovered = true;
         if(!hadAcceptedPackets)
             DiscardRendererFramePackets(
-            timing, recovery, deferredCompiledPlan, this.m_deferredLightingSubmissionTransaction, this.m_shadowPrepareGraph.m_deferredShadowPrepareTask,
-            executeCpuRestoreSnapshot, this.m_graphics, this.m_meshSystem, this.m_deferredSystem, this.m_rayTracingState, this.m_avboitSystem, this.m_raytracingSystem, deferredTargets
+            deferredCompiledPlan, this.m_shadowPrepareGraph.m_deferredShadowPrepareTask, executeCpuRestoreSnapshot,
+            timing, recovery, this.m_deferredLightingSubmissionTransaction, this.m_graphics, this.m_meshSystem, this.m_deferredSystem, this.m_rayTracingState, this.m_avboitSystem, this.m_raytracingSystem, deferredTargets
         );
         else{
             recovered = recovery.recoverPendingFrameThenDiscardUnaccepted();

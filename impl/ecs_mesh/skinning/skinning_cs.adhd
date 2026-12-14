@@ -315,7 +315,6 @@ class SkinningDeformPipeline{
 
     private void skinPosition(
         in GpuBuffer<f32x3u> restPosition,
-        mut GpuBuffer<f32x3u> skinnedPosition,
         in GpuRawBuffer positionRefDeltas,
         in GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
         in GpuBuffer<SkeletonJointMatrix> jointPalette,
@@ -324,7 +323,8 @@ class SkinningDeformPipeline{
         in u32 skinningMode,
         in MeshletDesc meshlet,
         in NwbMeshletRefDecodeInfo decodeInfo,
-        in u32 localPositionIndex
+        in u32 localPositionIndex,
+        mut GpuBuffer<f32x3u> skinnedPosition
     )const{
         const MeshletPositionStreamRef positionRef = NwbMeshletDecodePositionRef(positionRefDeltas, meshlet, decodeInfo, localPositionIndex, true);
         VectorSingle position = VectorSingle(restPosition[positionRef.position], 0.0f);
@@ -338,9 +338,7 @@ class SkinningDeformPipeline{
 
     private void skinAttribute(
         in GpuBuffer<u32x2u> restNormal,
-        mut GpuBuffer<u32x2u> skinnedNormal,
         in GpuBuffer<u32x2u> restTangent,
-        mut GpuBuffer<u32x2u> skinnedTangent,
         in GpuRawBuffer attributeRefDeltas,
         in GpuBuffer<u32> attributeSkins,
         in GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
@@ -350,7 +348,9 @@ class SkinningDeformPipeline{
         in u32 skinningMode,
         in MeshletDesc meshlet,
         in NwbMeshletRefDecodeInfo decodeInfo,
-        in u32 localAttributeIndex
+        in u32 localAttributeIndex,
+        mut GpuBuffer<u32x2u> skinnedNormal,
+        mut GpuBuffer<u32x2u> skinnedTangent
     )const{
         const MeshletAttributeStreamRef attributeRef = NwbMeshletDecodeAttributeRef(attributeRefDeltas, meshlet, decodeInfo, localAttributeIndex);
         const u32 attributeId = attributeRef.normal;
@@ -378,11 +378,8 @@ class SkinningDeformPipeline{
     [numthreads(s_SkinnedMeshGroupSizeX)]
     public void compute(
         in GpuBuffer<f32x3u> restPosition,
-        mut GpuBuffer<f32x3u> skinnedPosition,
         in GpuBuffer<u32x2u> restNormal,
-        mut GpuBuffer<u32x2u> skinnedNormal,
         in GpuBuffer<u32x2u> restTangent,
-        mut GpuBuffer<u32x2u> skinnedTangent,
         in GpuBuffer<MeshletDesc> meshletDesc,
         in GpuRawBuffer positionRefDeltas,
         in GpuRawBuffer attributeRefDeltas,
@@ -392,7 +389,10 @@ class SkinningDeformPipeline{
         in u32 meshletCount,
         in u32 skinCount,
         in u32 jointCount,
-        in u32 skinningMode
+        in u32 skinningMode,
+        mut GpuBuffer<f32x3u> skinnedPosition,
+        mut GpuBuffer<u32x2u> skinnedNormal,
+        mut GpuBuffer<u32x2u> skinnedTangent
     ){
         const u32x3u groupThreadID = GpuLocalIndex3();
         const u32x3u groupID = GpuGroupId3();
@@ -406,9 +406,9 @@ class SkinningDeformPipeline{
         const u32 positionCount = MeshletPositionCount(meshlet);
         const u32 attributeCount = MeshletAttributeCount(meshlet);
         for(u32 localPositionIndex = groupThreadIndex; localPositionIndex < positionCount; localPositionIndex += s_SkinnedMeshGroupSizeX)
-            this.skinPosition(restPosition, skinnedPosition, positionRefDeltas, skinInfluences, jointPalette, skinCount, jointCount, skinningMode, meshlet, decodeInfo, localPositionIndex);
+            this.skinPosition(restPosition, positionRefDeltas, skinInfluences, jointPalette, skinCount, jointCount, skinningMode, meshlet, decodeInfo, localPositionIndex, skinnedPosition);
         for(u32 localAttributeIndex = groupThreadIndex; localAttributeIndex < attributeCount; localAttributeIndex += s_SkinnedMeshGroupSizeX)
-            this.skinAttribute(restNormal, skinnedNormal, restTangent, skinnedTangent, attributeRefDeltas, attributeSkins, skinInfluences, jointPalette, skinCount, jointCount, skinningMode, meshlet, decodeInfo, localAttributeIndex);
+            this.skinAttribute(restNormal, restTangent, attributeRefDeltas, attributeSkins, skinInfluences, jointPalette, skinCount, jointCount, skinningMode, meshlet, decodeInfo, localAttributeIndex, skinnedNormal, skinnedTangent);
     }
 }
 

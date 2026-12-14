@@ -141,8 +141,10 @@ void SimdConstructorEmitter::emitLanes()const{
     }
     const auto requiresNumericConversion = [&](const Expr& arg){
         StorageVectorSimdInfo source{};
-        return TryGetStorageOrRegSimdInfo(GetExprVectorOrMatrixType(arg), source) && !source.isMatrix
-            && (source.isInt != isInt || (isInt && source.isDouble != isDouble));
+        return
+            TryGetStorageOrRegSimdInfo(GetExprVectorOrMatrixType(arg), source) && !source.isMatrix
+            && (source.isInt != isInt || (isInt && source.isDouble != isDouble))
+        ;
     };
     if(arguments.size() == 1u && arguments[0] && !requiresNumericConversion(*arguments[0])){
         const Expr& arg0 = *arguments[0];
@@ -179,11 +181,11 @@ void SimdConstructorEmitter::emitLanes()const{
         MStringView loadFn;
         u32 srcLanes = 0u;
         if(SimdVectorSourceAnalysis::TryGetStorageVectorLoadInfo(*arguments[0], isDouble, loadFn, srcLanes)){
-            SimdEmissionFragments::EmitSimdVecWithReplacedWLane(m_emitter, out, simdType, *arguments[0], loadFn, srcLanes, *arguments[1]);
+            SimdEmissionFragments::EmitSimdVecWithReplacedWLane(m_emitter, simdType, *arguments[0], loadFn, srcLanes, *arguments[1], out);
             return;
         }
         if(arguments[0]->resolvedSimdType == simdType){
-            SimdEmissionFragments::EmitSimdVecWithReplacedWLane(m_emitter, out, simdType, *arguments[0], {}, 4u, *arguments[1]);
+            SimdEmissionFragments::EmitSimdVecWithReplacedWLane(m_emitter, simdType, *arguments[0], {}, 4u, *arguments[1], out);
             return;
         }
         if(!isInt && (SymbolTable::IsSimdRegisterVectorType(arguments[0]->resolvedSimdType)
@@ -255,7 +257,7 @@ void SimdConstructorEmitter::emitLanes()const{
                 return;
             }
             if(prefixStorageLanes == 3u && arguments.size() == 4u && arguments[3]){
-                SimdEmissionFragments::EmitSimdVecWithReplacedWLane(m_emitter, out, simdType, *storageBase, prefixLoadFn, prefixStorageLanes, *arguments[3]);
+                SimdEmissionFragments::EmitSimdVecWithReplacedWLane(m_emitter, simdType, *storageBase, prefixLoadFn, prefixStorageLanes, *arguments[3], out);
                 return;
             }
         }

@@ -392,8 +392,8 @@ class VehicleBinaryCodec{
 
     public b8 readVehicleFieldsInto(
         in Span<u8> binary,
-        mut usize cursor,
         in b8 allowEmptyWheels,
+        mut usize cursor,
         mut VehicleEngineDef e,
         mut Vector<VehicleWheelDef> wheels,
         mut Filter queryFilter,

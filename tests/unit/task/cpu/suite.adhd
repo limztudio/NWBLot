@@ -18,7 +18,7 @@ class ReentrantRetirementProbe{
     private in CpuTaskHandle m_handle;
     private mut b8 m_incomplete;
     private mut usize m_outstanding;
-    public ReentrantRetirementProbe(mut CpuTaskScheduler scheduler, in borrow CpuTaskHandle handle, mut b8 incomplete, mut usize outstanding){
+    public ReentrantRetirementProbe(in borrow CpuTaskHandle handle, mut CpuTaskScheduler scheduler, mut b8 incomplete, mut usize outstanding){
         this.m_scheduler = scheduler;
         this.m_handle = handle;
         this.m_incomplete = incomplete;
@@ -415,7 +415,7 @@ void VerifyCpuTaskCleanupTests_DescendantRetirementCanReenterSchedulerBeforePare
     usize outstandingDuringRetirement = 0u;
     CpuTaskScheduler scheduler(0u);
     u32 callbacks = 0u;
-    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, RetireAfterTask(ReentrantRetirementProbe(scheduler, parent, incompleteDuringRetirement, outstandingDuringRetirement), lambda[mut scheduler, mut callbacks](mut ReentrantRetirementProbe probe, in b8 active) -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, RetireAfterTask(ReentrantRetirementProbe(parent, scheduler, incompleteDuringRetirement, outstandingDuringRetirement), lambda[mut scheduler, mut callbacks](mut ReentrantRetirementProbe probe, in b8 active) -> void{
         EXPECT_TRUE(active);
         const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut callbacks]() -> void{ ++callbacks; });
         EXPECT_TRUE(secondCpuTaskAdmission.has_value());

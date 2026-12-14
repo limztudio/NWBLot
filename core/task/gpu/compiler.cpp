@@ -144,7 +144,7 @@ b8 GpuTaskGraphCompiler::compile(
         }
 
         const Timer queueAssignmentBegin = options.allowMetadataOnlyTasks ? postAnalysisTime : TimerNow();
-        if(!assignQueuesInternal(graph, outAnalysis, topology, options.queueAssignmentOptions, scratchArena, outAssignments, denseDesc.valid ? &denseDesc : nullptr, hasNonHazardDomainResource))
+        if(!assignQueuesInternal(graph, outAnalysis, topology, options.queueAssignmentOptions, hasNonHazardDomainResource, scratchArena, outAssignments, denseDesc.valid ? &denseDesc : nullptr))
             return false;
         planningBegin = TimerNow();
         queueAssignmentSeconds = DurationInSeconds<f64>(planningBegin, queueAssignmentBegin);

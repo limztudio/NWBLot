@@ -85,11 +85,11 @@ private:
         const GpuCompiledGraph::ReadView& planAccess,
         const GpuRecordedGraph::ArtifactOperation& artifactOperation,
         const GpuSubmissionPacketRange& range,
+        b8 alreadyPrepared,
         Alloc::ScratchArena& scratchArena,
         GpuRecordedGraph& outRecordedGraph,
         GpuSubmissionPacketId* outFailedPacket = nullptr,
-        GpuCommandIrCapture* outCommandIrCapture = nullptr,
-        b8 alreadyPrepared = false
+        GpuCommandIrCapture* outCommandIrCapture = nullptr
     )const;
     [[nodiscard]] b8 recordPacketRangeInReadyFrontiersWithAccess(
         const GpuTaskGraph& graph,
@@ -98,12 +98,12 @@ private:
         const GpuCompiledGraph::ReadView& planAccess,
         const GpuRecordedGraph::ArtifactOperation& artifactOperation,
         const GpuSubmissionPacketRange& range,
+        b8 alreadyPrepared,
         CpuTaskScheduler& cpuScheduler,
         Alloc::ScratchArena& scratchArena,
         GpuRecordedGraph& outRecordedGraph,
         GpuSubmissionPacketId* outFailedPacket = nullptr,
-        GpuCommandIrCapture* outCommandIrCapture = nullptr,
-        b8 alreadyPrepared = false
+        GpuCommandIrCapture* outCommandIrCapture = nullptr
     )const;
 
 
@@ -130,12 +130,12 @@ private:
         GpuSubmissionPacketId packetID,
         u64 recordingWorkerDomain,
         u32 recordingWorkerIndex,
+        const PreclaimedPacketRecording* preclaimed,
         Alloc::ScratchArena& stateFanInScratchArena,
         GpuRecordedGraph::PacketRecordingScratch& scratch,
         GpuRecordedGraph& outRecordedGraph,
         GpuCommandIrCapture* commandIrCapture = nullptr,
-        GpuPacketRecordingAbort* deferredAbort = nullptr,
-        const PreclaimedPacketRecording* preclaimed = nullptr
+        GpuPacketRecordingAbort* deferredAbort = nullptr
     )const;
     [[nodiscard]] GpuRecordedGraph::PacketRecordingScratch* prepareOrValidateRecordingAttempt(
         const GpuTaskGraph& graph,
@@ -144,8 +144,8 @@ private:
         const GpuTaskGraph::DeclarationReadView& declarationAccess,
         const GpuCompiledGraph::ReadView& planAccess,
         const GpuRecordedGraph::ArtifactOperation& artifactAccess,
-        Alloc::ScratchArena& scratchArena,
         b8 alreadyPrepared,
+        Alloc::ScratchArena& scratchArena,
         GpuRecordedGraph& outRecordedGraph
     )const;
     [[nodiscard]] b8 prepareRecordingAttempt(
@@ -202,7 +202,7 @@ struct PacketWaitStatistics{
 
 [[nodiscard]] b8 ValidateExternalDependencyTokens(const GpuTaskGraph::DeclarationReadView& declarationAccess, const GpuCompiledGraph::ReadView& planAccess, const GpuSubmissionPacketRange& range)noexcept;
 
-FOUNDATION_INLINE void WaitAtomicStateValue(const Atomic<u32>& state, Atomic<u32>& waiters, const u32 expected)noexcept{
+FOUNDATION_INLINE void WaitAtomicStateValue(const Atomic<u32>& state, const u32 expected, Atomic<u32>& waiters)noexcept{
     waiters.fetch_add(1u, MemoryOrder::seq_cst);
     if(state.load(MemoryOrder::acquire) == expected)
         state.wait(expected, MemoryOrder::acquire);

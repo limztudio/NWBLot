@@ -407,9 +407,9 @@ void BuildSceneBvhSubtreeDirect(
 }
 
 void BuildSceneBvhDirectInto(
-    mut Span<SceneBvhBuildWorkItem> work,
     in VectorSingle rootCentroidMin,
     in VectorSingle rootCentroidMax,
+    mut Span<SceneBvhBuildWorkItem> work,
     mut Span<NwbBvhNode> outNodes
 ){
     const u32 instanceCount = cast<u32>(work.size());

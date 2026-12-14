@@ -260,7 +260,7 @@ b8 RendererFramePipeline::appendFrameGraph(mut FrameGraphBuilder builder){
         if(!this.m_deferredLightingTaskGraphQueueAssignmentTelemetry.updateForFrameGraph(deferredTaskGraphView, this.m_deferredLightingTaskGraphQueueAssignments, deferredCompiledPlan, this.m_deferredLightingSubmissionTransaction, builder))
             warning("RendererSystem: accepted queue-assignment telemetry refresh failed; skipping detailed task graph export");
         else{
-            if(!deferredTaskGraphView.appendAcceptedFrameGraphTelemetry(this.m_deferredLightingTaskGraphAnalysis, builder, this.m_deferredLightingTaskGraphQueueAssignments, deferredCompiledPlan, this.m_deferredLightingTaskGraphQueueAssignmentTelemetry))
+            if(!deferredTaskGraphView.appendAcceptedFrameGraphTelemetry(this.m_deferredLightingTaskGraphAnalysis, this.m_deferredLightingTaskGraphQueueAssignments, deferredCompiledPlan, this.m_deferredLightingTaskGraphQueueAssignmentTelemetry, builder))
                 warning("RendererSystem: deferred-effects/lighting/composite/present graph telemetry export failed");
         }
     }

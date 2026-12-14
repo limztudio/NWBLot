@@ -48,7 +48,7 @@ class RayTracingPipeline final : public RefCounter<GraphicsResource>, public Pip
 
 
 public:
-    RayTracingPipeline(const VulkanContext& context, Device& device, b8 allowClusterAccelerationStructures)noexcept;
+    RayTracingPipeline(const VulkanContext& context, b8 allowClusterAccelerationStructures, Device& device)noexcept;
     ~RayTracingPipeline()noexcept;
 
 

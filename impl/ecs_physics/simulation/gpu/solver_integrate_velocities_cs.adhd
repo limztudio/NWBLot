@@ -11,12 +11,12 @@
 [gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
 void SolverIntegrateVelocitiesKernel(
     in GpuSpan<GpuPhysicsBodySim> bodySims,
-    mut GpuSpan<GpuPhysicsBodyState> bodyStates,
     in f32 deltaTime,
     in f32 maxLinearVelocity,
     in f32 gravityX,
     in f32 gravityY,
-    in f32 gravityZ
+    in f32 gravityZ,
+    mut GpuSpan<GpuPhysicsBodyState> bodyStates
 ){
     const u32 idx = GpuIndex();
     const GpuPhysicsBodySim sim = bodySims[idx];

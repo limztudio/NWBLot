@@ -103,8 +103,8 @@ Expected<FrameGraphTransparentCsgTaskResult> FrameGraphTransparentCsgTasks::decl
 
     if(prePayload.transparentCsgStreamsUploaded && !objectGeometry.prepare(
         prePayload.transparentCsgSnapshot.receiverSurfaceDrawItemsView().indexedDrawItems,
-        prePayload.frameBindings, intervalDependency, avboitIntervalResourceUses,
-        inputs.timingTicket, Optional<in GraphicsPrefixTimingTicket>()
+        prePayload.frameBindings, inputs.timingTicket, Optional<in GraphicsPrefixTimingTicket>(),
+        intervalDependency, avboitIntervalResourceUses
     ))
         return MakeUnexpected(Failure());
 
@@ -144,7 +144,7 @@ Expected<FrameGraphTransparentCsgTaskResult> FrameGraphTransparentCsgTasks::decl
         }
         const Shared<AvboitPreGraphTaskPayload> preShared = preSharedResult.value();
         mut Optional<GpuTimingMeasure> preIntervalsTiming = prePayload.transparentCsgIntervalsTiming;
-        GpuGraphGraphicsPass prePass(this.m_graph, avboitIntervalDesc, receiverSpanPayload.csgSystem.graphics(), receiverSpanPayload.csgSystem.graphicsPipelineCache());
+        GpuGraphGraphicsPass prePass(avboitIntervalDesc, this.m_graph, receiverSpanPayload.csgSystem.graphics(), receiverSpanPayload.csgSystem.graphicsPipelineCache());
         prePass.addRequiredCapabilities(GpuQueueCapability::Compute);
         prePass.setTimingTicket(prePayload.timingTicket);
         prePass.setDiscarded(lambda[mut preIntervalsTiming]() -> void{
@@ -221,8 +221,8 @@ Expected<FrameGraphTransparentCsgTaskResult> FrameGraphTransparentCsgTasks::decl
         const Shared<TransparentCsgComputeIntervalSnapshot> spanSnapshotShared = spanSnapshotResult.value();
         const b8 spanBuffersUploaded = receiverSpanPayload.csgFrameBuffersUploaded;
         GpuGraphComputePass receiverSpanPass(
-            this.m_graph,
             avboitIntervalSpanDesc,
+            this.m_graph,
             spanCsgSystem.graphics(),
             spanCsgSystem.kernelPipelineCache()
         );
@@ -297,8 +297,8 @@ Expected<FrameGraphTransparentCsgTaskResult> FrameGraphTransparentCsgTasks::decl
         const Shared<TransparentCsgComputeIntervalSnapshot> combineSnapshotShared = combineSnapshotResult.value();
         const b8 combineBuffersUploaded = intervalCombinePayload.csgFrameBuffersUploaded;
         GpuGraphComputePass intervalCombinePass(
-            this.m_graph,
             avboitIntervalCombineDesc,
+            this.m_graph,
             combineCsgSystem.graphics(),
             combineCsgSystem.kernelPipelineCache()
         );
@@ -466,73 +466,73 @@ Expected<TransparentCsgIntervalProducerResult> TransparentCsgIntervalBuilder::de
                 return MakeUnexpected(Failure());
             }
             if(!AppendImmutableBufferUpload(
-                this.m_graph,
                 instances.value(),
                 inputs.resources.materialInstances,
                 s_RenderNameRenderAvboitTransparentCsgMaterialInstancesUpload,
                 "Transparent CSG Material Instances Upload",
-                result.uploadTask,
-                false
+                false,
+                this.m_graph,
+                result.uploadTask
             )){
                 warning("RendererSystem: could not declare transparent CSG material instance upload");
                 return MakeUnexpected(Failure());
             }
             if(!AppendImmutableBufferUpload(
-                this.m_graph,
                 material.value(),
                 inputs.resources.materialTyped,
                 s_RenderNameRenderAvboitTransparentCsgMaterialTypedUpload,
                 "Transparent CSG Material Typed Upload",
-                result.uploadTask,
-                true
+                true,
+                this.m_graph,
+                result.uploadTask
             )){
                 warning("RendererSystem: could not declare transparent CSG material typed upload");
                 return MakeUnexpected(Failure());
             }
             if(!AppendImmutableBufferUpload(
-                this.m_graph,
                 receivers.value(),
                 inputs.resources.csgReceiverRanges,
                 s_RenderNameRenderAvboitTransparentCsgReceiverRangesUpload,
                 "Transparent CSG Receiver Ranges Upload",
-                result.uploadTask,
-                true
+                true,
+                this.m_graph,
+                result.uploadTask
             )){
                 warning("RendererSystem: could not declare transparent CSG receiver-range upload");
                 return MakeUnexpected(Failure());
             }
             if(!AppendImmutableBufferUpload(
-                this.m_graph,
                 cutters.value(),
                 inputs.resources.csgCutters,
                 s_RenderNameRenderAvboitTransparentCsgCuttersUpload,
                 "Transparent CSG Cutters Upload",
-                result.uploadTask,
-                true
+                true,
+                this.m_graph,
+                result.uploadTask
             )){
                 warning("RendererSystem: could not declare transparent CSG cutter upload");
                 return MakeUnexpected(Failure());
             }
             if(!AppendImmutableBufferUpload(
-                this.m_graph,
                 slots.value(),
                 inputs.resources.csgClipContextSlots,
                 s_RenderNameRenderAvboitTransparentCsgClipContextSlotsUpload,
                 "Transparent CSG Clip Context Slots Upload",
-                result.uploadTask,
-                true
+                true,
+                this.m_graph,
+                result.uploadTask
             )){
                 warning("RendererSystem: could not declare transparent CSG clip-context upload");
                 return MakeUnexpected(Failure());
             }
             if(!AppendImmutableBufferUpload(
-                this.m_graph,
                 interval.value(),
                 inputs.resources.csgIntervalSampleState,
                 s_RenderNameRenderAvboitTransparentCsgIntervalSampleStateUpload,
                 "Transparent CSG Interval State Upload",
-                result.uploadTask,
-                true
+                true,
+                this.m_graph,
+                result.uploadTask
             )){
                 warning("RendererSystem: could not declare transparent CSG interval-state upload");
                 return MakeUnexpected(Failure());

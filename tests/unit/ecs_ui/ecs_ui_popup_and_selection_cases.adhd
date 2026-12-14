@@ -104,7 +104,7 @@ PopupToken MakeEcsUiPopupToken(in WidgetState owner, in u64 instanceGen, in u64 
     return token;
 }
 
-b8 DeclareEcsUiPopupEdit(mut UiPopupInputTests self, in StringView key, in Rect bounds, mut EditModel model, mut WidgetState outWidget, mut EditBoxResult outResult){
+b8 DeclareEcsUiPopupEdit(in StringView key, in Rect bounds, mut UiPopupInputTests self, mut EditModel model, mut WidgetState outWidget, mut EditBoxResult outResult){
     outWidget = WidgetState();
     outResult = EditBoxResult();
     const auto declaredWidget = self.m_context.declare(key, WidgetKind::EditBox);
@@ -141,7 +141,7 @@ b8 BeginEcsUiPopupBaseFrame(mut UiPopupInputTests self){
         return false;
     }
     EditBoxResult unusedResult = EditBoxResult();
-    return DeclareEcsUiPopupEdit(self, "base", Rect(10.0f, 20.0f, 180.0f, 30.0f), self.m_baseModel, self.m_baseWidget, unusedResult);
+    return DeclareEcsUiPopupEdit("base", Rect(10.0f, 20.0f, 180.0f, 30.0f), self, self.m_baseModel, self.m_baseWidget, unusedResult);
 }
 
 b8 EndEcsUiPopupPreparedFrame(mut UiPopupInputTests self){
@@ -180,7 +180,7 @@ b8 PrepareEcsUiPopupFrame(mut UiPopupInputTests self){
         if(!self.m_context.addTarget(owner, barrier)){
             return false;
         }
-        if(!DeclareEcsUiPopupEdit(self, s_EcsUiEditKey, Rect(250.0f, 60.0f, 180.0f, 30.0f), self.m_popupModel, self.m_popupWidget, self.m_popupResult)){
+        if(!DeclareEcsUiPopupEdit(s_EcsUiEditKey, Rect(250.0f, 60.0f, 180.0f, 30.0f), self, self.m_popupModel, self.m_popupWidget, self.m_popupResult)){
             return false;
         }
         if(!self.m_context.popScope() || !self.m_context.endPopupScope(true)){
@@ -284,7 +284,7 @@ b8 PrepareEcsUiNestedPopupFrame(mut UiPopupInputTests self){
         if(!self.m_context.addTarget(parent, barrier)){
             return false;
         }
-        if(!DeclareEcsUiPopupEdit(self, s_EcsUiEditKey, Rect(250.0f, 60.0f, 180.0f, 30.0f), self.m_popupModel, self.m_popupWidget, self.m_popupResult)){
+        if(!DeclareEcsUiPopupEdit(s_EcsUiEditKey, Rect(250.0f, 60.0f, 180.0f, 30.0f), self, self.m_popupModel, self.m_popupWidget, self.m_popupResult)){
             return false;
         }
         const auto childResult = self.m_context.declare(s_EcsUiChildKey, WidgetKind::Popup);
@@ -308,7 +308,7 @@ b8 PrepareEcsUiNestedPopupFrame(mut UiPopupInputTests self){
             if(!self.m_context.addTarget(child, barrier)){
                 return false;
             }
-            if(!DeclareEcsUiPopupEdit(self, s_EcsUiEditKey, Rect(80.0f, 100.0f, 180.0f, 30.0f), self.m_childModel, self.m_childWidget, self.m_childResult)){
+            if(!DeclareEcsUiPopupEdit(s_EcsUiEditKey, Rect(80.0f, 100.0f, 180.0f, 30.0f), self, self.m_childModel, self.m_childWidget, self.m_childResult)){
                 return false;
             }
             if(!self.m_context.popScope() || !self.m_context.endPopupScope(true)){
@@ -553,7 +553,7 @@ void VerifySelectionEpochClipboardActionRejected(mut UiSelectionEpochTests self,
     const u64 externalRevision = self.m_model.externalRevision();
     ASSERT_TRUE(MutateSelectionEpoch(self, mutation));
     ASSERT_TRUE(self.m_clipboard.deliver(token, ClipboardStatus::Success, "replacement"));
-    const UiEditClipboardResult result = controller.drain(SelectionEpochTestOwner(self), self.m_model, false);
+    const UiEditClipboardResult result = controller.drain(SelectionEpochTestOwner(self), false, self.m_model);
     EXPECT_EQ(result.status, UiEditClipboardStatus::StaleModel);
     EXPECT_FALSE(result.textChanged);
     EXPECT_FALSE(result.selectionChanged);
@@ -940,7 +940,7 @@ void VerifyUiSelectionEpochTests_RejectedSelectionDoesNotRetireACompletedPaste(m
     ASSERT_FALSE(self.m_model.setSelection(0u, self.m_model.text().size() + 1u));
     EXPECT_EQ(self.m_model.selectionGeneration(), selectionGeneration);
     ASSERT_TRUE(self.m_clipboard.deliver(controller.token(), ClipboardStatus::Success, "X"));
-    const UiEditClipboardResult result = controller.drain(SelectionEpochTestOwner(self), self.m_model, false);
+    const UiEditClipboardResult result = controller.drain(SelectionEpochTestOwner(self), false, self.m_model);
     EXPECT_EQ(result.status, UiEditClipboardStatus::Applied);
     EXPECT_EQ(self.m_model.text(), "aXd");
     ASSERT_TRUE(self.m_model.undo());

@@ -156,9 +156,9 @@ public:
 inline constexpr f32 s_ShaderHotReloadPollIntervalSeconds = 0.25f;
 
 void AppendShaderHotReloadDirectory(
-    NWB::Core::Alloc::GlobalArena& arena,
     const ::Path<::ArenaBase>& dir,
     const b8 requireExists,
+    NWB::Core::Alloc::GlobalArena& arena,
     Vector<::Path<::ArenaBase>, NWB::Core::Alloc::GlobalArena>& outDirs,
     Vector<AString<NWB::Core::Alloc::GlobalArena>, NWB::Core::Alloc::GlobalArena>& seenGenericKeys
 ){
@@ -183,8 +183,8 @@ void AppendShaderHotReloadDirectory(
 }
 
 b8 ReadShaderHotReloadLinesFromFile(
-    NWB::Core::Alloc::GlobalArena& arena,
     const ::Path<::ArenaBase>& listPath,
+    NWB::Core::Alloc::GlobalArena& arena,
     Vector<AString<NWB::Core::Alloc::GlobalArena>, NWB::Core::Alloc::GlobalArena>& outLines
 ){
     AString<NWB::Core::Alloc::GlobalArena> content(arena);
@@ -207,12 +207,12 @@ b8 ReadShaderHotReloadLinesFromFile(
 }
 
 b8 ReadShaderHotReloadPathsFromFile(
-    NWB::Core::Alloc::GlobalArena& arena,
     const ::Path<::ArenaBase>& listPath,
+    NWB::Core::Alloc::GlobalArena& arena,
     Vector<::Path<::ArenaBase>, NWB::Core::Alloc::GlobalArena>& outPaths
 ){
     Vector<AString<NWB::Core::Alloc::GlobalArena>, NWB::Core::Alloc::GlobalArena> lines(arena);
-    if(!ReadShaderHotReloadLinesFromFile(arena, listPath, lines))
+    if(!ReadShaderHotReloadLinesFromFile(listPath, arena, lines))
         return false;
     outPaths.reserve(outPaths.size() + lines.size());
     for(const auto& line : lines){
@@ -223,8 +223,8 @@ b8 ReadShaderHotReloadPathsFromFile(
 }
 
 void AppendShaderHotReloadIncludeDirsFromFile(
-    NWB::Core::Alloc::GlobalArena& arena,
     const ::Path<::ArenaBase>& includesListPath,
+    NWB::Core::Alloc::GlobalArena& arena,
     Vector<::Path<::ArenaBase>, NWB::Core::Alloc::GlobalArena>& outDirs,
     Vector<AString<NWB::Core::Alloc::GlobalArena>, NWB::Core::Alloc::GlobalArena>& seenGenericKeys
 ){
@@ -233,10 +233,10 @@ void AppendShaderHotReloadIncludeDirsFromFile(
         return;
 
     Vector<::Path<::ArenaBase>, NWB::Core::Alloc::GlobalArena> parsedDirs(arena);
-    if(!ReadShaderHotReloadPathsFromFile(arena, includesListPath, parsedDirs))
+    if(!ReadShaderHotReloadPathsFromFile(includesListPath, arena, parsedDirs))
         return;
     for(const ::Path<::ArenaBase>& dir : parsedDirs)
-        AppendShaderHotReloadDirectory(arena, dir, true, outDirs, seenGenericKeys);
+        AppendShaderHotReloadDirectory(dir, true, arena, outDirs, seenGenericKeys);
 }
 
 UniquePtr<NWB::Impl::ShaderHotReloader> InitLoaderShaderHotReloader(
@@ -263,20 +263,20 @@ UniquePtr<NWB::Impl::ShaderHotReloader> InitLoaderShaderHotReloader(
     includeDirs.reserve(4u + options.shaderHotReloadIncludeDirs.size());
     seenGenericKeys.reserve(4u + options.shaderHotReloadIncludeDirs.size());
 
-    AppendShaderHotReloadDirectory(arena, repoRoot, false, includeDirs, seenGenericKeys);
+    AppendShaderHotReloadDirectory(repoRoot, false, arena, includeDirs, seenGenericKeys);
 
     for(const auto& rawInclude : options.shaderHotReloadIncludeDirs){
         const AStringView includeView(rawInclude.data(), rawInclude.size());
         if(includeView.empty())
             continue;
         const TString nativeInclude = ConvertString(arena, includeView);
-        AppendShaderHotReloadDirectory(arena, ::Path<::ArenaBase>(arena, TStringView(nativeInclude)), true, includeDirs, seenGenericKeys);
+        AppendShaderHotReloadDirectory(::Path<::ArenaBase>(arena, TStringView(nativeInclude)), true, arena, includeDirs, seenGenericKeys);
     }
 
-    AppendShaderHotReloadIncludeDirsFromFile(arena, includesListPath, includeDirs, seenGenericKeys);
+    AppendShaderHotReloadIncludeDirsFromFile(includesListPath, arena, includeDirs, seenGenericKeys);
 
     Vector<::Path<::ArenaBase>, NWB::Core::Alloc::GlobalArena> shaderFiles(arena);
-    if(!ReadShaderHotReloadPathsFromFile(arena, shaderListPath, shaderFiles)){
+    if(!ReadShaderHotReloadPathsFromFile(shaderListPath, arena, shaderFiles)){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Loader: failed to read shader hot-reload list '{}'"), PathToString<tchar>(shaderListPath));
         return nullptr;
     }
@@ -389,7 +389,7 @@ b8 UploadTelemetry(void* userData, const void* bytes, const usize byteCount){
     return logger && logger->enqueueTelemetry(bytes, byteCount);
 }
 
-int RunProjectRuntime(NWB::Core::Alloc::ScratchArena& scratchArena, const LoaderOptions& options, void* nativeInstance, NWB::Log::Client* telemetryClient){
+int RunProjectRuntime(const LoaderOptions& options, NWB::Core::Alloc::ScratchArena& scratchArena, void* nativeInstance, NWB::Log::Client* telemetryClient){
     {
         const NWB::ProjectFrameClientSize frameClientSize = NWB::QueryProjectFrameClientSize();
         if(!ValidateProjectFrameClientSize(frameClientSize))
@@ -563,7 +563,7 @@ int RunProjectRuntime(NWB::Core::Alloc::ScratchArena& scratchArena, const Loader
     return s_LoaderExitSuccess;
 }
 
-int RunLoader(NWB::Core::Alloc::ScratchArena& scratchArena, const LoaderOptions& options, void* nativeInstance, const b8 crashReportingInstalled){
+int RunLoader(const LoaderOptions& options, const b8 crashReportingInstalled, NWB::Core::Alloc::ScratchArena& scratchArena, void* nativeInstance){
     const AStringView logAddressView(options.logAddress.data(), options.logAddress.size());
     const AStringView crashTokenView(options.crashUploadToken.data(), options.crashUploadToken.size());
     const auto setUploadDestination = [](const AStringView url, const AStringView token) -> b8{
@@ -579,7 +579,7 @@ int RunLoader(NWB::Core::Alloc::ScratchArena& scratchArena, const LoaderOptions&
 #endif
     const auto configureAndRunProject = [&](NWB::Log::Client* const logClient) -> int{
         ConfigureCrashReporting(crashReportingInstalled, options.flags.useStandaloneLogger, logAddressView, crashTokenView, enableGpuDebug, setUploadDestination, setCrashMetadata);
-        return RunProjectRuntime(scratchArena, options, nativeInstance, logClient);
+        return RunProjectRuntime(options, scratchArena, nativeInstance, logClient);
     };
     if(options.flags.useStandaloneLogger){
         NWB::Log::ClientStandalone logger;
@@ -649,7 +649,7 @@ int EntryPoint(const isize argc, CharT** argv, void* nativeInstance){
         }
 #endif
 
-        return RunLoader(commandLineArena, options, nativeInstance, crashReportingInstalled);
+        return RunLoader(options, crashReportingInstalled, commandLineArena, nativeInstance);
     }, [&](const CLI::ParseError& parseError){ return app.exit(parseError, FOUNDATION_COUT, FOUNDATION_CERR); }, []()noexcept{ return s_LoaderExitFailure; });
 }
 

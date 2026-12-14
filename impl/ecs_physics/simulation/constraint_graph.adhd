@@ -32,7 +32,7 @@ class ConstraintGraph{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void AddContactToGraph(mut ConstraintGraph graph, in Vector<Body> bodies, mut Contact contact){
+void AddContactToGraph(in Vector<Body> bodies, mut ConstraintGraph graph, mut Contact contact){
     if(contact.colorIndex != s_NullIndex)
         return;
 
@@ -80,7 +80,7 @@ void AddContactToGraph(mut ConstraintGraph graph, in Vector<Body> bodies, mut Co
     color.contactIds.push_back(contact.contactId);
 }
 
-void RemoveContactFromGraph(mut ConstraintGraph graph, in Vector<Body> bodies, mut Vector<Contact> contacts, in u32 contactId){
+void RemoveContactFromGraph(in Vector<Body> bodies, in u32 contactId, mut ConstraintGraph graph, mut Vector<Contact> contacts){
     mut Contact contact = contacts[contactId];
     const u32 colorIdx = contact.colorIndex;
     if(colorIdx >= s_GraphColorCount)
@@ -141,7 +141,7 @@ void WakeIslandWithGraph(
             const b8 isAlive = (wokenContact.flags & cast<u32>(ContactFlags::Alive)) != 0u;
             const b8 isSensor = (wokenContact.flags & cast<u32>(ContactFlags::Sensor)) != 0u;
             if(isAlive && !isSensor && wokenContact.manifold.pointCount() > 0u)
-                AddContactToGraph(graph, bodies, contacts[cId]);
+                AddContactToGraph(bodies, graph, contacts[cId]);
         }
     }
 }
@@ -324,7 +324,7 @@ void SleepIslandWithGraph(
     for(usize i = 0u; i < island.contacts.size(); ++i){
         const u32 cId = island.contacts[i].contactId;
         if(cId < contacts.size() && contacts[cId].colorIndex != s_NullIndex)
-            RemoveContactFromGraph(graph, bodies, contacts, cId);
+            RemoveContactFromGraph(bodies, cId, graph, contacts);
     }
 
     for(usize i = 0u; i < island.bodies.size(); ++i){
@@ -352,7 +352,7 @@ void SleepIslandWithGraph(
                 const u32 otherId = contacts[cId].edges[edgeIdx ^ 1u].bodyId;
                 const b8 otherAwakeDyn = otherId < bodies.size() && bodies[otherId].alive && bodies[otherId].type == BodyType::Dynamic && bodies[otherId].setIndex == s_AwakeSetIndex;
                 if(!otherAwakeDyn)
-                    RemoveContactFromGraph(graph, bodies, contacts, cId);
+                    RemoveContactFromGraph(bodies, cId, graph, contacts);
             }
             edgeKey = nextKey;
         }

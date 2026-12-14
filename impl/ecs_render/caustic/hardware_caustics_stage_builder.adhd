@@ -38,13 +38,13 @@ class HardwareCausticsStageInputs{
     public mut Optional<GpuTimingMeasure> resolveTiming;
 
     public HardwareCausticsStageInputs(
-        mut DeferredFrameTargets targets,
         in DeferredLightingGraphResources lightingResources,
         in MeshViewBufferSnapshot meshViewSnapshot,
         in RayTracingDeferredGraphResourceSnapshot rayTracingResources,
         in RendererFrameGraphFeatures features,
         in borrow b8 shadowPreparationReady,
         in GpuExternalCompletionId historyWriterDrainCompletion,
+        mut DeferredFrameTargets targets,
         mut b8 producerDispatched,
         mut GpuTimingSubmissionTicket timingTicket,
         mut Optional<GpuTimingMeasure> photonTiming,

@@ -81,7 +81,7 @@ b8 ReturnStatementChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInfo
                 ok = false;
         }
     }
-    if(stmt.expr && !m_checker.checkExpr(ownerClass, scope, retRefMode == ParamPassingMode::Mut, method, *stmt.expr, errors))
+    if(stmt.expr && !m_checker.checkExpr(retRefMode == ParamPassingMode::Mut, ownerClass, scope, method, *stmt.expr, errors))
         ok = false;
     if(stmt.expr && m_checker.wrappedReferenceType(activeRetType) && BorrowLifetimeAnalyzer(m_checker).localReferenceOwner(ownerClass, method, *stmt.expr, scope)){
         m_checker.reportError(errors, stmt.span, "cannot return a stored reference to parameter copies or stack-local storage");
@@ -93,7 +93,7 @@ b8 ReturnStatementChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInfo
         PromoteStringByteReadToConstRef(*stmt.expr);
     if(activeRetType && stmt.expr && retRefMode == ParamPassingMode::None){
         const MStringView baseRetTypeName = m_checker.m_symbols.resolveBaseTypeName(activeRetType->name);
-        if(!m_checker.adaptSimdInput(ownerClass, method, scope, baseRetTypeName, *stmt.expr, false, errors))
+        if(!m_checker.adaptSimdInput(ownerClass, method, scope, baseRetTypeName, false, *stmt.expr, errors))
             ok = false;
         if(IsStringBorrowViewType(baseRetTypeName)){
             if(BorrowLifetimeAnalyzer(m_checker).borrowsTemporaryStringOwner(ownerClass, &method, *stmt.expr, scope)

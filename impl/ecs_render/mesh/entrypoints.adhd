@@ -130,9 +130,9 @@ void NwbMeshEntrypointMesh<TBuilder : INwbMeshVertexBuilder>(
     in TBuilder builder,
     in u32x3u groupThreadID,
     in u32x3u groupID,
+    in NwbMeshDrawPushConstants push,
     out OutputVertices<NwbMeshRasterVertex, s_MeshMaxMeshletVertices> vertices,
-    out OutputIndices<u32x3u, s_MeshMaxMeshletTriangles> triangles,
-    in NwbMeshDrawPushConstants push
+    out OutputIndices<u32x3u, s_MeshMaxMeshletTriangles> triangles
 ){
     const u32 meshletIndex = groupID.x;
     if(meshletIndex >= NwbMeshletCount(push)){

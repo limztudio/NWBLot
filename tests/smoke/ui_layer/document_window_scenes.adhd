@@ -201,11 +201,11 @@ b8 ExtractTextAreaSmokeCaretGeometry(
 }
 
 b8 ShapeAndExtractTextAreaSmokeGeometry(
-    mut EditBoxView observed,
     in EditModel model,
-    mut TextService text,
     in DisplayMetrics display,
     in EditBoxPlacement placement,
+    mut EditBoxView observed,
+    mut TextService text,
     mut UiTextAreaSnapshot current,
     mut Rect outLocalCaret,
     mut u64 outLineCount
@@ -448,7 +448,7 @@ b8 UiTextAreaSmokeScene::paint(mut UiPaintContext context){
     }
     options.enabled = this.m_enabled;
     options.readOnly = this.m_readOnly;
-    const EditBoxResult result = context.ui.textArea("document", this.m_model, this.m_state, options);
+    const EditBoxResult result = context.ui.textArea("document", options, this.m_model, this.m_state);
     if(!result.valid)
         return false;
     if(result.submitted)
@@ -505,7 +505,7 @@ b8 UiTextAreaSmokeScene::observeState(mut UiPaintContext context){
     UiTextAreaSnapshot current();
     Rect localCaret();
     u64 lineCount = 0u;
-    if(!ShapeAndExtractTextAreaSmokeGeometry(this.m_observed, this.m_model, context.text, context.display, placement, current, localCaret, lineCount))
+    if(!ShapeAndExtractTextAreaSmokeGeometry(this.m_model, context.display, placement, this.m_observed, context.text, current, localCaret, lineCount))
         return false;
     current.display = context.display;
     current.scroll = this.m_state.scroll();
@@ -857,7 +857,7 @@ b8 UiTextureImageSmokeScene::paintPopups(mut UiPaintContext context, in f32 righ
     PopupOptions parent();
     parent.anchor = Rect(right, 300.0f, 8.0f, 24.0f);
     parent.size = MakeSmokePoint(280.0f, 128.0f);
-    if(!context.ui.beginPopup("texture_image_parent", this.m_parent, parent))
+    if(!context.ui.beginPopup("texture_image_parent", parent, this.m_parent))
         return !context.ui.failed();
     const WidgetOptions button = MakeStretchWidthSmokeWidget(28.0f);
     if(context.ui.button("parent_action", "Parent action", button))
@@ -874,7 +874,7 @@ b8 UiTextureImageSmokeScene::paintPopups(mut UiPaintContext context, in f32 righ
     PopupOptions child();
     child.anchor = Rect(right + 100.0f, 370.0f, 8.0f, 16.0f);
     child.size = MakeSmokePoint(240.0f, 128.0f);
-    if(context.ui.beginPopup("texture_image_child", this.m_child, child)){
+    if(context.ui.beginPopup("texture_image_child", child, this.m_child)){
         source = this.m_default;
         options.tint = Color(0.5f, 1.0f, 0.5f, 0.75f);
         if(!context.ui.image("child_source", source, options))
@@ -976,7 +976,7 @@ b8 UiWindowSmokeScene::paint(mut UiPaintContext context){
     options.minimumSize = MakeSmokePoint(180.0f, 110.0f);
     options.movable = !this.m_locked;
     options.resizable = !this.m_locked;
-    const b8 contentVisible = context.ui.beginWindow("window", "Window", this.m_window, options);
+    const b8 contentVisible = context.ui.beginWindow("window", "Window", options, this.m_window);
     const WindowMetrics metrics = context.ui.windowMetrics();
     if(contentVisible){
         const WidgetOptions label = MakeFixedHeightSmokeWidget(s_UiWindowSmokeLabelHeight);
@@ -997,7 +997,7 @@ b8 UiWindowSmokeScene::paint(mut UiPaintContext context){
             ++this.m_count;
             this.logAction(s_UiWindowSmokeIncreaseKey);
         }
-        if(context.ui.checkbox(s_UiWindowSmokeLockedKey, "Lock", this.m_locked, control))
+        if(context.ui.checkbox(s_UiWindowSmokeLockedKey, "Lock", control, this.m_locked))
             this.logAction(s_UiWindowSmokeLockedKey);
         if(!context.ui.endContainer())
             return false;

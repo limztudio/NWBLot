@@ -664,10 +664,10 @@ template<typename ResolveTypeFn, typename ParseCountFn>
     const BuiltinGenericTypeInfo& genericInfo,
     const TypeRef& type,
     const u32 depth,
-    usize& outSize,
-    usize& outAlign,
     const ResolveTypeFn& resolveType,
-    const ParseCountFn& parseCount
+    const ParseCountFn& parseCount,
+    usize& outSize,
+    usize& outAlign
 )noexcept{
     switch(genericInfo.inlineLayoutKind){
     case InlineLayoutKind::Atomic:{

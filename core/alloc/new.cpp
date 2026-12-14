@@ -73,7 +73,7 @@ void operator delete(void* p, const NoThrowT&)noexcept{
 }
 
 void operator delete(void* p, usize n)noexcept{
-    NWB::Core::Alloc::CoreFreeSize(p, n);
+    NWB::Core::Alloc::CoreFreeSize(n, p);
 }
 
 void operator delete(void* p, AlignValT)noexcept{
@@ -81,7 +81,7 @@ void operator delete(void* p, AlignValT)noexcept{
 }
 
 void operator delete(void* p, usize n, AlignValT)noexcept{
-    NWB::Core::Alloc::CoreFreeSizeAligned(p, n);
+    NWB::Core::Alloc::CoreFreeSizeAligned(n, p);
 }
 
 void operator delete(void* p, AlignValT, const NoThrowT&)noexcept{
@@ -97,7 +97,7 @@ void operator delete[](void* p, const NoThrowT&)noexcept{
 }
 
 void operator delete[](void* p, usize n)noexcept{
-    NWB::Core::Alloc::CoreFreeSize(p, n);
+    NWB::Core::Alloc::CoreFreeSize(n, p);
 }
 
 void operator delete[](void* p, AlignValT)noexcept{
@@ -105,7 +105,7 @@ void operator delete[](void* p, AlignValT)noexcept{
 }
 
 void operator delete[](void* p, usize n, AlignValT)noexcept{
-    NWB::Core::Alloc::CoreFreeSizeAligned(p, n);
+    NWB::Core::Alloc::CoreFreeSizeAligned(n, p);
 }
 
 void operator delete[](void* p, AlignValT, const NoThrowT&)noexcept{

@@ -73,25 +73,25 @@ b8 CommandListResourceStateHandoff::buildFanIn(const CommandListResourceStateHan
 
     if(textureStateCapacity != 0u){
         m_textureStates.reserve(textureStateCapacity);
-        if(!GpuTextureStateFanIn::MergeTransient(*this, base, branches, branchCount, textureStateCapacity, scratchArena))
+        if(!GpuTextureStateFanIn::MergeTransient(*this, scratchArena, base, branches, branchCount, textureStateCapacity))
             return false;
     }
 
     if(bufferStateCapacity != 0u){
         m_bufferStates.reserve(bufferStateCapacity + bufferStateCapacity);
-        if(!GpuBufferStateFanIn::Merge(*this, base, branches, branchCount, bufferStateCapacity, scratchArena))
+        if(!GpuBufferStateFanIn::Merge(*this, scratchArena, base, branches, branchCount, bufferStateCapacity))
             return false;
     }
 
     if(permanentTextureStateCapacity != 0u){
         m_permanentTextureStates.reserve(permanentTextureStateCapacity);
-        if(!GpuTextureStateFanIn::MergePermanent(*this, base, branches, branchCount, permanentTextureStateCapacity, scratchArena))
+        if(!GpuTextureStateFanIn::MergePermanent(*this, scratchArena, base, branches, branchCount, permanentTextureStateCapacity))
             return false;
     }
 
     if(permanentBufferStateCapacity != 0u){
         m_permanentBufferStates.reserve(permanentBufferStateCapacity);
-        if(!GpuBufferStateFanIn::MergePermanent(*this, base, branches, branchCount, permanentBufferStateCapacity, scratchArena))
+        if(!GpuBufferStateFanIn::MergePermanent(*this, scratchArena, base, branches, branchCount, permanentBufferStateCapacity))
             return false;
     }
 

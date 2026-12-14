@@ -1533,8 +1533,8 @@ class Articulation{
     private b8 tryStorePgsUnitResponse(
         in usize n,
         in b8 useActiveLinks,
-        mut usize unitEntriesUsed,
         in usize maxUnitEntries,
+        mut usize unitEntriesUsed,
         mut usize outOffset,
         mut u32 outCount
     );
@@ -1899,7 +1899,7 @@ class Articulation{
     }
 
     public void applyForceField(in PhysicsWorld world, in ForceField field, in f32 timeSec, in f32 dt);
-    public void applyEnvironment(in PhysicsWorld world, mut PhysicsEnvironment env, in f32 dt);
+    public void applyEnvironment(in PhysicsWorld world, in f32 dt, mut PhysicsEnvironment env);
     public void updateSensors(in VectorSingle gravity);
     public void step(mut PhysicsWorld world, in f32 dt);
     private void zeroSleepingKinematicProxies(mut PhysicsWorld world)const;

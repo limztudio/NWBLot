@@ -34,11 +34,11 @@ class PrefixSceneUploadInputs{
 
     public PrefixSceneUploadInputs(
         in NwbMeshViewBuffer meshViewState,
-        mut Optional<GpuTimingMeasure> asyncPrefixTiming,
         in GraphicsPrefixTimingTicket meshTicket,
         in GraphicsPrefixTimingTicket shadingTicket,
         in b8 asyncSpansPacket,
         in GpuTaskId shadowVisibilityTask,
+        mut Optional<GpuTimingMeasure> asyncPrefixTiming,
         mut b8 meshViewSetupReady,
         mut b8 sceneShadingSetupReady
     ){
@@ -125,7 +125,7 @@ class PrefixSceneUploadBuilder : NoCopy{
             const auto blob = this.m_graph.copyUploadValue(inputs.meshViewState);
             if(!blob.has_value())
                 return MakeUnexpected(blob.error());
-            if(!AppendImmutableBufferUpload(this.m_graph, blob.value(), inputs.meshView, s_RenderNameRenderGraphicsPrefixMeshViewUpload, "Mesh View Upload", dependency))
+            if(!AppendImmutableBufferUpload(blob.value(), inputs.meshView, s_RenderNameRenderGraphicsPrefixMeshViewUpload, "Mesh View Upload", this.m_graph, dependency))
                 return MakeUnexpected(Failure());
         }
 
@@ -166,14 +166,14 @@ class PrefixSceneUploadBuilder : NoCopy{
             const auto blob = this.m_graph.copyUploadElements<NwbSceneLight>(lights);
             if(!blob.has_value())
                 return MakeUnexpected(blob.error());
-            if(!AppendImmutableBufferUpload(this.m_graph, blob.value(), inputs.lights, s_RenderNameRenderGraphicsPrefixSceneLightsUpload, "Scene Lights Upload", dependency))
+            if(!AppendImmutableBufferUpload(blob.value(), inputs.lights, s_RenderNameRenderGraphicsPrefixSceneLightsUpload, "Scene Lights Upload", this.m_graph, dependency))
                 return MakeUnexpected(Failure());
         }
         if(uploads.sceneShadingUploadRequired){
             const auto blob = this.m_graph.copyUploadValue(uploads.sceneShadingState);
             if(!blob.has_value())
                 return MakeUnexpected(blob.error());
-            if(!AppendImmutableBufferUpload(this.m_graph, blob.value(), inputs.sceneShading, s_RenderNameRenderGraphicsPrefixSceneShadingUpload, "Scene Shading Upload", dependency))
+            if(!AppendImmutableBufferUpload(blob.value(), inputs.sceneShading, s_RenderNameRenderGraphicsPrefixSceneShadingUpload, "Scene Shading Upload", this.m_graph, dependency))
                 return MakeUnexpected(Failure());
         }
 

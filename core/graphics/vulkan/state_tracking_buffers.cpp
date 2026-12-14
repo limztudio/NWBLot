@@ -216,12 +216,12 @@ void StateTracker::markBufferRangeDirtyWrite(Buffer& buffer, const BufferRange& 
     BufferRangeStates* const existingRanges = findBufferRangesCachedMutable(buffer);
     if(!existingRanges){
         const ResourceStates::Mask fallbackState = buffer.isRetainedStateKnown() ? buffer.m_creationDesc.initialState : ResourceStates::Unknown;
-        beginTrackingTransientBufferWithRanges(buffer, fallbackState, resolvedRange, false, nullptr, dirtyWrite);
+        beginTrackingTransientBufferWithRanges(buffer, nullptr, fallbackState, resolvedRange, false, dirtyWrite);
         return;
     }
     const ResourceStates::Mask wholeState = getBufferStateFromRanges(buffer, existingRanges, resolvedRange);
     if(wholeState != ResourceStates::Unknown){
-        beginTrackingTransientBufferWithRanges(buffer, wholeState, resolvedRange, false, existingRanges, dirtyWrite);
+        beginTrackingTransientBufferWithRanges(buffer, existingRanges, wholeState, resolvedRange, false, dirtyWrite);
         return;
     }
     u64 cursor = resolvedRange.byteOffset;
@@ -239,7 +239,7 @@ void StateTracker::markBufferRangeDirtyWrite(Buffer& buffer, const BufferRange& 
             continue;
         }
         if(entry.dirtyWrite != dirtyWrite){
-            beginTrackingTransientBufferWithRanges(buffer, entry.state, overlap, false, existingRanges, dirtyWrite);
+            beginTrackingTransientBufferWithRanges(buffer, existingRanges, entry.state, overlap, false, dirtyWrite);
             cursor = overlap.end();
             index = 0u;
             continue;
@@ -261,10 +261,10 @@ void StateTracker::beginTrackingTransientBuffer(Buffer& buffer, ResourceStates::
     const BufferRange resolvedRange = range.resolve(buffer.m_creationDesc);
     if(!resolvedRange.hasExtent())
         return;
-    beginTrackingTransientBufferWithRanges(buffer, state, resolvedRange, seedOnly, findBufferRangesCachedMutable(buffer), dirtyWrite);
+    beginTrackingTransientBufferWithRanges(buffer, findBufferRangesCachedMutable(buffer), state, resolvedRange, seedOnly, dirtyWrite);
 }
 
-void StateTracker::beginTrackingTransientBufferWithRanges(Buffer& buffer, ResourceStates::Mask state, const BufferRange& resolvedRange, const b8 seedOnly, BufferRangeStates* const existingRanges, const b8 dirtyWrite){
+void StateTracker::beginTrackingTransientBufferWithRanges(Buffer& buffer, BufferRangeStates* const existingRanges, ResourceStates::Mask state, const BufferRange& resolvedRange, const b8 seedOnly, const b8 dirtyWrite){
     if(!existingRanges){
         invalidateBufferCache();
         const auto it = m_bufferStates.emplace(MakeNotNull(&buffer), BufferRangeStates(m_context.objectArena)).first;
@@ -539,7 +539,7 @@ void CommandList::setBufferStateValidated(Buffer& buffer, const ResourceStates::
         }
         if(cursor < resolvedRange.end())
             append(BufferRange(cursor, resolvedRange.end() - cursor), fallbackState);
-        m_stateTracker.beginTrackingTransientBufferWithRanges(buffer, stateBits, resolvedRange, false, existingRanges);
+        m_stateTracker.beginTrackingTransientBufferWithRanges(buffer, existingRanges, stateBits, resolvedRange, false);
     }
     retainResource(&buffer);
 
@@ -630,7 +630,7 @@ void CommandList::queueWriteBufferCopyAndBarrier(Buffer& buffer, const VkBuffer 
         }
         if(cursor < resolvedRange.end())
             appendBarrier(BufferRange(cursor, resolvedRange.end() - cursor), fallbackState, false);
-        m_stateTracker.beginTrackingTransientBufferWithRanges(buffer, ResourceStates::CopyDest, resolvedRange, false, existingRanges, true);
+        m_stateTracker.beginTrackingTransientBufferWithRanges(buffer, existingRanges, ResourceStates::CopyDest, resolvedRange, false, true);
     }
 
     retainResource(&buffer);

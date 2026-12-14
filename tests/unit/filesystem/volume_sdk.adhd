@@ -16,13 +16,13 @@ extern b8 WriteTestNull(mut IFilesystem fs, in Name path, in usize count);
 [cpp_name("::NWB::Tests::FilesystemSdk::ReadNull")]
 extern Expected<usize> ReadTestNull(in IFilesystem fs, in Name path, in u64 offset, in usize count);
 [cpp_name("::NWB::Tests::FilesystemSdk::StagedPaths")]
-extern void ReadTestStagedPaths(mut HeapStorage storage, in Path directory, in StringView name, mut ScratchStorage scratch, mut StagedDirectoryPaths output);
+extern void ReadTestStagedPaths(in Path directory, in StringView name, mut HeapStorage storage, mut ScratchStorage scratch, mut StagedDirectoryPaths output);
 [cpp_name("::NWB::Tests::FilesystemSdk::BindObserver")]
 extern VolumePublicationObserver BindVolumeObserver(mut auto state);
 [cpp_name("::NWB::Tests::FilesystemSdk::Publish")]
-extern b8 PublishTestStaged(in StagedDirectoryPaths paths, in Path directory, in StringView name, in usize count, mut ScratchStorage scratch, in VolumePublicationObserver observer, mut StagedDirectoryCleanupGuard stage, mut StagedDirectoryCleanupGuard backup);
+extern b8 PublishTestStaged(in StagedDirectoryPaths paths, in Path directory, in StringView name, in usize count, in VolumePublicationObserver observer, mut ScratchStorage scratch, mut StagedDirectoryCleanupGuard stage, mut StagedDirectoryCleanupGuard backup);
 [cpp_header("<core/filesystem/volume_staging.h>"), cpp_name("::NWB::Core::Filesystem::PublishStagedVolume")]
-extern b8 PublishTestVolume(in StagedDirectoryPaths paths, in Path directory, in StringView name, in usize count, mut TestScratchAllocator scratch);
+extern b8 PublishTestVolume(in StagedDirectoryPaths paths, in Path directory, in StringView name, in usize count, in VolumePublicationObserver observer, mut TestScratchAllocator scratch);
 [cpp_name("::NWB::Tests::FilesystemSdk::CreateWithFactory")]
 extern Expected<UniquePtr<IFilesystem>> CreateWithFactory<Factory>(mut HeapStorage storage, in VolumeMountDesc desc);
 [cpp_name("::NWB::Tests::FilesystemSdk::s_WarningsEnabled")]

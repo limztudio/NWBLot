@@ -508,7 +508,7 @@ private:
 
 
     public:
-        Execution(CpuTaskScheduler& owner, TaskHandle handle, usize index, CpuAffinity::Enum workerAffinity, b8* spawned = nullptr, ParallelRangeGroup* activeRangeGroup = nullptr)noexcept;
+        Execution(TaskHandle handle, usize index, CpuAffinity::Enum workerAffinity, CpuTaskScheduler& owner, b8* spawned = nullptr, ParallelRangeGroup* activeRangeGroup = nullptr)noexcept;
         ~Execution()noexcept;
     };
 
@@ -710,22 +710,22 @@ private:
     [[nodiscard]] CpuTaskScope* resolveLazyChildScopeLocked(CpuTaskScope* scope, Execution* activeExec, b8 inScheduler)noexcept;
     void enqueueLocked(u32 index, TaskMeta& meta)noexcept;
     [[nodiscard]] u16 eligibleQueueMaskLocked(CpuAffinity::Enum affinity, b8 mainThread, b8 executing, b8 cooperative)const noexcept;
-    void activateDequeuedReadyNodeLocked(ReadyQueue& queue, usize queueIndex, TaskMeta& meta, TaskMeta*& outMeta)noexcept;
+    void activateDequeuedReadyNodeLocked(usize queueIndex, ReadyQueue& queue, TaskMeta& meta, TaskMeta*& outMeta)noexcept;
     [[nodiscard]] u32 claimTaskLocked(u16 candidateMask, CpuAffinity::Enum affinity, ScopeWait* preferredScope, TaskMeta*& outMeta)noexcept;
     [[nodiscard]] ParallelRangeGroup* claimRangeLocked(u16 eligibleMask, ScopeWait* preferredScope)noexcept;
-    [[nodiscard]] b8 claimNextLocked(CpuAffinity::Enum affinity, b8 mainThread, b8 executing, b8 cooperative, ScopeWait* preferredScope, usize workerIndex, ClaimedExecution& outClaim, b8 countDepth = true)noexcept;
+    [[nodiscard]] b8 claimNextLocked(ScopeWait* preferredScope, ClaimedExecution& outClaim, CpuAffinity::Enum affinity, b8 mainThread, b8 executing, b8 cooperative, usize workerIndex, b8 countDepth = true)noexcept;
     [[nodiscard]] u32 findScopeReadyLocked(usize queue, ScopeWait& wait, u32& previous)noexcept;
     void invalidateScopeSearchLocked(b8 publication)noexcept;
     void ensureSearchBuffersLocked();
     [[nodiscard]] b8 contributesToScopeLocked(u32 index, const ScopeWait& wait);
     void addActiveDepthLocked(usize workerIndex, CpuAffinity::Enum affinity, b8& outReachedSaturation)noexcept;
     void removeActiveDepthLocked(usize workerIndex, CpuAffinity::Enum affinity)noexcept;
-    void beginClaimedLocked(u32 index, TaskMeta& meta, usize workerIndex, CpuAffinity::Enum affinity, b8 cooperative, b8 computeWakePlan, ClaimedExecution& outClaim, b8 countDepth = true)noexcept;
+    void beginClaimedLocked(TaskMeta& meta, ClaimedExecution& outClaim, u32 index, usize workerIndex, CpuAffinity::Enum affinity, b8 cooperative, b8 computeWakePlan, b8 countDepth = true)noexcept;
     void executeClaimed(
         ClaimedExecution& claimed,
+        ClaimedExecution* nextClaim,
         usize workerIndex,
         CpuAffinity::Enum affinity,
-        ClaimedExecution* nextClaim = nullptr,
         const ClaimPipeline* pipeline = nullptr
     );
     void beginAbortAndNotifyNoexcept()noexcept;
@@ -741,7 +741,7 @@ private:
     void unlinkRangeGroupLocked(ParallelRangeGroup& group)noexcept;
     void waitRangeHelpers(ParallelRangeGroup& group)noexcept;
     void pushIdleWorkerLocked(usize slotIndex, CpuAffinity::Enum affinity)noexcept;
-    [[nodiscard]] b8 popIdleWorkerLocked(CpuAffinity::Enum affinity, WorkerWakePlan& outPlan, b8 countWaking)noexcept;
+    [[nodiscard]] b8 popIdleWorkerLocked(CpuAffinity::Enum affinity, b8 countWaking, WorkerWakePlan& outPlan)noexcept;
     void waitWorkerSlot(usize slotIndex)noexcept;
     void waitJoinEpoch(u32 expectedEpoch)noexcept;
     void workerLoop(const StopToken& stop, usize workerIndex);
@@ -750,7 +750,7 @@ private:
     [[nodiscard]] b8 isMainThread()const noexcept{ return CurrentThreadIdentity() == m_mainThreadIdentity; }
     [[nodiscard]] b8 isExecuting()const noexcept{ return s_Execution && &s_Execution->scheduler == this; }
     void takeWorkerWakePlanLocked(WorkerWakePlan& outPlan)noexcept;
-    void takeRangeWakePlanLocked(ParallelRangeGroup& range, u32 maxWake, WorkerWakePlan& outPlan)noexcept;
+    void takeRangeWakePlanLocked(u32 maxWake, ParallelRangeGroup& range, WorkerWakePlan& outPlan)noexcept;
     [[nodiscard]] b8 publishJoinWakeLocked(b8 condition)noexcept;
     void notifyWorkers(const WorkerWakePlan& wakePlan)noexcept;
     void notifyProgress(const WorkerWakePlan& wakePlan, b8 wakeJoiners)noexcept;

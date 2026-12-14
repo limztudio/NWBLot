@@ -41,7 +41,7 @@ inline constexpr u64 s_NormalAdmissionTick = 7u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-CpuTaskScheduler::Execution::Execution(CpuTaskScheduler& owner, TaskHandle handle, usize index, CpuAffinity::Enum workerAffinity, b8* const spawned, ParallelRangeGroup* const activeRangeGroup)noexcept
+CpuTaskScheduler::Execution::Execution(TaskHandle handle, usize index, CpuAffinity::Enum workerAffinity, CpuTaskScheduler& owner, b8* const spawned, ParallelRangeGroup* const activeRangeGroup)noexcept
     : scheduler(owner)
     , previous(s_Execution)
     , task(handle)
@@ -292,13 +292,13 @@ void CpuTaskScheduler::pumpMainThread(){
     u32 active = 0u;
     {
         ScopedLock lock(m_mutex);
-        if(!claimNextLocked(CpuAffinity::Any, true, executing, false, nullptr, 0u, claims[active]))
+        if(!claimNextLocked(nullptr, claims[active], CpuAffinity::Any, true, executing, false, 0u))
             claims[active].resetFast();
     }
     while(claims[active].hasWork()){
         const u32 next = active ^ 1u;
         claims[next].resetFast();
-        executeClaimed(claims[active], 0u, CpuAffinity::Any, &claims[next], &pipeline);
+        executeClaimed(claims[active], &claims[next], 0u, CpuAffinity::Any, &pipeline);
         claims[active].resetFast();
         active = next;
     }
@@ -695,7 +695,7 @@ u16 CpuTaskScheduler::eligibleQueueMaskLocked(const CpuAffinity::Enum affinity, 
     return static_cast<u16>(costMask | (costMask << s_CostSlotCount) | (costMask << (2u * s_CostSlotCount)));
 }
 
-void CpuTaskScheduler::activateDequeuedReadyNodeLocked(ReadyQueue& queue, const usize queueIndex, TaskMeta& meta, TaskMeta*& outMeta)noexcept{
+void CpuTaskScheduler::activateDequeuedReadyNodeLocked(const usize queueIndex, ReadyQueue& queue, TaskMeta& meta, TaskMeta*& outMeta)noexcept{
     if(queue.head == TaskHandle::s_InvalidIndex)
         m_nonEmptyReadyMask &= static_cast<u16>(~(1u << queueIndex));
     meta.next = TaskHandle::s_InvalidIndex;
@@ -744,7 +744,7 @@ u32 CpuTaskScheduler::claimTaskLocked(const u16 candidateMask, const CpuAffinity
             queue.head = meta.next;
             if(queue.tail == nodeIndex)
                 queue.tail = TaskHandle::s_InvalidIndex;
-            activateDequeuedReadyNodeLocked(queue, index, meta, outMeta);
+            activateDequeuedReadyNodeLocked(index, queue, meta, outMeta);
             return nodeIndex;
         }
         outMeta = nullptr;
@@ -776,7 +776,7 @@ u32 CpuTaskScheduler::claimTaskLocked(const u16 candidateMask, const CpuAffinity
                 m_slabs.meta(previous).next = nextNode;
             if(queue.tail == nodeIndex)
                 queue.tail = previous;
-            activateDequeuedReadyNodeLocked(queue, index, meta, outMeta);
+            activateDequeuedReadyNodeLocked(index, queue, meta, outMeta);
             return nodeIndex;
         }
     }
@@ -812,14 +812,14 @@ CpuTaskScheduler::ParallelRangeGroup* CpuTaskScheduler::claimRangeLocked(const u
     return nullptr;
 }
 
-b8 CpuTaskScheduler::claimNextLocked(const CpuAffinity::Enum affinity, const b8 mainThread, const b8 executing, const b8 cooperative, ScopeWait* const preferredScope, const usize workerIndex, ClaimedExecution& outClaim, const b8 countDepth)noexcept{
+b8 CpuTaskScheduler::claimNextLocked(ScopeWait* const preferredScope, ClaimedExecution& outClaim, const CpuAffinity::Enum affinity, const b8 mainThread, const b8 executing, const b8 cooperative, const usize workerIndex, const b8 countDepth)noexcept{
     const u16 eligibleMask = eligibleQueueMaskLocked(affinity, mainThread, executing, cooperative);
     const u16 candidateMask = static_cast<u16>(m_nonEmptyReadyMask & eligibleMask);
     if(candidateMask != 0u){
         TaskMeta* meta = nullptr;
         const u32 nodeIndex = claimTaskLocked(candidateMask, affinity, preferredScope, meta);
         if(meta){
-            beginClaimedLocked(nodeIndex, *meta, workerIndex, affinity, cooperative, countDepth, outClaim, countDepth);
+            beginClaimedLocked(*meta, outClaim, nodeIndex, workerIndex, affinity, cooperative, countDepth, countDepth);
             return true;
         }
     }
@@ -844,7 +844,7 @@ b8 CpuTaskScheduler::claimNextLocked(const CpuAffinity::Enum affinity, const b8 
             outClaim.wakePlan.overflowWakeAll = false;
             if(reachedSaturation)
                 takeWorkerWakePlanLocked(outClaim.wakePlan);
-            takeRangeWakePlanLocked(*range, 2u, outClaim.wakePlan);
+            takeRangeWakePlanLocked(2u, *range, outClaim.wakePlan);
             return true;
         }
     }
@@ -882,7 +882,7 @@ void CpuTaskScheduler::removeActiveDepthLocked(const usize workerIndex, const Cp
     }
 }
 
-void CpuTaskScheduler::beginClaimedLocked(const u32 index, TaskMeta& meta, const usize workerIndex, const CpuAffinity::Enum affinity, const b8 cooperative, const b8 computeWakePlan, ClaimedExecution& outClaim, const b8 countDepth)noexcept{
+void CpuTaskScheduler::beginClaimedLocked(TaskMeta& meta, ClaimedExecution& outClaim, const u32 index, const usize workerIndex, const CpuAffinity::Enum affinity, const b8 cooperative, const b8 computeWakePlan, const b8 countDepth)noexcept{
     const TaskHandle handle{ m_domainIdentity, index, meta.generation };
     outClaim.rangeGroup = nullptr;
     outClaim.handle = handle;
@@ -929,7 +929,7 @@ void CpuTaskScheduler::beginClaimedLocked(const u32 index, TaskMeta& meta, const
         takeWorkerWakePlanLocked(outClaim.wakePlan);
 }
 
-void CpuTaskScheduler::executeClaimed(ClaimedExecution& claimed, const usize workerIndex, const CpuAffinity::Enum affinity, ClaimedExecution* const nextClaim, const ClaimPipeline* const pipeline){
+void CpuTaskScheduler::executeClaimed(ClaimedExecution& claimed, ClaimedExecution* const nextClaim, const usize workerIndex, const CpuAffinity::Enum affinity, const ClaimPipeline* const pipeline){
     if(claimed.rangeGroup){
         ParallelRangeGroup* const rangeGroup = claimed.rangeGroup;
         const TaskHandle handle = claimed.handle;
@@ -952,7 +952,7 @@ void CpuTaskScheduler::executeClaimed(ClaimedExecution& claimed, const usize wor
                         (!pipeline->stopOnCompleteHandle || resolveLocked(*pipeline->stopOnCompleteHandle) != nullptr)
                         && (!pipeline->stopOnCompleteScope || pipeline->stopOnCompleteScope->m_pending.load(MemoryOrder::acquire) != 0u)
                         && (!pipeline->stopWhenNoOutstanding || m_outstanding != 0u || m_activeFastRanges.load(MemoryOrder::acquire) != 0u);
-                    if(keepRunning && !claimNextLocked(affinity, pipeline->mainThread, pipeline->executing, pipeline->cooperative, pipeline->preferredScope, workerIndex, *nextClaim, false))
+                    if(keepRunning && !claimNextLocked(pipeline->preferredScope, *nextClaim, affinity, pipeline->mainThread, pipeline->executing, pipeline->cooperative, workerIndex, false))
                         nextClaim->resetFast();
                 }
                 if(!nextClaim || !nextClaim->hasWork())
@@ -976,7 +976,7 @@ void CpuTaskScheduler::executeClaimed(ClaimedExecution& claimed, const usize wor
             }
         });
         {
-            Execution execution(*this, handle, workerIndex, affinity, &spawnedChildren, rangeGroup);
+            Execution execution(handle, workerIndex, affinity, *this, &spawnedChildren, rangeGroup);
             const NotNull<const void*> rangeContext = rangeGroup->context;
             const NotNull<RangeFunction> rangeInvoke = rangeGroup->invoke;
             const usize rangeBegin = rangeGroup->begin;
@@ -1046,7 +1046,7 @@ void CpuTaskScheduler::executeClaimed(ClaimedExecution& claimed, const usize wor
                         (!pipeline->stopOnCompleteHandle || resolveLocked(*pipeline->stopOnCompleteHandle) != nullptr)
                         && (!pipeline->stopOnCompleteScope || pipeline->stopOnCompleteScope->m_pending.load(MemoryOrder::acquire) != 0u)
                         && (!pipeline->stopWhenNoOutstanding || m_outstanding != 0u || m_activeFastRanges.load(MemoryOrder::acquire) != 0u);
-                    if(keepRunning && !claimNextLocked(affinity, pipeline->mainThread, pipeline->executing, pipeline->cooperative, pipeline->preferredScope, workerIndex, *nextClaim, false))
+                    if(keepRunning && !claimNextLocked(pipeline->preferredScope, *nextClaim, affinity, pipeline->mainThread, pipeline->executing, pipeline->cooperative, workerIndex, false))
                         nextClaim->resetFast();
                 }
                 if(!nextClaim || !nextClaim->hasWork())
@@ -1075,7 +1075,7 @@ void CpuTaskScheduler::executeClaimed(ClaimedExecution& claimed, const usize wor
             retire(handle, meta, payload);
     });
     {
-        Execution execution(*this, handle, workerIndex, affinity, &spawnedChildren);
+        Execution execution(handle, workerIndex, affinity, *this, &spawnedChildren);
         if(claimed.profile)
             claimed.profile->begin = TimerNow();
         if(claimed.invoke)
@@ -1316,7 +1316,7 @@ void CpuTaskScheduler::workerLoop(const StopToken& stop, const usize workerIndex
         .cooperative = false,
         .allowPark = true,
     };
-    Execution worker(*this, {}, workerIndex, affinity);
+    Execution worker({}, workerIndex, affinity, *this);
     ClaimedExecution claims[2];
     u32 active = 0u;
     for(;;){
@@ -1339,7 +1339,7 @@ void CpuTaskScheduler::workerLoop(const StopToken& stop, const usize workerIndex
                     FOUNDATION_ASSERT(m_wakingWorkers[affinity] > 0u);
                     --m_wakingWorkers[affinity];
                 }
-                while(!claimNextLocked(affinity, false, true, false, nullptr, workerIndex, claimed)){
+                while(!claimNextLocked(nullptr, claimed, affinity, false, true, false, workerIndex)){
                     const b8 profileOn = m_profileEnabled.load(MemoryOrder::relaxed);
                     if(profileOn && !idle){
                         idle = prepareProfileLocked(CpuTaskProfileKind::WorkerIdle, {}, {}, workerIndex, affinity);
@@ -1367,7 +1367,7 @@ void CpuTaskScheduler::workerLoop(const StopToken& stop, const usize workerIndex
         }
         const u32 next = active ^ 1u;
         claims[next].resetFast();
-        executeClaimed(claimed, workerIndex, affinity, &claims[next], &pipeline);
+        executeClaimed(claimed, &claims[next], workerIndex, affinity, &pipeline);
         claimed.resetFast();
         active = next;
     }

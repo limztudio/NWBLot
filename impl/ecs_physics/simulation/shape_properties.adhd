@@ -513,7 +513,7 @@ b8 RebuildCompoundShapeBvh(
     }
 
     compound.localAabb = Aabb3D(totalMin, totalMax);
-    BuildAabbBvhRecursive(compound.nodes, Span<Aabb3D>(compound.childLocalAabbs), 4u, compound.bvhChildOrder, 0u, count, 0u);
+    BuildAabbBvhRecursive(Span<Aabb3D>(compound.childLocalAabbs), 4u, 0u, count, 0u, compound.nodes, compound.bvhChildOrder);
     compound.cachedBuoyancyVolume = -1.0f;
     return !compound.nodes.empty();
 }

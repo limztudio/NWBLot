@@ -354,7 +354,6 @@ b8 IsValidWriteBackBodyComponent(in RigidBodyComponent rb, in u32 bodyIdx, in u3
 
 void WriteBackSinglePhysicsBody(
     in PhysicsWorld physicsWorld,
-    mut World world,
     in Vector<EcsSlotOwner> bodyIndexToEntity,
     in b8 hasAnyPhysicsParents,
     in u32 bodyIdx,
@@ -363,6 +362,7 @@ void WriteBackSinglePhysicsBody(
     in Vector<u32> snapshotMeta,
     in b8 interpolateTransforms,
     in f32 interpolationAlpha,
+    mut World world,
     mut Vector<EcsBodySyncedPose> bodySyncedPoses,
     mut Vector<u32> writeBackBodyStamps,
     mut Vector<Vector<EntityID>> depthBuckets,
@@ -414,7 +414,7 @@ void WriteBackSinglePhysicsBody(
         return;
     }
 
-    PushEntityToDepthBucket(depthBuckets, depth, owner.entity, maxDeferredDepth);
+    PushEntityToDepthBucket(depth, owner.entity, depthBuckets, maxDeferredDepth);
 }
 
 void WriteEntityWorldAndLocalPose(
@@ -506,7 +506,7 @@ void FlushWriteBackDeferredDepthBuckets(
                 if(!scratch.writeBackDisablePoseCache && d < maxDeferredDepth){
                     EcsWorldPose childWorldPose;
                     childWorldPose.transform = renderWorldXf;
-                    childWorldPose.scale = f32x4(ResolveEntityWorldScaleFast(entity, world, scratch.writeBackPoseCache), 0.0f);
+                    childWorldPose.scale = f32x4(ResolveEntityWorldScaleFast(entity, scratch.writeBackPoseCache, world), 0.0f);
                     scratch.writeBackPoseCache.insert_or_assign(entity, childWorldPose);
                 }
             }
@@ -633,7 +633,7 @@ void WriteBackPhysicsTransformsToEcs(
             UpdateBodySyncedWriteBackPose(bodyIdx, body.generation, physXf, renderXf, wasInterp, scratch.bodySyncedPoses);
             continue;
         }
-        PushEntityToDepthBucket(scratch.writeBackDepthBuckets, depth, owner.entity, maxDeferredDepth);
+        PushEntityToDepthBucket(depth, owner.entity, scratch.writeBackDepthBuckets, maxDeferredDepth);
     }
 
     for(usize i = 0u; i < frameBodyMoveEvents.size(); ++i){
@@ -657,19 +657,19 @@ void WriteBackPhysicsTransformsToEcs(
             scratch.dirtyPrevSnapshotBodyIndices.push_back(bodyIdx);
         }
         if(needsWriteBack)
-            WriteBackSinglePhysicsBody(physicsWorld, world, bodyIndexToEntity, hasAnyPhysicsParents, bodyIdx, stamp, snapshots, snapshotMeta, interpolateTransforms, interpolationAlpha, scratch.bodySyncedPoses, scratch.writeBackBodyStamps, scratch.writeBackDepthBuckets, maxDeferredDepth, scratch.writeBackDisablePoseCache);
+            WriteBackSinglePhysicsBody(physicsWorld, bodyIndexToEntity, hasAnyPhysicsParents, bodyIdx, stamp, snapshots, snapshotMeta, interpolateTransforms, interpolationAlpha, world, scratch.bodySyncedPoses, scratch.writeBackBodyStamps, scratch.writeBackDepthBuckets, maxDeferredDepth, scratch.writeBackDisablePoseCache);
     }
 
     for(usize i = 0u; i < scratch.prevAwakeWriteBackBodyIndices.size(); ++i){
         const u32 bodyIdx = scratch.prevAwakeWriteBackBodyIndices[i];
         if(bodyIdx < worldBodyCount && scratch.writeBackBodyStamps[bodyIdx] != stamp)
-            WriteBackSinglePhysicsBody(physicsWorld, world, bodyIndexToEntity, hasAnyPhysicsParents, bodyIdx, stamp, snapshots, snapshotMeta, interpolateTransforms, interpolationAlpha, scratch.bodySyncedPoses, scratch.writeBackBodyStamps, scratch.writeBackDepthBuckets, maxDeferredDepth, scratch.writeBackDisablePoseCache);
+            WriteBackSinglePhysicsBody(physicsWorld, bodyIndexToEntity, hasAnyPhysicsParents, bodyIdx, stamp, snapshots, snapshotMeta, interpolateTransforms, interpolationAlpha, world, scratch.bodySyncedPoses, scratch.writeBackBodyStamps, scratch.writeBackDepthBuckets, maxDeferredDepth, scratch.writeBackDisablePoseCache);
     }
 
     for(usize i = 0u; i < scratch.pendingWriteBackBodyIndices.size(); ++i){
         const u32 bodyIdx = scratch.pendingWriteBackBodyIndices[i];
         if(bodyIdx < worldBodyCount && scratch.writeBackBodyStamps[bodyIdx] != stamp)
-            WriteBackSinglePhysicsBody(physicsWorld, world, bodyIndexToEntity, hasAnyPhysicsParents, bodyIdx, stamp, snapshots, snapshotMeta, interpolateTransforms, interpolationAlpha, scratch.bodySyncedPoses, scratch.writeBackBodyStamps, scratch.writeBackDepthBuckets, maxDeferredDepth, scratch.writeBackDisablePoseCache);
+            WriteBackSinglePhysicsBody(physicsWorld, bodyIndexToEntity, hasAnyPhysicsParents, bodyIdx, stamp, snapshots, snapshotMeta, interpolateTransforms, interpolationAlpha, world, scratch.bodySyncedPoses, scratch.writeBackBodyStamps, scratch.writeBackDepthBuckets, maxDeferredDepth, scratch.writeBackDisablePoseCache);
     }
     scratch.pendingWriteBackBodyIndices.clear();
 
@@ -759,7 +759,7 @@ void WriteBackPhysicsTransformsToEcs(
                         SyncRigidBodyVelocityAndAwakeDirect(physRef, bodyIdx, rb);
                     return;
                 }
-                PushEntityToDepthBucket(scratch.writeBackDepthBuckets, depth, entity, maxDeferredDepth);
+                PushEntityToDepthBucket(depth, entity, scratch.writeBackDepthBuckets, maxDeferredDepth);
             });
     }
 
@@ -831,7 +831,7 @@ void ApplyInterpolatedRenderTransformsToEcs(
             UpdateBodySyncedWriteBackPose(bodyIdx, body.generation, awakeSims[i].transform, renderXf, true, scratch.bodySyncedPoses);
         }
         else{
-            PushEntityToDepthBucket(scratch.writeBackDepthBuckets, depth, owner.entity, maxDeferredDepth);
+            PushEntityToDepthBucket(depth, owner.entity, scratch.writeBackDepthBuckets, maxDeferredDepth);
         }
     }
 

@@ -16,8 +16,8 @@ class ShadowResolveWaveletPipeline{
         in GpuTexture2D<f32x4> geometry,
         in GpuTexture2DArray<f32x4> inputColor,
         in GpuTexture2DArray<f32x4> moments,
-        mut GpuRWTexture2DArray<f32x4> outputStorage,
-        in NwbShadowResolveParams params
+        in NwbShadowResolveParams params,
+        mut GpuRWTexture2DArray<f32x4> outputStorage
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32x3u groupThreadID = GpuLocalIndex3();
@@ -29,12 +29,12 @@ class ShadowResolveWaveletPipeline{
             geometry,
             inputColor,
             moments,
-            outputStorage,
             dispatchThreadID,
             groupThreadID,
             groupID,
             slotStart,
-            slotEnd
+            slotEnd,
+            outputStorage
         );
     }
 }

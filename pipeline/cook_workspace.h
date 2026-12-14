@@ -83,7 +83,7 @@ public:
     }
 
     template<typename Inputs, typename Bytes, typename Order, typename OnError>
-    [[nodiscard]] b8 select(const Inputs& inputs, Bytes& selected, Order& sequence, OnError&& onError)const{
+    [[nodiscard]] b8 select(const Inputs& inputs, OnError&& onError, Bytes& selected, Order& sequence)const{
         Vector<usize, Core::Assets::ScratchArena> order(m_workspace.scratch);
         if(!selectInputs(inputs, selected, &order, onError))
             return false;
@@ -92,7 +92,7 @@ public:
     }
 
     template<typename Inputs, typename Bytes, typename OnError>
-    [[nodiscard]] b8 selectMask(const Inputs& inputs, Bytes& selected, OnError&& onError)const{
+    [[nodiscard]] b8 selectMask(const Inputs& inputs, OnError&& onError, Bytes& selected)const{
         return selectInputs(inputs, selected, nullptr, onError);
     }
     void replace(CookFileCatalog& source){

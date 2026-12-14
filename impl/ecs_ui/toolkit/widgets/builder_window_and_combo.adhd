@@ -111,7 +111,7 @@ PopupOptions BuildComboPopupOptions(in Rect anchor, in f32 popupHeight){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 Builder::beginWindow(in StringView stableKey, in StringView title, mut WindowState state, in WindowOptions options){
+b8 Builder::beginWindow(in StringView stableKey, in StringView title, in WindowOptions options, mut WindowState state){
     if(this.declarationBlocked() || this.m_scope.value().m_panelActive || this.m_scope.value().m_windowActive || !this.m_skin.has_value() || this.m_context.failed()){
         this.m_context.fail();
         return false;
@@ -472,9 +472,9 @@ ComboResult Builder::declareCombo(
     in borrow IListDataSource source,
     in ComboOptions options,
     in Optional<in SearchComboOptions> searchOptions,
-    mut ComboState state,
     in Optional<mut SearchComboState> search,
-    in Optional<mut ISearchableListDataSource> searchSource
+    in Optional<mut ISearchableListDataSource> searchSource,
+    mut ComboState state
 ){
     ComboResult result;
     if(this.itemDeclarationBlocked() || !IsValidComboDeclarationOptions(options, this.m_comboStyle)){
@@ -620,7 +620,7 @@ ComboResult Builder::declareCombo(
     if(frame.editor != s_LayoutNoParent)
         commandFocus = this.m_scope.value().m_comboEditors[frame.editor].state.id;
     auto list = this.makeListFrame();
-    if(!this.prepareListFrame(frame.results.value(), state.m_list, listOptions, frame.listToken, frame.resultCount, frame.listFocusOnCommit, commandFocus, list).has_value() || !this.comboMatches(frame)){
+    if(!this.prepareListFrame(frame.results.value(), listOptions, frame.listToken, frame.resultCount, frame.listFocusOnCommit, commandFocus, state.m_list, list).has_value() || !this.comboMatches(frame)){
         this.m_context.fail();
         return ComboResult();
     }
@@ -651,14 +651,14 @@ ComboResult Builder::declareCombo(
     return result;
 }
 
-SearchComboResult Builder::searchComboBox(in StringView stableKey, mut ISearchableListDataSource source, mut SearchComboState state, in SearchComboOptions options){
+SearchComboResult Builder::searchComboBox(in StringView stableKey, in SearchComboOptions options, mut ISearchableListDataSource source, mut SearchComboState state){
     if(this.declarationBlocked() || !IsValidSearchComboDeclarationOptions(options)){
         this.m_context.fail();
         return SearchComboResult();
     }
     const usize previousCount = this.m_scope.value().m_combos.size();
     SearchComboResult result;
-    result.combo = this.declareCombo(stableKey, source, options.combo, Optional<in SearchComboOptions>(options), state.combo(), Optional<mut SearchComboState>(state), Optional<mut ISearchableListDataSource>(source));
+    result.combo = this.declareCombo(stableKey, source, options.combo, Optional<in SearchComboOptions>(options), Optional<mut SearchComboState>(state), Optional<mut ISearchableListDataSource>(source), state.combo());
     if(result.combo.valid && this.m_scope.value().m_combos.size() > previousCount)
         result.queryChanged = this.m_scope.value().m_combos.back().queryChanged;
     return result;
@@ -872,9 +872,9 @@ b8 Builder::applyComboListInput(mut BuilderComboFrame frame, mut ComboResult res
         frame.listToken,
         true,
         frame.popupToken,
-        state.m_list,
         matches,
-        apply
+        apply,
+        state.m_list
     );
 }
 

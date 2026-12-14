@@ -776,7 +776,7 @@ Expected<void, CpuTaskAdmissionError> UiLayerSystem::update(mut World world, in 
     this.m_paint.reserve(s_UiLayerPaintReserveQuads);
     this.m_ui.setDeltaSeconds(frameDelta);
     this.m_ui.setPointerBusy(this.m_pressedButtons != 0u || this.m_context.input().primaryDown() || this.m_context.input().secondaryDown());
-    UiPaintContext context(this.m_world, this.m_clipboard, this.m_textInput, this.m_cursor, this.m_accessibility, this.m_paint, this.m_text, this.m_display, this.m_ui);
+    UiPaintContext context(this.m_display, this.m_world, this.m_clipboard, this.m_textInput, this.m_cursor, this.m_accessibility, this.m_paint, this.m_text, this.m_ui);
     context.deltaSeconds = frameDelta;
     SortSequence<UiLiveRoot>(this.m_liveRoots, IsUiLiveRootOrderedBefore);
     for(in UiLiveRoot root : this.m_liveRoots){

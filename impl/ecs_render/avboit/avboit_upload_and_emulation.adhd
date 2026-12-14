@@ -50,10 +50,10 @@ b8 IsAvboitComputeEmulationFrameReady(in b8 planMatches, in b8 materialDrawBuffe
 
 
 Expected<AvboitPassUploadResult> GatherAvboitPassUpload(
-    mut RendererMaterialSystem materials,
     in FrameGraphAvboitStageInputs inputs,
     in FramebufferHandle framebuffer,
     in MaterialPipelinePass pass,
+    mut RendererMaterialSystem materials,
     mut MaterialPassDrawItemPartitions drawItems,
     mut InstanceGpuDataVector instanceData,
     mut CsgFrameGpuData csgFrameData,
@@ -125,7 +125,8 @@ Expected<FrameGraphAvboitMaterialUploadResult> FrameGraphAvboitPassUploadChain::
     CsgFrameGpuData csgFrameData;
     MaterialTypedInstanceRangeVector materialTypedRanges;
     MaterialTypedByteDataVector materialTypedBytes;
-    const auto uploadResult = GatherAvboitPassUpload(this.m_materialSystem, inputs, framebuffer, pass,
+    const auto uploadResult = GatherAvboitPassUpload(inputs, framebuffer, pass,
+        this.m_materialSystem,
         drawItems,
         instanceData,
         csgFrameData,
@@ -200,12 +201,14 @@ Expected<FrameGraphAvboitMaterialUploadResult> FrameGraphAvboitPassUploadChain::
     const b8 uploadCsgStreams = hasCsgDrawItems && (requiresPhaseStreamTask || !uploadedStreams.matchesCsg(streamToken, fbInfo.width, fbInfo.height, csgFrameDataView));
 
     if(uploadMaterialStreams || uploadCsgStreams){
-        const auto csgStreamsUploadedResult = DeclareAvboitMaterialUploads(this.m_graph, this.m_csgSystem, inputs, phase,
+        const auto csgStreamsUploadedResult = DeclareAvboitMaterialUploads(inputs, phase,
             instanceData,
             materialTypedBytes,
             csgFrameDataView,
             uploadMaterialStreams,
             uploadCsgStreams,
+            this.m_graph,
+            this.m_csgSystem,
             result.uploadTask
         );
         if(!csgStreamsUploadedResult.has_value()){
@@ -271,8 +274,6 @@ Name ResolveAvboitPhysicsTransformPatchPrefix(in AvboitGeometryPhase phase){
 }
 
 Expected<b8> DeclareAvboitMaterialUploads(
-    mut GpuTaskGraph graph,
-    mut RendererCsgSystem csgSystem,
     in FrameGraphAvboitStageInputs inputs,
     in AvboitGeometryPhase phase,
     in Span<NwbMeshInstanceData> instanceData,
@@ -280,6 +281,8 @@ Expected<b8> DeclareAvboitMaterialUploads(
     in CsgFrameGpuDataView csgFrameData,
     in b8 uploadMaterialStreams,
     in b8 uploadCsgStreams,
+    mut GpuTaskGraph graph,
+    mut RendererCsgSystem csgSystem,
     mut GpuTaskId inOutUploadTask
 ){
     if(!inOutUploadTask.valid())
@@ -307,11 +310,11 @@ Expected<b8> DeclareAvboitMaterialUploads(
         const GpuUploadBlobId instanceBlob = instanceBlobResult.value();
         const GpuUploadBlobId materialTypedBlob = materialTypedBlobResult.value();
 
-        if(!AppendImmutableBufferUpload(graph, instanceBlob, inputs.resources.materialInstances, identities.instanceIdentity, identities.instanceLabel, inOutUploadTask)){
+        if(!AppendImmutableBufferUpload(instanceBlob, inputs.resources.materialInstances, identities.instanceIdentity, identities.instanceLabel, graph, inOutUploadTask)){
             warning("RendererSystem: could not declare AVBOIT material instance upload");
             return MakeUnexpected(Failure());
         }
-        if(!AppendImmutableBufferUpload(graph, materialTypedBlob, inputs.resources.materialTyped, identities.typedIdentity, identities.typedLabel, inOutUploadTask)){
+        if(!AppendImmutableBufferUpload(materialTypedBlob, inputs.resources.materialTyped, identities.typedIdentity, identities.typedLabel, graph, inOutUploadTask)){
             warning("RendererSystem: could not declare AVBOIT material typed upload");
             return MakeUnexpected(Failure());
         }
@@ -334,15 +337,15 @@ Expected<b8> DeclareAvboitMaterialUploads(
         const GpuUploadBlobId cuttersBlob = cuttersBlobResult.value();
         const GpuUploadBlobId clipContextSlotsBlob = clipContextSlotsBlobResult.value();
 
-        if(!AppendImmutableBufferUpload(graph, receiverRangesBlob, inputs.resources.csgReceiverRanges, identities.receiverIdentity, identities.receiverLabel, inOutUploadTask)){
+        if(!AppendImmutableBufferUpload(receiverRangesBlob, inputs.resources.csgReceiverRanges, identities.receiverIdentity, identities.receiverLabel, graph, inOutUploadTask)){
             warning("RendererSystem: could not declare AVBOIT CSG receiver-range upload");
             return MakeUnexpected(Failure());
         }
-        if(!AppendImmutableBufferUpload(graph, cuttersBlob, inputs.resources.csgCutters, identities.cutterIdentity, identities.cutterLabel, inOutUploadTask)){
+        if(!AppendImmutableBufferUpload(cuttersBlob, inputs.resources.csgCutters, identities.cutterIdentity, identities.cutterLabel, graph, inOutUploadTask)){
             warning("RendererSystem: could not declare AVBOIT CSG cutter upload");
             return MakeUnexpected(Failure());
         }
-        if(!AppendImmutableBufferUpload(graph, clipContextSlotsBlob, inputs.resources.csgClipContextSlots, identities.clipIdentity, identities.clipLabel, inOutUploadTask)){
+        if(!AppendImmutableBufferUpload(clipContextSlotsBlob, inputs.resources.csgClipContextSlots, identities.clipIdentity, identities.clipLabel, graph, inOutUploadTask)){
             warning("RendererSystem: could not declare AVBOIT CSG clip-context upload");
             return MakeUnexpected(Failure());
         }
@@ -409,11 +412,11 @@ void CaptureAvboitEmulationPlans(
 
 
 b8 PrepareAvboitEmulationOutputs(
-    mut GpuTaskGraph graph,
     in FrameGraphAvboitMaterialUploadResult upload,
     in AvboitRasterRecordPhaseDesc phaseDesc,
-    mut AvboitRasterPassTaskPayload rasterPayload,
     in AvboitComputeEmulationTaskPayload computeEmulationPayload,
+    mut GpuTaskGraph graph,
+    mut AvboitRasterPassTaskPayload rasterPayload,
     mut Optional<GpuTimingMeasure> computeEmulationTiming,
     mut AvboitComputeEmulationOutputs result
 ){
@@ -513,10 +516,7 @@ b8 AvboitComputeEmulationTaskPayload::record(mut CommandList commands)const{
 }
 
 b8 AvboitSharedComputeEmulation::record(
-    mut GraphicsRuntime graphics,
-    mut RendererMaterialSystem materialSystem,
     in DeferredFrameTargets targets,
-    mut Optional<GpuTimingMeasure> timing,
     in MaterialPipelinePass pass,
     in MeshFrameBindingSnapshot frameBindings,
     in usize instanceCount,
@@ -527,6 +527,9 @@ b8 AvboitSharedComputeEmulation::record(
     in b8 beginTiming,
     in b8 finishTiming,
     in SharedComputeEmulationPhase phase,
+    mut GraphicsRuntime graphics,
+    mut RendererMaterialSystem materialSystem,
+    mut Optional<GpuTimingMeasure> timing,
     mut CommandList commands
 )const{
     const auto trait = GetAvboitComputeEmulationRecordTrait(pass);

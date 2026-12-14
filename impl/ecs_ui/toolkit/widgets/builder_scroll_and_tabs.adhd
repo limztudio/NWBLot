@@ -12,7 +12,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 Builder::beginScrollArea(in StringView stableKey, mut ScrollAreaState state, in ScrollAreaOptions options){
+b8 Builder::beginScrollArea(in StringView stableKey, in ScrollAreaOptions options, mut ScrollAreaState state){
     if(
         this.panelDeclarationBlocked()
         || this.m_scope.value().m_stack.size() >= s_ContextMaxScopeDepth
@@ -31,7 +31,7 @@ b8 Builder::beginScrollArea(in StringView stableKey, mut ScrollAreaState state, 
     const b8 popupSynced = this.synchronizePopup();
     this.m_declaring = true;
     BuilderOperationEnd finish(this.m_declaring);
-    if(!this.applyScrollAreaInput(widget.value(), state, options)){
+    if(!this.applyScrollAreaInput(widget.value(), options, state)){
         this.m_context.fail();
         return false;
     }
@@ -117,7 +117,7 @@ b8 Builder::endScrollArea(){
     return this.m_context.popScope();
 }
 
-b8 Builder::applyScrollAreaInput(in WidgetState widget, mut ScrollAreaState state, in ScrollAreaOptions options){
+b8 Builder::applyScrollAreaInput(in WidgetState widget, in ScrollAreaOptions options, mut ScrollAreaState state){
     const ControlToken activeToken = ControlToken(state.instanceGeneration(), state.inputGeneration(), state.m_scrollInput.revision);
     this.m_context.input().fenceControl(widget.id, widget.declarationGeneration, activeToken);
     if(!options.enabled){
@@ -366,7 +366,7 @@ b8 Builder::paintScrollbarAxisForHost(
     return true;
 }
 
-b8 Builder::collapsibleHeader(in StringView stableKey, in StringView text, mut b8 expanded, in CollapsibleHeaderOptions options){
+b8 Builder::collapsibleHeader(in StringView stableKey, in StringView text, in CollapsibleHeaderOptions options, mut b8 expanded){
     WidgetOptions widgetOptions;
     widgetOptions.width = options.width;
     widgetOptions.height = options.height;
@@ -381,7 +381,7 @@ b8 Builder::collapsibleHeader(in StringView stableKey, in StringView text, mut b
     return expanded;
 }
 
-TabBarResult Builder::tabBar(in StringView stableKey, in Span<TabBarItem> tabs, mut TabBarState state, in TabBarOptions options){
+TabBarResult Builder::tabBar(in StringView stableKey, in Span<TabBarItem> tabs, in TabBarOptions options, mut TabBarState state){
     TabBarResult result;
     if(
         this.itemDeclarationBlocked()

@@ -31,7 +31,7 @@ u32 ResolveSceneLights(mut World world, mut Span<NwbSceneLight> outLights, mut S
     const MatrixSingle defaultBasis = BuildDefaultSceneViewBasis();
     Array<SceneLight, s_ShaderMaxSceneLights> sceneLights;
     Array<f32, s_ShaderMaxSceneLights> shadowImportance;
-    const usize count = GatherSceneLights(world, defaultBasis[2], capacity, sceneLights);
+    const usize count = GatherSceneLights(defaultBasis[2], capacity, world, sceneLights);
     const SceneCameraView cameraView = ResolveSceneCameraView(world, s_CameraFallbackAspectRatio);
     VectorSingle cameraPosition = VectorZero();
     if(cameraView.valid())

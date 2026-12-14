@@ -324,12 +324,12 @@ b8 RecordFilledPayload(mut TelemetryRecorder recorder, in EventKindEnum kind, in
     return RecordBinarySpan(recorder, kind, frameIndex, ByteOutputView(payload), byteCount, streamId);
 }
 
-b8 RecordMovedPayload(mut TelemetryRecorder recorder, in EventKindEnum kind, in u64 frameIndex, mut TelemetryBytes payload, in u32 streamId){
-    return RecordMovedPayloadImpl(recorder, kind, frameIndex, payload, streamId);
+b8 RecordMovedPayload(in EventKindEnum kind, in u64 frameIndex, in u32 streamId, mut TelemetryRecorder recorder, mut TelemetryBytes payload){
+    return RecordMovedPayloadImpl(kind, frameIndex, streamId, recorder, payload);
 }
 
-b8 RecordMovedPayload(mut TelemetryRecorder recorder, in EventKindEnum kind, in u64 frameIndex, mut TelemetryBytes payload){
-    return RecordMovedPayload(recorder, kind, frameIndex, payload, 0u);
+b8 RecordMovedPayload(in EventKindEnum kind, in u64 frameIndex, mut TelemetryRecorder recorder, mut TelemetryBytes payload){
+    return RecordMovedPayload(kind, frameIndex, 0u, recorder, payload);
 }
 
 Expected<EventHeader> ReadEventHeaderAt(in EventView events, in usize eventIndex){
@@ -1150,9 +1150,9 @@ void Suite_ApplyInvalidPerfMemoryHeaderCase(in u32 invalidCase, mut EncodedPerfM
 
 b8 Suite_ReparsePerfMemoryCandidate(
     in TelemetryBytes validBytes,
-    mut TelemetryBytes scratchBytes,
     in u32 invalidCase,
     in usize candidateByteCount,
+    mut TelemetryBytes scratchBytes,
     mut Expected<PerfMemoryPayload> outPriorParsed
 ){
     CopyTelemetryBytes(validBytes, scratchBytes);
@@ -1177,7 +1177,7 @@ void VerifyAllocationOwnerTelemetry_RejectsMalformedMemoryPayloadsWithoutInvalid
 
     for(u32 invalidCase = 0u; invalidCase < 9u; ++invalidCase){
         Expected<PerfMemoryPayload> priorParsed = MakeUnexpected(Failure());
-        const b8 candidateParsed = Suite_ReparsePerfMemoryCandidate(validBytes, scratchBytes, invalidCase, scratchBytes.size(), priorParsed);
+        const b8 candidateParsed = Suite_ReparsePerfMemoryCandidate(validBytes, invalidCase, scratchBytes.size(), scratchBytes, priorParsed);
         ASSERT_TRUE(priorParsed.has_value());
         EXPECT_FALSE(candidateParsed);
         Suite_ExpectMemorySnapshot(priorParsed.value().snapshot, snapshot);
@@ -1189,7 +1189,7 @@ void VerifyAllocationOwnerTelemetry_RejectsMalformedMemoryPayloadsWithoutInvalid
     truncatedSizes[1u] = scratchBytes.size() - 1u;
     for(in usize truncatedSize : truncatedSizes){
         Expected<PerfMemoryPayload> priorParsed = MakeUnexpected(Failure());
-        const b8 candidateParsed = Suite_ReparsePerfMemoryCandidate(validBytes, scratchBytes, 9u, truncatedSize, priorParsed);
+        const b8 candidateParsed = Suite_ReparsePerfMemoryCandidate(validBytes, 9u, truncatedSize, scratchBytes, priorParsed);
         ASSERT_TRUE(priorParsed.has_value());
         EXPECT_FALSE(candidateParsed);
         Suite_ExpectMemorySnapshot(priorParsed.value().snapshot, snapshot);

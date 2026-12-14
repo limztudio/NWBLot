@@ -51,9 +51,9 @@ b8 ApplyListWheelScroll(
     in u64 expectedInputGeneration,
     in b8 allowHorizontal,
     in b8 allowZeroDeltaY,
+    in u64 currentInputGeneration,
     mut ScrollState inOutScroll,
     mut ScrollState inOutScrollX,
-    in u64 currentInputGeneration,
     mut b8 outEnsureCursor
 ){
     f64 nextY = inOutScroll.offset();
@@ -86,8 +86,8 @@ b8 ApplyListHorizontalKeyScroll(
     in f32 wheelColumns,
     in f64 fallbackMaximumX,
     in u64 expectedInputGeneration,
-    mut ScrollState inOutScrollX,
     in u64 currentInputGeneration,
+    mut ScrollState inOutScrollX,
     mut b8 outEnsureCursor
 ){
     if(horizontalScrollbar == ScrollbarPolicy::Never)

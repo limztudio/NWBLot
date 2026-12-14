@@ -36,7 +36,7 @@ void AppendTypeRefExternText(MString& out, const TypeRef& type, const b8 include
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-MString CppHeaderImporter::FormatExternAdhd(const TranslationUnit& unit, MetaArena& arena, const MStringView siblingHeader){
+MString CppHeaderImporter::FormatExternAdhd(MetaArena& arena, const TranslationUnit& unit, const MStringView siblingHeader){
     MString out(arena);
     const usize estimatedSize = 4096u
         + unit.enums.size() * 256u

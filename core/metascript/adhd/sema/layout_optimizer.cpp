@@ -200,7 +200,7 @@ b8 LayoutOptimizer::optimizeTranslationUnit(TranslationUnit& unit, MVector<Parse
             meta.packSerialize = classDecl.isSerialize && !classDecl.recordAlignment && analyzer.shouldPackSerializeClass(classDecl.fields);
             meta.keepFieldOrder = classDecl.isGpuReachableInDefiningFile || analyzer.requiresDeclarationFieldOrder(classDecl, Span<const FieldDecl* const>(classDecl.fields.data(), classDecl.fields.size()));
         }
-        if(!validateAndInitClassLayout(classDecl, meta.hasPolyBase, meta.packSerialize, meta.keepFieldOrder, errors))
+        if(!validateAndInitClassLayout(meta.hasPolyBase, meta.packSerialize, meta.keepFieldOrder, classDecl, errors))
             ok = false;
     }
     if(!ok)
@@ -265,7 +265,7 @@ b8 LayoutOptimizer::optimizeTranslationUnit(TranslationUnit& unit, MVector<Parse
             const b8 prevArena = inst->needsClassArena;
             for(FieldDecl* clonedField : inst->orderedFields){
                 if(clonedField && clonedField->type)
-                    markFieldArenaUsage(*clonedField->type, *clonedField, *inst->templateDecl, inst->needsClassArena);
+                    markFieldArenaUsage(*clonedField->type, *inst->templateDecl, *clonedField, inst->needsClassArena);
             }
             const b8 hasMotherArenaPointer = inst->templateDecl->canBorrowMotherArena() && inst->needsClassArena;
             finalizeClassFieldLayouts(*inst->templateDecl, instMeta[ii].hasPolyBase, hasMotherArenaPointer, instMeta[ii].packSerialize, instMeta[ii].keepFieldOrder, inst->orderedFields, inst->totalSize, inst->totalAlign);
@@ -278,8 +278,6 @@ b8 LayoutOptimizer::optimizeTranslationUnit(TranslationUnit& unit, MVector<Parse
             break;
     }
 
-    // An explicit alignment can also pin declaration order or disable packing.
-    // Compare the natural layout only after all nested record sizes have settled.
     for(const ClassDecl* decl : unit.classes){
         if(!decl->recordAlignment || decl->isImported || decl->isExtern || decl->isSerialize
             || !decl->templateParams.empty() || decl->needsClassArena)
@@ -364,7 +362,7 @@ void LayoutOptimizer::resolveTypeSizeAndAlign(const TypeRef& type, const u32 dep
             const auto parseCount = [&](const TypeArg& countArg)noexcept -> usize{
                 return ParseUnsignedConstant(countArg, m_symbols);
             };
-            if(ResolveInlineGenericLayout(*genericInfo, type, depth, outSize, outAlign, resolveInner, parseCount))
+            if(ResolveInlineGenericLayout(*genericInfo, type, depth, resolveInner, parseCount, outSize, outAlign))
                 return;
         }
 
@@ -379,7 +377,7 @@ void LayoutOptimizer::resolveTypeSizeAndAlign(const TypeRef& type, const u32 dep
     outAlign = 8u;
 }
 
-void LayoutOptimizer::markFieldArenaUsage(const TypeRef& fieldType, FieldDecl& field, const ClassDecl& classDecl, b8& inOutNeedsClassArena)const noexcept{
+void LayoutOptimizer::markFieldArenaUsage(const TypeRef& fieldType, const ClassDecl& classDecl, FieldDecl& field, b8& inOutNeedsClassArena)const noexcept{
     if(classDecl.isSerialize || !classDecl.subsystemTypeName.empty())
         return;
     if(m_symbols.resolveRefMode(&fieldType) == ParamPassingMode::None){
@@ -407,7 +405,7 @@ void LayoutOptimizer::markFieldArenaUsage(const TypeRef& fieldType, FieldDecl& f
     }
 }
 
-b8 LayoutOptimizer::validateAndInitClassLayout(ClassDecl& classDecl, const b8 hasPolymorphicBase, const b8 packSerialize, const b8 keepFieldOrder, MVector<ParseError>& errors){
+b8 LayoutOptimizer::validateAndInitClassLayout(const b8 hasPolymorphicBase, const b8 packSerialize, const b8 keepFieldOrder, ClassDecl& classDecl, MVector<ParseError>& errors){
     if(classDecl.isExtern){
         if(!classDecl.hasExplicitLayout){
             const auto resolveField = [&](const TypeRef& fieldType, usize& fieldSize, usize& fieldAlign)noexcept{
@@ -438,7 +436,7 @@ b8 LayoutOptimizer::validateAndInitClassLayout(ClassDecl& classDecl, const b8 ha
             return false;
         }
 
-        markFieldArenaUsage(*field->type, *field, classDecl, classDecl.needsClassArena);
+        markFieldArenaUsage(*field->type, classDecl, *field, classDecl.needsClassArena);
 
         if(!classDecl.isImported && classDecl.isSerialize && !field->isTransient){
             MStringView serializeErr;
@@ -482,7 +480,7 @@ void LayoutOptimizer::recomputeClassLayout(ClassDecl& classDecl, const b8 hasPol
 
     for(FieldDecl* field : classDecl.orderedFields){
         if(field && field->type)
-            markFieldArenaUsage(*field->type, *field, classDecl, classDecl.needsClassArena);
+            markFieldArenaUsage(*field->type, classDecl, *field, classDecl.needsClassArena);
     }
 
     const b8 hasMotherArenaPointer = classDecl.canBorrowMotherArena() && classDecl.needsClassArena;

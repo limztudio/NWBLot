@@ -462,7 +462,7 @@ b8 RendererDeferredSystem::renderDeferredDebugLines(
     );
 }
 
-RayTracingLightingClassification ClassifyDeferredSceneLights(in Span<f32> importance, in u32 refractiveInstanceCount, mut Span<NwbSceneLight> lights, in u32 lightCount){
+RayTracingLightingClassification ClassifyDeferredSceneLights(in Span<f32> importance, in u32 refractiveInstanceCount, in u32 lightCount, mut Span<NwbSceneLight> lights){
     auto activeLights = lights.subspan(0u, lightCount);
     RayTracingLightingClassification classification;
     classification.causticLightCount = ResolveCausticLights(importance, refractiveInstanceCount, activeLights);
@@ -486,7 +486,7 @@ SceneShadingBufferUploads RendererDeferredSystem::prepareSceneShadingBufferUploa
         uploads.lightCount = ResolveSceneLights(this.m_world, uploads.lightData, causticLightImportance);
     const Span<NwbSceneLight> lights(uploads.lightData.data(), uploads.lightCount);
     const Span<f32> importance(causticLightImportance.data(), uploads.lightCount);
-    uploads.lightingClassification = ClassifyDeferredSceneLights(importance, rayTracingInput.refractiveInstanceCount, uploads.lightData, uploads.lightCount);
+    uploads.lightingClassification = ClassifyDeferredSceneLights(importance, rayTracingInput.refractiveInstanceCount, uploads.lightCount, uploads.lightData);
     uploads.lightUploadRequired = SceneShadingUploadTracker().lightUploadRequired(this.m_deferredState.m_lightGpuDataValid,
         this.m_deferredState.m_lightGpuDataCount, Span<NwbSceneLight>(this.m_deferredState.m_lightGpuData), lights);
     uploads.sceneShadingState = ResolveSceneShadingState(fallbackAspectRatio, uploads.lightCount, this.m_world);
@@ -496,15 +496,15 @@ SceneShadingBufferUploads RendererDeferredSystem::prepareSceneShadingBufferUploa
 }
 
 Expected<GpuTaskId> RendererDeferredSystem::declareDeferredLightingTask(
-    mut GpuTaskGraph graph,
     in GpuTaskDesc desc,
     in b8 useLaggedLightingHistory,
+    mut GpuTaskGraph graph,
     mut DeferredFrameTargets targets,
     mut GpuTimingSubmissionTicket timingTicket
 ){
     assert(this.m_kernelPipelineCache.findPipeline(GpuShaderId(DeferredLightingPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value());
 
-    GpuGraphComputePass pass(graph, desc, this.m_graphics, this.m_kernelPipelineCache);
+    GpuGraphComputePass pass(desc, graph, this.m_graphics, this.m_kernelPipelineCache);
     pass.setTimingScope(s_TimingScopeDeferredLighting);
     pass.setTimingTicket(timingTicket);
     const b8 historyReady = CanRenderDeferredLightingWithHistory(useLaggedLightingHistory, targets.laggedLightingHistory.valid());
@@ -522,15 +522,15 @@ Expected<GpuTaskId> RendererDeferredSystem::declareDeferredLightingTask(
 }
 
 Expected<GpuTaskId> RendererDeferredSystem::declareDeferredCompositeTask(
-    mut GpuTaskGraph graph,
     in GpuTaskDesc desc,
     in ReflectionCompositeInputs reflectionInputs,
+    mut GpuTaskGraph graph,
     mut DeferredFrameTargets targets,
     mut GpuTimingSubmissionTicket timingTicket
 ){
     assert(this.m_kernelPipelineCache.findPipeline(GpuShaderId(DeferredCompositeComputePipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value());
 
-    GpuGraphComputePass pass(graph, desc, this.m_graphics, this.m_kernelPipelineCache);
+    GpuGraphComputePass pass(desc, graph, this.m_graphics, this.m_kernelPipelineCache);
     pass.setTimingScope(s_TimingScopeDeferredComposite);
     pass.setTimingTicket(timingTicket);
     const DeferredCompositePushConstants pushConstants = ResolveDeferredCompositePushConstants(
@@ -544,12 +544,12 @@ Expected<GpuTaskId> RendererDeferredSystem::declareDeferredCompositeTask(
 }
 
 Expected<Optional<GpuTaskId>> RendererDeferredSystem::declareDeferredDebugLinesTasks(
-    mut GpuTaskGraph graph,
-    mut DeferredFrameTargets targets,
     in GpuGraphResourceId compositeColor,
     in GpuGraphResourceId depth,
     in GpuTaskId compositeTask,
     in MatrixSingle viewProj,
+    mut GpuTaskGraph graph,
+    mut DeferredFrameTargets targets,
     mut IDebugLineProvider provider
 ){
     if(!CanEnableDebugRuntime())
@@ -643,7 +643,7 @@ Expected<Optional<GpuTaskId>> RendererDeferredSystem::declareDeferredDebugLinesT
         .setDependencies(drawDependencies)
         .setResourceUses(Span<GpuTaskResourceUse>(drawUses.data(), drawUses.size()))
     ;
-    GpuGraphGraphicsPass drawPass(graph, drawDesc, this.m_graphics, this.m_graphicsPipelineCache);
+    GpuGraphGraphicsPass drawPass(drawDesc, graph, this.m_graphics, this.m_graphicsPipelineCache);
     drawPass.endRenderPassAfterLaunch();
     mut DeferredFrameTargets targetsRef = targets;
     const MatrixSingle drawViewProj = viewProj;

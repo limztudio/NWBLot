@@ -194,11 +194,13 @@ b8 SymbolTable::IsValidShaderStageName(const MStringView stage)noexcept{
 b8 SymbolTable::IsShaderOpaqueHandleType(const MStringView baseTypeName)noexcept{
     if(baseTypeName.empty())
         return false;
-    return IsShaderOnlyBuiltinType(baseTypeName)
+    return
+        IsShaderOnlyBuiltinType(baseTypeName)
         && !BuiltinTypeSemantics::IsScalarType(baseTypeName)
         && !IsUnalignedVectorType(baseTypeName)
         && baseTypeName != "RayDesc"
-        && baseTypeName != "BuiltInTriangleIntersectionAttributes";
+        && baseTypeName != "BuiltInTriangleIntersectionAttributes"
+    ;
 }
 
 b8 SymbolTable::NamespaceMatchesSuffix(const MStringView declNs, MStringView qualifier)noexcept{
@@ -1010,7 +1012,7 @@ MethodDecl* SymbolTable::findInterfaceMethod(const TypeRef& ifaceType, const MSt
     i32 bestScore = -1;
     for(MethodDecl* method : iface->methods){
         if(method && method->name == methodName){
-            MethodDecl* subMethod = TypeSubstitution::SubstituteInterfaceMethod(*this, method, hasSubst, iface->templateParams, resolvedIface->templateArgs, m_arena);
+            MethodDecl* subMethod = TypeSubstitution::SubstituteInterfaceMethod(*this, hasSubst, iface->templateParams, resolvedIface->templateArgs, method, m_arena);
             if(CallableOverloadSelector::ConsiderScoredCallableCandidate(*this, preferredArgCount, argTypeNames, argIsMut, *subMethod, bestMatch, bestScore))
                 return bestMatch;
         }
@@ -1054,7 +1056,7 @@ void SymbolTable::collectAllInterfaceMethods(const TypeRef& ifaceType, const u32
     for(MethodDecl* method : iface->methods){
         if(!method)
             continue;
-        outMethods.push_back(TypeSubstitution::SubstituteInterfaceMethod(*this, method, hasSubst, iface->templateParams, resolvedIface->templateArgs, m_arena));
+        outMethods.push_back(TypeSubstitution::SubstituteInterfaceMethod(*this, hasSubst, iface->templateParams, resolvedIface->templateArgs, method, m_arena));
     }
 }
 

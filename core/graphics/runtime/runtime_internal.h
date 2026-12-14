@@ -32,9 +32,9 @@ using GraphTaskDeclaration = GraphicsStandaloneService::StandaloneTaskGraphDecla
 [[nodiscard]] Expected<QueueSubmissionToken> SubmitGraphOwnedStandaloneTask(
     const GraphicsRuntime& graphics,
     NotNull<GraphTaskDeclaration> declareTask,
+    GpuPhysicalQueueId requiredTerminalQueue,
     void* userData,
     StandaloneGraphWorkspacePool& workspaces,
-    GpuPhysicalQueueId requiredTerminalQueue = {},
     CpuTaskScheduler* readyFrontierScheduler = nullptr,
     GpuTimingRecorder* timingRecorder = nullptr,
     GpuTimingFrameTransaction* frameTimingTransaction = nullptr

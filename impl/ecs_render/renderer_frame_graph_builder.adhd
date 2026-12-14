@@ -265,6 +265,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
         Span<GpuGraphResourceId>(traceGeometry.traceGeometry),
         traceGeometry.shadowTraceGeometrySet,
         asyncPrefixTimingSpansOnePacket,
+        graphicsPrefixTimingTickets,
         deferredTargets,
         objectGeometry,
         asyncPrefixTiming,
@@ -272,8 +273,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
         deferredClearTimingState,
         opaqueCsgIntervalClearTimingState,
         opaqueRegularSharedComputeEmulationTiming,
-        opaqueCsgIntervalSampleComputeEmulationTiming,
-        graphicsPrefixTimingTickets
+        opaqueCsgIntervalSampleComputeEmulationTiming
     );
     if(!graphicsPrefixResult.has_value()){
         warning("RendererSystem: could not declare deferred graphics-prefix packet");
@@ -318,12 +318,12 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     featureResources.viewState = meshViewUpload.viewState;
 
     const auto postGbufferFeatureResult = DeclareRendererFeatureStagePasses(
-        this.m_renderFeatures,
         RendererFeatureStage::AfterGBuffer,
-        this.m_deferredLightingTaskGraph,
-        this.m_graphics,
         this.m_graphicsPrefixGraph.m_graphicsPrefixTask,
-        featureResources
+        featureResources,
+        this.m_renderFeatures,
+        this.m_deferredLightingTaskGraph,
+        this.m_graphics
     );
     if(!postGbufferFeatureResult.has_value())
         return;
@@ -505,13 +505,13 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     if(declaresHardwareCaustics){
         HardwareCausticsStageBuilder hardwareCausticsStageBuilder(this.m_deferredLightingTaskGraph, this.m_raytracingSystem);
         HardwareCausticsStageInputs hardwareInputs(
-            deferredTargets,
             deferredLightingResources,
             meshViewBufferSnapshot,
             rayTracingGraphResources,
             features,
             this.m_shadowPrepareGraph.m_shadowPreparationOutcome.ready,
             this.m_deferredLightingHistoryWriterDrainCompletion,
+            deferredTargets,
             this.m_causticsGraph.m_deferredCausticProducerDispatched,
             hardwareCausticsTimingTicket,
             causticPhotonTiming,
@@ -597,12 +597,12 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     this.m_deferredLightingTask = deferredLightingStageResult.value().lightingTask;
 
     const auto postOpaqueLightingFeatureResult = DeclareRendererFeatureStagePasses(
-        this.m_renderFeatures,
         RendererFeatureStage::AfterOpaqueLighting,
-        this.m_deferredLightingTaskGraph,
-        this.m_graphics,
         this.m_deferredLightingTask,
-        featureResources
+        featureResources,
+        this.m_renderFeatures,
+        this.m_deferredLightingTaskGraph,
+        this.m_graphics
     );
     if(!postOpaqueLightingFeatureResult.has_value())
         return;
@@ -610,7 +610,6 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
 
     FrameGraphReflectionResolve reflectionResolve(this.m_deferredLightingTaskGraph, this.m_graphics, this.m_raytracingSystem, this.m_reflectionSystem);
     FrameGraphReflectionResolveInputs reflectionInputs(
-        deferredTargets,
         meshViewBufferSnapshot,
         sceneResources,
         this.m_reflectionSettings,
@@ -618,6 +617,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
         reflectionContentStamp,
         csgFrameState,
         this.m_shadowPrepareGraph.m_shadowPreparationOutcome.ready,
+        deferredTargets,
         this.m_reflectionHardwareLogged,
         this.m_reflectionFallbackLogged
     );
@@ -648,7 +648,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     refractionResources.opaqueReflection = reflectionResolveResult.value().reflectionCompositeInputs.opaqueRadiance;
 
     FrameGraphRefractionResolve refractionResolveBuilder(this.m_deferredLightingTaskGraph, this.m_graphics, this.m_raytracingSystem);
-    FrameGraphRefractionResolveInputs refractionInputs(deferredTargets, sceneResources, refractionResources, this.m_shadowPrepareGraph.m_shadowPreparationOutcome.ready, this.m_refractionHardwareLogged, this.m_refractionScreenLogged);
+    FrameGraphRefractionResolveInputs refractionInputs(sceneResources, refractionResources, this.m_shadowPrepareGraph.m_shadowPreparationOutcome.ready, deferredTargets, this.m_refractionHardwareLogged, this.m_refractionScreenLogged);
     refractionInputs.refractionActive = refractionActive;
     refractionInputs.depth = graphResources.depth;
     refractionInputs.worldPosition = graphResources.worldPosition;
@@ -679,7 +679,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
         return;
     }
 
-    DeferredGraphSuffixBuilder suffixBuilder(this.m_deferredLightingTaskGraph, this.m_deferredSystem, this.m_graphics, this.m_preparedTaskGraphPresentationContributor, this.m_preparedTaskGraphOutputLayerContributor, this.m_debugLineProvider, this.m_renderFeatures);
+    DeferredGraphSuffixBuilder suffixBuilder(this.m_preparedTaskGraphPresentationContributor, this.m_preparedTaskGraphOutputLayerContributor, this.m_debugLineProvider, this.m_deferredLightingTaskGraph, this.m_deferredSystem, this.m_graphics, this.m_renderFeatures);
     DeferredGraphSuffixInputs suffixInputs(deferredTargets, presentationFrame, presentationFramebufferDesc);
     suffixInputs.opaqueColor = graphResources.opaqueColor;
     suffixInputs.depth = graphResources.depth;
@@ -701,7 +701,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     suffixInputs.featureResources = featureResources;
     if(declaresHardwareCaustics)
         suffixInputs.hardwareCausticsTask = this.m_causticsGraph.m_deferredHardwareCausticsTask;
-    auto suffixResult = suffixBuilder.declare(suffixInputs, this.m_shadowVisibilityGraph.m_deferredShadowVisibilityTask, compositeTimingTicket,
+    auto suffixResult = suffixBuilder.declare(this.m_shadowVisibilityGraph.m_deferredShadowVisibilityTask, suffixInputs, compositeTimingTicket,
         presentTimingTicket, asyncFinalTiming, frameTimingTransaction);
     if(!suffixResult.has_value())
         return;

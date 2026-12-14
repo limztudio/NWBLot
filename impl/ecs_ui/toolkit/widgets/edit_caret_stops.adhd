@@ -116,9 +116,9 @@ Expected<EditBoxCaretStop> TryMakeEditCaretStop(
     in Span<usize> boundaries,
     in usize committedBytes,
     in EditCaretMapping item,
+    in TextDirection direction,
     mut usize inOutPreviousCommitted,
-    mut usize inOutPreviousDisplay,
-    in TextDirection direction
+    mut usize inOutPreviousDisplay
 ){
     if(item.committedByte < inOutPreviousCommitted || item.committedByte > committedBytes || item.displayByte < inOutPreviousDisplay || item.displayByte > expectedText.size())
         return MakeUnexpected(Failure());
@@ -243,7 +243,7 @@ b8 BuildEditCaretStopsAndLinesInto(
     usize previousCommitted = 0u;
     usize previousDisplay = 0u;
     for(in EditCaretMapping item : mapping){
-        const Expected<EditBoxCaretStop> stop = TryMakeEditCaretStop(expectedText, textLines, clusters, boundaries, committedBytes, item, previousCommitted, previousDisplay, direction);
+        const Expected<EditBoxCaretStop> stop = TryMakeEditCaretStop(expectedText, textLines, clusters, boundaries, committedBytes, item, direction, previousCommitted, previousDisplay);
         if(!stop.has_value())
             return false;
         outStops.push_back(stop.value());

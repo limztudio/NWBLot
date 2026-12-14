@@ -69,7 +69,7 @@ Expected<Vector<String>> CollectGatherInputFiles(in AssetGatherOptions options){
             return MakeUnexpected(Failure());
         }
         if(exists.value()){
-            if(!ReadAssetInputPaths(manifest, files, true))
+            if(!ReadAssetInputPaths(files, manifest, true))
                 return MakeUnexpected(Failure());
             continue;
         }

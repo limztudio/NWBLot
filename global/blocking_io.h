@@ -43,7 +43,7 @@ template<typename PointerT, typename OperationT>
     return true;
 }
 
-[[nodiscard]] inline b8 ReadAllFileDescriptor(const int fd, void* const data, const usize byteCount)noexcept{
+[[nodiscard]] inline b8 ReadAllFileDescriptor(const int fd, const usize byteCount, void* const data)noexcept{
     return TransferAllPosix(static_cast<u8*>(data), byteCount, [fd](u8* const cursor, const usize remaining)noexcept{
         return read(fd, cursor, remaining);
     });
@@ -61,7 +61,7 @@ template<typename PointerT, typename OperationT>
 
 
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
-[[nodiscard]] inline b8 ReadAllWin32Handle(const HANDLE handle, void* const data, const usize byteCount)noexcept{
+[[nodiscard]] inline b8 ReadAllWin32Handle(const HANDLE handle, const usize byteCount, void* const data)noexcept{
     u8* cursor = static_cast<u8*>(data);
     usize remaining = byteCount;
     while(remaining > 0u){

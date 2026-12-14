@@ -496,9 +496,9 @@ b8 SnapWriteSparseArrayDelta<TElem, EqualFn, WriteFn>(
 
 b8 SnapReadSparseArrayDelta<TElem, ReadFn>(
     in Span<u8> bytes,
-    mut SnapshotByteReader r,
     in usize minBytesPerItem,
     in ReadFn readElem,
+    mut SnapshotByteReader r,
     mut Vector<TElem> ioV
 ){
     u8 mode = 0u;
@@ -612,8 +612,8 @@ b8 SnapReadSolverSetsDelta(in Span<u8> bytes, mut SnapshotByteReader r, mut Vect
                     return false;
             }
             if(
-                !SnapReadSparseArrayDelta(bytes, r, 64u, readSim, ss.sims)
-                || !SnapReadSparseArrayDelta(bytes, r, 48u, readState, ss.states)
+                !SnapReadSparseArrayDelta(bytes, 64u, readSim, r, ss.sims)
+                || !SnapReadSparseArrayDelta(bytes, 48u, readState, r, ss.states)
             )
                 return false;
         }
@@ -919,7 +919,7 @@ b8 ReadDeltaSnapshotHeader(
     return magic == s_DeltaSnapshotMagic && version == s_DeltaSnapshotVersion;
 }
 
-b8 SnapApplyWorldBlobDelta<ReadFn>(in Span<u8> bytes, mut SnapshotByteReader r, in ReadFn readSection, mut PhysicsWorld tmp){
+b8 SnapApplyWorldBlobDelta<ReadFn>(in Span<u8> bytes, in ReadFn readSection, mut SnapshotByteReader r, mut PhysicsWorld tmp){
     u8 changed = 0u;
     if(!r.readU8(bytes, changed))
         return false;
@@ -932,8 +932,8 @@ b8 SnapApplyWorldPoolDelta<ReadFn>(
     in Span<u8> bytes,
     in u32 poolBit,
     in b8 preserveGeometry,
-    mut SnapshotByteReader r,
     in ReadFn readSection,
+    mut SnapshotByteReader r,
     mut PhysicsWorld backupWorld,
     mut u32 restoredPoolMask,
     mut PhysicsWorld tmp
@@ -966,34 +966,34 @@ b8 ApplyPhysicsWorldDeltaBody(
     const auto readIslandFn = lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut Island e) -> b8{ return SnapReadIsland(b, sr, e); };
 
     if(
-        !SnapApplyWorldBlobDelta(deltaBytes, r, lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut PhysicsWorld pw) -> b8{ return SnapReadWorldGlobals(b, sr, pw); }, tmp)
-        || !SnapReadSparseArrayDelta(deltaBytes, r, 32u, readBodyFn, tmp.m_bodies)
+        !SnapApplyWorldBlobDelta(deltaBytes, lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut PhysicsWorld pw) -> b8{ return SnapReadWorldGlobals(b, sr, pw); }, r, tmp)
+        || !SnapReadSparseArrayDelta(deltaBytes, 32u, readBodyFn, r, tmp.m_bodies)
         || !SnapApplyU32VecDelta(deltaBytes, r, tmp.m_freeBodyIds)
-        || !SnapReadSparseArrayDelta(deltaBytes, r, 64u, readShapeFn, tmp.m_shapes)
+        || !SnapReadSparseArrayDelta(deltaBytes, 64u, readShapeFn, r, tmp.m_shapes)
         || !SnapApplyU32VecDelta(deltaBytes, r, tmp.m_freeShapeIds)
     )
         return false;
     RebuildDirtyMassBodyIds(tmp);
 
     if(
-        !SnapApplyWorldPoolDelta(deltaBytes, 1u, preserveGeometry, r, lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut PhysicsWorld pw) -> b8{ return SnapReadHullPool(b, sr, pw); }, backupWorld, restoredPoolMask, tmp)
-        || !SnapApplyWorldPoolDelta(deltaBytes, 2u, preserveGeometry, r, lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut PhysicsWorld pw) -> b8{ return SnapReadMeshPool(b, sr, pw); }, backupWorld, restoredPoolMask, tmp)
-        || !SnapApplyWorldPoolDelta(deltaBytes, 4u, preserveGeometry, r, lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut PhysicsWorld pw) -> b8{ return SnapReadHeightfieldPool(b, sr, pw); }, backupWorld, restoredPoolMask, tmp)
-        || !SnapApplyWorldPoolDelta(deltaBytes, 8u, preserveGeometry, r, lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut PhysicsWorld pw) -> b8{ return SnapReadCompoundPool(b, sr, pw); }, backupWorld, restoredPoolMask, tmp)
-        || !SnapApplyWorldPoolDelta(deltaBytes, 16u, preserveGeometry, r, lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut PhysicsWorld pw) -> b8{ return SnapReadScaledPool(b, sr, pw); }, backupWorld, restoredPoolMask, tmp)
-        || !SnapApplyWorldPoolDelta(deltaBytes, 32u, preserveGeometry, r, lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut PhysicsWorld pw) -> b8{ return SnapReadChainPool(b, sr, pw); }, backupWorld, restoredPoolMask, tmp)
-        || !SnapApplyWorldPoolDelta(deltaBytes, 64u, preserveGeometry, r, lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut PhysicsWorld pw) -> b8{ return SnapReadSdfPool(b, sr, pw); }, backupWorld, restoredPoolMask, tmp)
-        || !SnapReadSparseArrayDelta(deltaBytes, r, 64u, readContactFn, tmp.m_contacts)
+        !SnapApplyWorldPoolDelta(deltaBytes, 1u, preserveGeometry, lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut PhysicsWorld pw) -> b8{ return SnapReadHullPool(b, sr, pw); }, r, backupWorld, restoredPoolMask, tmp)
+        || !SnapApplyWorldPoolDelta(deltaBytes, 2u, preserveGeometry, lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut PhysicsWorld pw) -> b8{ return SnapReadMeshPool(b, sr, pw); }, r, backupWorld, restoredPoolMask, tmp)
+        || !SnapApplyWorldPoolDelta(deltaBytes, 4u, preserveGeometry, lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut PhysicsWorld pw) -> b8{ return SnapReadHeightfieldPool(b, sr, pw); }, r, backupWorld, restoredPoolMask, tmp)
+        || !SnapApplyWorldPoolDelta(deltaBytes, 8u, preserveGeometry, lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut PhysicsWorld pw) -> b8{ return SnapReadCompoundPool(b, sr, pw); }, r, backupWorld, restoredPoolMask, tmp)
+        || !SnapApplyWorldPoolDelta(deltaBytes, 16u, preserveGeometry, lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut PhysicsWorld pw) -> b8{ return SnapReadScaledPool(b, sr, pw); }, r, backupWorld, restoredPoolMask, tmp)
+        || !SnapApplyWorldPoolDelta(deltaBytes, 32u, preserveGeometry, lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut PhysicsWorld pw) -> b8{ return SnapReadChainPool(b, sr, pw); }, r, backupWorld, restoredPoolMask, tmp)
+        || !SnapApplyWorldPoolDelta(deltaBytes, 64u, preserveGeometry, lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut PhysicsWorld pw) -> b8{ return SnapReadSdfPool(b, sr, pw); }, r, backupWorld, restoredPoolMask, tmp)
+        || !SnapReadSparseArrayDelta(deltaBytes, 64u, readContactFn, r, tmp.m_contacts)
         || !SnapApplyU32VecDelta(deltaBytes, r, tmp.m_freeContactIds)
-        || !SnapReadSparseArrayDelta(deltaBytes, r, 64u, readJointFn, tmp.m_joints)
+        || !SnapReadSparseArrayDelta(deltaBytes, 64u, readJointFn, r, tmp.m_joints)
         || !SnapApplyU32VecDelta(deltaBytes, r, tmp.m_freeJointIds)
-        || !SnapReadSparseArrayDelta(deltaBytes, r, 32u, readJointExtraFn, tmp.m_jointExtraData)
+        || !SnapReadSparseArrayDelta(deltaBytes, 32u, readJointExtraFn, r, tmp.m_jointExtraData)
         || !SnapApplyU32VecDelta(deltaBytes, r, tmp.m_freeJointExtraData)
         || !SnapReadSolverSetsDelta(deltaBytes, r, tmp.m_solverSets)
         || !SnapApplyU32VecDelta(deltaBytes, r, tmp.m_freeSolverSetIds)
-        || !SnapReadSparseArrayDelta(deltaBytes, r, 16u, readIslandFn, tmp.m_islands)
+        || !SnapReadSparseArrayDelta(deltaBytes, 16u, readIslandFn, r, tmp.m_islands)
         || !SnapApplyU32VecDelta(deltaBytes, r, tmp.m_freeIslandIds)
-        || !SnapApplyWorldBlobDelta(deltaBytes, r, lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut PhysicsWorld pw) -> b8{ return SnapReadGraph(b, sr, pw); }, tmp)
+        || !SnapApplyWorldBlobDelta(deltaBytes, lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut PhysicsWorld pw) -> b8{ return SnapReadGraph(b, sr, pw); }, r, tmp)
     )
         return false;
 
@@ -1004,9 +1004,9 @@ b8 ApplyPhysicsWorldDeltaBody(
     const usize contactCount = tmp.m_contacts.size();
     if(
         !SnapApplyU32VecDelta(deltaBytes, r, tmp.m_broadPhase.moveArray)
-        || !SnapApplyWorldBlobDelta(deltaBytes, r, lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut PhysicsWorld pw) -> b8{ return SnapReadPendingEvents(b, sr, pw); }, tmp)
-        || !SnapApplyWorldBlobDelta(deltaBytes, r, lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut PhysicsWorld pw) -> b8{ return SnapReadIgnoredPairs(b, sr, pw); }, tmp)
-        || !SnapApplyWorldBlobDelta(deltaBytes, r, lambda[in contactCount](in Span<u8> b, mut SnapshotByteReader sr, mut PhysicsWorld pw) -> b8{ return SnapReadExtraManifolds(b, sr, contactCount, pw); }, tmp)
+        || !SnapApplyWorldBlobDelta(deltaBytes, lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut PhysicsWorld pw) -> b8{ return SnapReadPendingEvents(b, sr, pw); }, r, tmp)
+        || !SnapApplyWorldBlobDelta(deltaBytes, lambda[](in Span<u8> b, mut SnapshotByteReader sr, mut PhysicsWorld pw) -> b8{ return SnapReadIgnoredPairs(b, sr, pw); }, r, tmp)
+        || !SnapApplyWorldBlobDelta(deltaBytes, lambda[in contactCount](in Span<u8> b, mut SnapshotByteReader sr, mut PhysicsWorld pw) -> b8{ return SnapReadExtraManifolds(b, contactCount, sr, pw); }, r, tmp)
     )
         return false;
 

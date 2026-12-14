@@ -119,10 +119,10 @@ public:
             return;
 
         SubmissionOperation submissionOperation(m_transaction, SubmissionOperationMode::ExceptionFinalizer);
-        if(!GpuGraphSubmissionTransaction::AcquireExceptionClosingStep(submissionOperation.valid(), m_transaction, m_compiledGraph, m_recordingAttemptGeneration, m_submissionBinding))
+        if(!GpuGraphSubmissionTransaction::AcquireExceptionClosingStep(m_transaction, submissionOperation.valid(), m_compiledGraph, m_recordingAttemptGeneration, m_submissionBinding))
             return;
         GpuCompiledGraph::ReadView planAccess(m_compiledGraph);
-        if(!GpuGraphSubmissionTransaction::AcquireExceptionClosingStep(planAccess.valid(), m_transaction, m_compiledGraph, m_recordingAttemptGeneration, m_submissionBinding))
+        if(!GpuGraphSubmissionTransaction::AcquireExceptionClosingStep(m_transaction, planAccess.valid(), m_compiledGraph, m_recordingAttemptGeneration, m_submissionBinding))
             return;
         m_transaction.completeSubmissionExceptionClosingWithinSubmissionOperation(m_graph, m_compiledGraph, planAccess, m_recordingAttemptGeneration, m_submissionBinding);
     }

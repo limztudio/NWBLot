@@ -28,34 +28,34 @@ class GpuGraphComputePass : IGpuGraphPass, IGpuKernelSpecializationTarget, NoCop
     private b8 m_dispatchFailed = false;
 
     public GpuGraphComputePass(
-        mut GpuTaskGraph graph,
         in GpuTaskDesc desc,
+        mut GpuTaskGraph graph,
         mut GraphicsRuntime graphics,
         mut GpuKernelPipelineCache pipelineCache
     ){
         this.m_pass = GpuGraphDirectPass<GpuKernelPipelineCache, GpuKernelCommandContext>(
             graph,
-            desc,
             graphics,
             pipelineCache,
+            desc,
             GpuQueueCapability::Compute,
             MakeGpuKernelGraphContextRunner()
         );
     }
 
     public GpuGraphComputePass(
-        mut GpuTaskGraph graph,
         in GpuTaskDesc desc,
         in Span<GpuTaskResourceUse> extraUses,
+        mut GpuTaskGraph graph,
         mut GraphicsRuntime graphics,
         mut GpuKernelPipelineCache pipelineCache
     ){
         this.m_pass = GpuGraphDirectPass<GpuKernelPipelineCache, GpuKernelCommandContext>(
             graph,
-            desc,
-            extraUses,
             graphics,
             pipelineCache,
+            desc,
+            extraUses,
             GpuQueueCapability::Compute,
             MakeGpuKernelGraphContextRunner()
         );
@@ -631,7 +631,7 @@ class GpuGraphComputeScope : IGpuGraphPass, NoCopy{
         this.m_compiled = GpuCompiledGraph(graphics.allocator().getObjectArena());
         this.m_recorded = GpuRecordedGraph(graphics.allocator().getObjectArena());
         this.m_transaction = GpuGraphSubmissionTransaction(graphics.allocator().getObjectArena());
-        this.m_pass = GpuGraphComputePass(this.m_graph, GpuTaskDesc(), graphics, pipelineCache);
+        this.m_pass = GpuGraphComputePass(GpuTaskDesc(), this.m_graph, graphics, pipelineCache);
         if(!baseName.empty())
             this.m_baseName.assign(baseName.data(), baseName.size());
         else
@@ -651,7 +651,7 @@ class GpuGraphComputeScope : IGpuGraphPass, NoCopy{
         this.m_compiled = GpuCompiledGraph(graphics.allocator().getObjectArena());
         this.m_recorded = GpuRecordedGraph(graphics.allocator().getObjectArena());
         this.m_transaction = GpuGraphSubmissionTransaction(graphics.allocator().getObjectArena());
-        this.m_pass = GpuGraphComputePass(this.m_graph, GpuTaskDesc(), graphics, pipelineCache);
+        this.m_pass = GpuGraphComputePass(GpuTaskDesc(), this.m_graph, graphics, pipelineCache);
         this.m_baseName = "gpu_scope";
         if(!this.m_graph.setUploadDevice(graphics.getDevice()))
             error("GpuGraphComputeScope: setUploadDevice failed");

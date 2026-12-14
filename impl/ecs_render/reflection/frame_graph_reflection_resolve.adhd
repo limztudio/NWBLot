@@ -45,7 +45,6 @@ class FrameGraphReflectionResolveInputs{
     public mut b8 fallbackDispatchLogged;
 
     public FrameGraphReflectionResolveInputs(
-        mut DeferredFrameTargets targets,
         in MeshViewBufferSnapshot meshViewSnapshot,
         in RayTracingSceneGraphResources sceneResources,
         in ReflectionSettings reflectionSettings,
@@ -53,6 +52,7 @@ class FrameGraphReflectionResolveInputs{
         in ReflectionSceneContentStamp contentStamp,
         in CsgFrameState csgFrameState,
         in borrow b8 hardwarePreparationReady,
+        mut DeferredFrameTargets targets,
         mut b8 hardwareDispatchLogged,
         mut b8 fallbackDispatchLogged
     ){

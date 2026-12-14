@@ -60,12 +60,12 @@ void SimdEmissionFragments::EmitSimdIntTwosComplementNegateSuffix(MString& out, 
 
 void SimdEmissionFragments::EmitSimdVecWithReplacedWLane(
     const SourceEmitter& emitter,
-    MString& out,
     const MStringView simdType,
     const Expr& baseVec,
     const MStringView explicitLoadFn,
     const u32 baseZeroedAbove,
-    const Expr& wArg
+    const Expr& wArg,
+    MString& out
 ){
     const b8 isDouble = IsDoubleSimdType(simdType);
     const b8 isInt = IsIntSimdType(simdType);

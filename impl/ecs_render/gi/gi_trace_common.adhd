@@ -30,8 +30,8 @@ class NwbGiTraceHit{
 }
 
 interface INwbGiTraceBackend{
-    NwbGiTraceHit traceClosest(in NwbRayTraceMaterialContextSlots materialSlots, mut GpuBuffer<u32> counter, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax)const;
-    b8 traceOccluded(in NwbRayTraceMaterialContextSlots materialSlots, mut GpuBuffer<u32> counter, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax)const;
+    NwbGiTraceHit traceClosest(in NwbRayTraceMaterialContextSlots materialSlots, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax, mut GpuBuffer<u32> counter)const;
+    b8 traceOccluded(in NwbRayTraceMaterialContextSlots materialSlots, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax, mut GpuBuffer<u32> counter)const;
 }
 
 
@@ -43,9 +43,9 @@ VectorHalf NwbGiShadeHit<T : INwbGiTraceBackend>(
     in GpuConstant<NwbSceneShadingBuffer> sceneShading,
     in GpuBuffer<NwbSceneLight> lights,
     in NwbRayTraceMaterialContextSlots materialSlots,
-    mut GpuBuffer<u32> counter,
     in NwbGiTraceHit hit,
-    in VectorSingle rayDir
+    in VectorSingle rayDir,
+    mut GpuBuffer<u32> counter
 ){
     VectorHalf irradiance = VectorHalf(0.0h);
 
@@ -88,7 +88,7 @@ VectorHalf NwbGiShadeHit<T : INwbGiTraceBackend>(
             if(dist > 0.0f)
                 dominantLightDir = toLight / dist;
         }
-        const b8 occluded = shadowMaximum > s_ShaderGiTraceRayMinDistance && backend.traceOccluded(materialSlots, counter, shadowOrigin, dominantLightDir, s_ShaderGiTraceRayMinDistance, shadowMaximum);
+        const b8 occluded = shadowMaximum > s_ShaderGiTraceRayMinDistance && backend.traceOccluded(materialSlots, shadowOrigin, dominantLightDir, s_ShaderGiTraceRayMinDistance, shadowMaximum, counter);
         if(occluded)
             irradiance = VectorHalf(0.0h);
     }

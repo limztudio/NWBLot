@@ -56,8 +56,8 @@ class TextureMipDecoder : NoCopy{
     public Expected<QueueSubmissionToken, TextureUploadFailure> decodeAndUploadStaticTextureMips(
         in Texture textureAsset,
         in Format format,
-        mut GraphicsRuntime graphics,
-        in TextureHandle texture
+        in TextureHandle texture,
+        mut GraphicsRuntime graphics
     );
 
     private Expected<TextureDecodedMipUpload> decodeLdr(
@@ -287,13 +287,13 @@ b8 CreateTextureGpuResource(in Texture textureAsset, in Name debugName, in Strin
     const GpuDescriptorHandle sampledImageHandle = sampledImageHandleResult.value();
     GpuDescriptorRetirementGuard releaseDescriptor(heap, sampledImageHandle);
 
-    if(!heap.write(sampledImageHandle, DescriptorWriteItemTextureSrv(0u, texture.deref(), format, s_AllSubresources, textureDimension))){
+    if(!heap.write(sampledImageHandle, DescriptorWriteItemTextureSrv(texture.deref(), 0u, format, s_AllSubresources, textureDimension))){
         error("{}: failed to write the bindless sampled-image slot for texture '{}'", ownerName, imageName.resolvedText());
         return false;
     }
 
     TextureMipDecoder mipDecoder = TextureMipDecoder();
-    const Expected<QueueSubmissionToken, TextureUploadFailure> uploadToken = mipDecoder.decodeAndUploadStaticTextureMips(textureAsset, format, graphics, texture);
+    const Expected<QueueSubmissionToken, TextureUploadFailure> uploadToken = mipDecoder.decodeAndUploadStaticTextureMips(textureAsset, format, texture, graphics);
     if(!uploadToken.has_value()){
         if(uploadToken.error() == TextureUploadFailure::Submit)
             error("{}: failed to submit graph-owned texture upload for '{}'", ownerName, imageName.resolvedText());
@@ -308,7 +308,7 @@ b8 CreateTextureGpuResource(in Texture textureAsset, in Name debugName, in Strin
     return true;
 }
 
-b8 LoadTextureGpuResource(in AssetRef<Texture> textureAsset, in Name debugName, in StringView ownerName, mut GraphicsRuntime graphics, in AssetManager assetManager, mut TextureGpuResource outResource){
+b8 LoadTextureGpuResource(in AssetRef<Texture> textureAsset, in Name debugName, in StringView ownerName, in AssetManager assetManager, mut GraphicsRuntime graphics, mut TextureGpuResource outResource){
     if(!CheckAssetLoaderEnter(textureAsset, outResource, ownerName))
         return outResource.valid();
 

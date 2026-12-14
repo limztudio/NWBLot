@@ -36,8 +36,8 @@ template<typename T, typename Map>
     return map.try_emplace(Move(key), arena).first.value();
 }
 
-template<typename T, typename MapT, typename K>
-[[nodiscard]] b8 TryEmplaceOwned(MapT& destination, const K& key, T& value){
+template<typename T, typename K, typename MapT>
+[[nodiscard]] b8 TryEmplaceOwned(const K& key, MapT& destination, T& value){
     return destination.try_emplace(key, Move(value)).second;
 }
 

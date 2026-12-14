@@ -27,10 +27,10 @@ namespace __hidden_declaration_dependencies{
 template<typename DeclT, typename VisitDepsFn>
 void SortDeclsTopologicallyIndexed(
     const Span<const DeclT* const> items,
+    const VisitDepsFn& visitDeps,
     MetaArena& arena,
     MVector<const DeclT*>& outSorted,
-    HashMap<MStringView, usize, MetaArena, MStringViewHash>& outIndexByName,
-    const VisitDepsFn& visitDeps
+    HashMap<MStringView, usize, MetaArena, MStringViewHash>& outIndexByName
 ){
     outSorted.clear();
     if(items.empty())
@@ -146,16 +146,16 @@ void DeclarationDependencyAnalyzer::sortTypeAliasesTopologically(const Span<cons
                 self(self, *targ.type, depth + 1u, visitIdx);
         }
     };
-    __hidden_declaration_dependencies::SortDeclsTopologicallyIndexed(aliases, m_arena, outSorted, indexByName, [&](const TypeAliasDecl& cur, const auto& visitIdx){
+    __hidden_declaration_dependencies::SortDeclsTopologicallyIndexed(aliases, [&](const TypeAliasDecl& cur, const auto& visitIdx){
         if(cur.aliasedType)
             visitTypeSymbols(visitTypeSymbols, *cur.aliasedType, 0u, visitIdx);
-    });
+    }, m_arena, outSorted, indexByName);
 }
 
 
 void DeclarationDependencyAnalyzer::sortInterfacesTopologically(const Span<const InterfaceDecl* const> interfaces, MVector<const InterfaceDecl*>& outSorted)const{
     HashMap<MStringView, usize, MetaArena, MStringViewHash> indexByName(m_arena);
-    __hidden_declaration_dependencies::SortDeclsTopologicallyIndexed(interfaces, m_arena, outSorted, indexByName, [&](const InterfaceDecl& cur, const auto& visitIdx){
+    __hidden_declaration_dependencies::SortDeclsTopologicallyIndexed(interfaces, [&](const InterfaceDecl& cur, const auto& visitIdx){
         for(const TypeRef* baseRef : cur.baseInterfaces){
             if(!baseRef)
                 continue;
@@ -163,7 +163,7 @@ void DeclarationDependencyAnalyzer::sortInterfacesTopologically(const Span<const
             if(const auto it = indexByName.find(baseName); it != indexByName.end())
                 visitIdx(it->second);
         }
-    });
+    }, m_arena, outSorted, indexByName);
 }
 
 
@@ -195,7 +195,7 @@ void DeclarationDependencyAnalyzer::sortClassesTopologically(const Span<const Cl
                 self(self, *targ.type, depth + 1u, visitIdx);
         }
     };
-    __hidden_declaration_dependencies::SortDeclsTopologicallyIndexed(classes, m_arena, outSorted, indexByName, [&](const ClassDecl& cur, const auto& visitIdx){
+    __hidden_declaration_dependencies::SortDeclsTopologicallyIndexed(classes, [&](const ClassDecl& cur, const auto& visitIdx){
         if(cur.concreteBase){
             if(const auto it = indexByName.find(cur.concreteBase->name); it != indexByName.end())
                 visitIdx(it->second);
@@ -213,7 +213,7 @@ void DeclarationDependencyAnalyzer::sortClassesTopologically(const Span<const Cl
         collectInitializerDependencies(cur, constants, &types);
         for(const TypeRef* type : types)
             visitValueTypeSymbols(visitValueTypeSymbols, *type, 0u, visitIdx);
-    });
+    }, m_arena, outSorted, indexByName);
 }
 
 void DeclarationDependencyAnalyzer::collectInitializerDependencies(

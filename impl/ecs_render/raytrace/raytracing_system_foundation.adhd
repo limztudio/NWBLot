@@ -109,8 +109,8 @@ class SoftShadowSplitTaskContext{
     public mut b8 transparentTraceProduced;
 
     public SoftShadowSplitTaskContext(
-        mut DeferredFrameTargets targets,
         in DeferredLightingGraphResources deferredLightingResources,
+        mut DeferredFrameTargets targets,
         mut GpuTimingSubmissionTicket timingTicket,
         mut Optional<GpuTimingMeasure> asyncTiming,
         mut Optional<GpuTimingMeasure> shadowVisibilityTiming,

@@ -61,16 +61,16 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
     }
 
     public void onPhysicsPreStep(mut World world, mut PhysicsWorld physicsWorld, in f32 fixedDt)override{
-        ApplyTestbedGrabPreStep(world, physicsWorld, fixedDt, this.m_grabState);
+        ApplyTestbedGrabPreStep(fixedDt, world, physicsWorld, this.m_grabState);
         StepTestbedShowcasePreStep(
-            world,
-            physicsWorld,
             fixedDt,
             this.m_controlMode,
             VectorSingle(this.m_controlMoveAxes),
             this.m_controlActionPressed,
             VectorSingle(this.m_camForwardCache),
             VectorSingle(this.m_camRightCache),
+            world,
+            physicsWorld,
             this.m_showcaseRefs
         );
     }
@@ -103,13 +103,13 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             if(this.m_physicsSceneMode == TestbedPhysicsSceneMode::Stress){
                 ClearPhysicsAccumulator(this.m_world);
                 SetStartupGroundPlaneActive(this.m_world, this.m_startupSceneEntities, false);
-                CreateStressPhysicsScene(this.m_world, this.m_physicsBackendChoice, this.m_physicsConfigEntity, this.m_physicsEntities);
+                CreateStressPhysicsScene(this.m_physicsBackendChoice, this.m_world, this.m_physicsConfigEntity, this.m_physicsEntities);
                 [essential] info("ProjectTestbed: switched physics scene to stress (240 dynamic bodies, 36 joints)");
             }
             else if(this.m_physicsSceneMode == TestbedPhysicsSceneMode::Showcase){
                 ClearPhysicsAccumulator(this.m_world);
                 SetStartupGroundPlaneActive(this.m_world, this.m_startupSceneEntities, false);
-                CreateShowcasePhysicsScene(this.m_world, this.m_physicsBackendChoice, this.m_physicsConfigEntity, this.m_physicsEntities, this.m_showcaseRefs);
+                CreateShowcasePhysicsScene(this.m_physicsBackendChoice, this.m_world, this.m_physicsConfigEntity, this.m_physicsEntities, this.m_showcaseRefs);
                 this.m_showPhysicsDebug = true;
                 this.m_physicsDebugOptions.drawSubsystems = true;
                 this.m_uiWindow.requestContentRefit();
@@ -118,7 +118,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             else{
                 ClearPhysicsAccumulator(this.m_world);
                 SetStartupGroundPlaneActive(this.m_world, this.m_startupSceneEntities, true);
-                CreateDefaultPhysicsScene(this.m_world, this.m_physicsBackendChoice, this.m_physicsConfigEntity, this.m_physicsEntities);
+                CreateDefaultPhysicsScene(this.m_physicsBackendChoice, this.m_world, this.m_physicsConfigEntity, this.m_physicsEntities);
                 [essential] info("ProjectTestbed: switched physics scene to default");
             }
             if(this.m_physicsPaused)
@@ -166,10 +166,10 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         if(this.m_pendingGrabBegin){
             this.m_pendingGrabBegin = false;
             const EntityID prevSelected = this.m_selectedEntity;
-            if(BeginTestbedPickOrGrab(this.m_world, this.m_lastViewportW, this.m_lastViewportH, this.m_lastPointerX, this.m_lastPointerY, !this.m_physicsPaused, this.m_softBodyCentroidCache, this.m_selectedEntity, this.m_grabState)){
+            if(BeginTestbedPickOrGrab(this.m_lastViewportW, this.m_lastViewportH, this.m_lastPointerX, this.m_lastPointerY, !this.m_physicsPaused, this.m_world, this.m_softBodyCentroidCache, this.m_selectedEntity, this.m_grabState)){
                 if(this.m_selectedEntity != prevSelected){
                     TestbedSelectedEntityInfo selInfo;
-                    QueryTestbedSelectedEntityInfo(this.m_world, this.m_selectedEntity, this.m_softBodyCentroidCache, selInfo);
+                    QueryTestbedSelectedEntityInfo(this.m_selectedEntity, this.m_world, this.m_softBodyCentroidCache, selInfo);
                     if(selInfo.hasBody)
                         this.m_sliderInspectGravScale.setValue(cast<f64>(selInfo.gravityScale));
                     this.m_uiWindow.requestContentRefit();
@@ -184,18 +184,18 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             if(this.m_physicsPaused && this.m_grabState.targetKind != TestbedGrabTargetKind::GizmoAxis)
                 ReleaseTestbedGrabWithWorld(this.m_world, this.m_grabState);
             else
-                UpdateTestbedPointerDragTarget(this.m_world, this.m_lastViewportW, this.m_lastViewportH, this.m_lastPointerX, this.m_lastPointerY, this.m_softBodyCentroidCache, this.m_grabState);
+                UpdateTestbedPointerDragTarget(this.m_lastViewportW, this.m_lastViewportH, this.m_lastPointerX, this.m_lastPointerY, this.m_world, this.m_softBodyCentroidCache, this.m_grabState);
         }
         else if(!WantsUiPointer(this.m_world)){
-            UpdateTestbedGizmoHover(this.m_world, this.m_selectedEntity, this.m_lastViewportW, this.m_lastViewportH, this.m_lastPointerX, this.m_lastPointerY, this.m_softBodyCentroidCache, this.m_grabState);
+            UpdateTestbedGizmoHover(this.m_selectedEntity, this.m_lastViewportW, this.m_lastViewportH, this.m_lastPointerX, this.m_lastPointerY, this.m_world, this.m_softBodyCentroidCache, this.m_grabState);
         }
 
         if(this.m_pendingSpawn){
             this.m_pendingSpawn = false;
             SpawnTestbedItem(
-                this.m_world,
                 this.m_pendingSpawnKind,
                 !this.m_physicsSnapshotBytes.empty(),
+                this.m_world,
                 this.m_showcaseRefs,
                 this.m_physicsEntities,
                 this.m_postSnapshotSpawnedEntities,
@@ -206,8 +206,8 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         if(this.m_pendingShoot){
             this.m_pendingShoot = false;
             ShootTestbedProjectileTracked(
-                this.m_world,
                 !this.m_physicsSnapshotBytes.empty(),
+                this.m_world,
                 this.m_physicsEntities,
                 this.m_postSnapshotSpawnedEntities
             );
@@ -233,7 +233,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             else if(act == 6u)
                 ApplySelectedEntityZeroVelocity(this.m_world, this.m_selectedEntity);
             else if(act == 7u)
-                FocusTestbedCameraOnEntity(this.m_world, this.m_selectedEntity, this.m_softBodyCentroidCache, this.m_orbitYaw, this.m_orbitPitch, this.m_orbitDistance);
+                FocusTestbedCameraOnEntity(this.m_selectedEntity, this.m_orbitYaw, this.m_orbitPitch, this.m_orbitDistance, this.m_world, this.m_softBodyCentroidCache);
             else if(act == 8u){
                 ReleaseTestbedGrabWithWorld(this.m_world, this.m_grabState);
                 DeleteSelectedTestbedEntity(this.m_world, this.m_selectedEntity, this.m_showcaseRefs, this.m_physicsEntities, this.m_postSnapshotSpawnedEntities);
@@ -405,7 +405,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             return false;
         }
 
-        CreateDefaultPhysicsScene(this.m_world, this.m_physicsBackendChoice, this.m_physicsConfigEntity, this.m_physicsEntities);
+        CreateDefaultPhysicsScene(this.m_physicsBackendChoice, this.m_world, this.m_physicsConfigEntity, this.m_physicsEntities);
         SetPhysicsInterpolateTransforms(this.m_world, this.m_physicsConfigEntity, this.m_physicsDebugOptions.useInterpolatedTransforms);
         this.syncPhysicsDebugState();
         AttachProjectUiPaintEntity(this.m_world, this);
@@ -501,14 +501,14 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         }
         else{
             UpdateTestbedChaseOrOrbitCamera(
-                this.m_world,
                 this.m_cameraMode,
                 this.resolveCameraTargetEntity(),
                 VectorSingle(mouseDelta.x, mouseDelta.y, 0.0f, 0.0f),
+                this.m_orbitDistance,
+                this.m_world,
                 this.m_softBodyCentroidCache,
                 this.m_orbitYaw,
-                this.m_orbitPitch,
-                this.m_orbitDistance
+                this.m_orbitPitch
             );
         }
 
@@ -647,7 +647,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         b8 debugTabRendered = false;
         b8 paramsTabRendered = false;
         b8 inspectTabRendered = false;
-        if(context.ui.beginWindow("testbed_window", s_WindowTitleText, this.m_uiWindow, options)){
+        if(context.ui.beginWindow("testbed_window", s_WindowTitleText, options, this.m_uiWindow)){
             SeparatorOptions separator = SeparatorOptions();
             separator.thickness = 1.0f;
             TestbedPhysicsHudStats stats = QueryPhysicsStats(this.m_world);
@@ -882,70 +882,70 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                     declared = context.ui.label("dbg_budget_lbl", this.m_cachedTempLine.view()) && declared;
 
                 declared = context.ui.beginRow("dbg_chk_r1") && declared;
-                context.ui.checkbox("dbg_shapes", "Shapes", this.m_physicsDebugOptions.drawShapes, btnOpts);
-                context.ui.checkbox("dbg_aabbs", "AABBs", this.m_physicsDebugOptions.drawAabbs, btnOpts);
-                context.ui.checkbox("dbg_fat", "FatAABB", this.m_physicsDebugOptions.drawFatAabbs, btnOpts);
+                context.ui.checkbox("dbg_shapes", "Shapes", btnOpts, this.m_physicsDebugOptions.drawShapes);
+                context.ui.checkbox("dbg_aabbs", "AABBs", btnOpts, this.m_physicsDebugOptions.drawAabbs);
+                context.ui.checkbox("dbg_fat", "FatAABB", btnOpts, this.m_physicsDebugOptions.drawFatAabbs);
                 declared = context.ui.endContainer() && declared;
 
                 declared = context.ui.beginRow("dbg_chk_r2") && declared;
-                context.ui.checkbox("dbg_bpbvh", "BroadBVH", this.m_physicsDebugOptions.drawBroadPhaseTree, btnOpts);
-                context.ui.checkbox("dbg_mbvh", "MeshBVH", this.m_physicsDebugOptions.drawMeshBvh, btnOpts);
-                context.ui.checkbox("dbg_contacts", "Contacts", this.m_physicsDebugOptions.drawContacts, btnOpts);
+                context.ui.checkbox("dbg_bpbvh", "BroadBVH", btnOpts, this.m_physicsDebugOptions.drawBroadPhaseTree);
+                context.ui.checkbox("dbg_mbvh", "MeshBVH", btnOpts, this.m_physicsDebugOptions.drawMeshBvh);
+                context.ui.checkbox("dbg_contacts", "Contacts", btnOpts, this.m_physicsDebugOptions.drawContacts);
                 declared = context.ui.endContainer() && declared;
 
                 declared = context.ui.beginRow("dbg_chk_r3") && declared;
-                context.ui.checkbox("dbg_spec", "Speculative", this.m_physicsDebugOptions.drawSpeculativeContacts, btnOpts);
-                context.ui.checkbox("dbg_imp", "Impulses", this.m_physicsDebugOptions.drawContactImpulses, btnOpts);
-                context.ui.checkbox("dbg_cdet", "CDetails", this.m_physicsDebugOptions.drawContactDetails, btnOpts);
+                context.ui.checkbox("dbg_spec", "Speculative", btnOpts, this.m_physicsDebugOptions.drawSpeculativeContacts);
+                context.ui.checkbox("dbg_imp", "Impulses", btnOpts, this.m_physicsDebugOptions.drawContactImpulses);
+                context.ui.checkbox("dbg_cdet", "CDetails", btnOpts, this.m_physicsDebugOptions.drawContactDetails);
                 declared = context.ui.endContainer() && declared;
 
                 declared = context.ui.beginRow("dbg_chk_r4") && declared;
-                context.ui.checkbox("dbg_joints", "Joints", this.m_physicsDebugOptions.drawJoints, btnOpts);
-                context.ui.checkbox("dbg_jforces", "JForces", this.m_physicsDebugOptions.drawJointForces, btnOpts);
-                context.ui.checkbox("dbg_axes", "Axes", this.m_physicsDebugOptions.drawBodyAxes, btnOpts);
+                context.ui.checkbox("dbg_joints", "Joints", btnOpts, this.m_physicsDebugOptions.drawJoints);
+                context.ui.checkbox("dbg_jforces", "JForces", btnOpts, this.m_physicsDebugOptions.drawJointForces);
+                context.ui.checkbox("dbg_axes", "Axes", btnOpts, this.m_physicsDebugOptions.drawBodyAxes);
                 declared = context.ui.endContainer() && declared;
 
                 declared = context.ui.beginRow("dbg_chk_r5") && declared;
-                context.ui.checkbox("dbg_origcom", "OrigCoM", this.m_physicsDebugOptions.drawBodyOriginVsCom, btnOpts);
-                context.ui.checkbox("dbg_vel", "Velocities", this.m_physicsDebugOptions.drawVelocities, btnOpts);
-                context.ui.checkbox("dbg_islands", "Islands", this.m_physicsDebugOptions.drawIslands, btnOpts);
+                context.ui.checkbox("dbg_origcom", "OrigCoM", btnOpts, this.m_physicsDebugOptions.drawBodyOriginVsCom);
+                context.ui.checkbox("dbg_vel", "Velocities", btnOpts, this.m_physicsDebugOptions.drawVelocities);
+                context.ui.checkbox("dbg_islands", "Islands", btnOpts, this.m_physicsDebugOptions.drawIslands);
                 declared = context.ui.endContainer() && declared;
 
                 declared = context.ui.beginRow("dbg_chk_r6") && declared;
-                context.ui.checkbox("dbg_dis", "Disabled", this.m_physicsDebugOptions.drawDisabledBodies, btnOpts);
-                context.ui.checkbox("dbg_ccd", "CCD/Flags", this.m_physicsDebugOptions.drawCcdAndFlags, btnOpts);
-                context.ui.checkbox("dbg_inertia", "Inertia", this.m_physicsDebugOptions.drawInertiaTensors, btnOpts);
+                context.ui.checkbox("dbg_dis", "Disabled", btnOpts, this.m_physicsDebugOptions.drawDisabledBodies);
+                context.ui.checkbox("dbg_ccd", "CCD/Flags", btnOpts, this.m_physicsDebugOptions.drawCcdAndFlags);
+                context.ui.checkbox("dbg_inertia", "Inertia", btnOpts, this.m_physicsDebugOptions.drawInertiaTensors);
                 declared = context.ui.endContainer() && declared;
 
                 declared = context.ui.beginRow("dbg_chk_r7") && declared;
-                context.ui.checkbox("dbg_subsys", "Subsystems", this.m_physicsDebugOptions.drawSubsystems, btnOpts);
-                if(context.ui.checkbox("dbg_interp", "Interp", this.m_physicsDebugOptions.useInterpolatedTransforms, btnOpts))
+                context.ui.checkbox("dbg_subsys", "Subsystems", btnOpts, this.m_physicsDebugOptions.drawSubsystems);
+                if(context.ui.checkbox("dbg_interp", "Interp", btnOpts, this.m_physicsDebugOptions.useInterpolatedTransforms))
                     SetPhysicsInterpolateTransforms(this.m_world, this.m_physicsConfigEntity, this.m_physicsDebugOptions.useInterpolatedTransforms);
-                context.ui.checkbox("dbg_labels", "Labels", this.m_physicsDebugOptions.drawLabels, btnOpts);
+                context.ui.checkbox("dbg_labels", "Labels", btnOpts, this.m_physicsDebugOptions.drawLabels);
                 declared = context.ui.endContainer() && declared;
 
                 declared = context.ui.beginRow("dbg_chk_r8") && declared;
-                context.ui.checkbox("dbg_snorm", "SoftNorm", this.m_physicsDebugOptions.drawSoftBodyNormals, btnOpts);
-                context.ui.checkbox("dbg_svel", "SoftVel", this.m_physicsDebugOptions.drawSoftBodyVelocities, btnOpts);
-                context.ui.checkbox("dbg_vf", "VehForce", this.m_physicsDebugOptions.drawVehicleForces, btnOpts);
+                context.ui.checkbox("dbg_snorm", "SoftNorm", btnOpts, this.m_physicsDebugOptions.drawSoftBodyNormals);
+                context.ui.checkbox("dbg_svel", "SoftVel", btnOpts, this.m_physicsDebugOptions.drawSoftBodyVelocities);
+                context.ui.checkbox("dbg_vf", "VehForce", btnOpts, this.m_physicsDebugOptions.drawVehicleForces);
                 declared = context.ui.endContainer() && declared;
 
-                context.ui.checkbox("dbg_ragtgt", "Ragdoll Target Pose", this.m_physicsDebugOptions.drawRagdollTargetPose, btnOpts);
-                context.ui.checkbox("dbg_depth", "DepthTest", this.m_physicsDebugOptions.depthTest, btnOpts);
+                context.ui.checkbox("dbg_ragtgt", "Ragdoll Target Pose", btnOpts, this.m_physicsDebugOptions.drawRagdollTargetPose);
+                context.ui.checkbox("dbg_depth", "DepthTest", btnOpts, this.m_physicsDebugOptions.depthTest);
 
                 SliderOptions thickOpts = SliderOptions();
                 thickOpts.minimum = 0.5;
                 thickOpts.maximum = 5.0;
                 thickOpts.keyStep = 0.1;
                 declared = context.ui.label("dbg_thick_lbl", "Line Thickness (0.5 - 5.0)") && declared;
-                declared = context.ui.slider("dbg_thick_sld", this.m_sliderDebugThickness, thickOpts) && declared;
+                declared = context.ui.slider("dbg_thick_sld", thickOpts, this.m_sliderDebugThickness) && declared;
 
                 SliderOptions maxLOpts = SliderOptions();
                 maxLOpts.minimum = 4096.0;
                 maxLOpts.maximum = 65536.0;
                 maxLOpts.keyStep = 1024.0;
                 declared = context.ui.label("dbg_maxl_lbl", "Max Lines (4096 - 65536)") && declared;
-                declared = context.ui.slider("dbg_maxl_sld", this.m_sliderDebugMaxLines, maxLOpts) && declared;
+                declared = context.ui.slider("dbg_maxl_sld", maxLOpts, this.m_sliderDebugMaxLines) && declared;
             }
             else if(this.m_activeTab == TestbedUiTab::Spawn){
                 Array<StringView, 4u> spnRowIds;
@@ -991,36 +991,36 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                 SliderOptions gravOpts = SliderOptions();
                 gravOpts.minimum = -25.0; gravOpts.maximum = 5.0; gravOpts.keyStep = 0.5;
                 declared = context.ui.label("prm_grav_lbl", "Gravity Y (-25 .. 5)") && declared;
-                declared = context.ui.slider("prm_grav_sld", this.m_sliderGravityY, gravOpts) && declared;
+                declared = context.ui.slider("prm_grav_sld", gravOpts, this.m_sliderGravityY) && declared;
 
                 SliderOptions subOpts = SliderOptions();
                 subOpts.minimum = 1.0; subOpts.maximum = 8.0; subOpts.keyStep = 1.0;
                 declared = context.ui.label("prm_sub_lbl", "SubSteps (1 .. 8)") && declared;
-                declared = context.ui.slider("prm_sub_sld", this.m_sliderSubSteps, subOpts) && declared;
+                declared = context.ui.slider("prm_sub_sld", subOpts, this.m_sliderSubSteps) && declared;
 
                 SliderOptions hzOpts = SliderOptions();
                 hzOpts.minimum = 30.0; hzOpts.maximum = 120.0; hzOpts.keyStep = 5.0;
                 declared = context.ui.label("prm_hz_lbl", "Fixed Hz (30 .. 120)") && declared;
-                declared = context.ui.slider("prm_hz_sld", this.m_sliderFixedHz, hzOpts) && declared;
+                declared = context.ui.slider("prm_hz_sld", hzOpts, this.m_sliderFixedHz) && declared;
 
                 SliderOptions chzOpts = SliderOptions();
                 chzOpts.minimum = 10.0; chzOpts.maximum = 120.0; chzOpts.keyStep = 5.0;
                 declared = context.ui.label("prm_chz_lbl", "Contact Hertz (10 .. 120)") && declared;
-                declared = context.ui.slider("prm_chz_sld", this.m_sliderContactHertz, chzOpts) && declared;
+                declared = context.ui.slider("prm_chz_sld", chzOpts, this.m_sliderContactHertz) && declared;
 
                 declared = context.ui.beginRow("prm_chk_row") && declared;
-                if(context.ui.checkbox("prm_sleep", "Sleep", this.m_runtimeParams.enableSleep, btnOpts))
+                if(context.ui.checkbox("prm_sleep", "Sleep", btnOpts, this.m_runtimeParams.enableSleep))
                     this.m_pendingParamsApply = true;
-                if(context.ui.checkbox("prm_ccd", "CCD", this.m_runtimeParams.enableContinuous, btnOpts))
+                if(context.ui.checkbox("prm_ccd", "CCD", btnOpts, this.m_runtimeParams.enableContinuous))
                     this.m_pendingParamsApply = true;
-                if(context.ui.checkbox("prm_warm", "WarmStart", this.m_runtimeParams.enableWarmStarting, btnOpts))
+                if(context.ui.checkbox("prm_warm", "WarmStart", btnOpts, this.m_runtimeParams.enableWarmStarting))
                     this.m_pendingParamsApply = true;
                 declared = context.ui.endContainer() && declared;
             }
             else{
                 inspectTabRendered = true;
                 TestbedSelectedEntityInfo info;
-                QueryTestbedSelectedEntityInfo(this.m_world, this.m_selectedEntity, this.m_softBodyCentroidCache, info);
+                QueryTestbedSelectedEntityInfo(this.m_selectedEntity, this.m_world, this.m_softBodyCentroidCache, info);
                 if(!info.valid){
                     declared = context.ui.label("ins_none", "No entity selected (LMB pick in viewport)") && declared;
                 }
@@ -1092,7 +1092,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                         SliderOptions gsOpts = SliderOptions();
                         gsOpts.minimum = -2.0; gsOpts.maximum = 4.0; gsOpts.keyStep = 0.25;
                         declared = context.ui.label("ins_gs_lbl", "Gravity Scale (-2 .. 4)") && declared;
-                        declared = context.ui.slider("ins_gs_sld", this.m_sliderInspectGravScale, gsOpts) && declared;
+                        declared = context.ui.slider("ins_gs_sld", gsOpts, this.m_sliderInspectGravScale) && declared;
                     }
                 }
             }

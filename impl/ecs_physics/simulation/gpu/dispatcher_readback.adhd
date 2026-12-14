@@ -383,8 +383,6 @@ class PhysicsGpuEventReadbackRing{
 
     public b8 scheduleGraphReadbackSlot(
         in u32 slotIdx,
-        mut Device device,
-        mut GpuTaskGraph graph,
         in GpuGraphResourceId counterRes,
         in GpuGraphResourceId eventRes,
         in u32 maxEvents,
@@ -394,6 +392,8 @@ class PhysicsGpuEventReadbackRing{
         in Name eventDebugName,
         in GpuTaskLifecycleHooks counterHooks,
         in GpuTaskLifecycleHooks eventHooks,
+        mut Device device,
+        mut GpuTaskGraph graph,
         mut GpuTaskId outLastTask
     ){
         const usize idx = cast<usize>(slotIdx);
@@ -417,15 +417,15 @@ class PhysicsGpuEventReadbackRing{
         if(dependency.valid())
             counterDesc.setDependency(dependency);
         const Expected<GpuTaskId> counterTaskRes = this.m_counters[idx].scheduleGraphReadback(
-            graph,
             counterDesc,
-            device,
             counterRes,
             1u,
             0u,
             ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
             counterDebugName,
-            counterHooks
+            counterHooks,
+            graph,
+            device
         );
         if(!counterTaskRes.has_value()){
             this.discardSlot(slotIdx);
@@ -439,15 +439,15 @@ class PhysicsGpuEventReadbackRing{
             .setDependency(counterTaskRes.value())
         ;
         const Expected<GpuTaskId> eventTaskRes = this.m_events[idx].scheduleGraphReadback(
-            graph,
             eventDesc,
-            device,
             eventRes,
             maxEvents,
             0u,
             ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
             eventDebugName,
-            eventHooks
+            eventHooks,
+            graph,
+            device
         );
         if(!eventTaskRes.has_value()){
             this.discardSlot(slotIdx);
@@ -467,9 +467,9 @@ class PhysicsGpuEventReadbackRing{
     }
 
     private b8 consumeSlot(
-        mut Device device,
         in usize idx,
         in b8 waitBlocking,
+        mut Device device,
         mut Vector<GpuPhysicsPrepCounters> outCounters,
         mut Vector<GpuPhysicsEvent> outEvents,
         mut u32 outMaxEvents
@@ -518,7 +518,7 @@ class PhysicsGpuEventReadbackRing{
         const Optional<usize> oldestOpt = this.m_slots.findOldestSeqSlot(readyMask, true);
         if(!oldestOpt.has_value())
             return false;
-        return this.consumeSlot(device, oldestOpt.value(), false, outCounters, outEvents, outMaxEvents);
+        return this.consumeSlot(oldestOpt.value(), false, device, outCounters, outEvents, outMaxEvents);
     }
 
     public b8 waitPopLatest(
@@ -536,7 +536,7 @@ class PhysicsGpuEventReadbackRing{
             return false;
         }
         const usize latestIdx = latestOpt.value();
-        const b8 ok = this.consumeSlot(device, latestIdx, true, outCounters, outEvents, outMaxEvents);
+        const b8 ok = this.consumeSlot(latestIdx, true, device, outCounters, outEvents, outMaxEvents);
         this.supersedeOlderSlots(device, latestIdx, latestSeq);
         return ok;
     }
@@ -560,7 +560,7 @@ class PhysicsGpuEventReadbackRing{
         if(!readyNow)
             return this.waitPopLatest(device, outCounters, outEvents, outMaxEvents);
 
-        const b8 ok = this.consumeSlot(device, latestIdx, false, outCounters, outEvents, outMaxEvents);
+        const b8 ok = this.consumeSlot(latestIdx, false, device, outCounters, outEvents, outMaxEvents);
         this.supersedeOlderSlots(device, latestIdx, latestSeq);
         return ok;
     }
@@ -691,8 +691,6 @@ class PhysicsGpuBodyOutReadbackRing{
 
     public b8 scheduleGraphReadbackSlot(
         in u32 slotIdx,
-        mut Device device,
-        mut GpuTaskGraph graph,
         in GpuGraphResourceId bodyOutRes,
         in u32 bodyCount,
         in Span<u32> slotToBodyIds,
@@ -700,6 +698,8 @@ class PhysicsGpuBodyOutReadbackRing{
         in borrow GpuTaskId dependency,
         in Name debugName,
         in GpuTaskLifecycleHooks hooks,
+        mut Device device,
+        mut GpuTaskGraph graph,
         mut GpuTaskId outLastTask
     ){
         const usize idx = cast<usize>(slotIdx);
@@ -723,15 +723,15 @@ class PhysicsGpuBodyOutReadbackRing{
         if(dependency.valid())
             rbDesc.setDependency(dependency);
         const Expected<GpuTaskId> rbTaskRes = this.m_handles[idx].scheduleGraphReadback(
-            graph,
             rbDesc,
-            device,
             bodyOutRes,
             bodyCount,
             0u,
             ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
             debugName,
-            hooks
+            hooks,
+            graph,
+            device
         );
         if(!rbTaskRes.has_value()){
             this.discardSlot(slotIdx);

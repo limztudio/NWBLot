@@ -203,11 +203,11 @@ b8 RendererRayTracingSystem::dispatchHardwareTransparentShadow(mut GpuKernelComm
                     1u,
                     targets.bindless.slotsBufferDescriptor,
                     materialContextSlots,
+                    params,
+                    this.m_rayTracingState.sceneBvh.m_tlasHeapHandle.handle,
                     state.m_crossings,
                     state.m_overflowList,
-                    state.m_overflowArgs,
-                    params,
-                    this.m_rayTracingState.sceneBvh.m_tlasHeapHandle.handle
+                    state.m_overflowArgs
                 ))
                     return false;
             }
@@ -223,8 +223,8 @@ b8 RendererRayTracingSystem::dispatchHardwareTransparentShadow(mut GpuKernelComm
                     targets.bindless.slotsBufferDescriptor,
                     materialContextSlots,
                     state.m_crossings,
-                    targets.bindless.transparentSoftHalfStorage,
-                    params
+                    params,
+                    targets.bindless.transparentSoftHalfStorage
                 ))
                     return false;
             }
@@ -240,9 +240,9 @@ b8 RendererRayTracingSystem::dispatchHardwareTransparentShadow(mut GpuKernelComm
                     materialContextSlots,
                     state.m_overflowList,
                     state.m_overflowArgs,
-                    targets.bindless.transparentSoftHalfStorage,
                     params,
-                    this.m_rayTracingState.sceneBvh.m_tlasHeapHandle.handle
+                    this.m_rayTracingState.sceneBvh.m_tlasHeapHandle.handle,
+                    targets.bindless.transparentSoftHalfStorage
                 ))
                     return false;
             }

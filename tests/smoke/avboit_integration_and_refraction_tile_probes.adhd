@@ -160,7 +160,7 @@ class AvboitIntegrationReadbackTask{
         this.progress.stage = "volume readback copy";
         if(context.hasCommandIrCapture())
             return false;
-        commands.copyTexture(this.readback.deref(), TextureSlice(), this.volume.deref(), TextureSlice());
+        commands.copyTexture(this.readback.deref(), this.volume.deref(), TextureSlice(), TextureSlice());
         if(commands.commandRecordingFailed())
             return false;
         this.progress.stage = "native close and submission";
@@ -271,7 +271,7 @@ class RefractionTileProbeReadbackTask{
         u64 offset = 0u;
         for(in BufferHandle buffer : buffers){
             const u64 bytes = buffer.deref().getCreationDescription().byteSize;
-            commands.copyBuffer(this.readback.deref(), offset, buffer.deref(), 0u, bytes);
+            commands.copyBuffer(this.readback.deref(), buffer.deref(), offset, 0u, bytes);
             offset += bytes;
         }
         if(commands.commandRecordingFailed())
@@ -360,13 +360,13 @@ b8 VerifyAvboitIntegrationSliceValues(
 }
 
 Expected<GpuTaskId> DeclareTrackedProbeTask<TaskT>(
-    mut GpuTaskGraph graph,
     in Name probeName,
     in StringView label,
     in Span<GpuTaskResourceUse> uses,
     in TaskT payload,
-    mut GpuProbeProgress progress,
-    in Optional<GpuTaskId> dependency
+    in Optional<GpuTaskId> dependency,
+    mut GpuTaskGraph graph,
+    mut GpuProbeProgress progress
 ){
     progress.stage = "task declaration";
     GpuTaskDesc desc;
@@ -390,7 +390,7 @@ Expected<GpuTaskId> DeclareAvboitIntegrationProbe(in AvboitIntegrationProbeTask 
         ProbeBufferImport(payload.slots, "Integration probe heap slots", ResourceStates::ConstantBuffer, GpuTaskResourceAccess::Read)
     );
     Array<GpuTaskResourceUse, 4u> importedBuffers;
-    if(!ImportProbeBufferUses(graph, buffers, importedBuffers))
+    if(!ImportProbeBufferUses(buffers, graph, importedBuffers))
         return MakeUnexpected(Failure());
     payload.progress.stage = "volume and staging imports";
     GpuGraphResourceDesc textureDesc;
@@ -423,7 +423,7 @@ Expected<GpuTaskId> DeclareAvboitIntegrationProbe(in AvboitIntegrationProbeTask 
         ProbeWriteUse(controlId, ResourceStates::CopyDest),
         ProbeWriteUse(volumeId, ResourceStates::CopyDest)
     );
-    const auto initId = DeclareTrackedProbeTask(graph, probeName, "AVBOIT integration probe upload and clear", initUses, initTask, payload.progress, Optional<GpuTaskId>());
+    const auto initId = DeclareTrackedProbeTask(probeName, "AVBOIT integration probe upload and clear", initUses, initTask, Optional<GpuTaskId>(), graph, payload.progress);
     if(!initId.has_value())
         return MakeUnexpected(Failure());
 
@@ -437,7 +437,7 @@ Expected<GpuTaskId> DeclareAvboitIntegrationProbe(in AvboitIntegrationProbeTask 
     mut GpuProbeProgress progress = payload.progress;
     GpuTaskDesc dispatchDesc;
     dispatchDesc.setIdentity(probeName).setMarkerLabel("AVBOIT sparse integration dispatch").setDependency(initId.value());
-    GpuGraphComputePass computePass(graph, dispatchDesc, dispatchUses, payload.graphics, payload.pipelineCache);
+    GpuGraphComputePass computePass(dispatchDesc, dispatchUses, graph, payload.graphics, payload.pipelineCache);
     computePass.setBeforeLaunch(lambda[mut progress](mut GpuKernelCommandContext cmd) -> void{
         progress.stage = "integration dispatch";
     });
@@ -459,7 +459,7 @@ Expected<GpuTaskId> DeclareAvboitIntegrationProbe(in AvboitIntegrationProbeTask 
         ProbeReadUse(volumeId, ResourceStates::CopySource),
         ProbeWriteUse(readbackId, ResourceStates::Unknown)
     );
-    return DeclareTrackedProbeTask(graph, probeName, "AVBOIT integration probe volume readback", readbackUses, readbackTask, payload.progress, Optional<GpuTaskId>(dispatchId.value()));
+    return DeclareTrackedProbeTask(probeName, "AVBOIT integration probe volume readback", readbackUses, readbackTask, Optional<GpuTaskId>(dispatchId.value()), graph, payload.progress);
 }
 
 Expected<GpuTaskId> DeclareRefractionTileProbe(mut RefractionTileProbeTask payload, mut GpuTaskGraph graph){
@@ -473,7 +473,7 @@ Expected<GpuTaskId> DeclareRefractionTileProbe(mut RefractionTileProbeTask paylo
         ProbeBufferImport(payload.reversedQueue, "Refraction probe reversed dense tile list", ResourceStates::ShaderResource, GpuTaskResourceAccess::Read)
     );
     Array<GpuTaskResourceUse, 5u> importedBuffers;
-    if(!ImportProbeBufferUses(graph, buffers, importedBuffers))
+    if(!ImportProbeBufferUses(buffers, graph, importedBuffers))
         return MakeUnexpected(Failure());
     ResourceStates initial = ResourceStates::Unknown;
     if(payload.phase != 0u)
@@ -502,14 +502,14 @@ Expected<GpuTaskId> DeclareRefractionTileProbe(mut RefractionTileProbeTask paylo
         ProbeWriteUse(argumentsId, ResourceStates::CopyDest),
         ProbeWriteUse(visitsId, ResourceStates::CopyDest)
     );
-    const auto initId = DeclareTrackedProbeTask(graph, probeName, "Refraction tile probe initialization", initUses, initTask, payload.progress, Optional<GpuTaskId>());
+    const auto initId = DeclareTrackedProbeTask(probeName, "Refraction tile probe initialization", initUses, initTask, Optional<GpuTaskId>(), graph, payload.progress);
     if(!initId.has_value())
         return MakeUnexpected(Failure());
 
     mut GpuProbeProgress progress = payload.progress;
     GpuTaskDesc classifyDesc;
     classifyDesc.setIdentity(probeName).setMarkerLabel("Refraction tile probe classify").setDependency(initId.value());
-    GpuGraphComputePass classifyPass(graph, classifyDesc, payload.graphics, payload.pipelineCache);
+    GpuGraphComputePass classifyPass(classifyDesc, graph, payload.graphics, payload.pipelineCache);
     classifyPass.setBeforeLaunch(lambda[mut progress](mut GpuKernelCommandContext cmd) -> void{
         progress.stage = "production tile classification";
     });
@@ -520,17 +520,17 @@ Expected<GpuTaskId> DeclareRefractionTileProbe(mut RefractionTileProbeTask paylo
         s_RefractionTileProbeTilesY,
         1u,
         payload.depthTex,
-        payload.queueBuf,
-        payload.argumentsBuf,
         s_RefractionTileProbeWidth,
-        s_RefractionTileProbeHeight
+        s_RefractionTileProbeHeight,
+        payload.queueBuf,
+        payload.argumentsBuf
     );
     if(!classifyId.has_value())
         return MakeUnexpected(Failure());
 
     GpuTaskDesc finalizeDesc;
     finalizeDesc.setIdentity(probeName).setMarkerLabel("Refraction tile probe finalize").setDependency(classifyId.value());
-    GpuGraphComputePass finalizePass(graph, finalizeDesc, payload.graphics, payload.pipelineCache);
+    GpuGraphComputePass finalizePass(finalizeDesc, graph, payload.graphics, payload.pipelineCache);
     finalizePass.setBeforeLaunch(lambda[mut progress](mut GpuKernelCommandContext cmd) -> void{
         progress.stage = "production indirect route finalization";
     });
@@ -552,7 +552,7 @@ Expected<GpuTaskId> DeclareRefractionTileProbe(mut RefractionTileProbeTask paylo
     );
     GpuTaskDesc compactDesc;
     compactDesc.setIdentity(probeName).setMarkerLabel("Refraction tile probe compact verify").setDependency(finalizeId.value());
-    GpuGraphComputePass verifyCompactPass(graph, compactDesc, indirectArgUse, payload.graphics, payload.pipelineCache);
+    GpuGraphComputePass verifyCompactPass(compactDesc, indirectArgUse, graph, payload.graphics, payload.pipelineCache);
     verifyCompactPass.setBeforeLaunch(lambda[mut progress](mut GpuKernelCommandContext cmd) -> void{
         progress.stage = "compact indirect mapping verification";
     });
@@ -564,16 +564,16 @@ Expected<GpuTaskId> DeclareRefractionTileProbe(mut RefractionTileProbeTask paylo
         0u,
         payload.queueBuf,
         payload.argumentsBuf,
-        payload.visitsBuf,
         s_RefractionTileProbeWidth,
-        s_RefractionTileProbeHeight
+        s_RefractionTileProbeHeight,
+        payload.visitsBuf
     );
     if(!verifyCompactId.has_value())
         return MakeUnexpected(Failure());
 
     GpuTaskDesc denseDesc;
     denseDesc.setIdentity(probeName).setMarkerLabel("Refraction tile probe dense verify").setDependency(verifyCompactId.value());
-    GpuGraphComputePass verifyDensePass(graph, denseDesc, indirectArgUse, payload.graphics, payload.pipelineCache);
+    GpuGraphComputePass verifyDensePass(denseDesc, indirectArgUse, graph, payload.graphics, payload.pipelineCache);
     verifyDensePass.setBeforeLaunch(lambda[mut progress](mut GpuKernelCommandContext cmd) -> void{
         progress.stage = "dense indirect mapping verification";
     });
@@ -585,9 +585,9 @@ Expected<GpuTaskId> DeclareRefractionTileProbe(mut RefractionTileProbeTask paylo
         s_ShaderRefractionDenseArgumentOffset,
         payload.reversedQueueBuf,
         payload.argumentsBuf,
-        payload.visitsBuf,
         s_RefractionTileProbeWidth,
-        s_RefractionTileProbeHeight
+        s_RefractionTileProbeHeight,
+        payload.visitsBuf
     );
     if(!verifyDenseId.has_value())
         return MakeUnexpected(Failure());
@@ -603,13 +603,13 @@ Expected<GpuTaskId> DeclareRefractionTileProbe(mut RefractionTileProbeTask paylo
         ProbeReadUse(visitsId, ResourceStates::CopySource),
         ProbeWriteUse(readbackId, ResourceStates::CopyDest)
     );
-    return DeclareTrackedProbeTask(graph, probeName, "Refraction tile probe readback", readbackUses, readbackTask, payload.progress, Optional<GpuTaskId>(verifyDenseId.value()));
+    return DeclareTrackedProbeTask(probeName, "Refraction tile probe readback", readbackUses, readbackTask, Optional<GpuTaskId>(verifyDenseId.value()), graph, payload.progress);
 }
 
 Expected<BufferHandle> CreateProbeSlots(
-    mut GraphicsRuntime graphics,
     in Name name,
     in DeferredBindlessResourceSlots slots,
+    mut GraphicsRuntime graphics,
     mut GpuProbeDescriptors descriptors,
     mut GpuConstant<DeferredBindlessResourceSlots> outConstant
 ){
@@ -702,7 +702,7 @@ b8 RunAvboitIntegrationProbe(in ActiveSceneSubsystems sceneSubsystems, mut Proje
     slots.avboitControl = ctrlBuf.value();
     slots.avboitTransmittanceStorage = volTex.value();
     GpuConstant<DeferredBindlessResourceSlots> slotsConst;
-    const auto slotBuffer = CreateProbeSlots(graphics, s_SmokeNameAvboitIntegrationSlots, slots, descriptors, slotsConst);
+    const auto slotBuffer = CreateProbeSlots(s_SmokeNameAvboitIntegrationSlots, slots, graphics, descriptors, slotsConst);
     if(!slotBuffer.has_value())
         return false;
 

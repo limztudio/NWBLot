@@ -472,8 +472,8 @@ b8 SoftShadowSplitTaskChainBuilder::declareOpaqueTasks(
     else if(!route.hardwareShadowSupported && route.traceGeometryStatesGraphOwned)
         opaqueDesc.setResourceSetUses(singleTraceSet);
     const SoftShadowSplitTaskContext splitContext(
-        inputs.targets,
         inputs.deferredLightingResources,
+        inputs.targets,
         inputs.timingTicket,
         inputs.asyncTiming,
         inputs.shadowVisibilityTiming,
@@ -549,8 +549,8 @@ b8 SoftShadowSplitTaskChainBuilder::declareTransparentTasks(
 ){
     in SoftShadowSplitRoute route = inputs.route;
     const SoftShadowSplitTaskContext splitContext(
-        inputs.targets,
         inputs.deferredLightingResources,
+        inputs.targets,
         inputs.timingTicket,
         inputs.asyncTiming,
         inputs.shadowVisibilityTiming,

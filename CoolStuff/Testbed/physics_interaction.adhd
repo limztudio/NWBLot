@@ -64,11 +64,11 @@ class TestbedSoftBodyCentroidCache{
 
 
 b8 ComputeCameraMouseRay(
-    mut World world,
     in f32 vpW,
     in f32 vpH,
     in f32 mouseX,
     in f32 mouseY,
+    mut World world,
     mut VectorSingle outOrigin,
     mut VectorSingle outDir
 ){
@@ -131,8 +131,8 @@ b8 ComputeTestbedSoftBodyCentroid(in SoftBodyComponent sbc, mut VectorSingle out
 }
 
 b8 TryGetTestbedEntityWorldPose(
-    mut World world,
     in EntityID entity,
+    mut World world,
     mut TestbedSoftBodyCentroidCache centroidCache,
     mut VectorSingle outPos,
     mut VectorSingle outRot
@@ -240,12 +240,12 @@ VectorSingle TestbedGizmoWorldAxisDir(in u32 axisIdx){
 }
 
 u32 HitTestSelectedTestbedGizmoAxis(
-    mut World world,
     in EntityID selectedEntity,
     in f32 vpW,
     in f32 vpH,
     in f32 mouseX,
     in f32 mouseY,
+    mut World world,
     mut TestbedSoftBodyCentroidCache centroidCache
 ){
     if(!selectedEntity.valid() || !world.alive(selectedEntity))
@@ -254,7 +254,7 @@ u32 HitTestSelectedTestbedGizmoAxis(
         return s_NullIndex;
     VectorSingle gizmoPos(0.0f);
     VectorSingle gizmoRot(0.0f, 0.0f, 0.0f, 1.0f);
-    if(!TryGetTestbedEntityWorldPose(world, selectedEntity, centroidCache, gizmoPos, gizmoRot))
+    if(!TryGetTestbedEntityWorldPose(selectedEntity, world, centroidCache, gizmoPos, gizmoRot))
         return s_NullIndex;
     const SceneCameraView cameraView = ResolveSceneCameraView(world, vpW / vpH);
     if(!cameraView.valid())
@@ -300,12 +300,12 @@ b8 ComputeRayToLineClosestParam(
 }
 
 void UpdateTestbedGizmoHover(
-    mut NotNullUniquePtr<World> worldHandle,
     in EntityID selectedEntity,
     in f32 vpW,
     in f32 vpH,
     in f32 mouseX,
     in f32 mouseY,
+    mut NotNullUniquePtr<World> worldHandle,
     mut TestbedSoftBodyCentroidCache centroidCache,
     mut TestbedGrabState inOutGrab
 ){
@@ -314,7 +314,7 @@ void UpdateTestbedGizmoHover(
         inOutGrab.hoveredGizmoAxis = inOutGrab.targetSubIndex;
         return;
     }
-    const u32 hitAxis = HitTestSelectedTestbedGizmoAxis(worldHandle.deref(), selectedEntity, vpW, vpH, mouseX, mouseY, centroidCache);
+    const u32 hitAxis = HitTestSelectedTestbedGizmoAxis(selectedEntity, vpW, vpH, mouseX, mouseY, worldHandle.deref(), centroidCache);
     inOutGrab.hoveredGizmoAxis = hitAxis;
     inOutGrab.hoveredGizmoActive = (hitAxis < 3u);
 }
@@ -371,12 +371,12 @@ void TryPickTestbedSphere(
 }
 
 b8 BeginTestbedPickOrGrab(
-    mut NotNullUniquePtr<World> worldHandle,
     in f32 vpW,
     in f32 vpH,
     in f32 mouseX,
     in f32 mouseY,
     in b8 allowGrab,
+    mut NotNullUniquePtr<World> worldHandle,
     mut TestbedSoftBodyCentroidCache centroidCache,
     mut EntityID inOutSelectedEntity,
     mut TestbedGrabState outGrab
@@ -390,14 +390,14 @@ b8 BeginTestbedPickOrGrab(
 
     VectorSingle rayOrigin(0.0f);
     VectorSingle rayDir(0.0f, 0.0f, -1.0f, 0.0f);
-    if(!ComputeCameraMouseRay(world, vpW, vpH, mouseX, mouseY, rayOrigin, rayDir))
+    if(!ComputeCameraMouseRay(vpW, vpH, mouseX, mouseY, world, rayOrigin, rayDir))
         return false;
 
-    const u32 gizmoAxis = HitTestSelectedTestbedGizmoAxis(world, inOutSelectedEntity, vpW, vpH, mouseX, mouseY, centroidCache);
+    const u32 gizmoAxis = HitTestSelectedTestbedGizmoAxis(inOutSelectedEntity, vpW, vpH, mouseX, mouseY, world, centroidCache);
     if(gizmoAxis < 3u){
         VectorSingle selPos(0.0f);
         VectorSingle selRot(0.0f, 0.0f, 0.0f, 1.0f);
-        if(TryGetTestbedEntityWorldPose(world, inOutSelectedEntity, centroidCache, selPos, selRot)){
+        if(TryGetTestbedEntityWorldPose(inOutSelectedEntity, world, centroidCache, selPos, selRot)){
             const VectorSingle axisDir = TestbedGizmoWorldAxisDir(gizmoAxis);
             f32 startParam = 0.0f;
             if(ComputeRayToLineClosestParam(selPos, axisDir, rayOrigin, rayDir, startParam)){
@@ -550,11 +550,11 @@ f32 ResolvePositiveGrabMass(in Expected<f32> massOpt){
 }
 
 void ApplyTestbedBodySpringGrab(
-    mut PhysicsWorld pw,
     in BodyId bodyId,
     in VectorSingle localAnchor,
     in VectorSingle targetWorldPoint,
     in f32 fixedDt,
+    mut PhysicsWorld pw,
     mut VectorSingle outGrabWorldPoint
 ){
     const Expected<Transform3D> xfOpt = pw.tryGetBodyTransform(bodyId);
@@ -589,11 +589,11 @@ void ApplyTestbedBodySpringGrab(
 }
 
 void ApplyTestbedEntitySpringGrab(
-    mut PhysicsSystem physicsSystem,
     in EntityID entity,
     in VectorSingle localAnchor,
     in VectorSingle targetWorldPoint,
     in f32 fixedDt,
+    mut PhysicsSystem physicsSystem,
     mut VectorSingle outGrabWorldPoint
 ){
     const Expected<Transform3D> xfOpt = physicsSystem.tryGetBodyTransform(entity);
@@ -616,11 +616,11 @@ void ApplyTestbedEntitySpringGrab(
 }
 
 void UpdateTestbedPointerDragTarget(
-    mut NotNullUniquePtr<World> worldHandle,
     in f32 vpW,
     in f32 vpH,
     in f32 mouseX,
     in f32 mouseY,
+    mut NotNullUniquePtr<World> worldHandle,
     mut TestbedSoftBodyCentroidCache centroidCache,
     mut TestbedGrabState inOutGrab
 ){
@@ -633,7 +633,7 @@ void UpdateTestbedPointerDragTarget(
     }
     VectorSingle rayOrigin(0.0f);
     VectorSingle rayDir(0.0f, 0.0f, -1.0f, 0.0f);
-    if(!ComputeCameraMouseRay(world, vpW, vpH, mouseX, mouseY, rayOrigin, rayDir))
+    if(!ComputeCameraMouseRay(vpW, vpH, mouseX, mouseY, world, rayOrigin, rayDir))
         return;
 
     if(inOutGrab.targetKind == TestbedGrabTargetKind::GizmoAxis){
@@ -646,7 +646,7 @@ void UpdateTestbedPointerDragTarget(
         const VectorSingle newPos = startOrigin + axisDir * deltaAlongAxis;
         VectorSingle prevPos(0.0f);
         VectorSingle prevRot(0.0f, 0.0f, 0.0f, 1.0f);
-        TryGetTestbedEntityWorldPose(world, inOutGrab.entity, centroidCache, prevPos, prevRot);
+        TryGetTestbedEntityWorldPose(inOutGrab.entity, world, centroidCache, prevPos, prevRot);
         const VectorSingle posDelta = VectorSingle(newPos - prevPos, 0.0f);
 
         const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
@@ -687,9 +687,9 @@ void UpdateTestbedPointerDragTarget(
 }
 
 void ApplyTestbedGrabPreStep(
+    in f32 fixedDt,
     mut World world,
     mut PhysicsWorld pw,
-    in f32 fixedDt,
     mut TestbedGrabState inOutGrab
 ){
     if(!inOutGrab.active || inOutGrab.targetKind == TestbedGrabTargetKind::GizmoAxis || inOutGrab.targetKind == TestbedGrabTargetKind::None)
@@ -707,7 +707,7 @@ void ApplyTestbedGrabPreStep(
         const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
         if(physicsSystem.has_value()){
             VectorSingle grabW(inOutGrab.grabWorldPoint);
-            ApplyTestbedEntitySpringGrab(physicsSystem.value(), inOutGrab.entity, VectorSingle(inOutGrab.localAnchor), targetW, fixedDt, grabW);
+            ApplyTestbedEntitySpringGrab(inOutGrab.entity, VectorSingle(inOutGrab.localAnchor), targetW, fixedDt, physicsSystem.value(), grabW);
             inOutGrab.grabWorldPoint = f32x4(grabW, 0.0f);
         }
         return;
@@ -723,7 +723,7 @@ void ApplyTestbedGrabPreStep(
             return;
         }
         VectorSingle grabW(inOutGrab.grabWorldPoint);
-        ApplyTestbedBodySpringGrab(pw, rc.instance.boneBodies[inOutGrab.targetSubIndex], VectorSingle(inOutGrab.localAnchor), targetW, fixedDt, grabW);
+        ApplyTestbedBodySpringGrab(rc.instance.boneBodies[inOutGrab.targetSubIndex], VectorSingle(inOutGrab.localAnchor), targetW, fixedDt, pw, grabW);
         inOutGrab.grabWorldPoint = f32x4(grabW, 0.0f);
         return;
     }
@@ -789,8 +789,8 @@ void ApplyTestbedGrabPreStep(
 
 
 void QueryTestbedSelectedEntityInfo(
-    mut NotNullUniquePtr<World> worldHandle,
     in EntityID entity,
+    mut NotNullUniquePtr<World> worldHandle,
     mut TestbedSoftBodyCentroidCache centroidCache,
     mut TestbedSelectedEntityInfo outInfo
 ){
@@ -819,7 +819,7 @@ void QueryTestbedSelectedEntityInfo(
 
     VectorSingle worldPos(0.0f);
     VectorSingle worldRot(0.0f, 0.0f, 0.0f, 1.0f);
-    if(TryGetTestbedEntityWorldPose(world, entity, centroidCache, worldPos, worldRot))
+    if(TryGetTestbedEntityWorldPose(entity, world, centroidCache, worldPos, worldRot))
         outInfo.position = f32x4(worldPos, 0.0f);
 
     const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
@@ -962,14 +962,14 @@ void DeleteSelectedTestbedEntity(
 
 
 void UpdateTestbedChaseOrOrbitCamera(
-    mut NotNullUniquePtr<World> worldHandle,
     in TestbedCameraMode cameraMode,
     in EntityID targetEntity,
     in VectorSingle mouseDelta,
+    in f32 orbitDistance,
+    mut NotNullUniquePtr<World> worldHandle,
     mut TestbedSoftBodyCentroidCache centroidCache,
     mut f32 inOutOrbitYaw,
-    mut f32 inOutOrbitPitch,
-    in f32 orbitDistance
+    mut f32 inOutOrbitPitch
 ){
     if(cameraMode == TestbedCameraMode::Fly)
         return;
@@ -979,7 +979,7 @@ void UpdateTestbedChaseOrOrbitCamera(
         return;
     VectorSingle tgtPos(0.0f, 1.0f, 0.0f, 0.0f);
     VectorSingle tgtRot(0.0f, 0.0f, 0.0f, 1.0f);
-    if(!TryGetTestbedEntityWorldPose(world, targetEntity, centroidCache, tgtPos, tgtRot))
+    if(!TryGetTestbedEntityWorldPose(targetEntity, world, centroidCache, tgtPos, tgtRot))
         return;
     Entity cameraEntity = world.entity(cameraView.entity);
     mut TransformComponent camXf = cameraEntity.getComponent<TransformComponent>();
@@ -999,12 +999,12 @@ void UpdateTestbedChaseOrOrbitCamera(
 }
 
 void FocusTestbedCameraOnEntity(
-    mut NotNullUniquePtr<World> worldHandle,
     in EntityID entity,
-    mut TestbedSoftBodyCentroidCache centroidCache,
     in f32 orbitYaw,
     in f32 orbitPitch,
-    in f32 distance
+    in f32 distance,
+    mut NotNullUniquePtr<World> worldHandle,
+    mut TestbedSoftBodyCentroidCache centroidCache
 ){
     mut World world = worldHandle.deref();
     const SceneCameraView cameraView = ResolveSceneCameraView(world);
@@ -1012,7 +1012,7 @@ void FocusTestbedCameraOnEntity(
         return;
     VectorSingle tgtPos(0.0f);
     VectorSingle tgtRot(0.0f, 0.0f, 0.0f, 1.0f);
-    if(!TryGetTestbedEntityWorldPose(world, entity, centroidCache, tgtPos, tgtRot))
+    if(!TryGetTestbedEntityWorldPose(entity, world, centroidCache, tgtPos, tgtRot))
         return;
     Entity cameraEntity = world.entity(cameraView.entity);
     mut TransformComponent camXf = cameraEntity.getComponent<TransformComponent>();
@@ -1081,7 +1081,7 @@ PhysicsDebugDrawStats PaintPhysicsDebugOverlay(
     if(showGizmo){
         VectorSingle gizmoPos(0.0f);
         VectorSingle gizmoRot(0.0f, 0.0f, 0.0f, 1.0f);
-        if(TryGetTestbedEntityWorldPose(world, selectedEntity, centroidCache, gizmoPos, gizmoRot)){
+        if(TryGetTestbedEntityWorldPose(selectedEntity, world, centroidCache, gizmoPos, gizmoRot)){
             const f32 axisLen = 0.75f;
             const f32 gizmoThickness = Max(2.6f, lineThickness * 1.75f);
             for(u32 ai = 0u; ai < 3u; ++ai){
@@ -1114,7 +1114,7 @@ PhysicsDebugDrawStats PaintPhysicsDebugOverlay(
     if(drawPhysicsWorldDebug && options.drawLabels){
         debugScratch.worldLabels.clear();
         debugScratch.projectedLabels.clear();
-        BuildEcsPhysicsDebugLabels(world, physicsSystem.value(), options, projector, debugScratch, debugScratch.worldLabels);
+        BuildEcsPhysicsDebugLabels(physicsSystem.value(), options, projector, world, debugScratch, debugScratch.worldLabels);
         ProjectPhysicsDebugLabels(projector, Span<PhysicsDebugLabel>(debugScratch.worldLabels.data(), debugScratch.worldLabels.size()), debugScratch.projectedLabels);
         for(usize li = 0u; li < debugScratch.projectedLabels.size(); ++li){
             in PhysicsDebugScreenLabel sl = debugScratch.projectedLabels[li];

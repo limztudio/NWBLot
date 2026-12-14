@@ -241,17 +241,16 @@ b8 TryResolveScrollWidgetPartIds(in WidgetId ownerId, mut ScrollWidgetPartIds ou
 }
 
 b8 ConsumeTreeTableScrollStreams<StateT>(
-    mut Context context,
     in WidgetState widget,
     in ScrollWidgetPartIds scrollIds,
     in b8 allowHorizontal,
     in ControlToken token,
+    mut Context context,
     mut StateT state,
     mut ITreeTableScrollActionHandler handler
 ){
     TreeTableScrollSink<StateT> sink(scrollIds, allowHorizontal, state, handler);
     return ConsumeScrollInputStreams(
-        context,
         widget,
         scrollIds.hThumb,
         scrollIds.vThumb,
@@ -259,6 +258,7 @@ b8 ConsumeTreeTableScrollStreams<StateT>(
         true,
         false,
         PopupToken(),
+        context,
         sink
     );
 }
@@ -312,7 +312,7 @@ void ResolveVisibleTableColumnRange(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-TreeResult Builder::treeView(in StringView stableKey, in borrow ITreeDataSource source, mut TreeState state, in TreeOptions options){
+TreeResult Builder::treeView(in StringView stableKey, in borrow ITreeDataSource source, in TreeOptions options, mut TreeState state){
     TreeResult result;
     if(
         this.itemDeclarationBlocked()
@@ -369,7 +369,7 @@ TreeResult Builder::treeView(in StringView stableKey, in borrow ITreeDataSource 
     const b8 allowHorizontal = options.horizontalScrollbar != ScrollbarPolicy::Never;
     if(options.enabled){
         TreeViewScrollActionHandler onTreeAction(source, options, toggleRoot.value(), state, result);
-        if(!ConsumeTreeTableScrollStreams(this.m_context, widget, scrollIds, allowHorizontal, token, state, onTreeAction)){
+        if(!ConsumeTreeTableScrollStreams(widget, scrollIds, allowHorizontal, token, this.m_context, state, onTreeAction)){
             this.m_context.fail();
             result.valid = false;
             return result;
@@ -737,8 +737,8 @@ TableResult Builder::dataTable(
     in StringView stableKey,
     in Span<TableColumn> columns,
     in borrow ITableDataSource source,
-    mut TableState state,
-    in TableOptions options
+    in TableOptions options,
+    mut TableState state
 ){
     TableResult result;
     if(
@@ -830,7 +830,7 @@ TableResult Builder::dataTable(
             }
         }
         DataTableScrollActionHandler onTableAction(columns, source, options, headerRoot.value(), state, result);
-        if(!ConsumeTreeTableScrollStreams(this.m_context, widget, scrollIds, allowHorizontal, token, state, onTableAction)){
+        if(!ConsumeTreeTableScrollStreams(widget, scrollIds, allowHorizontal, token, this.m_context, state, onTableAction)){
             this.m_context.fail();
             result.valid = false;
             return result;

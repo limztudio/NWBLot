@@ -302,7 +302,7 @@ b8 AcceptUiComboBuilderNeighbors(mut UiComboBuilderTests self, in u64 generation
         return false;
     if(self.m_builder.button("before", "Before"))
         return false;
-    self.m_result = self.m_builder.comboBox(s_UiComboBuilderKey, self.m_source, self.m_state, MakeComboFixtureOptions());
+    self.m_result = self.m_builder.comboBox(s_UiComboBuilderKey, self.m_source, MakeComboFixtureOptions(), self.m_state);
     if(self.m_builder.button("after", "After"))
         return false;
     return self.m_result.valid && self.finishPanel() && self.m_context.commitFrame(generation);
@@ -673,7 +673,7 @@ void VerifyUiBuilderTextShapingTests_TextDirectionUpdatesLabelListEditBoxAndReje
     ASSERT_TRUE(self.begin(1u));
     ASSERT_TRUE(self.m_builder.beginPanel("panel", Rect(0.0f, 0.0f, 400.0f, 220.0f)));
     ASSERT_TRUE(self.m_builder.label("lbl", "abc"));
-    ASSERT_TRUE(self.m_builder.virtualList("list", listSource, listState, listOpts).valid);
+    ASSERT_TRUE(self.m_builder.virtualList("list", listSource, listOpts, listState).valid);
     ASSERT_TRUE(self.m_builder.editBox("edit", model, editState).valid);
     ASSERT_TRUE(self.finishPanel());
     EXPECT_EQ(listState.m_measureKey.direction, TextDirection::RightToLeft);
@@ -682,7 +682,7 @@ void VerifyUiBuilderTextShapingTests_TextDirectionUpdatesLabelListEditBoxAndReje
     ASSERT_TRUE(self.m_builder.setTextDirection(TextDirection::LeftToRight));
     ASSERT_TRUE(self.begin(2u));
     ASSERT_TRUE(self.m_builder.beginPanel("panel", Rect(0.0f, 0.0f, 400.0f, 220.0f)));
-    ASSERT_TRUE(self.m_builder.virtualList("list", listSource, listState, listOpts).valid);
+    ASSERT_TRUE(self.m_builder.virtualList("list", listSource, listOpts, listState).valid);
     ASSERT_TRUE(self.m_builder.editBox("edit", model, editState).valid);
     ASSERT_TRUE(self.finishPanel());
     EXPECT_EQ(listState.m_measureKey.direction, TextDirection::LeftToRight);
@@ -707,7 +707,7 @@ void VerifyUiBuilderTextShapingTests_EditBoxPlaceholderPasswordAndInvalidOptions
 
     ASSERT_TRUE(self.begin(1u));
     ASSERT_TRUE(self.m_builder.beginPanel("panel", Rect(0.0f, 0.0f, 400.0f, 180.0f)));
-    ASSERT_TRUE(self.m_builder.editBox("edit", model, editState, options).valid);
+    ASSERT_TRUE(self.m_builder.editBox("edit", options, model, editState).valid);
     ASSERT_TRUE(self.finishPanel());
     Vector<Vertex> emptyVerts;
     CopyGlyphVertices(self.m_paint.freeze(), emptyVerts);
@@ -717,7 +717,7 @@ void VerifyUiBuilderTextShapingTests_EditBoxPlaceholderPasswordAndInvalidOptions
     ASSERT_TRUE(model.setText("secret"));
     ASSERT_TRUE(self.begin(2u));
     ASSERT_TRUE(self.m_builder.beginPanel("panel", Rect(0.0f, 0.0f, 400.0f, 180.0f)));
-    ASSERT_TRUE(self.m_builder.editBox("edit", model, editState, options).valid);
+    ASSERT_TRUE(self.m_builder.editBox("edit", options, model, editState).valid);
     ASSERT_TRUE(self.finishPanel());
     Vector<Vertex> maskedVerts;
     CopyGlyphVertices(self.m_paint.freeze(), maskedVerts);
@@ -727,7 +727,7 @@ void VerifyUiBuilderTextShapingTests_EditBoxPlaceholderPasswordAndInvalidOptions
     options.password = false;
     ASSERT_TRUE(self.begin(3u));
     ASSERT_TRUE(self.m_builder.beginPanel("panel", Rect(0.0f, 0.0f, 400.0f, 180.0f)));
-    ASSERT_TRUE(self.m_builder.editBox("edit", model, editState, options).valid);
+    ASSERT_TRUE(self.m_builder.editBox("edit", options, model, editState).valid);
     ASSERT_TRUE(self.finishPanel());
     Vector<Vertex> plainVerts;
     CopyGlyphVertices(self.m_paint.freeze(), plainVerts);
@@ -740,7 +740,7 @@ void VerifyUiBuilderTextShapingTests_EditBoxPlaceholderPasswordAndInvalidOptions
     badMask.maskCodePoint = 0x0au;
     ASSERT_TRUE(self.begin(4u));
     ASSERT_TRUE(self.m_builder.beginPanel("panel", Rect(0.0f, 0.0f, 400.0f, 180.0f)));
-    EXPECT_FALSE(self.m_builder.editBox("edit", model, editState, badMask).valid);
+    EXPECT_FALSE(self.m_builder.editBox("edit", badMask, model, editState).valid);
     EXPECT_FALSE(self.m_builder.endPanel());
     self.m_context.abandonFrame();
     self.m_builder.reset();
@@ -750,7 +750,7 @@ void VerifyUiBuilderTextShapingTests_EditBoxPlaceholderPasswordAndInvalidOptions
     badPlaceholder.placeholder = "bad\nline";
     ASSERT_TRUE(self.begin(5u));
     ASSERT_TRUE(self.m_builder.beginPanel("panel", Rect(0.0f, 0.0f, 400.0f, 180.0f)));
-    EXPECT_FALSE(self.m_builder.editBox("edit", model, editState, badPlaceholder).valid);
+    EXPECT_FALSE(self.m_builder.editBox("edit", badPlaceholder, model, editState).valid);
     EXPECT_FALSE(self.m_builder.endPanel());
 }
 
@@ -1223,7 +1223,7 @@ void VerifyUiComboBuilderTests_FullyClippedFieldCannotPublishItsPopupAboveThePar
     filler.height.policy = LayoutSizePolicy::Fixed;
     filler.height.value = 100.0f;
     ASSERT_TRUE(self.m_builder.label("filler", "Clipped combo below", filler));
-    ASSERT_TRUE(self.m_builder.comboBox(s_UiComboBuilderKey, self.m_source, self.m_state, MakeComboFixtureOptions()).valid);
+    ASSERT_TRUE(self.m_builder.comboBox(s_UiComboBuilderKey, self.m_source, MakeComboFixtureOptions(), self.m_state).valid);
     ASSERT_TRUE(self.finishPanel());
     ASSERT_TRUE(self.m_context.commitFrame(1u));
     const Expected<HitTarget> fieldTarget = self.tryTarget(self.id(s_UiComboBuilderKey, s_UiComboBuilderPanelKey));
@@ -1244,7 +1244,7 @@ void VerifyUiComboBuilderTests_SharingOneStateAcrossSequentialPanelsRejectsTheSe
     const u64 inputGeneration = self.m_state.inputGeneration();
     self.m_source.resetCounters();
     ASSERT_TRUE(self.m_builder.beginPanel("later", Rect(400.0f, 10.0f, 300.0f, 200.0f)));
-    const ComboResult result = self.m_builder.comboBox(s_UiComboBuilderSecondKey, self.m_source, self.m_state, MakeComboFixtureOptions());
+    const ComboResult result = self.m_builder.comboBox(s_UiComboBuilderSecondKey, self.m_source, MakeComboFixtureOptions(), self.m_state);
     EXPECT_FALSE(result.valid);
     EXPECT_TRUE(self.m_context.failed());
     EXPECT_EQ(self.m_state.inputGeneration(), inputGeneration);
@@ -1265,7 +1265,7 @@ void VerifyUiComboBuilderTests_SharingOneStateAcrossRootsRejectsBeforeLendingThe
     ASSERT_TRUE(self.m_builder.beginPanel(s_UiComboBuilderPanelKey, Rect(400.0f, 10.0f, 300.0f, 200.0f)));
     ComboSource replacement = ComboSource();
     replacement.generation = 703u;
-    const ComboResult result = self.m_builder.comboBox(s_UiComboBuilderKey, replacement, self.m_state, MakeComboFixtureOptions());
+    const ComboResult result = self.m_builder.comboBox(s_UiComboBuilderKey, replacement, MakeComboFixtureOptions(), self.m_state);
     EXPECT_FALSE(result.valid);
     EXPECT_TRUE(self.m_context.failed());
     EXPECT_EQ(self.m_state.selectedKey(), 1u);

@@ -62,8 +62,8 @@ b8 ValidDeferredOutputLayer(in GpuTaskGraph graph, in GpuTaskGraphOutputLayer ou
 }
 
 Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
-    mut DeferredGraphSuffixInputs inputs,
     in borrow GpuTaskId shadowVisibilityTask,
+    mut DeferredGraphSuffixInputs inputs,
     mut GpuTimingSubmissionTicket compositeTimingTicket,
     mut GpuTimingSubmissionTicket presentTimingTicket,
     mut Optional<GpuTimingMeasure> asyncFinalTiming,
@@ -135,7 +135,7 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
         .setDependencies(compositeDependencies)
         .setResourceUses(compositeResourceUses)
     ;
-    const auto compositeTaskResult = this.m_deferredSystem.declareDeferredCompositeTask(this.m_graph, compositeDesc, inputs.reflectionCompositeInputs, inputs.targets, compositeTimingTicket);
+    const auto compositeTaskResult = this.m_deferredSystem.declareDeferredCompositeTask(compositeDesc, inputs.reflectionCompositeInputs, this.m_graph, inputs.targets, compositeTimingTicket);
     if(!compositeTaskResult.has_value()){
         result.compositeTask = GpuTaskId();
         warning("RendererSystem: could not declare deferred-composite graph task");
@@ -146,12 +146,12 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
     GpuTaskId prePresentCompositeTask = result.compositeTask;
     if(CanEnableDebugRuntime() && this.m_debugLineProvider.has_value() && this.m_debugLineProvider.value().hasDebugLines()){
         const auto debugLinesTaskResult = this.m_deferredSystem.declareDeferredDebugLinesTasks(
-            this.m_graph,
-            inputs.targets,
             compositeColor,
             inputs.depth,
             result.compositeTask,
             MatrixSingle(inputs.viewProj),
+            this.m_graph,
+            inputs.targets,
             this.m_debugLineProvider.value()
         );
         if(!debugLinesTaskResult.has_value()){
@@ -165,12 +165,12 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
     RendererFeatureFrameResources compositeFeatureResources = inputs.featureResources;
     compositeFeatureResources.compositeColor = compositeColor;
     const auto postCompositeFeatureResult = DeclareRendererFeatureStagePasses(
-        this.m_renderFeatures,
         RendererFeatureStage::AfterComposite,
-        this.m_graph,
-        this.m_graphics,
         prePresentCompositeTask,
-        compositeFeatureResources
+        compositeFeatureResources,
+        this.m_renderFeatures,
+        this.m_graph,
+        this.m_graphics
     );
     if(!postCompositeFeatureResult.has_value())
         return MakeUnexpected(Failure());
@@ -227,7 +227,7 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
     GpuTaskDesc presentDesc;
     presentDesc.setIdentity(s_RenderNameRenderDeferredPresent).setMarkerLabel(s_DeferredPresentLabel).setScheduling(presentScheduling)
         .setDependencies(presentDependencies).setResourceUses(presentResourceUses).setResourceVersionUses(outputVersions);
-    GpuGraphGraphicsPass presentPass(this.m_graph, presentDesc, this.m_graphics, this.m_deferredSystem.graphicsPipelineCache());
+    GpuGraphGraphicsPass presentPass(presentDesc, this.m_graph, this.m_graphics, this.m_deferredSystem.graphicsPipelineCache());
     presentPass.setRequiresPrimaryGraphicsQueue(true);
     presentPass.setTimingTicket(presentTimingTicket);
     const Optional<mut IGpuTaskGraphOutputLayerContributor> presentContributor = this.m_outputLayerContributor;
@@ -303,7 +303,7 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
     frameTimingEndScheduling.allowPacketMerge = false;
     GpuTaskDesc frameTimingEndDesc;
     frameTimingEndDesc.setIdentity(Name(s_RenderNameRenderFrameTimingEnd)).setMarkerLabel("Frame Timing End").setScheduling(frameTimingEndScheduling).setDependency(frameTimingEndDependency);
-    const auto frameTimingEndTaskResult = AddFrameTimingEndTask(this.m_graph, frameTimingEndDesc, frameTimingTransaction);
+    const auto frameTimingEndTaskResult = AddFrameTimingEndTask(frameTimingEndDesc, this.m_graph, frameTimingTransaction);
     if(!frameTimingEndTaskResult.has_value()){
         result.frameTimingEndTask = GpuTaskId();
         warning("RendererSystem: could not declare deferred frame-timing endpoint graph task");

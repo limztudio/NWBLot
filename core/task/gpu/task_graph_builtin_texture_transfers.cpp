@@ -41,7 +41,7 @@ struct CopyTextureTask : public GpuTaskGraphBuiltinDetail::CopiesTaskBase<CopyTe
 
 
 public:
-    [[nodiscard]] static b8 Record(const Payload& payload, CommandList& commandList, const GpuTaskRecordContext& context){
+    [[nodiscard]] static b8 Record(const Payload& payload, const GpuTaskRecordContext& context, CommandList& commandList){
         return GpuTaskGraphBuiltinDetail::RecordCopies(
             payload, commandList, context,
             [](const GpuTaskRecordContext& captureContext, const Copy& copy){
@@ -49,7 +49,7 @@ public:
             },
             [](CommandList& emitCommandList, const Copy& copy){
                 FOUNDATION_ASSERT(copy.source && copy.destination);
-                emitCommandList.copyTexture(*copy.destination, copy.destinationSlice, *copy.source, copy.sourceSlice);
+                emitCommandList.copyTexture(*copy.destination, *copy.source, copy.destinationSlice, copy.sourceSlice);
                 return !emitCommandList.commandRecordingFailed();
             });
     }
@@ -80,14 +80,14 @@ struct ResolveTextureTask : public GpuTaskGraphBuiltinDetail::SingletonTokenTask
 
 
 public:
-    [[nodiscard]] static b8 Record(const Payload& payload, CommandList& commandList, const GpuTaskRecordContext& context){
+    [[nodiscard]] static b8 Record(const Payload& payload, const GpuTaskRecordContext& context, CommandList& commandList){
         FOUNDATION_ASSERT(!payload.resolves.empty());
         if(context.commandIrCapture)
             return false;
 
         for(const Resolve& resolve : payload.resolves){
             FOUNDATION_ASSERT(resolve.source && resolve.destination);
-            commandList.resolveTexture(*resolve.destination, resolve.destinationSubresources, *resolve.source, resolve.sourceSubresources);
+            commandList.resolveTexture(*resolve.destination, *resolve.source, resolve.destinationSubresources, resolve.sourceSubresources);
             if(commandList.commandRecordingFailed())
                 return false;
         }

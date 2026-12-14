@@ -868,8 +868,8 @@ void SyncRingNodeReflex(
 }
 
 void EarClipRingIntoIndices(
-    mut Vector<PaintTriRingNode> nodes,
     in usize startCount,
+    mut Vector<PaintTriRingNode> nodes,
     mut Vector<usize> reflexNodes,
     mut Vector<u8> isReflex,
     mut Vector<u32> reflexPos,
@@ -1090,7 +1090,7 @@ void TriangulatePaintPolygons(
                 node.next = k + 1u;
             scratch.ringNodes.push_back(node);
         }
-        EarClipRingIntoIndices(scratch.ringNodes, count, scratch.reflexNodes, scratch.isReflex, scratch.reflexPos, outTriIndices);
+        EarClipRingIntoIndices(count, scratch.ringNodes, scratch.reflexNodes, scratch.isReflex, scratch.reflexPos, outTriIndices);
         return;
     }
 
@@ -1277,7 +1277,7 @@ void TriangulatePaintPolygons(
             totalRingVerts += hCount + BridgeHoleIntoRing(hNodeBase, holeTarget.holeMaxVert, scratch.ringNodes);
         }
 
-        EarClipRingIntoIndices(scratch.ringNodes, totalRingVerts, scratch.reflexNodes, scratch.isReflex, scratch.reflexPos, outTriIndices);
+        EarClipRingIntoIndices(totalRingVerts, scratch.ringNodes, scratch.reflexNodes, scratch.isReflex, scratch.reflexPos, outTriIndices);
     }
 }
 

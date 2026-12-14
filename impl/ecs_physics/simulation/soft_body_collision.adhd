@@ -145,13 +145,13 @@ void SoftBody::collideSurfaceTrianglesWithCandCache(
 void SoftBody::resolveParticlePairAgainst(
     in f32 wa,
     in VectorSingle pAPrev,
-    mut VectorSingle pA,
-    mut b8 aMoved,
     in usize ib,
     in f32 minDist,
     in f32 minDistSq,
     in f32 stiff,
     in f32 fric,
+    mut VectorSingle pA,
+    mut b8 aMoved,
     mut b8 outSelfMoved
 ){
     f32 wb = this.particles[ib].invMass;
@@ -202,13 +202,13 @@ void SoftBody::resolveParticlePairAgainst(
 }
 
 void SoftBody::collideParticlesWithSpatialHash(
-    mut SoftBody ptBody,
     in Aabb3D ptBox,
     in Aabb3D selfBox,
     in f32 minDist,
     in f32 minDistSq,
     in f32 stiff,
     in f32 fric,
+    mut SoftBody ptBody,
     mut b8 outPtMoved,
     mut b8 outSelfMoved
 ){
@@ -231,7 +231,7 @@ void SoftBody::collideParticlesWithSpatialHash(
             const VectorSingle pAPrev = VectorSingle(ptBody.particles[ia].prevPosition);
             b8 aMoved = false;
             for(usize ib = 0u; ib < pCountB; ++ib)
-                this.resolveParticlePairAgainst(wa, pAPrev, pA, aMoved, ib, minDist, minDistSq, stiff, fric, outSelfMoved);
+                this.resolveParticlePairAgainst(wa, pAPrev, ib, minDist, minDistSq, stiff, fric, pA, aMoved, outSelfMoved);
             if(aMoved){
                 ptBody.particles[ia].position = f32x4(pA, 0.0f);
                 outPtMoved = true;
@@ -304,7 +304,7 @@ void SoftBody::collideParticlesWithSpatialHash(
                     while(ibU32 != s_NullIndex){
                         const usize ib = cast<usize>(ibU32);
                         ibU32 = this.m_selfHashNext[ib];
-                        this.resolveParticlePairAgainst(wa, pAPrev, pA, aMoved, ib, minDist, minDistSq, stiff, fric, outSelfMoved);
+                        this.resolveParticlePairAgainst(wa, pAPrev, ib, minDist, minDistSq, stiff, fric, pA, aMoved, outSelfMoved);
                     }
                 }
             }
@@ -318,8 +318,6 @@ void SoftBody::collideParticlesWithSpatialHash(
 
 void SoftBody::resolveExternalPointTriangle(
     in f32 wp,
-    mut VectorSingle pCur,
-    mut b8 pMoved,
     in VectorSingle pPrev,
     in usize ti,
     in usize triPCnt,
@@ -328,6 +326,8 @@ void SoftBody::resolveExternalPointTriangle(
     in f32 stiff,
     in f32 fric,
     in VectorSingle padVec,
+    mut VectorSingle pCur,
+    mut b8 pMoved,
     mut b8 outSelfMoved
 ){
     in SoftBodyTriangle tri = this.surfaceTriangles[ti];
@@ -414,13 +414,13 @@ void SoftBody::resolveExternalPointTriangle(
 }
 
 void SoftBody::resolvePointTriangleAgainst(
-    mut SoftBody ptBody,
     in Aabb3D ptBox,
     in Aabb3D selfBox,
     in f32 minDist,
     in f32 minDistSq,
     in f32 stiff,
     in f32 fric,
+    mut SoftBody ptBody,
     mut b8 outPtMoved,
     mut b8 outSelfMoved
 ){
@@ -444,7 +444,7 @@ void SoftBody::resolvePointTriangleAgainst(
                 continue;
             b8 moved = false;
             for(usize ti = 0u; ti < triCnt; ++ti)
-                this.resolveExternalPointTriangle(wp, pCur, moved, pPrev, ti, triPCnt, minDist, minDistSq, stiff, fric, padVec, outSelfMoved);
+                this.resolveExternalPointTriangle(wp, pPrev, ti, triPCnt, minDist, minDistSq, stiff, fric, padVec, pCur, moved, outSelfMoved);
             if(moved){
                 ptBody.particles[pi].position = f32x4(pCur, 0.0f);
                 outPtMoved = true;
@@ -482,7 +482,7 @@ void SoftBody::resolvePointTriangleAgainst(
                 for(usize oi = cast<usize>(node.primStart); oi < lEnd; ++oi){
                     const usize ti = cast<usize>(this.m_selfTriBvhOrder[oi]);
                     if(AabbOverlapsValues(qMin, qMax, VectorSingle(this.m_selfTriMinsScratch[ti]), VectorSingle(this.m_selfTriMaxsScratch[ti])))
-                        this.resolveExternalPointTriangle(wp, pCur, moved, pPrev, ti, triPCnt, minDist, minDistSq, stiff, fric, padVec, outSelfMoved);
+                        this.resolveExternalPointTriangle(wp, pPrev, ti, triPCnt, minDist, minDistSq, stiff, fric, padVec, pCur, moved, outSelfMoved);
                 }
             }
             else{
@@ -609,13 +609,13 @@ void SoftBody::resolveExternalEdgePair(
 }
 
 void SoftBody::resolveEdgeEdgeAgainst(
-    mut SoftBody edgeBody,
     in Aabb3D edgeBox,
     in Aabb3D selfBox,
     in f32 minDist,
     in f32 minDistSq,
     in f32 stiff,
     in f32 fric,
+    mut SoftBody edgeBody,
     mut b8 outEdgeMoved,
     mut b8 outSelfMoved
 ){

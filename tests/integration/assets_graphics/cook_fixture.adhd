@@ -280,8 +280,8 @@ class GatherInputs{
             return false;
         const Array<u8, 1u> first(7u);
         const Array<u8, 1u> second(8u);
-        if(!AppendTestCookPayload(name, first, volume.manifest, 1u)
-            || !AppendTestCookPayload(name, second, volume.manifest, 1u))
+        if(!AppendTestCookPayload(volume.manifest, name, first, 1u)
+            || !AppendTestCookPayload(volume.manifest, name, second, 1u))
             return false;
         return volume.writeVolume(this.m_root / "out", "tests").has_value();
     }
@@ -876,11 +876,11 @@ void EnableGraphicsGatherMerge(mut AssetGatherOptions options){
     options.mergePayloads = BindGatherMerge<GraphicsMerge>();
 }
 
-void AppendGatherInputPath(mut TestArena testArena, in GraphicsTestPath inputPath, mut AssetGatherOptions options){
+void AppendGatherInputPath(in GraphicsTestPath inputPath, mut TestArena testArena, mut AssetGatherOptions options){
     options.inputs.emplace_back(PathToString(inputPath));
 }
 
-void SetGatherOutputPath(mut TestArena testArena, in GraphicsTestPath outputDirectory, mut AssetGatherOptions options){
+void SetGatherOutputPath(in GraphicsTestPath outputDirectory, mut TestArena testArena, mut AssetGatherOptions options){
     options.outputDirectory = PathToString(outputDirectory);
 }
 
@@ -994,13 +994,13 @@ void SetReloadMaterialAvboitPixelShaders(mut MaterialAsset material){
     material.setAvboitExtinctionPixelShader(AssetRef<PixelShader>(Name("project/shaders/reload_extinction")));
 }
 
-void AppendDuplicateInterfaceTestEntry(mut TestArena testArena, in StringView virtualPath, mut MaterialInterfaceEntryVector outEntries){
+void AppendDuplicateInterfaceTestEntry(in StringView virtualPath, mut TestArena testArena, mut MaterialInterfaceEntryVector outEntries){
     MaterialInterfaceEntry entry;
     entry.virtualPath = virtualPath;
     outEntries.push_back(entry);
 }
 
-void AppendMaterialInterfaceTestEntry(mut TestArena testArena, in StringView materialInterface, in u64 layoutHash, in u8 blockByte, mut MaterialShaderCookEntryVector outEntries){
+void AppendMaterialInterfaceTestEntry(in StringView materialInterface, in u64 layoutHash, in u8 blockByte, mut TestArena testArena, mut MaterialShaderCookEntryVector outEntries){
     MaterialCookEntry entry;
     entry.materialInterface = materialInterface;
     entry.typedLayoutHash = layoutHash;
@@ -1216,7 +1216,7 @@ AssetBytes MakeTestTextureUastcPayload(mut TestArena testArena){
 
 Expected<AssetBytes> MakeTestTextureRuntimeBinary(mut TestArena testArena){
     Texture texture(s_AssetCaseProjectTexturesPrepared);
-    SetStandardTestTexturePayload(testArena, TextureAlphaMode::EmbeddedLdr, cast<u8>(s_OpaqueAlphaUnorm8), texture);
+    SetStandardTestTexturePayload(TextureAlphaMode::EmbeddedLdr, cast<u8>(s_OpaqueAlphaUnorm8), testArena, texture);
     TextureAssetCodec codec = TextureAssetCodec();
     AssetBytes bytes = MakeAssetBytes(testArena);
     if(!codec.serialize(texture, GraphicsCodecBytes(bytes)))
@@ -1224,7 +1224,7 @@ Expected<AssetBytes> MakeTestTextureRuntimeBinary(mut TestArena testArena){
     return bytes;
 }
 
-void SetStandardTestTexturePayload(mut TestArena testArena, in TextureAlphaModeEnum alphaMode, in u8 alphaConstant, mut TextureAsset outTexture){
+void SetStandardTestTexturePayload(in TextureAlphaModeEnum alphaMode, in u8 alphaConstant, mut TestArena testArena, mut TextureAsset outTexture){
     outTexture.setPayload(7u, 5u, TestTextureMips(), MakeTestTextureUastcPayload(testArena), TexturePayloadDimension::Texture2D, 1u, TexturePayloadFormat::UastcLdr4x4, alphaMode, alphaConstant);
 }
 
@@ -1256,7 +1256,7 @@ usize TestArenaUsedBytes(in TestArena testArena){
     return cast<usize>(testArena.arena.memoryStats().usedBytes);
 }
 
-b8 CanDecodeFirstTextureMip(mut TextureMipDecoder decoder, in TextureAsset texture, in FormatEnum format, mut GraphicsScratchArena scratch){
+b8 CanDecodeFirstTextureMip(in TextureAsset texture, in FormatEnum format, mut TextureMipDecoder decoder, mut GraphicsScratchArena scratch){
     return decoder.decode(texture, texture.mipLevels().front(), 0u, format).has_value();
 }
 
@@ -1288,9 +1288,9 @@ void AppendMeshletAttributeRef(in u32 normal, in u32 tangent, in u32 uv0, in u32
 
 b8 EncodeTestMeshletRefVectors(in MeshletPositionRefVector positionRefs, in MeshletAttributeRefVector attributeRefs, in b8 skinRequired, in UnpackedMeshletDescVector sourceMeshlets, mut MeshletDescVector outMeshlets, mut AssetBytes outPositionRefDeltas, mut AssetBytes outAttributeRefDeltas){
     outMeshlets.resize(sourceMeshlets.size());
-    return EncodeMeshletRefDeltas(positionRefs, attributeRefs, skinRequired, lambda[](in usize index, in PlatformStringView reason) -> b8{
+    return EncodeMeshletRefDeltas(positionRefs, attributeRefs, skinRequired, sourceMeshlets, lambda[](in usize index, in PlatformStringView reason) -> b8{
         return false;
-    }, sourceMeshlets, outMeshlets, outPositionRefDeltas, outAttributeRefDeltas);
+    }, outMeshlets, outPositionRefDeltas, outAttributeRefDeltas);
 }
 
 b8 MatchesScalarOct16Reference(in u32 packed){
@@ -1322,7 +1322,7 @@ GraphicsTestPath BuildUninspectableTestRoot(mut TestArena testArena, in Graphics
     return JoinGraphicsPath(repo, StringView(longName));
 }
 
-void AppendResolvedAssetRoot(mut TestArena testArena, in GraphicsTestPath root, in StringView virtualRoot, mut ResolvedAssetRootVector outRoots){
+void AppendResolvedAssetRoot(in GraphicsTestPath root, in StringView virtualRoot, mut TestArena testArena, mut ResolvedAssetRootVector outRoots){
     outRoots.emplace_back(OwnGraphicsPath(testArena, root), virtualRoot);
 }
 
@@ -1338,7 +1338,7 @@ b8 EnsureTestEmptyDirectory(in GraphicsTestPath dir){
     return GraphicsEnsureEmptyDirectory(dir).has_value();
 }
 
-b8 RunGraphicsParserFailureIteration(mut TestArena ownerArena, in DiscoveredNwbFile file, in MetaDocument document, mut GraphicsScratchArena scratch){
+b8 RunGraphicsParserFailureIteration(in DiscoveredNwbFile file, in MetaDocument document, mut TestArena ownerArena, mut GraphicsScratchArena scratch){
     ParsedAssetMetadata metadata(ownerArena.arena);
     AssetDocumentMetadataParseContext context(ownerArena.arena, file, DescribeAssetType<CsgShape>().name, document, metadata, scratch.arena);
     const b8 errored = TryAutoCollectedDocumentMetadataParsers(context) == AssetMetadataParseResult::Error;
@@ -1357,7 +1357,7 @@ CompactString RegistrySamplerStem(in usize identity){
     return name;
 }
 
-void AppendMetadataRegistrySamplerFile(mut TestArena fixtureArena, in GraphicsTestPath root, in StringView samplerFields, in usize identity, mut DiscoveredNwbFileVector outFiles){
+void AppendMetadataRegistrySamplerFile(in GraphicsTestPath root, in StringView samplerFields, in usize identity, mut TestArena fixtureArena, mut DiscoveredNwbFileVector outFiles){
     CompactString filename = RegistrySamplerStem(identity);
     ASSERT_TRUE(filename.append(".nwb"));
     const GraphicsTestPath path = JoinGraphicsPath(root, filename.view());
@@ -1368,14 +1368,14 @@ void AppendMetadataRegistrySamplerFile(mut TestArena fixtureArena, in GraphicsTe
     outFiles.emplace_back(fixtureArena.arena, root, path, normalized, s_ProjectVirtualRoot);
 }
 
-void VerifyMetadataRegistryStoragePass(mut TestArena fixtureArena, mut TestArena parseArena, in GraphicsTestPath root, in DiscoveredNwbFileVector files, mut CpuTaskScheduler cpuScheduler, in usize samplerCount, in b8 rejectDuplicate){
+void VerifyMetadataRegistryStoragePass(in GraphicsTestPath root, in DiscoveredNwbFileVector files, in usize samplerCount, in b8 rejectDuplicate, mut TestArena fixtureArena, mut TestArena parseArena, mut CpuTaskScheduler cpuScheduler){
     GraphicsScratchArena scratch(s_AssetCaseTestsMetadataRegistryScratch);
     ParsedAssetMetadata metadata(parseArena.arena);
     ASSERT_TRUE(RegisterAutoCollectedCookEntryTypes(metadata.entryRegistry, scratch.arena));
     mut HeapStorageVector<SamplerCookEntry> samplers = GraphicsRegistryEntries<SamplerCookEntry>(metadata.entryRegistry, DescribeAssetType<Sampler>().name);
     in HeapStorageVector<ModelCookEntry> models = GraphicsRegistryEntries<ModelCookEntry>(metadata.entryRegistry, DescribeAssetType<Model>().name);
     const GraphicsTestPath emptyPath(fixtureArena.arena);
-    EXPECT_EQ(ParseGraphicsAssetMetadata(files, emptyPath, parseArena.arena, cpuScheduler, scratch.arena, metadata), !rejectDuplicate);
+    EXPECT_EQ(ParseGraphicsAssetMetadata(parseArena.arena, cpuScheduler, scratch.arena, metadata, files, emptyPath), !rejectDuplicate);
     ASSERT_EQ(samplers.size(), samplerCount);
     EXPECT_GE(samplers.capacity(), samplerCount);
     EXPECT_TRUE(models.empty());

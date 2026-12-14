@@ -208,7 +208,7 @@ Expected<AssetVolumeWriteResult> WriteAssetVolume(const ResolvedCookPaths& resol
             return MakeUnexpected(Failure{});
     }
 
-    if(!Core::Filesystem::PublishStagedVolume(stagedVolumePaths, resolvedPaths.outputDirectory, volumeConfig->volumeName, stagedSegmentCount, scratchArena, {}, &stageDirectoryCleanup, &backupDirectoryCleanup))
+    if(!Core::Filesystem::PublishStagedVolume(stagedVolumePaths, resolvedPaths.outputDirectory, volumeConfig->volumeName, stagedSegmentCount, {}, scratchArena, &stageDirectoryCleanup, &backupDirectoryCleanup))
         return MakeUnexpected(Failure{});
     stageDirectoryCleanup.dismiss();
     backupDirectoryCleanup.dismiss();

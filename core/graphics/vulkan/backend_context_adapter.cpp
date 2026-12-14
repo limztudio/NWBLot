@@ -24,9 +24,11 @@ namespace __hidden_backend_context_adapter{
 
 
 [[nodiscard]] static b8 SupportsInlineRayTracing(const VolkInstanceTable& dispatch, const VkPhysicalDevice device, const Span<const VkExtensionProperties> extensions)noexcept{
-    if(!VulkanDetail::PhysicalDeviceCapabilities::HasExtension(extensions, VK_KHR_RAY_QUERY_EXTENSION_NAME)
+    if(
+        !VulkanDetail::PhysicalDeviceCapabilities::HasExtension(extensions, VK_KHR_RAY_QUERY_EXTENSION_NAME)
         || !VulkanDetail::PhysicalDeviceCapabilities::HasExtension(extensions, VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME)
-        || !VulkanDetail::PhysicalDeviceCapabilities::HasExtension(extensions, VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME))
+        || !VulkanDetail::PhysicalDeviceCapabilities::HasExtension(extensions, VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME)
+    )
         return false;
 
     VkPhysicalDeviceRayQueryFeaturesKHR rayQuery{};

@@ -183,10 +183,10 @@ void NwbPhysicsSolveBulletToi(
     in GpuBuffer<GpuPhysicsShapeProxy> shapes,
     in GpuBuffer<GpuPhysicsBroadphasePair> pairs,
     in GpuRawBuffer geomArena,
-    mut GpuBuffer<GpuPhysicsNarrowphaseManifold> manifolds,
     in GpuBuffer<GpuPhysicsMeshBvhNode> meshNodes,
     in GpuBuffer<GpuPhysicsMeshTriangle> meshTris,
-    in f32 linearSlop
+    in f32 linearSlop,
+    mut GpuBuffer<GpuPhysicsNarrowphaseManifold> manifolds
 ){
     const GpuPhysicsBroadphasePair pair = pairs[pairIdx];
     const GpuPhysicsShapeProxy proxyA = shapes[pair.indices.x];

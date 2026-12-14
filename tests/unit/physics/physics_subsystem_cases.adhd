@@ -55,7 +55,7 @@ void VerifyPhysicsEdgeCases_Wave3SubsystemsPartAEdgeCases(){
         const u32 initialActive = cluster.activeChunkCount();
         EXPECT_EQ(initialActive, cast<u32>(fr.chunks.size()));
         Vector<FractureSplitEvent> splitEvents;
-        const u32 broken = cluster.applyImpactDamage(fw, VectorSingle(0.0f, 3.2f, 0.0f, 0.0f), 5000.0f, 1.8f, splitEvents);
+        const u32 broken = cluster.applyImpactDamage(VectorSingle(0.0f, 3.2f, 0.0f, 0.0f), 5000.0f, 1.8f, fw, splitEvents);
         EXPECT_GT(broken, 0u);
         EXPECT_FALSE(splitEvents.empty());
         EXPECT_FALSE(cluster.detachedBodies.empty());
@@ -739,7 +739,7 @@ void VerifyPhysicsEdgeCases_Wave2ASubsystemsFixesAndFeatures(){
         gravOv.axis = f32x4(0.0f, 15.0f, 0.0f, 0.0f);
         swimEnv.forceFields.push_back(gravOv);
 
-        swimCc.applyEnvironment(chW, swimEnv, dt);
+        swimCc.applyEnvironment(chW, dt, swimEnv);
         EXPECT_TRUE(swimCc.isInWater);
         EXPECT_TRUE(swimCc.isSwimming);
         EXPECT_GT(swimCc.submergedFraction, 0.4f);
@@ -774,7 +774,7 @@ void VerifyPhysicsEdgeCases_Wave2ASubsystemsFixesAndFeatures(){
         PhysicsEnvironment gravOnlyEnv;
         gravOnlyEnv.forceFields.push_back(gravOv);
         const f32 preOvVy = groundedCc.linearVelocity.y;
-        groundedCc.applyEnvironment(chW, gravOnlyEnv, dt);
+        groundedCc.applyEnvironment(chW, dt, gravOnlyEnv);
         EXPECT_LE(groundedCc.linearVelocity.y, preOvVy + 1.0e-4f);
 
         BodyDef tallStepBd;

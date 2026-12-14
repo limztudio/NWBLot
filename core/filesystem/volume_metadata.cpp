@@ -59,7 +59,7 @@ Expected<u64> ComputeVolumeMetadataRequirement(const u64 fileCount)noexcept{
 
 b8 VolumeFileSystem::loadMetadataLocked(Alloc::ScratchArena& scratchArena){
     FilesystemVolumeDetail::VolumeHeaderDisk header;
-    if(!readBytesLocked(0, &header, sizeof(header))){
+    if(!readBytesLocked(0, sizeof(header), &header)){
         FilesystemVolumeDetail::LogFailure(m_volumeName, FilesystemVolumeDetail::s_VolumeOpLoadMetadata, "failed to read metadata header");
         return false;
     }
@@ -135,7 +135,7 @@ b8 VolumeFileSystem::loadMetadataLocked(Alloc::ScratchArena& scratchArena){
         }
         else{
             indexData.resize(static_cast<usize>(header.indexBytes), 0);
-            if(!readBytesLocked(static_cast<u64>(sizeof(header)), indexData.data(), header.indexBytes)){
+            if(!readBytesLocked(static_cast<u64>(sizeof(header)), header.indexBytes, indexData.data())){
                 FilesystemVolumeDetail::LogFailure(m_volumeName, FilesystemVolumeDetail::s_VolumeOpLoadMetadata, "failed to read metadata index");
                 return false;
             }

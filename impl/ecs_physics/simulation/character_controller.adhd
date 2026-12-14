@@ -992,7 +992,7 @@ class CharacterController{
         mut VectorSingle outCob,
         mut f32 outSubArea
     )const;
-    public void applyEnvironment(in PhysicsWorld world, mut PhysicsEnvironment env, in f32 dt);
+    public void applyEnvironment(in PhysicsWorld world, in f32 dt, mut PhysicsEnvironment env);
 }
 
 

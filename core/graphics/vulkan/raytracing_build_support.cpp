@@ -127,7 +127,7 @@ Expected<VkDeviceAddress> CommandList::suballocateBuildScratchAddress(const u64 
     const u64 scratchAllocationSize = buildScratchSize + scratchPadding;
 
     const GpuPhysicalQueueId physicalQueue = m_currentCmdBuf->m_queue.m_physicalQueue;
-    const auto allocation = m_device.m_scratchManager.suballocateBuffer(scratchAllocationSize, m_currentCmdBuf.get(), m_nativeRecordingID, physicalQueue, 1u);
+    const auto allocation = m_device.m_scratchManager.suballocateBuffer(m_currentCmdBuf.get(), scratchAllocationSize, m_nativeRecordingID, physicalQueue, 1u);
     if(!allocation){
         invalidateCommandRecording();
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to {}: scratch-buffer suballocation failed"), operationName);
@@ -171,7 +171,7 @@ Expected<BufferSuballocation> CommandList::suballocateBuildInput(const u64 byteC
     const u64 inputAllocationSize = byteCount + inputPadding;
 
     const GpuPhysicalQueueId physicalQueue = m_currentCmdBuf->m_queue.m_physicalQueue;
-    const auto allocation = m_device.m_accelStructInputManager.suballocateBuffer(inputAllocationSize, m_currentCmdBuf.get(), m_nativeRecordingID, physicalQueue, 1u);
+    const auto allocation = m_device.m_accelStructInputManager.suballocateBuffer(m_currentCmdBuf.get(), inputAllocationSize, m_nativeRecordingID, physicalQueue, 1u);
     if(!allocation){
         invalidateCommandRecording();
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to {}: build-input suballocation failed"), operationName);

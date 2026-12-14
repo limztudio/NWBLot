@@ -191,7 +191,7 @@ class FrameExecuteTimingState : NoCopy{
             this.avboitAccumulationTimingTicket
         );
         ready = ready
-            && renderer.m_avboitSystem.appendTaskGraphTimingTickets(avboitValidation, avboitTimingTickets, ticketCount, tickets.size(), appendTicket)
+            && renderer.m_avboitSystem.appendTaskGraphTimingTickets(avboitValidation, ticketCount, tickets.size(), appendTicket, avboitTimingTickets)
             && appendTicket(renderer.m_deferredLightingTask, this.deferredLightingTimingTicket)
             && appendTicket(renderer.m_deferredCompositeTask, this.deferredCompositeTimingTicket)
             && appendTicket(renderer.m_deferredPresentTask, this.deferredPresentTimingTicket)

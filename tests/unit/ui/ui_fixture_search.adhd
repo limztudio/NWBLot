@@ -129,7 +129,7 @@ class SearchEditHost : IEditBoxHost{
         return EditBoxResult();
     }
     public EditBoxResult editInPopup(in WidgetState widget, in EditBoxOptions options, in PopupToken popup, mut EditModel model)override{
-        return EditSearchHostInPopup(this, widget, options, popup, model);
+        return EditSearchHostInPopup(widget, options, popup, this, model);
     }
     public EditBoxResult editActions(in WidgetState arg0, in EditBoxOptions arg1, in PopupToken arg2, mut EditModel arg3, mut IEditActionSink arg4)override{ return EditBoxResult(); }
     public EditBoxResult editNavigated(in WidgetState arg0, in EditBoxOptions arg1, in PopupToken arg2, mut EditModel arg3, mut EditNavigationState arg4, mut IEditNavigationResolver arg5, mut IEditActionSink arg6)override{ return EditBoxResult(); }
@@ -205,7 +205,7 @@ UiFixtureSearchFilterMode ResolveSearchFilterMode(in StringView query, in String
     return UiFixtureSearchFilterMode::All;
 }
 
-EditBoxResult EditSearchHostInPopup(mut SearchEditHost self, in WidgetState widget, in EditBoxOptions options, in PopupToken popup, mut EditModel model){
+EditBoxResult EditSearchHostInPopup(in WidgetState widget, in EditBoxOptions options, in PopupToken popup, mut SearchEditHost self, mut EditModel model){
     ++self.loans;
     self.lastPopup = popup;
     self.loanContextPopup = self.m_context.popupToken();
@@ -241,7 +241,7 @@ void SetUpSearchFixture(mut SearchFixture self){
 b8 DeclareSearchFixture(mut SearchFixture self, in u64 generation){
     if(!self.begin(generation) || !self.m_builder.beginPanel("panel", Rect(10.0f, 10.0f, 320.0f, 280.0f)))
         return false;
-    self.m_searchResult = self.m_builder.searchComboBox(s_ComboKey, self.m_searchSource, self.m_search, MakeSearchComboFixtureOptions());
+    self.m_searchResult = self.m_builder.searchComboBox(s_ComboKey, MakeSearchComboFixtureOptions(), self.m_searchSource, self.m_search);
     return self.m_searchResult.combo.valid;
 }
 

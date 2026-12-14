@@ -301,7 +301,7 @@ void VerifyGpuScoring_CachedLoadsAndScoresMatchIndependentReferenceAfterMovesAnd
         ASSERT_TRUE(compiler.analyze(declarations, scratch.scratchArena, analysis));
         GpuTaskSchedulingReachability reachability = GpuTaskSchedulingReachability(scratch.scratchArena);
         ASSERT_TRUE(BuildGpuTaskSchedulingReachability(declarations, analysis, reachability));
-        GpuTaskQueueScoringData scoringData = GpuTaskQueueScoringData(declarations, analysis, reachability, options, scratch.scratchArena);
+        GpuTaskQueueScoringData scoringData = GpuTaskQueueScoringData(scratch.scratchArena, declarations, analysis, reachability, options);
 
         Array<Array<b8, 8>, 8> reachable = Array<Array<b8, 8>, 8>();
         const Span<GpuTaskDependencyEdge> allEdges = analysis.edges();

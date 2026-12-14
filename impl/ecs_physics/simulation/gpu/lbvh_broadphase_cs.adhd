@@ -42,12 +42,12 @@ void NwbPhysicsLbvhTestLeaf(
     in u32x4u metaA,
     in u32x4u filterA,
     in GpuBuffer<GpuPhysicsShapeProxy> shapes,
-    mut GpuBuffer<GpuPhysicsBroadphasePair> pairs,
-    mut GpuBuffer<GpuPhysicsBroadphasePair> surfacePairs,
-    mut GpuRWRawBuffer counters,
     in u32 maxPairs,
     in GpuBuffer<u32> nonCollideTable,
-    in u32 nonCollideMask
+    in u32 nonCollideMask,
+    mut GpuBuffer<GpuPhysicsBroadphasePair> pairs,
+    mut GpuBuffer<GpuPhysicsBroadphasePair> surfacePairs,
+    mut GpuRWRawBuffer counters
 ){
     if(idxB == idxA)
         return;
@@ -58,7 +58,7 @@ void NwbPhysicsLbvhTestLeaf(
     const u32x4 filterBRaw = shapeB.filterData;
     const u32x4u metaB = u32x4u(metaBRaw.x, metaBRaw.y, metaBRaw.z, metaBRaw.w);
     const u32x4u filterB = u32x4u(filterBRaw.x, filterBRaw.y, filterBRaw.z, filterBRaw.w);
-    NwbPhysicsTryEmitBroadphasePair(idxA, metaA, filterA, idxB, metaB, filterB, nonCollideTable, nonCollideMask, pairs, surfacePairs, counters, maxPairs);
+    NwbPhysicsTryEmitBroadphasePair(idxA, metaA, filterA, idxB, metaB, filterB, nonCollideTable, nonCollideMask, maxPairs, pairs, surfacePairs, counters);
 }
 
 
@@ -88,8 +88,8 @@ class LbvhComputeBoundsPipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
         in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
-        mut GpuBuffer<u32> lbvhMeta,
-        in u32 shapeCount
+        in u32 shapeCount,
+        mut GpuBuffer<u32> lbvhMeta
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32x3u groupThreadID = GpuLocalIndex3();
@@ -131,7 +131,6 @@ class LbvhComputeBoundsPipeline{
 void LbvhComputeMortonKernel(
     in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
     in GpuBuffer<u32> lbvhMeta,
-    out GpuBuffer<u32> mortonOut,
     in u32 shapeCount,
     in u32 useGpuBounds,
     in f32 minX,
@@ -139,7 +138,8 @@ void LbvhComputeMortonKernel(
     in f32 minZ,
     in f32 invExtentX,
     in f32 invExtentY,
-    in f32 invExtentZ
+    in f32 invExtentZ,
+    out GpuBuffer<u32> mortonOut
 ){
     const u32 tid = GpuIndex();
     if(tid < shapeCount){
@@ -242,10 +242,10 @@ class LbvhRadixHistogramPipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
         in GpuBuffer<u32> srcMorton,
-        out GpuBuffer<u32> radixHist,
         in u32 shapeCount,
         in u32 radixShift,
-        in u32 radixNumBlocks
+        in u32 radixNumBlocks,
+        out GpuBuffer<u32> radixHist
     ){
         const u32x3u groupID = GpuGroupId3();
         const u32x3u groupThreadID = GpuLocalIndex3();
@@ -403,11 +403,11 @@ class LbvhRadixScatterPipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
         in GpuBuffer<u32> srcMorton,
-        out GpuBuffer<u32> dstMorton,
         in GpuBuffer<u32> radixHist,
         in u32 shapeCount,
         in u32 radixShift,
-        in u32 radixNumBlocks
+        in u32 radixNumBlocks,
+        out GpuBuffer<u32> dstMorton
     ){
         const u32x3u groupID = GpuGroupId3();
         const u32x3u groupThreadID = GpuLocalIndex3();
@@ -516,9 +516,9 @@ class LbvhRadixScatterPipeline{
 void LbvhBuildTreeKernel(
     in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
     in GpuBuffer<u32> mortonBuf,
+    in u32 shapeCount,
     out GpuBuffer<GpuPhysicsLbvhNode> nodes,
-    out GpuBuffer<u32> lbvhMeta,
-    in u32 shapeCount
+    out GpuBuffer<u32> lbvhMeta
 ){
     const u32 tid = GpuIndex();
     if(shapeCount < 2u)
@@ -652,13 +652,13 @@ void LbvhQueryPairsKernel(
     in GpuBuffer<GpuPhysicsShapeProxy> shapes,
     in GpuBuffer<GpuPhysicsLbvhNode> nodes,
     in GpuBuffer<u32> nonCollideTable,
-    mut GpuBuffer<GpuPhysicsBroadphasePair> pairs,
-    mut GpuBuffer<GpuPhysicsBroadphasePair> surfacePairs,
-    mut GpuRWRawBuffer counters,
     in u32 awakeShapeOffset,
     in u32 totalShapeCount,
     in u32 nonCollideHashMask,
-    in u32 maxPairs
+    in u32 maxPairs,
+    mut GpuBuffer<GpuPhysicsBroadphasePair> pairs,
+    mut GpuBuffer<GpuPhysicsBroadphasePair> surfacePairs,
+    mut GpuRWRawBuffer counters
 ){
     const u32 tid = GpuIndex();
     if(totalShapeCount < 2u)
@@ -696,7 +696,7 @@ void LbvhQueryPairsKernel(
             if(!NwbPhysicsAabbOverlaps(minA, maxA, VectorSingle(cNode.minBounds, 0.0f), VectorSingle(cNode.maxBounds, 0.0f)))
                 continue;
             if(childIdx >= leafStart){
-                NwbPhysicsLbvhTestLeaf(idxA, cNode.leftOrShapeIndex, awakeShapeOffset, metaA, filterA, shapes, pairs, surfacePairs, counters, maxPairs, nonCollideTable, nonCollideHashMask);
+                NwbPhysicsLbvhTestLeaf(idxA, cNode.leftOrShapeIndex, awakeShapeOffset, metaA, filterA, shapes, maxPairs, nonCollideTable, nonCollideHashMask, pairs, surfacePairs, counters);
             }
             else if(sp < 64u){
                 stack[sp] = childIdx;

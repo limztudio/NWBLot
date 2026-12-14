@@ -117,7 +117,7 @@ b8 RecordLbvhBuildCommands(
     if(useGpuBounds){
         if(!GpuDispatch(ctx, LbvhClearBoundsKernel, 1u, lbvhMetaBuf))
             return false;
-        if(!GpuDispatchGroups(ctx, LbvhComputeBoundsPipeline, ComputeDispatchGroups(shapeCount), 1u, 1u, shapeAabbsBuf, lbvhMetaBuf, shapeCount))
+        if(!GpuDispatchGroups(ctx, LbvhComputeBoundsPipeline, ComputeDispatchGroups(shapeCount), 1u, 1u, shapeAabbsBuf, shapeCount, lbvhMetaBuf))
             return false;
     }
 
@@ -130,7 +130,6 @@ b8 RecordLbvhBuildCommands(
         mortonItemCount,
         shapeAabbsBuf,
         lbvhMetaBuf,
-        mortonBuf,
         shapeCount,
         useGpuBoundsFlag,
         sceneMin.x,
@@ -138,7 +137,8 @@ b8 RecordLbvhBuildCommands(
         sceneMin.z,
         invExtent.x,
         invExtent.y,
-        invExtent.z
+        invExtent.z,
+        mortonBuf
     ))
         return false;
 
@@ -158,7 +158,7 @@ b8 RecordLbvhBuildCommands(
                     curDst = mortonBuf;
                 }
 
-                if(!GpuDispatchGroups(ctx, LbvhRadixHistogramPipeline, numBlocks, 1u, 1u, curSrc, radixHistBuf, shapeCount, shift, numBlocks))
+                if(!GpuDispatchGroups(ctx, LbvhRadixHistogramPipeline, numBlocks, 1u, 1u, curSrc, shapeCount, shift, numBlocks, radixHistBuf))
                     return false;
 
                 if(numBlocks <= 16u){
@@ -172,13 +172,13 @@ b8 RecordLbvhBuildCommands(
                         return false;
                 }
 
-                if(!GpuDispatchGroups(ctx, LbvhRadixScatterPipeline, numBlocks, 1u, 1u, curSrc, curDst, radixHistBuf, shapeCount, shift, numBlocks))
+                if(!GpuDispatchGroups(ctx, LbvhRadixScatterPipeline, numBlocks, 1u, 1u, curSrc, radixHistBuf, shapeCount, shift, numBlocks, curDst))
                     return false;
             }
         }
     }
 
-    if(!GpuDispatch(ctx, LbvhBuildTreeKernel, shapeCount, shapeAabbsBuf, mortonBuf, lbvhNodesBuf, lbvhMetaBuf, shapeCount))
+    if(!GpuDispatch(ctx, LbvhBuildTreeKernel, shapeCount, shapeAabbsBuf, mortonBuf, shapeCount, lbvhNodesBuf, lbvhMetaBuf))
         return false;
     return GpuDispatchGroups(ctx, LbvhRefitAabbsPipeline, ComputeDispatchGroups(shapeCount), 1u, 1u, lbvhNodesBuf, lbvhMetaBuf, shapeCount);
 }

@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void MatchManifoldImpulses(in Manifold oldManifold, mut Manifold newManifold, in b8 enableWarmStarting){
+void MatchManifoldImpulses(in Manifold oldManifold, in b8 enableWarmStarting, mut Manifold newManifold){
     const u32 newCount = newManifold.pointCount();
     const u32 oldCount = oldManifold.pointCount();
     if(!enableWarmStarting || newCount == 0u || oldCount == 0u)

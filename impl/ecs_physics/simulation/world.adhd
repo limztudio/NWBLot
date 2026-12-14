@@ -1825,8 +1825,8 @@ class PhysicsWorld{
 
     private void rayCastTraverseImpl<EvalFn>(
         in RayCastInput input,
-        mut f32 ioMaxFraction,
-        in EvalFn evalShape
+        in EvalFn evalShape,
+        mut f32 ioMaxFraction
     )const{
         const VectorSingle origin = VectorSingle(input.origin);
         const VectorSingle translation = VectorSingle(input.translation);
@@ -1969,11 +1969,12 @@ class PhysicsWorld{
         const VectorSingle translation = VectorSingle(input.translation);
         this.rayCastTraverseImpl(
             input,
-            maxFrac,
             lambda[in this, in inputRef, in filterRef, in origin, in translation, mut outHits](in u32 shapeIdx, in f32 treeMaxFrac, mut b8 outStop) -> f32{
                 this.evalRayCastAllShape(shapeIdx, inputRef, filterRef, origin, translation, outHits);
                 return 1.0f;
-            });
+            },
+            maxFrac
+        );
         SortSequence<RayCastHit>(outHits, lambda[](in RayCastHit lhs, in RayCastHit rhs) -> b8{
             return lhs.fraction < rhs.fraction;
         });
@@ -3445,8 +3446,8 @@ class PhysicsWorld{
         in b8 useCustomFilter,
         in Optional<ShapeQueryFilterCallback> queryFilter,
         in b8 collectAll,
-        mut Vector<ShapeId> outShapes,
-        in Optional<OverlapCollectorCallback> collector
+        in Optional<OverlapCollectorCallback> collector,
+        mut Vector<ShapeId> outShapes
     )const{
         if(!collectAll)
             outShapes.clear();
@@ -3655,7 +3656,7 @@ class PhysicsWorld{
         mut Vector<ShapeId> outShapes
     )const{
         const Optional<OverlapCollectorCallback> noCollector = Optional<OverlapCollectorCallback>();
-        this.overlapShapeByIdCore(queryShapeId, queryTransform, filter, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, queryFilter, false, outShapes, noCollector);
+        this.overlapShapeByIdCore(queryShapeId, queryTransform, filter, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, queryFilter, false, noCollector, outShapes);
     }
 
     public void overlapShapeById(in ShapeId queryShapeId, in Transform3D queryTransform, in Filter filter, in b8 hitSensors, mut Vector<ShapeId> outShapes)const{

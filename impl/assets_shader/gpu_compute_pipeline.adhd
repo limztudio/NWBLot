@@ -77,7 +77,7 @@ class GpuKernelPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
 
     public b8 ensureBindingLayout(){
         const FutexGuard lock = AcquireFutex(this.m_mutex);
-        return EnsurePushConstantBindingLayout(this.m_graphics.getDevice(), s_GpuKernelPushConstantBytes, ShaderTypeMask::Compute, this.m_computePushLayout);
+        return EnsurePushConstantBindingLayout(s_GpuKernelPushConstantBytes, ShaderTypeMask::Compute, this.m_graphics.getDevice(), this.m_computePushLayout);
     }
 
     public in BindingLayoutHandle pushBindingLayout()const{
@@ -209,11 +209,11 @@ class GpuKernelPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
             effectiveVariant,
             shaderAssetId,
             s_GpuKernelDispatcherOwnerName,
-            this.m_graphics,
             assetManager,
-            shaderPathResolver,
             archiveStageName,
             loadOptions,
+            this.m_graphics,
+            shaderPathResolver,
             shader
         ))
             return MakeUnexpected(Failure());
@@ -407,27 +407,27 @@ class GpuKernelCommandContext : IGpuCommandListProvider, IGpuGraphCommandContext
     }
 
     public GpuWriteBackSpanHandle<T> stageWriteBackSpan<T>(mut Span<T> hostDst, in b8 uploadInitial){
-        return StageWriteBackSpanOnCmdContext<T>(this.m_graphics.getDevice(), this.m_commandList, this.m_writeBackState, hostDst, uploadInitial, this.m_recordingOk);
+        return StageWriteBackSpanOnCmdContext<T>(uploadInitial, this.m_graphics.getDevice(), this.m_commandList, this.m_writeBackState, hostDst, this.m_recordingOk);
     }
 
     public GpuWriteBackBufferHandle<T> stageWriteBackBuffer<T>(mut Span<T> hostDst, in b8 uploadInitial){
-        return StageWriteBackBufferOnCmdContext<T>(this.m_graphics.getDevice(), this.m_commandList, this.m_writeBackState, hostDst, uploadInitial, this.m_recordingOk);
+        return StageWriteBackBufferOnCmdContext<T>(uploadInitial, this.m_graphics.getDevice(), this.m_commandList, this.m_writeBackState, hostDst, this.m_recordingOk);
     }
 
     public GpuWriteBackRawHandle stageWriteBackRaw(mut Span<u8> hostDst, in b8 uploadInitial){
-        return StageWriteBackRawOnCmdContext(this.m_graphics.getDevice(), this.m_commandList, this.m_writeBackState, hostDst, uploadInitial, this.m_recordingOk);
+        return StageWriteBackRawOnCmdContext(uploadInitial, this.m_graphics.getDevice(), this.m_commandList, this.m_writeBackState, hostDst, this.m_recordingOk);
     }
 
     public GpuWriteBackBoolHandle stageWriteBackBool(mut Span<b8> hostBool, in b8 uploadInitial){
-        return StageWriteBackBoolOnCmdContext(this.m_graphics.getDevice(), this.m_commandList, this.m_writeBackState, hostBool, uploadInitial, this.m_recordingOk);
+        return StageWriteBackBoolOnCmdContext(uploadInitial, this.m_graphics.getDevice(), this.m_commandList, this.m_writeBackState, hostBool, this.m_recordingOk);
     }
 
     public GpuWriteBackSpanHandle<f32> stageWriteBackSimdFloat4(mut VectorSingle hostVec, in b8 uploadInitial){
-        return StageWriteBackSimdFloat4OnCmdContext(this.m_graphics.getDevice(), this.m_commandList, this.m_writeBackState, hostVec, uploadInitial, this.m_recordingOk);
+        return StageWriteBackSimdFloat4OnCmdContext(uploadInitial, this.m_graphics.getDevice(), this.m_commandList, this.m_writeBackState, hostVec, this.m_recordingOk);
     }
 
     public GpuWriteBackSpanHandle<f64> stageWriteBackSimdDouble4(mut VectorDouble hostVec, in b8 uploadInitial){
-        return StageWriteBackSimdDouble4OnCmdContext(this.m_graphics.getDevice(), this.m_commandList, this.m_writeBackState, hostVec, uploadInitial, this.m_recordingOk);
+        return StageWriteBackSimdDouble4OnCmdContext(uploadInitial, this.m_graphics.getDevice(), this.m_commandList, this.m_writeBackState, hostVec, this.m_recordingOk);
     }
 
     public void commitWriteBackSpan<T>(in GpuWriteBackSpanHandle<T> handle){
@@ -590,7 +590,7 @@ class GpuKernelCommandContext : IGpuCommandListProvider, IGpuGraphCommandContext
         if(!CollectBoundAccelStructHandles<N>(bindings, this.m_declaredAccelStructHandles))
             this.m_recordingOk = false;
         if(resolvedIndirect.buffer.valid())
-            this.m_commandList.transitionBindlessResources(this.m_graphics.getDevice().getDescriptorHeap(), bindings, resolvedIndirect.buffer.deref(), resolvedIndirect.range);
+            this.m_commandList.transitionBindlessResources(resolvedIndirect.buffer.deref(), this.m_graphics.getDevice().getDescriptorHeap(), bindings, resolvedIndirect.range);
         else
             this.m_commandList.transitionBindlessResources(this.m_graphics.getDevice().getDescriptorHeap(), bindings);
         return resolvedIndirect;
@@ -601,15 +601,15 @@ class GpuKernelCommandContext : IGpuCommandListProvider, IGpuGraphCommandContext
     }
 
     public GpuSpan<T> uploadReadOnlySpan<T>(in Span<T> values){
-        return UploadReadOnlySpanForCmdContext<T>(this.m_graphics, this.m_pipelineCache.spillAllocator(), this.m_writeBackState, values, this.m_recordingOk);
+        return UploadReadOnlySpanForCmdContext<T>(this.m_writeBackState, values, this.m_graphics, this.m_pipelineCache.spillAllocator(), this.m_recordingOk);
     }
 
     public GpuBuffer<T> uploadReadOnlyBuffer<T>(in Span<T> values){
-        return UploadReadOnlyBufferForCmdContext<T>(this.m_graphics, this.m_pipelineCache.spillAllocator(), this.m_writeBackState, values, this.m_recordingOk);
+        return UploadReadOnlyBufferForCmdContext<T>(this.m_writeBackState, values, this.m_graphics, this.m_pipelineCache.spillAllocator(), this.m_recordingOk);
     }
 
     public GpuRawBuffer uploadReadOnlyRaw(in Span<u8> bytes){
-        return UploadReadOnlyRawForCmdContext(this.m_graphics, this.m_pipelineCache.spillAllocator(), this.m_writeBackState, bytes, this.m_recordingOk);
+        return UploadReadOnlyRawForCmdContext(this.m_writeBackState, bytes, this.m_graphics, this.m_pipelineCache.spillAllocator(), this.m_recordingOk);
     }
 
     public GpuConstant<T> uploadConstant<T>(in T value){

@@ -24,7 +24,7 @@ NWB_CORE_BEGIN
 class CommandListResourceStateHandoff;
 struct GpuTaskRecordContext;
 
-using GpuTaskRecordThunk = b8(*)(const void* payload, CommandList& commandList, const GpuTaskRecordContext& context);
+using GpuTaskRecordThunk = b8(*)(const void* payload, const GpuTaskRecordContext& context, CommandList& commandList);
 using GpuTaskAcceptedThunk = void(*)(void* payload, const QueueSubmissionToken& token);
 using GpuTaskDiscardedThunk = void(*)(void* payload);
 using GpuTaskPayloadDestroyThunk = void(*)(GraphicsArena& arena, void* payload)noexcept;

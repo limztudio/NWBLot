@@ -154,7 +154,7 @@ void VerifyUiTextWrapTabImeTests_TextAreaSoftWrapConvergenceSelectionAndVertical
     TextAreaOptions charOptions = options;
     charOptions.wrapMode = TextWrapMode::Character;
     ASSERT_TRUE(self.beginArea(3u, bounds));
-    const EditBoxResult charRes = self.m_builder.textArea("charArea", tokenModel, tokenState, charOptions);
+    const EditBoxResult charRes = self.m_builder.textArea("charArea", charOptions, tokenModel, tokenState);
     EXPECT_TRUE(charRes.valid);
     EXPECT_TRUE(self.acceptArea());
     EXPECT_EQ(tokenState.m_wrapMode, TextWrapMode::Character);
@@ -183,7 +183,7 @@ void VerifyUiTextWrapTabImeTests_TextAreaAcceptTabInsertsTabAndAllowsShiftTabOut
     areaOptions.acceptTab = true;
     areaOptions.height = LayoutSize(LayoutSizePolicy::Fixed, 60.0f);
     ASSERT_TRUE(self.panel(1u, "tabPanel", Rect(10.0f, 10.0f, 300.0f, 200.0f)));
-    ASSERT_TRUE(self.m_builder.textArea("area", model, self.m_state, areaOptions).valid);
+    ASSERT_TRUE(self.m_builder.textArea("area", areaOptions, model, self.m_state).valid);
     EXPECT_FALSE(self.m_builder.button("nextBtn", "Next"));
     ASSERT_TRUE(self.finishPanel());
     ASSERT_TRUE(self.m_context.commitFrame(1u));

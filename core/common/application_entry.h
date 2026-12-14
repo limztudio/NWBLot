@@ -93,7 +93,7 @@ template<typename EntryPoint, typename CharT>
 
 #if defined(FOUNDATION_UNICODE)
 template<typename Run>
-[[nodiscard]] inline int InvokeWithUtf8Args(const isize argc, wchar** argv, Run&& run){
+[[nodiscard]] inline int InvokeWithUtf8Args(const isize argc, Run&& run, wchar** argv){
     const usize argCount = argc > 0 ? static_cast<usize>(argc) : 0;
     Alloc::ScratchArena arena(CommonArenaScope::s_ApplicationEntryArgsArena);
     Vector<AString<Alloc::ScratchArena>, Alloc::ScratchArena> utf8Args{arena};
@@ -128,7 +128,7 @@ template<typename Run>
 
 
 template<typename LoggerT, typename Run>
-[[nodiscard]] inline int RunConsoleCommandLineTool(const TStringView appName, const int initFailureExitCode, const int argc, char** argv, Run&& run){
+[[nodiscard]] inline int RunConsoleCommandLineTool(const TStringView appName, const int initFailureExitCode, const int argc, Run&& run, char** argv){
     LoggerT logger;
     if(!logger.init(appName)){
         FOUNDATION_TCERR << FOUNDATION_TEXT("[") << appName << FOUNDATION_TEXT("] logger.init() failed\n");
@@ -250,7 +250,7 @@ NWB_COMMON_END
 #if defined(FOUNDATION_PLATFORM_WINDOWS) && defined(FOUNDATION_UNICODE)
 #define NWB_DEFINE_UTF8_APPLICATION_ENTRY_POINT(runFunction) \
     static int EntryPoint(const isize argc, wchar** argv, void*){ \
-        return ::NWB::Core::Common::ApplicationEntryDetail::InvokeWithUtf8Args(argc, argv, runFunction); \
+        return ::NWB::Core::Common::ApplicationEntryDetail::InvokeWithUtf8Args(argc, runFunction, argv); \
     } \
     NWB_DEFINE_APPLICATION_ENTRY_POINT(EntryPoint)
 #else
@@ -263,7 +263,7 @@ NWB_COMMON_END
 
 #define NWB_DEFINE_CONSOLE_TOOL_ENTRY_POINT(loggerType, appName, initFailureExitCode, runFunction) \
     static int RunConsoleToolEntryPoint(const int argc, char** argv){ \
-        return ::NWB::Core::Common::RunConsoleCommandLineTool<loggerType>(appName, initFailureExitCode, argc, argv, runFunction); \
+        return ::NWB::Core::Common::RunConsoleCommandLineTool<loggerType>(appName, initFailureExitCode, argc, runFunction, argv); \
     } \
     NWB_DEFINE_UTF8_APPLICATION_ENTRY_POINT(RunConsoleToolEntryPoint)
 

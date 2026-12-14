@@ -47,7 +47,7 @@ struct UploadManagerChunk final : public RefCounter<GraphicsResource>{
 
 
 public:
-    UploadManagerChunk(CpuTaskScheduler& pool, BufferHandle buf, UploadManager* chunkManager, TrackedCommandBuffer& chunkOwner, u64 chunkNativeRecordingID, GpuPhysicalQueueId queue, u64 sz)noexcept;
+    UploadManagerChunk(BufferHandle buf, u64 chunkNativeRecordingID, GpuPhysicalQueueId queue, u64 sz, CpuTaskScheduler& pool, UploadManager* chunkManager, TrackedCommandBuffer& chunkOwner)noexcept;
     ~UploadManagerChunk()noexcept;
 };
 
@@ -106,10 +106,10 @@ public:
 
 public:
     void clear()noexcept;
-    [[nodiscard]] Expected<BufferSuballocation> suballocateBuffer(u64 size, TrackedCommandBuffer* owner, u64 nativeRecordingID, GpuPhysicalQueueId queue, u32 alignment = s_DefaultUploadSuballocationAlignment);
+    [[nodiscard]] Expected<BufferSuballocation> suballocateBuffer(TrackedCommandBuffer* owner, u64 size, u64 nativeRecordingID, GpuPhysicalQueueId queue, u32 alignment = s_DefaultUploadSuballocationAlignment);
     void submitChunks(GpuPhysicalQueueId queue, u64 submittedVersion, Span<const Queue::SubmissionCommandListIdentity> submittedCommandLists)noexcept;
-    void discardChunks(GpuPhysicalQueueId queue, TrackedCommandBuffer* owner, u64 nativeRecordingID, u64 reusableVersion)noexcept;
-    void abandonChunks(GpuPhysicalQueueId queue, TrackedCommandBuffer* owner, u64 nativeRecordingID)noexcept;
+    void discardChunks(GpuPhysicalQueueId queue, u64 nativeRecordingID, u64 reusableVersion, TrackedCommandBuffer* owner)noexcept;
+    void abandonChunks(GpuPhysicalQueueId queue, u64 nativeRecordingID, TrackedCommandBuffer* owner)noexcept;
 
 
 private:
@@ -117,7 +117,7 @@ private:
         return m_chunkKind == ChunkKind::Upload || m_chunkKind == ChunkKind::AccelStructBuildInput;
     }
     [[nodiscard]] static Expected<BufferSuballocation> TrySuballocateFromChunk(BufferChunk& chunk, u64 size, u32 alignment)noexcept;
-    [[nodiscard]] Expected<BufferSuballocation> suballocateBufferSlow(u64 size, TrackedCommandBuffer* owner, u64 nativeRecordingID, GpuPhysicalQueueId queue, u32 alignment, usize chunkSlot, u8 slotBit, BufferChunk* cachedChunk);
+    [[nodiscard]] Expected<BufferSuballocation> suballocateBufferSlow(TrackedCommandBuffer* owner, BufferChunk* cachedChunk, u64 size, u64 nativeRecordingID, GpuPhysicalQueueId queue, u32 alignment, usize chunkSlot, u8 slotBit);
     void collectCompletedChunks();
     void trimRetiredChunksLocked(GpuPhysicalQueueId queue, u64 completedVersion)noexcept;
     [[nodiscard]] QueueChunkLedger* findQueueLedgerLocked(GpuPhysicalQueueId queue)noexcept;

@@ -136,12 +136,12 @@ b8 AddPlannedFileCount(const u64 additionalFileCount, u64& inOutPlannedFileCount
 }
 
 b8 ParseAssetMetadata(
-    const Span<const DiscoveredNwbFile> nwbFiles,
-    const Path& assetCacheDirectory,
     CookArena& cookArena,
     Core::CpuTaskScheduler& cpuScheduler,
     ScratchArena& scratchArena,
     ParsedAssetMetadata& outMetadata,
+    const Span<const DiscoveredNwbFile> nwbFiles,
+    const Path& assetCacheDirectory,
     const b8 allowEmptyMetadata
 ){
     CookEntryPathHashSet seenPropertyAssetPathHashes(0, Hasher<NameHash>(), EqualTo<NameHash>(), scratchArena);
@@ -197,17 +197,17 @@ b8 ParseAssetMetadata(
                 entry.parsedDocument->metaText = AStringView(entry.metaText);
                 entry.parsedDocument->arenaName = Name("cook_meta/prep_doc");
                 entry.canUseCache = CookMetadataDetail::ComputeNwbFileAssetCacheData(
-                    discoveredNwbFile,
-                    AStringView(entry.metaText),
-                    producerDigest,
-                    registrySnapshot,
                     workerScratch,
                     sourcePathText,
                     cacheFileName,
                     entry.paramSha256,
                     externalDigestCachePtr,
-                    &CookMetadataDetail::LazyCookDocumentParser<Core::Metascript::MetaArena>::Ensure,
-                    entry.parsedDocument.get()
+                    entry.parsedDocument.get(),
+                    discoveredNwbFile,
+                    AStringView(entry.metaText),
+                    producerDigest,
+                    registrySnapshot,
+                    &CookMetadataDetail::LazyCookDocumentParser<Core::Metascript::MetaArena>::Ensure
                 );
                 entry.sourcePathText.assign(sourcePathText.data(), sourcePathText.size());
                 entry.cacheFileName.assign(cacheFileName.data(), cacheFileName.size());
@@ -272,18 +272,18 @@ b8 ParseAssetMetadata(
             }
             else{
                 CookMetadataDetail::PrepareNwbFileAssetCacheRecord(
-                    assetCacheDirectory,
-                    discoveredNwbFile,
-                    metaTextView,
-                    producerDigest,
-                    registrySnapshot,
                     fileScratchArena,
                     sourcePathText,
                     cacheFileName,
                     cacheRecord,
                     externalDigestCachePtr,
-                    &CookMetadataDetail::LazyCookDocumentParser<CookArena>::Ensure,
-                    &serialParser
+                    &serialParser,
+                    assetCacheDirectory,
+                    discoveredNwbFile,
+                    metaTextView,
+                    producerDigest,
+                    registrySnapshot,
+                    &CookMetadataDetail::LazyCookDocumentParser<CookArena>::Ensure
                 );
             }
 

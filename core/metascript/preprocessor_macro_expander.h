@@ -37,6 +37,7 @@ public:
 
 
 public:
+    void setOwner(Preprocessor* const owner)noexcept{ m_owner = owner; }
     [[nodiscard]] static usize AppendDefinedOperand(MStringView source, usize index, MString& out);
     [[nodiscard]] b8 expand(MStringView lineText, u32 line, MString& outExpanded);
     [[nodiscard]] b8 expandToView(MStringView lineText, u32 line, MString& outStorage, MStringView& outView, LineScanOutcome* outScanOutcome = nullptr);
@@ -47,6 +48,7 @@ private:
     const Preprocessor::MacroMap& m_macros;
     MVector<ParseError>& m_errors;
     const Preprocessor::MacroFilter* m_filter = nullptr;
+    Preprocessor* m_owner = nullptr;
 };
 
 

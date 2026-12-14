@@ -29,9 +29,9 @@ class CausticPhotonHwPipeline{
         in GpuConstant<NwbSceneShadingBuffer> sceneShading,
         in GpuBuffer<NwbSceneLight> lightList,
         in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-        mut GpuRWTexture2DArray<u32> accumulator,
         in NwbCausticPhotonParams params,
-        in GpuAccelStruct tlas
+        in GpuAccelStruct tlas,
+        mut GpuRWTexture2DArray<u32> accumulator
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
@@ -47,7 +47,7 @@ class CausticPhotonHwPipeline{
         if(!splat.valid)
             return;
 
-        NwbCausticSplatPhoton(params, view, depthTex, worldPositionTex, accumulator, VectorSingle(splat.worldPos, 0.0f), VectorHalf(splat.flux));
+        NwbCausticSplatPhoton(params, view, depthTex, worldPositionTex, VectorSingle(splat.worldPos, 0.0f), VectorHalf(splat.flux), accumulator);
     }
 }
 

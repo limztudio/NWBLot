@@ -188,9 +188,9 @@ Expected<CanonicalizeMeshStreamsResult> CanonicalizeRefreshMesh(in Path path, in
         Vector<MeshSkinInfluence> influences;
         if(!skin.has_value() || !ParseSkinInfluenceMetadataInto(path, skin.value(), s_MeshMetaKindText, skinName, false, influences))
             return MakeUnexpected(Failure());
-        return CanonicalizeMeshStreams(mesh.positions, mesh.normals, mesh.tangents, mesh.uv0, mesh.colors, influences, mesh.indices.size(), mesh.vertexRefs, PositionSkinRemap::PreserveIndices);
+        return CanonicalizeMeshStreams(mesh.positions, mesh.normals, mesh.tangents, mesh.uv0, mesh.colors, influences, mesh.indices.size(), PositionSkinRemap::PreserveIndices, mesh.vertexRefs);
     }
-    return CanonicalizeMeshStreams(mesh.positions, mesh.normals, mesh.tangents, mesh.uv0, mesh.colors, mesh.skin, mesh.indices.size(), mesh.vertexRefs, PositionSkinRemap::Deduplicate);
+    return CanonicalizeMeshStreams(mesh.positions, mesh.normals, mesh.tangents, mesh.uv0, mesh.colors, mesh.skin, mesh.indices.size(), PositionSkinRemap::Deduplicate, mesh.vertexRefs);
 }
 
 b8 MeshRefreshDocument::refreshDeclaration(in StringView typeName, in StringView variable){

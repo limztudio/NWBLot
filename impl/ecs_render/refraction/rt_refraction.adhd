@@ -214,10 +214,10 @@ b8 RefractionRenderer::recordRefractionTileClassification(mut GpuKernelCommandCo
         DivideUpWrappingU32(targets.height, s_ShaderRefractionGroupSize),
         1u,
         refractionDepth,
-        tileList,
-        tileArguments,
         targets.width,
-        targets.height
+        targets.height,
+        tileList,
+        tileArguments
     ))
         return false;
 
@@ -266,10 +266,10 @@ b8 DispatchRefractionResolveScreen(
         view,
         tileList,
         tileListArguments,
-        resolveStorage,
         width,
         height,
-        flags
+        flags,
+        resolveStorage
     );
 }
 
@@ -330,13 +330,13 @@ b8 DispatchRefractionResolveHw(
         materialContextSlots,
         sceneShading,
         lightList,
-        resolveStorage,
-        diagnosticsCounter,
         width,
         height,
         flags,
         certifiedInstanceIndex,
-        tlas
+        tlas,
+        diagnosticsCounter,
+        resolveStorage
     );
 }
 

@@ -167,12 +167,12 @@ void SolveStepCpu(mut PhysicsWorld world, in f32 dt, in u32 subStepCount){
         for(u32 i = 0u; i < awakeCount; ++i)
             awakeIndices[i] = i;
 
-        if(!SolvePartitionSubStepsCpuImpl(world, awakeIndices, colorConstraints, jointConstraints, dt, subStepCount, true)){
+        if(!SolvePartitionSubStepsCpuImpl(awakeIndices, dt, subStepCount, true, world, colorConstraints, jointConstraints)){
             world.m_inStep = false;
             return;
         }
 
-        StoreSolvedPartitionImpulsesAndEventsCpu(world, colorConstraints, jointConstraints, invH, brokenJointIds);
+        StoreSolvedPartitionImpulsesAndEventsCpu(colorConstraints, invH, world, jointConstraints, brokenJointIds);
     }
 
     DispatchPostSolveCallbacksCpu(world);

@@ -168,20 +168,20 @@ class FontFace : NoCopy{
     public Expected<FontMetrics> metrics(in f32 fontSize){
         if(!this.m_ready)
             return MakeUnexpected(Failure());
-        return MeasureShapingFont(this.m_hbFont, fontSize, this.m_lastHbScale);
+        return MeasureShapingFont(fontSize, this.m_hbFont, this.m_lastHbScale);
     }
     public b8 shape(in ShapeRequest request, in u32 byteBegin, in u32 byteEnd, mut Vector<RawShapedGlyph> output){
         if(!this.m_ready)
             return false;
-        return ShapeFontGlyphRun(this.m_hbFont, this.m_lastHbScale, this.m_shapeBuffer, request, byteBegin, byteEnd, this.m_freeType.view(), this.m_allowOutlineBounds, this.m_coverageInkReliable, this.m_glyphExtentsCache, output);
+        return ShapeFontGlyphRun(request, byteBegin, byteEnd, this.m_allowOutlineBounds, this.m_coverageInkReliable, this.m_hbFont, this.m_lastHbScale, this.m_shapeBuffer, this.m_freeType.view(), this.m_glyphExtentsCache, output);
     }
     public Expected<Rect> rasterBounds(in u32 glyphId, in u32 pixelSize){
         if(!this.m_ready)
             return MakeUnexpected(Failure());
-        return MeasureRasterFontGlyph(this.m_freeType.view(), this.m_hasColor, glyphId, pixelSize, this.m_lastRasterPixelSize);
+        return MeasureRasterFontGlyph(this.m_hasColor, glyphId, pixelSize, this.m_freeType.view(), this.m_lastRasterPixelSize);
     }
     public b8 rasterize(in u32 glyphId, in u32 pixelSize, mut GlyphBitmap output){
-        return this.m_ready && RasterizeFontGlyph(this.m_freeType.view(), this.m_hasColor, glyphId, pixelSize, this.m_lastRasterPixelSize, output);
+        return this.m_ready && RasterizeFontGlyph(this.m_hasColor, glyphId, pixelSize, this.m_freeType.view(), this.m_lastRasterPixelSize, output);
     }
 }
 
@@ -239,7 +239,7 @@ u32 ResolveShapedClusterByteEnd(
     return previousBegin;
 }
 
-GlyphCoverageBounds MeasureFontOutlineCoverage(mut FreeTypeFaceView face, in b8 allowOutlineBounds, in b8 coverageInkReliable, in u32 glyph, in f32 fontSize, mut b8 outCacheable){
+GlyphCoverageBounds MeasureFontOutlineCoverage(in b8 allowOutlineBounds, in b8 coverageInkReliable, in u32 glyph, in f32 fontSize, mut FreeTypeFaceView face, mut b8 outCacheable){
     outCacheable = true;
     if(!allowOutlineBounds || coverageInkReliable)
         return GlyphCoverageBounds();
@@ -295,10 +295,10 @@ void ConvertPremulBgraToStraightRgba(in Span<u8> srcBgraRow, in u32 width, mut V
 }
 
 b8 LoadRasterFontGlyph(
-    mut FreeTypeFaceView face,
     in b8 hasColor,
     in u32 glyph,
     in u32 pixelSize,
+    mut FreeTypeFaceView face,
     mut u32 inOutLastPixelSize,
     mut f32 outBitmapScale
 ){
@@ -328,11 +328,11 @@ b8 LoadRasterFontGlyph(
     return face.loadGlyph(glyph, loadFlags) == 0;
 }
 
-Expected<Rect> MeasureRasterFontGlyph(mut FreeTypeFaceView face, in b8 hasColor, in u32 glyph, in u32 pixelSize, mut u32 inOutLastPixelSize){
+Expected<Rect> MeasureRasterFontGlyph(in b8 hasColor, in u32 glyph, in u32 pixelSize, mut FreeTypeFaceView face, mut u32 inOutLastPixelSize){
     if(!IsValidTextRasterPixelSize(pixelSize))
         return MakeUnexpected(Failure());
     f32 bitmapScale = 1.0f;
-    if(!LoadRasterFontGlyph(face, hasColor, glyph, pixelSize, inOutLastPixelSize, bitmapScale)){
+    if(!LoadRasterFontGlyph(hasColor, glyph, pixelSize, face, inOutLastPixelSize, bitmapScale)){
         error("UI glyph raster measurement failed");
         return MakeUnexpected(Failure());
     }
@@ -353,11 +353,11 @@ Expected<Rect> MeasureRasterFontGlyph(mut FreeTypeFaceView face, in b8 hasColor,
     return bounds;
 }
 
-b8 RasterizeFontGlyph(mut FreeTypeFaceView face, in b8 hasColor, in u32 glyph, in u32 pixelSize, mut u32 inOutLastPixelSize, mut GlyphBitmap output){
+b8 RasterizeFontGlyph(in b8 hasColor, in u32 glyph, in u32 pixelSize, mut FreeTypeFaceView face, mut u32 inOutLastPixelSize, mut GlyphBitmap output){
     if(!IsValidTextRasterPixelSize(pixelSize))
         return false;
     f32 bitmapScale = 1.0f;
-    if(!LoadRasterFontGlyph(face, hasColor, glyph, pixelSize, inOutLastPixelSize, bitmapScale)){
+    if(!LoadRasterFontGlyph(hasColor, glyph, pixelSize, face, inOutLastPixelSize, bitmapScale)){
         error("UI glyph rasterization failed");
         return false;
     }
@@ -435,7 +435,7 @@ b8 HasReliableFontCoverage(in HarfBuzzFont font, in b8 allowOutlineBounds){
         && font.tableLength(HarfBuzzTag("COLR")) == 0u;
 }
 
-Expected<FontMetrics> MeasureShapingFont(mut HarfBuzzFont font, in f32 fontSize, mut i32 inOutLastHbScale){
+Expected<FontMetrics> MeasureShapingFont(in f32 fontSize, mut HarfBuzzFont font, mut i32 inOutLastHbScale){
     if(!IsValidTextFontSize(fontSize))
         return MakeUnexpected(Failure());
     const i32 scale = ComputeTextFixedPointScale(fontSize);
@@ -450,15 +450,15 @@ Expected<FontMetrics> MeasureShapingFont(mut HarfBuzzFont font, in f32 fontSize,
 }
 
 b8 ShapeFontGlyphRun(
-    mut HarfBuzzFont font,
-    mut i32 inOutLastHbScale,
-    mut HarfBuzzBuffer buffer,
     in ShapeRequest request,
     in u32 byteBegin,
     in u32 byteEnd,
-    mut FreeTypeFaceView outlineFace,
     in b8 allowOutlineBounds,
     in b8 coverageInkReliable,
+    mut HarfBuzzFont font,
+    mut i32 inOutLastHbScale,
+    mut HarfBuzzBuffer buffer,
+    mut FreeTypeFaceView outlineFace,
     mut HashMap<u64, CachedShapedGlyphExtents> glyphExtentsCache,
     mut Vector<RawShapedGlyph> output
 ){
@@ -547,7 +547,7 @@ b8 ShapeFontGlyphRun(
                 if(font.glyphExtents(glyph, extents))
                     ink = ResolveHbGlyphExtentsInk(extents.x_bearing, extents.y_bearing, extents.width, extents.height);
                 b8 cacheable = true;
-                coverage = MeasureFontOutlineCoverage(outlineFace, allowOutlineBounds, coverageInkReliable, glyph, request.fontSize, cacheable);
+                coverage = MeasureFontOutlineCoverage(allowOutlineBounds, coverageInkReliable, glyph, request.fontSize, outlineFace, cacheable);
                 if(cacheable){
                     if(glyphExtentsCache.size() >= s_FontGlyphExtentsCacheMaxEntries)
                         glyphExtentsCache.clear();

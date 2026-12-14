@@ -405,9 +405,9 @@ static void AppendResourceStateFragmentsInStateOrder(const Span<const TrackedRes
     const Span<const TrackedCompiledResourceState> trackedStates,
     const TrackedResourceStateHistory& history,
     const GpuTaskGraphResourceView& resource,
+    const GpuTaskResourceRange* const fullResolvedRange,
     ResourceRangeScratch& rangeScratch,
-    Vector<TrackedResourceStateFragment, Alloc::ScratchArena>& outFragments,
-    const GpuTaskResourceRange* const fullResolvedRange
+    Vector<TrackedResourceStateFragment, Alloc::ScratchArena>& outFragments
 ){
     if(!history.validFor(trackedStates) || !history.validResource(resource.id))
         return false;
@@ -481,7 +481,7 @@ static void AppendResourceStateFragmentsInStateOrder(const Span<const TrackedRes
     Vector<TrackedResourceStateFragment, Alloc::ScratchArena>& outFragments
 ){
     ResourceRangeScratch rangeScratch(scratchArena);
-    return CollectTerminalResourceStateFragmentsWithScratch(trackedStates, history, resource, rangeScratch, outFragments, nullptr);
+    return CollectTerminalResourceStateFragmentsWithScratch(trackedStates, history, resource, nullptr, rangeScratch, outFragments);
 }
 
 

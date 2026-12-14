@@ -746,13 +746,13 @@ void VerifyUiEditClipboard_CutWaitsForSuccessfulNativePublicationBeforeDeleting(
     EXPECT_EQ(model.text(), "abcd");
     ASSERT_TRUE(rig.service.pump());
     ASSERT_TRUE(rig.service.finishRequest(controller.token(), ClipboardStatus::NativeFailure));
-    EXPECT_EQ(controller.drain(owner, model, false).status, UiEditClipboardStatus::NativeFailure);
+    EXPECT_EQ(controller.drain(owner, false, model).status, UiEditClipboardStatus::NativeFailure);
     EXPECT_EQ(model.selectedText(), "bc");
     EXPECT_FALSE(model.canUndo());
     ASSERT_EQ(controller.request(owner, model, EditClipboardAction::Cut, ClipboardChannel::Clipboard, false).status, UiEditClipboardStatus::Pending);
     ASSERT_TRUE(rig.service.pump());
     ASSERT_TRUE(rig.service.finishRequest(controller.token(), ClipboardStatus::Success));
-    EXPECT_TRUE(controller.drain(owner, model, false).textChanged);
+    EXPECT_TRUE(controller.drain(owner, false, model).textChanged);
     EXPECT_EQ(model.text(), "ad");
     ASSERT_TRUE(model.undo());
     EXPECT_EQ(model.text(), "abcd");
@@ -774,7 +774,7 @@ void VerifyUiEditClipboard_CopiedOwnerGenerationsRejectReplacedWidgetDeclaration
         ASSERT_TRUE(rig.service.pump());
         const ClipboardRequestToken old = controller.token();
         ASSERT_TRUE(rig.service.finishRequest(old, ClipboardStatus::Success, "old"));
-        EXPECT_EQ(controller.drain(owner, model, false).status, UiEditClipboardStatus::StaleOwner);
+        EXPECT_EQ(controller.drain(owner, false, model).status, UiEditClipboardStatus::StaleOwner);
         EXPECT_EQ(model.text(), "base");
         EXPECT_FALSE(controller.pending());
         EXPECT_FALSE(rig.service.finishRequest(old, ClipboardStatus::Success, "late"));
@@ -790,16 +790,16 @@ void VerifyUiEditClipboard_TextRevisionSelectionAndPreeditChangesFencePendingTra
     ASSERT_EQ(controller.request(owner, model, EditClipboardAction::Paste, ClipboardChannel::Clipboard, false).status, UiEditClipboardStatus::Pending);
     ASSERT_TRUE(rig.service.pump());
     ASSERT_TRUE(model.setSelection(0u, 0u));
-    EXPECT_EQ(controller.drain(owner, model, false).status, UiEditClipboardStatus::StaleModel);
+    EXPECT_EQ(controller.drain(owner, false, model).status, UiEditClipboardStatus::StaleModel);
     EXPECT_EQ(model.text(), "base");
     ASSERT_EQ(controller.request(owner, model, EditClipboardAction::Paste, ClipboardChannel::Clipboard, false).status, UiEditClipboardStatus::Pending);
     ASSERT_TRUE(rig.service.pump());
     ASSERT_TRUE(model.replaceSelection("changed"));
-    EXPECT_EQ(controller.drain(owner, model, false).status, UiEditClipboardStatus::StaleModel);
+    EXPECT_EQ(controller.drain(owner, false, model).status, UiEditClipboardStatus::StaleModel);
     ASSERT_EQ(controller.request(owner, model, EditClipboardAction::Paste, ClipboardChannel::Clipboard, false).status, UiEditClipboardStatus::Pending);
     ASSERT_TRUE(rig.service.pump());
     ASSERT_TRUE(model.beginComposition());
-    EXPECT_EQ(controller.drain(owner, model, false).status, UiEditClipboardStatus::StaleModel);
+    EXPECT_EQ(controller.drain(owner, false, model).status, UiEditClipboardStatus::StaleModel);
     EXPECT_TRUE(model.composition().active);
     EXPECT_EQ(controller.request(owner, model, EditClipboardAction::Paste, ClipboardChannel::Clipboard, false).status, UiEditClipboardStatus::CompositionActive);
 }
@@ -822,7 +822,7 @@ void VerifyUiEditClipboard_ExplicitCancellationInvalidatesDeliveryAndNewRequestS
     EXPECT_FALSE(rig.service.finishRequest(second, ClipboardStatus::Success, "old"));
     ASSERT_TRUE(rig.service.pump());
     ASSERT_TRUE(rig.service.finishRequest(controller.token(), ClipboardStatus::Success, "new"));
-    EXPECT_TRUE(controller.drain(owner, model, false).textChanged);
+    EXPECT_TRUE(controller.drain(owner, false, model).textChanged);
     EXPECT_EQ(model.text(), "new");
 }
 
@@ -841,7 +841,7 @@ void VerifyUiEditClipboard_IdenticalExternalResetInvalidatesCopiedPasteDespiteUn
     EXPECT_EQ(model.revision(), revision);
     EXPECT_GT(model.externalRevision(), externalRevision);
     ASSERT_TRUE(rig.service.finishRequest(old, ClipboardStatus::Success, "old"));
-    EXPECT_EQ(controller.drain(owner, model, false).status, UiEditClipboardStatus::StaleModel);
+    EXPECT_EQ(controller.drain(owner, false, model).status, UiEditClipboardStatus::StaleModel);
     EXPECT_EQ(model.text(), "base");
     EXPECT_FALSE(controller.pending());
 }
@@ -858,19 +858,19 @@ void VerifyUiEditClipboard_TextLimitAndMalformedClipboardPreserveSelectionHistor
     ASSERT_EQ(controller.request(owner, model, EditClipboardAction::Paste, ClipboardChannel::Clipboard, false).status, UiEditClipboardStatus::Pending);
     ASSERT_TRUE(rig.service.pump());
     ASSERT_TRUE(rig.service.finishRequest(controller.token(), ClipboardStatus::Success, "xyz"));
-    EXPECT_EQ(controller.drain(owner, model, false).status, UiEditClipboardStatus::TooLarge);
+    EXPECT_EQ(controller.drain(owner, false, model).status, UiEditClipboardStatus::TooLarge);
     EXPECT_EQ(model.selectedText(), "bc");
     EXPECT_FALSE(model.canUndo());
     ASSERT_EQ(controller.request(owner, model, EditClipboardAction::Paste, ClipboardChannel::Clipboard, false).status, UiEditClipboardStatus::Pending);
     ASSERT_TRUE(rig.service.pump());
     ASSERT_TRUE(rig.service.finishRequest(controller.token(), ClipboardStatus::Success, "\xC0\xAF"));
-    EXPECT_EQ(controller.drain(owner, model, false).status, UiEditClipboardStatus::InvalidText);
+    EXPECT_EQ(controller.drain(owner, false, model).status, UiEditClipboardStatus::InvalidText);
     EXPECT_EQ(model.text(), "abcd");
     EXPECT_EQ(model.selectedText(), "bc");
     ASSERT_EQ(controller.request(owner, model, EditClipboardAction::Paste, ClipboardChannel::Clipboard, false).status, UiEditClipboardStatus::Pending);
     ASSERT_TRUE(rig.service.pump());
     ASSERT_TRUE(rig.service.finishRequest(controller.token(), ClipboardStatus::Success, ""));
-    EXPECT_FALSE(controller.drain(owner, model, false).textChanged);
+    EXPECT_FALSE(controller.drain(owner, false, model).textChanged);
     EXPECT_EQ(model.selectedText(), "bc");
 }
 
@@ -886,11 +886,11 @@ void VerifyUiEditClipboard_ReadOnlyPreventsCutPasteAndCancelsMutationIfPolicyCha
     ASSERT_EQ(controller.request(owner, model, EditClipboardAction::Copy, ClipboardChannel::Clipboard, true).status, UiEditClipboardStatus::Pending);
     ASSERT_TRUE(rig.service.pump());
     ASSERT_TRUE(rig.service.finishRequest(controller.token(), ClipboardStatus::Success));
-    EXPECT_EQ(controller.drain(owner, model, true).status, UiEditClipboardStatus::Published);
+    EXPECT_EQ(controller.drain(owner, true, model).status, UiEditClipboardStatus::Published);
     ASSERT_EQ(controller.request(owner, model, EditClipboardAction::Paste, ClipboardChannel::Clipboard, false).status, UiEditClipboardStatus::Pending);
     ASSERT_TRUE(rig.service.pump());
     ASSERT_TRUE(rig.service.finishRequest(controller.token(), ClipboardStatus::Success, "new"));
-    EXPECT_EQ(controller.drain(owner, model, true).status, UiEditClipboardStatus::ReadOnly);
+    EXPECT_EQ(controller.drain(owner, true, model).status, UiEditClipboardStatus::ReadOnly);
     EXPECT_EQ(model.text(), "abcd");
     EXPECT_EQ(model.selectedText(), "abcd");
 }
@@ -914,7 +914,7 @@ void VerifyUiEditClipboard_OwnerThreadViolationCannotPollApplyOrCancelAHostReque
     b8 cancelled = true;
     Thread other = Thread(lambda[mut controller, in owner, mut model, mut requestStatus, mut drainStatus, mut cancelled]() -> void{
         requestStatus = controller.request(owner, model, EditClipboardAction::Paste, ClipboardChannel::Clipboard, false).status;
-        drainStatus = controller.drain(owner, model, false).status;
+        drainStatus = controller.drain(owner, false, model).status;
         cancelled = controller.cancel();
     });
     other.join();

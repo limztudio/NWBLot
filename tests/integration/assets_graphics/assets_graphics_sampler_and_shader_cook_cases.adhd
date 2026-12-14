@@ -755,9 +755,9 @@ void VerifyAssetsGraphics_GatherIndependentShaderBuildsWithoutSources(){
     ASSERT_TRUE(GraphicsRemoveAllIfExists(secondAssetRoot).has_value());
 
     AssetGatherOptions options(testArena.arena);
-    AppendGatherInputPath(testArena, firstBuilt, options);
-    AppendGatherInputPath(testArena, secondBuilt, options);
-    SetGatherOutputPath(testArena, outputDirectory, options);
+    AppendGatherInputPath(firstBuilt, testArena, options);
+    AppendGatherInputPath(secondBuilt, testArena, options);
+    SetGatherOutputPath(outputDirectory, testArena, options);
     options.configuration = "tests";
     EnableGraphicsGatherMerge(options);
     ASSERT_TRUE(GatherAssets(options));
@@ -781,7 +781,7 @@ void VerifyAssetsGraphics_GatherIndependentShaderBuildsWithoutSources(){
     const Expected<u64> originalChecksumResult = FindTestShaderSourceChecksum(records, shaderNames[0u], Name(s_ShaderStagePs));
     ASSERT_TRUE(originalChecksumResult.has_value());
     const u64 originalChecksum = originalChecksumResult.value();
-    AppendGatherInputPath(testArena, conflictingBuilt, options);
+    AppendGatherInputPath(conflictingBuilt, testArena, options);
     EXPECT_FALSE(GatherAssets(options));
     EXPECT_GT(logger.errorCount(), 0u);
     const Expected<ShaderArchiveRecordVector> recordsResult2 = LoadShaderArchiveRecords(testArena, outputDirectory);

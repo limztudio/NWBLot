@@ -20,7 +20,7 @@ class LightSpaceShadowSceneGather : NoCopy{
     private u64 m_captureSceneIdentity = s_Fnv64OffsetBasis;
     private b8 m_captureSceneTrusted = true;
 
-    public LightSpaceShadowSceneGather(mut LightSpaceShadowState state, in CsgShapeRegistry registry, mut World world){
+    public LightSpaceShadowSceneGather(in CsgShapeRegistry registry, mut LightSpaceShadowState state, mut World world){
         this.m_state = state;
         this.m_registry = registry;
         this.m_world = world;
@@ -109,7 +109,7 @@ class LightSpaceShadowSceneGather : NoCopy{
         AppendLightSpaceSceneBuffers(mesh, true, this.m_state.m_sceneBuffers);
     }
 
-    public b8 finishSoftware(in Span<NwbSwBvhInstance> instances, mut Span<NwbRtInstanceMaterial> materials, in b8 contentComplete){
+    public b8 finishSoftware(in Span<NwbSwBvhInstance> instances, in b8 contentComplete, mut Span<NwbRtInstanceMaterial> materials){
         if(!FinishLightSpaceCsgGather(this.m_registry, this.m_state.m_csg, this.m_world))
             return false;
         in CsgShadowSnapshot csg = this.m_state.m_csg.snapshot;
@@ -146,7 +146,7 @@ class LightSpaceShadowSceneGather : NoCopy{
         return true;
     }
 
-    public b8 finishHardware(mut Span<RayTracingInstanceDesc> instances, mut Span<NwbRtInstanceMaterial> materials, in b8 contentComplete, mut b8 sceneHasTransparentOccluder){
+    public b8 finishHardware(in b8 contentComplete, mut Span<RayTracingInstanceDesc> instances, mut Span<NwbRtInstanceMaterial> materials, mut b8 sceneHasTransparentOccluder){
         if(!FinishLightSpaceCsgGather(this.m_registry, this.m_state.m_csg, this.m_world))
             return false;
         in CsgShadowSnapshot csg = this.m_state.m_csg.snapshot;

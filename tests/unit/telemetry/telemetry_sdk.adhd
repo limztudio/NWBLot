@@ -28,7 +28,7 @@ extern PlatformStringView BorrowPlatformUnits(in Span<u8> bytes);
 extern void TestReplaceWithMovedPayload(mut TelemetryBytes destination, mut TelemetryBytes source);
 
 [cpp_header("<tests/unit/telemetry/recorder_access.h>"), cpp_name("::NWB::Tests::TelemetryCases::AppendMovedTelemetryPayload")]
-extern b8 AppendMovedTelemetryPayload(mut Recorder recorder, in EventHeader header, mut TelemetryBytes bytes);
+extern b8 AppendMovedTelemetryPayload(in EventHeader header, mut Recorder recorder, mut TelemetryBytes bytes);
 
 [cpp_header("<core/telemetry/codec.h>"), cpp_name("::NWB::Core::Telemetry::EncodeEvent")]
 extern b8 EncodeTelemetryData(in EventHeader header, in TestArrayData<u8> data, in usize count, mut TelemetryBytes output);
@@ -83,7 +83,7 @@ extern Expected<DecodedEvent, DecodeResult> DecodeEventData(mut HeapStorage aren
 extern Expected<usize, DecodeResult> DecodeEventStreamData(in TestArrayData<u8> data, in usize size, mut HeapStorage arena, mut Recorder recorder);
 
 [cpp_header("<tests/unit/telemetry/recorder_access.h>"), cpp_name("::NWB::Tests::TelemetryCases::RecordMovedPayloadImpl")]
-extern b8 RecordMovedPayloadImpl(mut Recorder recorder, in EventKind kind, in u64 frame, mut TelemetryBytes bytes, in u32 stream);
+extern b8 RecordMovedPayloadImpl(in EventKind kind, in u64 frame, in u32 stream, mut Recorder recorder, mut TelemetryBytes bytes);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -258,7 +258,7 @@ void HeaderEmitter::emitInterfaceDecl(MString& out, const InterfaceDecl& decl)co
     out.append("};\r\n\r\n");
 }
 
-void HeaderEmitter::emitGlobalConstDecl(MString& out, const Stmt& c, GlobalInitializerAnalysis& initializers)const{
+void HeaderEmitter::emitGlobalConstDecl(MString& out, GlobalInitializerAnalysis& initializers, const Stmt& c)const{
     const auto kind = initializers.classify(c);
     out.append(kind == GlobalInitializerAnalysis::Constant ? "inline constexpr " : "inline const ");
     m_typeEmitter.emitTypeCpp(out, *c.varType);

@@ -113,8 +113,8 @@ b8 SnapWriteShapePoolMeta<TSink : ISnapshotSink>(
 
 b8 SnapReadShapePoolMeta(
     in Span<u8> bytes,
-    mut SnapshotByteReader r,
     in usize expectedSize,
+    mut SnapshotByteReader r,
     mut Vector<u32> outRefCounts,
     mut Vector<u16> outGenerations,
     mut Vector<u8> outOwnedByUser,
@@ -454,7 +454,7 @@ b8 SnapReadHullPool(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorl
         if(!r.readAabb3D(bytes, tmp.m_hullLocalAabbs[i]))
             return false;
     }
-    return SnapReadShapePoolMeta(bytes, r, hullCount, tmp.m_hullRefCounts, tmp.m_hullGenerations, tmp.m_hullOwnedByUser, tmp.m_freeHullShapeIds);
+    return SnapReadShapePoolMeta(bytes, hullCount, r, tmp.m_hullRefCounts, tmp.m_hullGenerations, tmp.m_hullOwnedByUser, tmp.m_freeHullShapeIds);
 }
 
 b8 SnapWriteMeshPool<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w){
@@ -515,7 +515,7 @@ b8 SnapReadMeshPool(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorl
         PrepareMeshBuoyancyVolumeCache(m);
     }
     tmp.m_meshRefitCaches.clear();
-    return SnapReadShapePoolMeta(bytes, r, meshCount, tmp.m_meshRefCounts, tmp.m_meshGenerations, tmp.m_meshOwnedByUser, tmp.m_freeMeshShapeIds);
+    return SnapReadShapePoolMeta(bytes, meshCount, r, tmp.m_meshRefCounts, tmp.m_meshGenerations, tmp.m_meshOwnedByUser, tmp.m_freeMeshShapeIds);
 }
 
 b8 SnapWriteHeightfieldPool<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w){
@@ -568,7 +568,7 @@ b8 SnapReadHeightfieldPool(in Span<u8> bytes, mut SnapshotByteReader r, mut Phys
             return false;
         hf.buildHierarchy();
     }
-    return SnapReadShapePoolMeta(bytes, r, hfCount, tmp.m_heightfieldRefCounts, tmp.m_heightfieldGenerations, tmp.m_heightfieldOwnedByUser, tmp.m_freeHeightfieldShapeIds);
+    return SnapReadShapePoolMeta(bytes, hfCount, r, tmp.m_heightfieldRefCounts, tmp.m_heightfieldGenerations, tmp.m_heightfieldOwnedByUser, tmp.m_freeHeightfieldShapeIds);
 }
 
 b8 SnapWriteCompoundPool<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w){
@@ -650,7 +650,7 @@ b8 SnapReadCompoundPool(in Span<u8> bytes, mut SnapshotByteReader r, mut Physics
                 return false;
         }
     }
-    return SnapReadShapePoolMeta(bytes, r, compCount, tmp.m_compoundRefCounts, tmp.m_compoundGenerations, tmp.m_compoundOwnedByUser, tmp.m_freeCompoundShapeIds);
+    return SnapReadShapePoolMeta(bytes, compCount, r, tmp.m_compoundRefCounts, tmp.m_compoundGenerations, tmp.m_compoundOwnedByUser, tmp.m_freeCompoundShapeIds);
 }
 
 b8 SnapWriteScaledPool<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w){
@@ -691,7 +691,7 @@ b8 SnapReadScaledPool(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWo
             return false;
         sc.childType = cast<ShapeType>(cType);
     }
-    return SnapReadShapePoolMeta(bytes, r, scaledCount, tmp.m_scaledRefCounts, tmp.m_scaledGenerations, tmp.m_scaledOwnedByUser, tmp.m_freeScaledShapeIds);
+    return SnapReadShapePoolMeta(bytes, scaledCount, r, tmp.m_scaledRefCounts, tmp.m_scaledGenerations, tmp.m_scaledOwnedByUser, tmp.m_freeScaledShapeIds);
 }
 
 b8 SnapWriteChainPool<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w){
@@ -743,7 +743,7 @@ b8 SnapReadChainPool(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWor
         )
             return false;
     }
-    return SnapReadShapePoolMeta(bytes, r, chainCount, tmp.m_chainRefCounts, tmp.m_chainGenerations, tmp.m_chainOwnedByUser, tmp.m_freeChainShapeIds);
+    return SnapReadShapePoolMeta(bytes, chainCount, r, tmp.m_chainRefCounts, tmp.m_chainGenerations, tmp.m_chainOwnedByUser, tmp.m_freeChainShapeIds);
 }
 
 b8 SnapWriteSdfPool<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w){
@@ -789,7 +789,7 @@ b8 SnapReadSdfPool(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld
         )
             return false;
     }
-    return SnapReadShapePoolMeta(bytes, r, sdfCount, tmp.m_sdfRefCounts, tmp.m_sdfGenerations, tmp.m_sdfOwnedByUser, tmp.m_freeSdfShapeIds);
+    return SnapReadShapePoolMeta(bytes, sdfCount, r, tmp.m_sdfRefCounts, tmp.m_sdfGenerations, tmp.m_sdfOwnedByUser, tmp.m_freeSdfShapeIds);
 }
 
 void SnapWriteMaterialParams<TSink : ISnapshotSink>(in ContactSolverMaterialParams mat, in u32 matFlags, mut TSink w){

@@ -12,12 +12,8 @@
 
 [gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
 void EnvApplyForceFieldsKernel(
-    mut GpuBuffer<GpuPhysicsBodySim> bodySims,
-    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
     in GpuBuffer<GpuPhysicsForceField> fields,
     in GpuBuffer<GpuPhysicsBodyFilter> bodyFilters,
-    mut GpuBuffer<GpuPhysicsEvent> events,
-    mut GpuRWRawBuffer prepCounters,
     in GpuBuffer<f32x4> bodyVolumes,
     in GpuBuffer<f32x4> vecGrids,
     in u32 fieldCount,
@@ -26,7 +22,11 @@ void EnvApplyForceFieldsKernel(
     in f32 invDt,
     in f32 gravityX,
     in f32 gravityY,
-    in f32 gravityZ
+    in f32 gravityZ,
+    mut GpuBuffer<GpuPhysicsBodySim> bodySims,
+    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
+    mut GpuBuffer<GpuPhysicsEvent> events,
+    mut GpuRWRawBuffer prepCounters
 ){
     const u32 tid = GpuIndex();
     const VectorSingle worldGrav = VectorSingle(gravityX, gravityY, gravityZ, 0.0f);
@@ -77,26 +77,26 @@ void EnvApplyForceFieldsKernel(
         addForce += fForce;
         addTorque += fTorque;
     }
-    NwbPhysicsSubsysCommitResidentForceTorque(bodySims, bodyStates, prepCounters, events, maxEvents, tid, sim, st, bFlags, addForce, addTorque);
+    NwbPhysicsSubsysCommitResidentForceTorque(maxEvents, tid, addForce, addTorque, bodySims, bodyStates, prepCounters, events, sim, st, bFlags);
 }
 
 [gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
 void EnvApplyFluidBuoyancyKernel(
-    mut GpuBuffer<GpuPhysicsBodySim> bodySims,
-    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
     in GpuBuffer<GpuPhysicsFluidVolume> fluids,
     in GpuBuffer<f32x4> bodyVolumes,
     in GpuBuffer<GpuPhysicsFluidGerstnerWave> gerstnerWaves,
     in GpuBuffer<GpuPhysicsBodyFilter> bodyFilters,
-    mut GpuBuffer<GpuPhysicsEvent> events,
-    mut GpuRWRawBuffer prepCounters,
     in u32 fluidCount,
     in u32 maxEvents,
     in f32 timeSec,
     in f32 invDt,
     in f32 gravityX,
     in f32 gravityY,
-    in f32 gravityZ
+    in f32 gravityZ,
+    mut GpuBuffer<GpuPhysicsBodySim> bodySims,
+    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
+    mut GpuBuffer<GpuPhysicsEvent> events,
+    mut GpuRWRawBuffer prepCounters
 ){
     const u32 tid = GpuIndex();
     const VectorSingle grav = VectorSingle(gravityX, gravityY, gravityZ, 0.0f);
@@ -230,7 +230,7 @@ void EnvApplyFluidBuoyancyKernel(
                 0u
             );
     }
-    NwbPhysicsSubsysCommitResidentForceTorque(bodySims, bodyStates, prepCounters, events, maxEvents, tid, sim, st, bFlags, addForce, addTorque);
+    NwbPhysicsSubsysCommitResidentForceTorque(maxEvents, tid, addForce, addTorque, bodySims, bodyStates, prepCounters, events, sim, st, bFlags);
 }
 
 [gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]

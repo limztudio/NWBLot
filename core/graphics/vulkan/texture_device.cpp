@@ -47,7 +47,7 @@ Expected<TextureHandle> Device::createTexture(const TextureDesc& d){
     imageInfo.queueFamilyIndexCount = sharingInfo.familyIndexCount;
     imageInfo.pQueueFamilyIndices = sharingInfo.data();
 
-    TextureHandle texture(NewArenaObject<Texture>(m_context.objectArena, m_context, m_allocator, d, imageInfo, false), TextureHandle::deleter_type(&m_context.objectArena), s_AdoptRef);
+    TextureHandle texture(NewArenaObject<Texture>(m_context.objectArena, m_context, d, imageInfo, false, m_allocator), TextureHandle::deleter_type(&m_context.objectArena), s_AdoptRef);
     if(!texture)
         return MakeUnexpected(Failure{});
     texture->m_formatLayout = metadata->formatLayout;
@@ -235,7 +235,7 @@ Expected<TextureHandle> Device::createHandleForNativeTexture(const ObjectType ob
         return MakeUnexpected(Failure{});
     }
 
-    TextureHandle texture(NewArenaObject<Texture>(m_context.objectArena, m_context, m_allocator, desc, imageInfo, nativeProvenance.initialStateKnown), TextureHandle::deleter_type(&m_context.objectArena), s_AdoptRef);
+    TextureHandle texture(NewArenaObject<Texture>(m_context.objectArena, m_context, desc, imageInfo, nativeProvenance.initialStateKnown, m_allocator), TextureHandle::deleter_type(&m_context.objectArena), s_AdoptRef);
     if(!texture)
         return MakeUnexpected(Failure{});
     texture->m_formatLayout = metadata->formatLayout;

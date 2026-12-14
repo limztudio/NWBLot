@@ -108,6 +108,7 @@ struct CompileOptions{
     IIncludeResolver* includeResolver = nullptr;
     MStringView customNamespace;
     Span<const MString> macroDefinitions;
+    Span<const MString> shaderVariantDefines;
     Span<const MString> cppHeaders;
     Span<const MString> cppIncludeDirectories;
     Span<const MString> cppDefines;

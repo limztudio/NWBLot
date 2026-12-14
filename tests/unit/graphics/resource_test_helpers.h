@@ -104,11 +104,13 @@ public:
         (*cmd)->close();
         return active == accepted && (*cmd)->commandRecordingFailed() == !accepted;
     };
-    return verifyPass({ .loadAction = Core::RenderPassLoadAction::Discard }, false)
+    return
+        verifyPass({ .loadAction = Core::RenderPassLoadAction::Discard }, false)
         && verifyPass({ .storeAction = Core::RenderPassStoreAction::Discard }, false)
         && verifyPass({ .loadAction = Core::RenderPassLoadAction::Clear }, false)
         && verifyPass({}, true)
-        && verifyPass({ .storeAction = Core::RenderPassStoreAction::None }, true);
+        && verifyPass({ .storeAction = Core::RenderPassStoreAction::None }, true)
+    ;
 }
 
 [[nodiscard]] inline b8 VerifyHostSignalDelaysGpuSubmissionUntilSignaledAndReusesSlot(){
@@ -136,7 +138,7 @@ public:
 
     (*cmd)->open();
     (*cmd)->clearBufferUInt(**gpuBuf, 0xCAFEBABEu);
-    (*cmd)->copyBuffer(**readbackBuf, 0u, **gpuBuf, 0u, sizeof(u32));
+    (*cmd)->copyBuffer(**readbackBuf, **gpuBuf, 0u, 0u, sizeof(u32));
     (*cmd)->close();
 
     Core::CommandList* const rawCmd = cmd->get();
@@ -392,8 +394,8 @@ public:
         return false;
 
     (*cmd)->open();
-    (*cmd)->copyBuffer(**gpuBuf, 0u, **stagingBuf, 0u, 64u);
-    (*cmd)->copyBuffer(**readbackBuf, 0u, **gpuBuf, 0u, 64u);
+    (*cmd)->copyBuffer(**gpuBuf, **stagingBuf, 0u, 0u, 64u);
+    (*cmd)->copyBuffer(**readbackBuf, **gpuBuf, 0u, 0u, 64u);
     (*cmd)->close();
 
     Core::CommandList* const rawCmd = cmd->get();

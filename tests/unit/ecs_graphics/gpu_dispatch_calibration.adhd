@@ -31,17 +31,17 @@ void DispatchCalibrationKernel(mut GpuSpan<u32> data, in u32 rounds){
 
 
 b8 RunCalibrationGpu(
+    in u32 count,
+    in u32 rounds,
+    in b8 graph,
+    in b8 staged,
+    in b8 automatic,
     mut GraphicsRuntime graphics,
     mut GpuKernelPipelineCache cache,
     mut CommandList cmd,
     mut GpuGraphComputeScope scope,
     mut GpuOwnedDualBuffer<u32> resident,
     mut Vector<u32> host,
-    in u32 count,
-    in u32 rounds,
-    in b8 graph,
-    in b8 staged,
-    in b8 automatic,
     mut b8 ranCpu
 ){
     if(graph){
@@ -140,7 +140,7 @@ void MeasureDispatch(
             else{
                 b8 ranCpu = false;
                 const Timer start = TimerNow();
-                const b8 ok = RunCalibrationGpu(graphics, cache, cmd, scope, resident, host, count, rounds, graph, staged, false, ranCpu);
+                const b8 ok = RunCalibrationGpu(count, rounds, graph, staged, false, graphics, cache, cmd, scope, resident, host, ranCpu);
                 gpuTime = DurationInNS<u64>(TimerNow(), start);
                 ASSERT_TRUE(ok);
             }
@@ -236,12 +236,12 @@ void VerifyDispatchMode(
         GpuGraphComputeScope scope(graphics, cache, "test.profile");
         b8 ranCpu = false;
         if(!staged){
-            ASSERT_TRUE(RunCalibrationGpu(graphics, cache, cmd, scope, resident, host, count, 1u, graph, false, false, ranCpu));
+            ASSERT_TRUE(RunCalibrationGpu(count, 1u, graph, false, false, graphics, cache, cmd, scope, resident, host, ranCpu));
             ASSERT_TRUE(resident.syncFromGpu());
             GpuRunCpu(DispatchCalibrationKernel, count, expected, 1u);
         }
         GpuRunCpu(DispatchCalibrationKernel, count, expected, 1u);
-        ASSERT_TRUE(RunCalibrationGpu(graphics, cache, cmd, scope, resident, host, count, 1u, graph, staged, true, ranCpu));
+        ASSERT_TRUE(RunCalibrationGpu(count, 1u, graph, staged, true, graphics, cache, cmd, scope, resident, host, ranCpu));
         if(ranCpu){
             ASSERT_FALSE(reachedGpu);
             observedCutoff = count;

@@ -42,7 +42,7 @@ struct BarrierGraphTask{
         return payload.commands;
     }
 
-    [[nodiscard]] static b8 Record([[maybe_unused]] const Payload& payload, [[maybe_unused]] CommandList& commandList, [[maybe_unused]] const GpuTaskRecordContext& context)noexcept{
+    [[nodiscard]] static b8 Record([[maybe_unused]] const Payload& payload, [[maybe_unused]] const GpuTaskRecordContext& context, [[maybe_unused]] CommandList& commandList)noexcept{
         return true;
     }
 };
@@ -57,7 +57,7 @@ struct HookedBarrierGraphTask{
         return payload.commands;
     }
 
-    [[nodiscard]] static b8 Record(const Payload& payload, CommandList& commandList, const GpuTaskRecordContext& context){
+    [[nodiscard]] static b8 Record(const Payload& payload, const GpuTaskRecordContext& context, CommandList& commandList){
         if(payload.hooks.record)
             return payload.hooks.record(commandList, context);
         return true;

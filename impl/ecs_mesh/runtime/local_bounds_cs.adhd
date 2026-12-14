@@ -15,9 +15,9 @@ class RuntimeMeshLocalBoundsPipeline{
     [numthreads(s_RuntimeMeshBoundsGroupSizeX)]
     public void compute(
         in GpuBuffer<NwbRuntimeMeshBounds> meshletLocalBounds,
-        out GpuBuffer<NwbRuntimeMeshBounds> outLocalBounds,
         in u32 meshletCount,
-        in u32 modeFlags
+        in u32 modeFlags,
+        out GpuBuffer<NwbRuntimeMeshBounds> outLocalBounds
     ){
         const u32x3u groupThreadID = GpuLocalIndex3();
         [groupshared] Array<f32x3u, s_RuntimeMeshBoundsGroupSizeX> s_LocalBoundsMin;

@@ -177,7 +177,7 @@ b8 PhysicsGpuDispatcherState::executeResidentFreeBodiesStep(
     const b8 wantSyncBodyOut = (bodyOutReadbackMode == PhysicsResidentBodyOutReadbackMode::SyncImmediate);
     const b8 wantAsyncBodyOut = (bodyOutReadbackMode == PhysicsResidentBodyOutReadbackMode::AsyncRing) && (awakeCount > 0u);
     if(wantSyncBodyOut){
-        if(!this.ensureReadbackHandle<GpuPhysicsBodyOut>(device, Name("physics/gpu/body_outputs_rb"), awakeCount, this.m_bodyOutReadback)){
+        if(!this.ensureReadbackHandle<GpuPhysicsBodyOut>(Name("physics/gpu/body_outputs_rb"), awakeCount, device, this.m_bodyOutReadback)){
             this.m_pendingResidentKinematicPatches.clear();
             return false;
         }
@@ -192,7 +192,7 @@ b8 PhysicsGpuDispatcherState::executeResidentFreeBodiesStep(
     }
     b8 hasPrevPoseSlot = false;
     if(awakeCount > 0u)
-        hasPrevPoseSlot = this.ensureTypedBuffer<f32x4>(graphics, device, heap, Name("physics/gpu/res_prev_pose"), awakeCount * 2u, false, this.m_resPrevPoseSlot);
+        hasPrevPoseSlot = this.ensureTypedBuffer<f32x4>(Name("physics/gpu/res_prev_pose"), awakeCount * 2u, false, graphics, device, heap, this.m_resPrevPoseSlot);
     GpuBuffer<f32x4> prevPoseHandle;
     if(hasPrevPoseSlot && this.m_resPrevPoseSlot.hasValidUav())
         prevPoseHandle = this.m_resPrevPoseSlot.handle();
@@ -204,7 +204,7 @@ b8 PhysicsGpuDispatcherState::executeResidentFreeBodiesStep(
         const u32 patchCount = cast<u32>(this.m_pendingResidentKinematicPatches.size());
         if(
             this.ensurePipeline(GpuShaderId(ResidentPatchKinematicVelocitiesKernel), s_PhysicsShaderDefaultVariant)
-            && this.ensureTypedBuffer<GpuPhysicsKinematicVelocityPatch>(graphics, device, heap, Name("physics/gpu/res_kinematic_patches"), patchCount, false, this.m_resKinematicPatchSlot)
+            && this.ensureTypedBuffer<GpuPhysicsKinematicVelocityPatch>(Name("physics/gpu/res_kinematic_patches"), patchCount, false, graphics, device, heap, this.m_resKinematicPatchSlot)
             && this.m_resKinematicPatchSlot.hasValidUav()
         ){
             kinPatchSpan = Span<GpuPhysicsKinematicVelocityPatch>(this.m_pendingResidentKinematicPatches.data(), this.m_pendingResidentKinematicPatches.size());
@@ -374,11 +374,11 @@ b8 PhysicsGpuDispatcherState::stepGpuResidentBodies(
         this.m_resPrevPoseValid = false;
         this.m_pendingResidentKinematicPatches.clear();
         this.m_resJointSetupValid = false;
-        if(!this.ensureTypedBuffer<GpuPhysicsBodySim>(graphics, device, heap, Name("physics/gpu/solver_body_sims"), awakeCount, false, this.m_solverBodySimSlot))
+        if(!this.ensureTypedBuffer<GpuPhysicsBodySim>(Name("physics/gpu/solver_body_sims"), awakeCount, false, graphics, device, heap, this.m_solverBodySimSlot))
             return false;
-        if(!this.ensureTypedBuffer<GpuPhysicsBodyState>(graphics, device, heap, Name("physics/gpu/body_states"), awakeCount, false, this.m_bodyStateSlot))
+        if(!this.ensureTypedBuffer<GpuPhysicsBodyState>(Name("physics/gpu/body_states"), awakeCount, false, graphics, device, heap, this.m_bodyStateSlot))
             return false;
-        if(!this.ensureTypedBuffer<GpuPhysicsBodyOut>(graphics, device, heap, Name("physics/gpu/body_outputs"), awakeCount, false, this.m_bodyOutSlot))
+        if(!this.ensureTypedBuffer<GpuPhysicsBodyOut>(Name("physics/gpu/body_outputs"), awakeCount, false, graphics, device, heap, this.m_bodyOutSlot))
             return false;
 
         in SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
@@ -429,15 +429,15 @@ b8 PhysicsGpuDispatcherState::stepGpuResidentBodies(
     }
 
     const u32 maxEvents = Max(1024u, this.m_resMaxEventsMin);
-    if(!this.ensureAtomicBuffer<GpuPhysicsPrepCounters>(graphics, device, heap, Name("physics/gpu/res_prep_counters"), 1u, this.m_resPrepCountersSlot))
+    if(!this.ensureAtomicBuffer<GpuPhysicsPrepCounters>(Name("physics/gpu/res_prep_counters"), 1u, graphics, device, heap, this.m_resPrepCountersSlot))
         return false;
-    if(!this.ensureTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/res_color_meta"), s_GpuResColorMetaUintCount, false, this.m_resColorMetaSlot))
+    if(!this.ensureTypedBuffer<u32>(Name("physics/gpu/res_color_meta"), s_GpuResColorMetaUintCount, false, graphics, device, heap, this.m_resColorMetaSlot))
         return false;
-    if(!this.ensureTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/res_color_indirect"), s_GpuResIndirectUintCount, true, this.m_resColorIndirectSlot))
+    if(!this.ensureTypedBuffer<u32>(Name("physics/gpu/res_color_indirect"), s_GpuResIndirectUintCount, true, graphics, device, heap, this.m_resColorIndirectSlot))
         return false;
-    if(!this.ensureAtomicBuffer<GpuPhysicsBodyMaskWake>(graphics, device, heap, Name("physics/gpu/res_body_mask_wake"), awakeCount, this.m_resBodyMaskWakeSlot))
+    if(!this.ensureAtomicBuffer<GpuPhysicsBodyMaskWake>(Name("physics/gpu/res_body_mask_wake"), awakeCount, graphics, device, heap, this.m_resBodyMaskWakeSlot))
         return false;
-    if(!this.ensureTypedBuffer<GpuPhysicsEvent>(graphics, device, heap, Name("physics/gpu/res_events"), maxEvents, false, this.m_resEventRingSlot))
+    if(!this.ensureTypedBuffer<GpuPhysicsEvent>(Name("physics/gpu/res_events"), maxEvents, false, graphics, device, heap, this.m_resEventRingSlot))
         return false;
     this.m_resMaxEvents = maxEvents;
 
@@ -589,62 +589,62 @@ b8 PhysicsGpuDispatcherState::stepGpuResidentBodies(
 
         const b8 prevBodyUav = this.m_bodyPoseSlot.hasValidUav();
         const u32 prevBodyCap = this.m_bodyPoseSlot.capacity;
-        if(!this.ensureTypedBuffer<GpuPhysicsBodyPose>(graphics, device, heap, Name("physics/gpu/body_poses"), totalBodyCount, false, this.m_bodyPoseSlot))
+        if(!this.ensureTypedBuffer<GpuPhysicsBodyPose>(Name("physics/gpu/body_poses"), totalBodyCount, false, graphics, device, heap, this.m_bodyPoseSlot))
             return false;
         if(!prevBodyUav || this.m_bodyPoseSlot.capacity != prevBodyCap){
             this.m_staticBodyGpuValid = false;
             this.m_sleepingBodyGpuValid = false;
         }
-        if(!this.ensureAtomicBuffer<GpuPhysicsBroadphaseCounters>(graphics, device, heap, Name("physics/gpu/counters"), 1u, this.m_counterSlot))
+        if(!this.ensureAtomicBuffer<GpuPhysicsBroadphaseCounters>(Name("physics/gpu/counters"), 1u, graphics, device, heap, this.m_counterSlot))
             return false;
-        if(!this.ensureTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/indirect_args"), s_GpuBpIndirectUintCount, true, this.m_indirectArgsSlot))
+        if(!this.ensureTypedBuffer<u32>(Name("physics/gpu/indirect_args"), s_GpuBpIndirectUintCount, true, graphics, device, heap, this.m_indirectArgsSlot))
             return false;
         const b8 prevShapeUav = this.m_shapeSlot.hasValidUav();
         const u32 prevShapeCap = this.m_shapeSlot.capacity;
-        if(!this.ensureTypedBuffer<GpuPhysicsShapeProxy>(graphics, device, heap, Name("physics/gpu/shapes"), totalShapeCount, false, this.m_shapeSlot))
+        if(!this.ensureTypedBuffer<GpuPhysicsShapeProxy>(Name("physics/gpu/shapes"), totalShapeCount, false, graphics, device, heap, this.m_shapeSlot))
             return false;
         if(!prevShapeUav || this.m_shapeSlot.capacity != prevShapeCap){
             this.m_staticShapeGpuValid = false;
             this.m_sleepingShapeGpuValid = false;
         }
-        if(!this.ensureTypedBuffer<GpuPhysicsShapeAabb>(graphics, device, heap, Name("physics/gpu/shape_aabbs"), totalShapeCount, false, this.m_shapeAabbSlot))
+        if(!this.ensureTypedBuffer<GpuPhysicsShapeAabb>(Name("physics/gpu/shape_aabbs"), totalShapeCount, false, graphics, device, heap, this.m_shapeAabbSlot))
             return false;
-        if(!this.ensureTypedBuffer<GpuPhysicsShapeMaterial>(graphics, device, heap, Name("physics/gpu/shape_mats"), cast<u32>(shapeVecSize), false, this.m_shapeMatSlot))
+        if(!this.ensureTypedBuffer<GpuPhysicsShapeMaterial>(Name("physics/gpu/shape_mats"), cast<u32>(shapeVecSize), false, graphics, device, heap, this.m_shapeMatSlot))
             return false;
-        if(!this.ensureTypedBuffer<GpuPhysicsBroadphasePair>(graphics, device, heap, Name("physics/gpu/pairs"), maxPairs, false, this.m_pairSlot))
+        if(!this.ensureTypedBuffer<GpuPhysicsBroadphasePair>(Name("physics/gpu/pairs"), maxPairs, false, graphics, device, heap, this.m_pairSlot))
             return false;
-        if(!this.ensureTypedBuffer<GpuPhysicsBroadphasePair>(graphics, device, heap, Name("physics/gpu/surface_pairs"), maxPairs, false, this.m_surfacePairSlot))
+        if(!this.ensureTypedBuffer<GpuPhysicsBroadphasePair>(Name("physics/gpu/surface_pairs"), maxPairs, false, graphics, device, heap, this.m_surfacePairSlot))
             return false;
-        if(!this.ensureTypedBuffer<GpuPhysicsNarrowphaseManifold>(graphics, device, heap, Name("physics/gpu/manifolds"), maxPairs, false, this.m_manifoldSlot))
+        if(!this.ensureTypedBuffer<GpuPhysicsNarrowphaseManifold>(Name("physics/gpu/manifolds"), maxPairs, false, graphics, device, heap, this.m_manifoldSlot))
             return false;
         if(useLbvhBroadphase){
             lbvhPaddedCount = totalShapeCount;
             if(!useLbvhRadix)
                 lbvhPaddedCount = ComputeNextPow2AtLeast2(totalShapeCount);
-            if(!this.ensureTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/lbvh_morton"), lbvhPaddedCount * 2u, false, this.m_lbvhMortonSlot))
+            if(!this.ensureTypedBuffer<u32>(Name("physics/gpu/lbvh_morton"), lbvhPaddedCount * 2u, false, graphics, device, heap, this.m_lbvhMortonSlot))
                 return false;
-            if(!this.ensureTypedBuffer<GpuPhysicsLbvhNode>(graphics, device, heap, Name("physics/gpu/lbvh_nodes"), totalShapeCount * 2u - 1u, false, this.m_lbvhNodeSlot))
+            if(!this.ensureTypedBuffer<GpuPhysicsLbvhNode>(Name("physics/gpu/lbvh_nodes"), totalShapeCount * 2u - 1u, false, graphics, device, heap, this.m_lbvhNodeSlot))
                 return false;
-            if(!this.ensureTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/lbvh_meta"), (totalShapeCount * 2u - 1u) * 2u, false, this.m_lbvhMetaSlot))
+            if(!this.ensureTypedBuffer<u32>(Name("physics/gpu/lbvh_meta"), (totalShapeCount * 2u - 1u) * 2u, false, graphics, device, heap, this.m_lbvhMetaSlot))
                 return false;
             if(useLbvhRadix){
                 const u32 numBlocks = (totalShapeCount + s_GpuLbvhRadixBlockSize - 1u) / s_GpuLbvhRadixBlockSize;
-                if(!this.ensureTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/lbvh_morton_temp"), totalShapeCount * 2u, false, this.m_lbvhMortonTempSlot))
+                if(!this.ensureTypedBuffer<u32>(Name("physics/gpu/lbvh_morton_temp"), totalShapeCount * 2u, false, graphics, device, heap, this.m_lbvhMortonTempSlot))
                     return false;
-                if(!this.ensureTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/lbvh_radix_hist"), (numBlocks + 1u) * 256u, false, this.m_lbvhRadixHistSlot))
+                if(!this.ensureTypedBuffer<u32>(Name("physics/gpu/lbvh_radix_hist"), (numBlocks + 1u) * 256u, false, graphics, device, heap, this.m_lbvhRadixHistSlot))
                     return false;
             }
         }
         else if(totalShapeCount > 64u){
-            if(!this.ensureTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/grid"), gridTableSize * s_GpuGridBucketStride, false, this.m_gridSlot))
+            if(!this.ensureTypedBuffer<u32>(Name("physics/gpu/grid"), gridTableSize * s_GpuGridBucketStride, false, graphics, device, heap, this.m_gridSlot))
                 return false;
-            if(!this.ensureTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/large_list"), totalShapeCount * 2u + 2u, false, this.m_largeListSlot))
+            if(!this.ensureTypedBuffer<u32>(Name("physics/gpu/large_list"), totalShapeCount * 2u + 2u, false, graphics, device, heap, this.m_largeListSlot))
                 return false;
         }
         if(!this.m_nonCollideHashScratch.empty()){
             const b8 prevNcUav = this.m_nonCollideHashSlot.hasValidUav();
             const u32 prevNcCap = this.m_nonCollideHashSlot.capacity;
-            if(!this.ensureTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/non_collide_hash"), cast<u32>(this.m_nonCollideHashScratch.size()), false, this.m_nonCollideHashSlot))
+            if(!this.ensureTypedBuffer<u32>(Name("physics/gpu/non_collide_hash"), cast<u32>(this.m_nonCollideHashScratch.size()), false, graphics, device, heap, this.m_nonCollideHashSlot))
                 return false;
             if(!prevNcUav || this.m_nonCollideHashSlot.capacity != prevNcCap)
                 this.m_nonCollideGpuValid = false;
@@ -656,30 +656,30 @@ b8 PhysicsGpuDispatcherState::stepGpuResidentBodies(
         const u32 prevWarmCap = this.m_warmCachePrevSlot.capacity;
         const b8 nextWarmUav = this.m_warmCacheNextSlot.hasValidUav();
         const u32 nextWarmCap = this.m_warmCacheNextSlot.capacity;
-        if(!this.ensureAtomicBuffer<GpuPhysicsWarmCacheEntry>(graphics, device, heap, Name("physics/gpu/warm_cache_a"), warmCap, this.m_warmCachePrevSlot))
+        if(!this.ensureAtomicBuffer<GpuPhysicsWarmCacheEntry>(Name("physics/gpu/warm_cache_a"), warmCap, graphics, device, heap, this.m_warmCachePrevSlot))
             return false;
-        if(!this.ensureAtomicBuffer<GpuPhysicsWarmCacheEntry>(graphics, device, heap, Name("physics/gpu/warm_cache_b"), warmCap, this.m_warmCacheNextSlot))
+        if(!this.ensureAtomicBuffer<GpuPhysicsWarmCacheEntry>(Name("physics/gpu/warm_cache_b"), warmCap, graphics, device, heap, this.m_warmCacheNextSlot))
             return false;
         if(!prevWarmUav || this.m_warmCachePrevSlot.capacity != prevWarmCap || !nextWarmUav || this.m_warmCacheNextSlot.capacity != nextWarmCap){
             this.m_resWarmGen = 0u;
             this.m_resWarmPrevGen = 0u;
             this.m_resWarmClearPending = 2u;
         }
-        if(!this.ensureTypedBuffer<GpuPhysicsContactConstraint>(graphics, device, heap, Name("physics/gpu/res_raw_constraints"), maxPairs, false, this.m_resRawConstraintSlot))
+        if(!this.ensureTypedBuffer<GpuPhysicsContactConstraint>(Name("physics/gpu/res_raw_constraints"), maxPairs, false, graphics, device, heap, this.m_resRawConstraintSlot))
             return false;
-        if(!this.ensureTypedBuffer<GpuPhysicsContactConstraint>(graphics, device, heap, Name("physics/gpu/constraints"), maxPairs, false, this.m_constraintSlot))
+        if(!this.ensureTypedBuffer<GpuPhysicsContactConstraint>(Name("physics/gpu/constraints"), maxPairs, false, graphics, device, heap, this.m_constraintSlot))
             return false;
-        if(!this.ensureTypedBuffer<f32x4>(graphics, device, heap, Name("physics/gpu/res_raw_contact_aux"), maxPairs * s_GpuContactAuxStrideFloat4, false, this.m_resRawContactAuxSlot))
+        if(!this.ensureTypedBuffer<f32x4>(Name("physics/gpu/res_raw_contact_aux"), maxPairs * s_GpuContactAuxStrideFloat4, false, graphics, device, heap, this.m_resRawContactAuxSlot))
             return false;
-        if(!this.ensureTypedBuffer<f32x4>(graphics, device, heap, Name("physics/gpu/contact_rolling_mass"), maxPairs * s_GpuContactAuxStrideFloat4, false, this.m_rollingMassSlot))
+        if(!this.ensureTypedBuffer<f32x4>(Name("physics/gpu/contact_rolling_mass"), maxPairs * s_GpuContactAuxStrideFloat4, false, graphics, device, heap, this.m_rollingMassSlot))
             return false;
-        if(!this.ensureTypedBuffer<GpuPhysicsContactMetaFeat>(graphics, device, heap, Name("physics/gpu/res_raw_meta_feat"), maxPairs, false, this.m_resRawMetaFeatSlot))
+        if(!this.ensureTypedBuffer<GpuPhysicsContactMetaFeat>(Name("physics/gpu/res_raw_meta_feat"), maxPairs, false, graphics, device, heap, this.m_resRawMetaFeatSlot))
             return false;
-        if(!this.ensureTypedBuffer<GpuPhysicsContactMetaFeat>(graphics, device, heap, Name("physics/gpu/res_sorted_meta_feat"), maxPairs, false, this.m_resSortedMetaFeatSlot))
+        if(!this.ensureTypedBuffer<GpuPhysicsContactMetaFeat>(Name("physics/gpu/res_sorted_meta_feat"), maxPairs, false, graphics, device, heap, this.m_resSortedMetaFeatSlot))
             return false;
-        if(!this.ensureTypedBuffer<f32x4>(graphics, device, heap, Name("physics/gpu/contact_total_impulses"), maxPairs, false, this.m_contactTotalImpulseSlot))
+        if(!this.ensureTypedBuffer<f32x4>(Name("physics/gpu/contact_total_impulses"), maxPairs, false, graphics, device, heap, this.m_contactTotalImpulseSlot))
             return false;
-        if(!this.ensureTypedBuffer<GpuPhysicsContactImpulseOut>(graphics, device, heap, Name("physics/gpu/contact_impulses"), maxPairs, false, this.m_contactImpulseOutSlot))
+        if(!this.ensureTypedBuffer<GpuPhysicsContactImpulseOut>(Name("physics/gpu/contact_impulses"), maxPairs, false, graphics, device, heap, this.m_contactImpulseOutSlot))
             return false;
 
         this.m_resTotalBodyCount = totalBodyCount;
@@ -742,14 +742,14 @@ b8 PhysicsGpuDispatcherState::stepGpuResidentBodies(
         if(!warmJoints){
             this.buildResidentJoints(world, dt, subStepCount, awakeCount);
             if(this.m_resJointCount > 0u){
-                if(!this.ensureTypedBuffer<GpuPhysicsJointConstraint>(graphics, device, heap, Name("physics/gpu/res_joint_constraints"), this.m_resJointCount, false, this.m_resJointConstraintSlot))
+                if(!this.ensureTypedBuffer<GpuPhysicsJointConstraint>(Name("physics/gpu/res_joint_constraints"), this.m_resJointCount, false, graphics, device, heap, this.m_resJointConstraintSlot))
                     return false;
-                if(!this.ensureTypedBuffer<GpuPhysicsJointRefreshMeta>(graphics, device, heap, Name("physics/gpu/res_joint_refresh_meta"), this.m_resJointCount, false, this.m_resJointRefreshMetaSlot))
+                if(!this.ensureTypedBuffer<GpuPhysicsJointRefreshMeta>(Name("physics/gpu/res_joint_refresh_meta"), this.m_resJointCount, false, graphics, device, heap, this.m_resJointRefreshMetaSlot))
                     return false;
-                if(!this.ensureTypedBuffer<GpuPhysicsJointImpulseOut>(graphics, device, heap, Name("physics/gpu/res_joint_impulses"), this.m_resJointCount, false, this.m_resJointImpulseOutSlot))
+                if(!this.ensureTypedBuffer<GpuPhysicsJointImpulseOut>(Name("physics/gpu/res_joint_impulses"), this.m_resJointCount, false, graphics, device, heap, this.m_resJointImpulseOutSlot))
                     return false;
                 if(this.m_resJointHasAux){
-                    if(!this.ensureRawBuffer<GpuRWRawBuffer>(graphics, device, heap, Name("physics/gpu/res_joint_aux"), Max(cast<u32>(this.m_resJointAuxScratch.size()), 64u), true, this.m_resJointAuxSlot))
+                    if(!this.ensureRawBuffer<GpuRWRawBuffer>(Name("physics/gpu/res_joint_aux"), Max(cast<u32>(this.m_resJointAuxScratch.size()), 64u), true, graphics, device, heap, this.m_resJointAuxSlot))
                         return false;
                     jointAuxSpan = Span<u8>(this.m_resJointAuxScratch.data(), this.m_resJointAuxScratch.size());
                 }
@@ -806,12 +806,12 @@ b8 PhysicsGpuDispatcherState::stepGpuResidentBodies(
     const b8 wantSyncBodyOut = (bodyOutReadbackMode == PhysicsResidentBodyOutReadbackMode::SyncImmediate);
     const b8 wantAsyncBodyOut = (bodyOutReadbackMode == PhysicsResidentBodyOutReadbackMode::AsyncRing) && (awakeCount > 0u);
     if(wantSyncBodyOut){
-        if(!this.ensureReadbackHandle<GpuPhysicsBodyOut>(device, Name("physics/gpu/body_outputs_rb"), awakeCount, this.m_bodyOutReadback))
+        if(!this.ensureReadbackHandle<GpuPhysicsBodyOut>(Name("physics/gpu/body_outputs_rb"), awakeCount, device, this.m_bodyOutReadback))
             return false;
     }
     b8 hasPrevPoseSlot = false;
     if(awakeCount > 0u)
-        hasPrevPoseSlot = this.ensureTypedBuffer<f32x4>(graphics, device, heap, Name("physics/gpu/res_prev_pose"), awakeCount * 2u, false, this.m_resPrevPoseSlot);
+        hasPrevPoseSlot = this.ensureTypedBuffer<f32x4>(Name("physics/gpu/res_prev_pose"), awakeCount * 2u, false, graphics, device, heap, this.m_resPrevPoseSlot);
 
     Span<GpuPhysicsKinematicVelocityPatch> kinPatchSpan;
     BufferHandle kinPatchBuf;
@@ -820,7 +820,7 @@ b8 PhysicsGpuDispatcherState::stepGpuResidentBodies(
         const u32 patchCount = cast<u32>(this.m_pendingResidentKinematicPatches.size());
         if(
             this.ensurePipeline(GpuShaderId(ResidentPatchKinematicVelocitiesKernel), s_PhysicsShaderDefaultVariant)
-            && this.ensureTypedBuffer<GpuPhysicsKinematicVelocityPatch>(graphics, device, heap, Name("physics/gpu/res_kinematic_patches"), patchCount, false, this.m_resKinematicPatchSlot)
+            && this.ensureTypedBuffer<GpuPhysicsKinematicVelocityPatch>(Name("physics/gpu/res_kinematic_patches"), patchCount, false, graphics, device, heap, this.m_resKinematicPatchSlot)
             && this.m_resKinematicPatchSlot.hasValidUav()
         ){
             kinPatchSpan = Span<GpuPhysicsKinematicVelocityPatch>(this.m_pendingResidentKinematicPatches.data(), this.m_pendingResidentKinematicPatches.size());
@@ -1409,11 +1409,11 @@ b8 PhysicsGpuDispatcherState::findOrImportPhysicsGraphBuffer(
 }
 
 b8 PhysicsGpuDispatcherState::ensureResidentBodyBuffers(
+    in u32 awakeCount,
     mut PhysicsWorld world,
     mut GraphicsRuntime graphics,
     mut Device device,
     mut GpuDescriptorHeap heap,
-    in u32 awakeCount,
     mut b8 outNeedUploadInit
 ){
     outNeedUploadInit = false;
@@ -1425,11 +1425,11 @@ b8 PhysicsGpuDispatcherState::ensureResidentBodyBuffers(
     this.m_resPrevPoseValid = false;
     this.m_pendingResidentKinematicPatches.clear();
     this.m_resCollisionSetupValid = false;
-    if(!this.ensureTypedBuffer<GpuPhysicsBodySim>(graphics, device, heap, Name("physics/gpu/solver_body_sims"), awakeCount, false, this.m_solverBodySimSlot))
+    if(!this.ensureTypedBuffer<GpuPhysicsBodySim>(Name("physics/gpu/solver_body_sims"), awakeCount, false, graphics, device, heap, this.m_solverBodySimSlot))
         return false;
-    if(!this.ensureTypedBuffer<GpuPhysicsBodyState>(graphics, device, heap, Name("physics/gpu/body_states"), awakeCount, false, this.m_bodyStateSlot))
+    if(!this.ensureTypedBuffer<GpuPhysicsBodyState>(Name("physics/gpu/body_states"), awakeCount, false, graphics, device, heap, this.m_bodyStateSlot))
         return false;
-    if(!this.ensureTypedBuffer<GpuPhysicsBodyOut>(graphics, device, heap, Name("physics/gpu/body_outputs"), awakeCount, false, this.m_bodyOutSlot))
+    if(!this.ensureTypedBuffer<GpuPhysicsBodyOut>(Name("physics/gpu/body_outputs"), awakeCount, false, graphics, device, heap, this.m_bodyOutSlot))
         return false;
 
     in SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];

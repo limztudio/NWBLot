@@ -424,7 +424,7 @@ u64 HashGraphicsPipelineState(in GraphicsPipelineDesc desc, in FramebufferInfo f
     return CombinePipelineStateKeyWithFramebuffer(h, fbInfo);
 }
 
-b8 EnsurePushConstantBindingLayout(mut Device device, in u32 pushConstantBytes, in ShaderTypeMask visibility, mut BindingLayoutHandle outLayout){
+b8 EnsurePushConstantBindingLayout(in u32 pushConstantBytes, in ShaderTypeMask visibility, mut Device device, mut BindingLayoutHandle outLayout){
     if(outLayout.valid())
         return true;
 
@@ -802,7 +802,6 @@ String MakeGraphicsStageCacheVariantKey(
 }
 
 b8 LoadGraphicsPipelineShaders<PathResolverT>(
-    mut GraphicsRuntime graphics,
     in Name vertexShaderId,
     in Name hullShaderId,
     in Name domainShaderId,
@@ -814,8 +813,9 @@ b8 LoadGraphicsPipelineShaders<PathResolverT>(
     in StringView effectiveGeometryVariant,
     in StringView effectiveFragmentVariant,
     in AssetManager assetManager,
-    mut PathResolverT shaderPathResolver,
     in GpuGraphicsShaderLoadOptions loadOptions,
+    mut GraphicsRuntime graphics,
+    mut PathResolverT shaderPathResolver,
     mut ShaderHandle outVertexShader,
     mut ShaderHandle outHullShader,
     mut ShaderHandle outDomainShader,
@@ -827,27 +827,26 @@ b8 LoadGraphicsPipelineShaders<PathResolverT>(
     outDomainShader.reset();
     outGeometryShader.reset();
     outFragmentShader.reset();
-    if(!Load<VertexShader, PathResolverT>(vertexShaderId, effectiveVertexVariant, vertexShaderId, s_GpuKernelDispatcherOwnerName, graphics, assetManager, shaderPathResolver, Optional<Name>(), loadOptions.vertex, outVertexShader))
+    if(!Load<VertexShader, PathResolverT>(vertexShaderId, effectiveVertexVariant, vertexShaderId, s_GpuKernelDispatcherOwnerName, assetManager, Optional<Name>(), loadOptions.vertex, graphics, shaderPathResolver, outVertexShader))
         return false;
     if(hullShaderId != s_NameNone){
-        if(!Load<HullShader, PathResolverT>(hullShaderId, effectiveHullVariant, hullShaderId, s_GpuKernelDispatcherOwnerName, graphics, assetManager, shaderPathResolver, Optional<Name>(), loadOptions.hull, outHullShader))
+        if(!Load<HullShader, PathResolverT>(hullShaderId, effectiveHullVariant, hullShaderId, s_GpuKernelDispatcherOwnerName, assetManager, Optional<Name>(), loadOptions.hull, graphics, shaderPathResolver, outHullShader))
             return false;
     }
     if(domainShaderId != s_NameNone){
-        if(!Load<DomainShader, PathResolverT>(domainShaderId, effectiveDomainVariant, domainShaderId, s_GpuKernelDispatcherOwnerName, graphics, assetManager, shaderPathResolver, Optional<Name>(), loadOptions.domain, outDomainShader))
+        if(!Load<DomainShader, PathResolverT>(domainShaderId, effectiveDomainVariant, domainShaderId, s_GpuKernelDispatcherOwnerName, assetManager, Optional<Name>(), loadOptions.domain, graphics, shaderPathResolver, outDomainShader))
             return false;
     }
     if(geometryShaderId != s_NameNone){
-        if(!Load<GeometryShader, PathResolverT>(geometryShaderId, effectiveGeometryVariant, geometryShaderId, s_GpuKernelDispatcherOwnerName, graphics, assetManager, shaderPathResolver, Optional<Name>(), loadOptions.geometry, outGeometryShader))
+        if(!Load<GeometryShader, PathResolverT>(geometryShaderId, effectiveGeometryVariant, geometryShaderId, s_GpuKernelDispatcherOwnerName, assetManager, Optional<Name>(), loadOptions.geometry, graphics, shaderPathResolver, outGeometryShader))
             return false;
     }
     if(fragmentShaderId == s_NameNone)
         return true;
-    return Load<PixelShader, PathResolverT>(fragmentShaderId, effectiveFragmentVariant, fragmentShaderId, s_GpuKernelDispatcherOwnerName, graphics, assetManager, shaderPathResolver, Optional<Name>(), loadOptions.fragment, outFragmentShader);
+    return Load<PixelShader, PathResolverT>(fragmentShaderId, effectiveFragmentVariant, fragmentShaderId, s_GpuKernelDispatcherOwnerName, assetManager, Optional<Name>(), loadOptions.fragment, graphics, shaderPathResolver, outFragmentShader);
 }
 
 b8 LoadStagePairShaders<PrimaryShaderT : IShader, PathResolverT>(
-    mut GraphicsRuntime graphics,
     in Name amplificationShaderId,
     in Name primaryShaderId,
     in Name fragmentShaderId,
@@ -855,8 +854,9 @@ b8 LoadStagePairShaders<PrimaryShaderT : IShader, PathResolverT>(
     in StringView effectivePrimaryVariant,
     in StringView effectiveFragmentVariant,
     in AssetManager assetManager,
-    mut PathResolverT shaderPathResolver,
     in GpuMeshletShaderLoadOptions loadOptions,
+    mut GraphicsRuntime graphics,
+    mut PathResolverT shaderPathResolver,
     mut ShaderHandle outAmplificationShader,
     mut ShaderHandle outPrimaryShader,
     mut ShaderHandle outFragmentShader
@@ -865,14 +865,14 @@ b8 LoadStagePairShaders<PrimaryShaderT : IShader, PathResolverT>(
     outPrimaryShader.reset();
     outFragmentShader.reset();
     if(amplificationShaderId != s_NameNone){
-        if(!Load<AmplificationShader, PathResolverT>(amplificationShaderId, effectiveAmplificationVariant, amplificationShaderId, s_GpuKernelDispatcherOwnerName, graphics, assetManager, shaderPathResolver, Optional<Name>(), loadOptions.amplification, outAmplificationShader))
+        if(!Load<AmplificationShader, PathResolverT>(amplificationShaderId, effectiveAmplificationVariant, amplificationShaderId, s_GpuKernelDispatcherOwnerName, assetManager, Optional<Name>(), loadOptions.amplification, graphics, shaderPathResolver, outAmplificationShader))
             return false;
     }
-    if(!Load<PrimaryShaderT, PathResolverT>(primaryShaderId, effectivePrimaryVariant, primaryShaderId, s_GpuKernelDispatcherOwnerName, graphics, assetManager, shaderPathResolver, Optional<Name>(), loadOptions.mesh, outPrimaryShader))
+    if(!Load<PrimaryShaderT, PathResolverT>(primaryShaderId, effectivePrimaryVariant, primaryShaderId, s_GpuKernelDispatcherOwnerName, assetManager, Optional<Name>(), loadOptions.mesh, graphics, shaderPathResolver, outPrimaryShader))
         return false;
     if(fragmentShaderId == s_NameNone)
         return true;
-    return Load<PixelShader, PathResolverT>(fragmentShaderId, effectiveFragmentVariant, fragmentShaderId, s_GpuKernelDispatcherOwnerName, graphics, assetManager, shaderPathResolver, Optional<Name>(), loadOptions.fragment, outFragmentShader);
+    return Load<PixelShader, PathResolverT>(fragmentShaderId, effectiveFragmentVariant, fragmentShaderId, s_GpuKernelDispatcherOwnerName, assetManager, Optional<Name>(), loadOptions.fragment, graphics, shaderPathResolver, outFragmentShader);
 }
 
 

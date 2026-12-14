@@ -368,7 +368,7 @@ b8 RendererFramePipeline::prepareResources(in FramebufferPtr framebuffer){
     if(!this.m_materialSystem.prepareMaterialPassResources(deferredTargets.framebuffer, MaterialPipelinePass::Opaque, false, this.m_preparedCsgFrameState, preparedMeshViewOpt))
         return false;
 
-    if(this.m_preparedHasTransparentRenderers && !this.m_avboitSystem.prepareAvboitPassResources(this.m_preparedCsgFrameState, deferredTargets, preparedMeshViewOpt))
+    if(this.m_preparedHasTransparentRenderers && !this.m_avboitSystem.prepareAvboitPassResources(this.m_preparedCsgFrameState, preparedMeshViewOpt, deferredTargets))
         return false;
 
     const MaterialPassBufferSnapshot materialBuffers = this.m_materialSystem.materialPassBufferSnapshot();

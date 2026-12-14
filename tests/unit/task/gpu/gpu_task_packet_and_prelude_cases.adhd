@@ -81,12 +81,12 @@ class DiscardOnlyTaskPayload{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<GpuTaskId> AddThrowingResetTask(mut GpuTaskGraph graph, in GpuTaskDesc desc, mut u32 destructions, mut u32 discards){
+Expected<GpuTaskId> AddThrowingResetTask(in GpuTaskDesc desc, mut GpuTaskGraph graph, mut u32 destructions, mut u32 discards){
     return graph.addPayloadTaskFrom<GpuPacketThrowingResetTask>(desc,
         lambda[mut destructions, mut discards]() -> GpuPacketThrowingResetTask{ return GpuPacketThrowingResetTask(destructions, discards); });
 }
 
-Expected<GpuTaskId> AddBorrowedPayloadLifetimeTask(mut GpuTaskGraph graph, in GpuTaskDesc desc, mut b8 alive, mut u32 destructions, mut u32 discards, mut u32 lateUses, in b8 throwOnDiscard){
+Expected<GpuTaskId> AddBorrowedPayloadLifetimeTask(in GpuTaskDesc desc, in b8 throwOnDiscard, mut GpuTaskGraph graph, mut b8 alive, mut u32 destructions, mut u32 discards, mut u32 lateUses){
     return graph.addPayloadTaskFrom<GpuPacketBorrowedPayloadLifetimeTask>(desc,
         lambda[mut alive, mut destructions, mut discards, mut lateUses, in throwOnDiscard]() -> GpuPacketBorrowedPayloadLifetimeTask{
             return GpuPacketBorrowedPayloadLifetimeTask(alive, destructions, discards, lateUses, throwOnDiscard);
@@ -119,11 +119,11 @@ b8 RetireTwoBorrowedPayloadsCatchesDiscardFailure(
             GpuGraphPayloadLifetimeScope lifetime(transaction, graph, compiledGraph);
             GpuTaskDesc firstDesc;
             firstDesc.setIdentity(s_GpuCaseTaskGraphRetireThrowFirst).setMarkerLabel("Retire Throw First");
-            if(!AddBorrowedPayloadLifetimeTask(graph, firstDesc, alive, destructions, discards, lateUses, true).has_value())
+            if(!AddBorrowedPayloadLifetimeTask(firstDesc, true, graph, alive, destructions, discards, lateUses).has_value())
                 return;
             GpuTaskDesc secondDesc;
             secondDesc.setIdentity(s_GpuCaseTaskGraphRetireThrowSecond).setMarkerLabel("Retire Throw Second");
-            bothAdded = AddBorrowedPayloadLifetimeTask(graph, secondDesc, alive, destructions, discards, lateUses, false).has_value();
+            bothAdded = AddBorrowedPayloadLifetimeTask(secondDesc, false, graph, alive, destructions, discards, lateUses).has_value();
         });
     return caught && bothAdded;
 }
@@ -142,7 +142,7 @@ b8 UnwindBorrowedPayloadLifetimeCatchesOriginalFailure(
             GpuGraphPayloadLifetimeScope lifetime(transaction, graph, compiledGraph);
             GpuTaskDesc desc;
             desc.setIdentity(s_GpuCaseTaskGraphRetirementUnwind).setMarkerLabel("Retirement Unwind");
-            if(AddBorrowedPayloadLifetimeTask(graph, desc, alive, destructions, discards, lateUses, true).has_value())
+            if(AddBorrowedPayloadLifetimeTask(desc, true, graph, alive, destructions, discards, lateUses).has_value())
                 ThrowTestException<GpuPacketResetOriginalFailure>(GpuPacketResetOriginalFailure());
         });
 }
@@ -814,7 +814,7 @@ void VerifyGpuPacket_RejectsNonRecordableTasksDuringNativeCompilation(){
     GpuTaskDesc desc = GpuTaskDesc();
     desc.setIdentity(s_GpuCaseTaskGraphNonRecordable);
     desc.setMarkerLabel("Non-recordable Task");
-    const Expected<GpuTaskId> taskResult = AddDiscardOnlyTaskFromScratch(graph, desc, discardedCount);
+    const Expected<GpuTaskId> taskResult = AddDiscardOnlyTaskFromScratch(desc, graph, discardedCount);
     ASSERT_TRUE(taskResult.has_value());
     const GpuTaskId task = taskResult.value();
     ASSERT_TRUE(task.valid());
@@ -870,7 +870,7 @@ void VerifyGpuPacket_RegistersOnlyExactTypedPayloadLifecycleSignatures(){
     GpuTaskDesc desc = GpuTaskDesc();
     desc.setIdentity(s_GpuCaseTaskGraphMalformedLifecycleSignatures);
     desc.setMarkerLabel("Malformed Lifecycle Signatures");
-    const Expected<GpuTaskId> taskResult = AddMalformedLifecycleTask(graph, desc, recordCount, acceptedCount, discardedCount);
+    const Expected<GpuTaskId> taskResult = AddMalformedLifecycleTask(desc, graph, recordCount, acceptedCount, discardedCount);
     ASSERT_TRUE(taskResult.has_value());
     const GpuTaskId task = taskResult.value();
     ASSERT_TRUE(task.valid());
@@ -904,7 +904,7 @@ void VerifyGpuPacket_DiscardsTypedPayloadLifecycleOnlyOnceWhenGraphIsAbandoned()
         GpuTaskDesc desc = GpuTaskDesc();
         desc.setIdentity(s_GpuCaseTaskGraphLifecycleDiscarded);
         desc.setMarkerLabel("Discarded Lifecycle Task");
-        const Expected<GpuTaskId> taskResult = AddPacketLifecycleTask(graph, desc, acceptedCount, discardedCount);
+        const Expected<GpuTaskId> taskResult = AddPacketLifecycleTask(desc, graph, acceptedCount, discardedCount);
         ASSERT_TRUE(taskResult.has_value());
         const GpuTaskId task = taskResult.value();
         ASSERT_TRUE(task.valid());
@@ -922,7 +922,7 @@ void VerifyGpuPacket_DiscardsTypedPayloadLifecycleOnlyOnceWhenGraphIsAbandoned()
         GpuTaskDesc desc = GpuTaskDesc();
         desc.setIdentity(s_GpuCaseTaskGraphLifecycleUnresolved);
         desc.setMarkerLabel("Unresolved Lifecycle Task");
-        const Expected<GpuTaskId> taskResult = AddPacketLifecycleTask(graph, desc, acceptedCount, discardedCount);
+        const Expected<GpuTaskId> taskResult = AddPacketLifecycleTask(desc, graph, acceptedCount, discardedCount);
         ASSERT_TRUE(taskResult.has_value());
         const GpuTaskId task = taskResult.value();
         ASSERT_TRUE(task.valid());
@@ -941,7 +941,7 @@ void VerifyGpuPacket_ResetRetiresPayloadsAndPublishesReusableStateWhenDiscardObs
     GpuTaskDesc desc = GpuTaskDesc();
     desc.setIdentity(s_GpuCaseTaskGraphResetThrowingObserver);
     desc.setMarkerLabel("Throwing Reset Observer");
-    const Expected<GpuTaskId> task = AddThrowingResetTask(graph, desc, destructionCount, discardCount);
+    const Expected<GpuTaskId> task = AddThrowingResetTask(desc, graph, destructionCount, discardCount);
     ASSERT_TRUE(task.has_value());
     EXPECT_TRUE(ResetThrowsDiscardFailure(graph));
     EXPECT_EQ(discardCount, 1u);
@@ -959,7 +959,7 @@ void VerifyGpuPacket_ResetDuringUnwindPreservesOriginalFailureWithoutCallingDisc
     GpuTaskDesc desc = GpuTaskDesc();
     desc.setIdentity(s_GpuCaseTaskGraphResetActiveUnwind);
     desc.setMarkerLabel("Reset During Active Unwind");
-    const Expected<GpuTaskId> task = AddThrowingResetTask(graph, desc, destructionCount, discardCount);
+    const Expected<GpuTaskId> task = AddThrowingResetTask(desc, graph, destructionCount, discardCount);
     ASSERT_TRUE(task.has_value());
     EXPECT_TRUE(UnwindWithScopeExitResetPreservesOriginalFailure(graph));
     EXPECT_EQ(discardCount, 0u);
@@ -993,7 +993,7 @@ void VerifyGpuPacket_RetiresOperationPayloadsBeforeBorrowedStateExpiresAndPreser
         GpuTaskDesc desc = GpuTaskDesc();
         desc.setIdentity(s_GpuCaseTaskGraphOperationPayload);
         desc.setMarkerLabel("Operation Payload");
-        const Expected<GpuTaskId> added = AddBorrowedPayloadLifetimeTask(graph, desc, ownerAlive, destructionCount, discardCount, lateUseCount, false);
+        const Expected<GpuTaskId> added = AddBorrowedPayloadLifetimeTask(desc, false, graph, ownerAlive, destructionCount, discardCount, lateUseCount);
         ASSERT_TRUE(added.has_value());
         task = added.value();
         const GpuTaskGraphDeclarationReadView declarations = GpuTaskGraphDeclarationReadView(graph);
@@ -1097,7 +1097,7 @@ void VerifyGpuPacket_OperationPayloadRetirementDuringUnwindPreservesOriginalFail
     EXPECT_GT(testArena.arena.memoryStats().reservedBytes, 0u);
 }
 
-Expected<GpuTaskId> AddDiscardOnlyTaskFromScratch(mut GpuTaskGraph graph, in GpuTaskDesc desc, mut u32 discardedCount){
+Expected<GpuTaskId> AddDiscardOnlyTaskFromScratch(in GpuTaskDesc desc, mut GpuTaskGraph graph, mut u32 discardedCount){
     DiscardOnlyTaskPayload payload(discardedCount);
     return graph.addPreparedPayloadTask(desc, payload);
 }

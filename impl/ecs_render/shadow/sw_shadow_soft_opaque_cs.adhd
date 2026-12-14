@@ -15,8 +15,8 @@ class SwShadowSoftOpaquePipeline{
     public void compute(
         in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
         in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-        mut GpuRWTexture2DArray<f32x4> outputStorage,
-        in NwbSwShadowSoftOpaqueParams params
+        in NwbSwShadowSoftOpaqueParams params,
+        mut GpuRWTexture2DArray<f32x4> outputStorage
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         NwbSwShadowSoftTraceConfig config;

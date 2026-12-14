@@ -124,7 +124,7 @@ b8 Builder::button(in StringView stableKey, in StringView text, in WidgetOptions
     return item.has_value() && this.m_context.takeActivation(item.value().state, item.value().enabled);
 }
 
-b8 Builder::checkbox(in StringView stableKey, in StringView text, mut b8 checked, in WidgetOptions options){
+b8 Builder::checkbox(in StringView stableKey, in StringView text, in WidgetOptions options, mut b8 checked){
     const auto item = this.addItem(stableKey, text, WidgetKind::Checkbox, options);
     if(!item.has_value())
         return false;
@@ -1311,11 +1311,11 @@ b8 Builder::paintItem(in BuilderItem item, in LayoutBox box){
 }
 
 b8 TryMeasureEllipsisCandidate(
-    mut TextService textService,
     in DisplayMetrics display,
     in StringView utf8,
     in usize prefixBytes,
     in ShapeRequest ellipsisReq,
+    mut TextService textService,
     mut String candidate,
     mut CachedMeasuredText outMeasured
 ){
@@ -1409,7 +1409,7 @@ Expected<CachedMeasuredText> Builder::resolveEllipsisLabel(in TextLayout layout,
 
         if(guess == 0u){
             CachedMeasuredText probe = best;
-            if(!TryMeasureEllipsisCandidate(this.m_text, display, utf8, this.m_ellipsisCutsScratch[1u], ellipsisReq, this.m_ellipsisCandidateScratch, probe))
+            if(!TryMeasureEllipsisCandidate(display, utf8, this.m_ellipsisCutsScratch[1u], ellipsisReq, this.m_text, this.m_ellipsisCandidateScratch, probe))
                 return MakeUnexpected(Failure());
             if(probe.bounds.width > maxWidth)
                 return best;
@@ -1418,14 +1418,14 @@ Expected<CachedMeasuredText> Builder::resolveEllipsisLabel(in TextLayout layout,
         }
         else{
             CachedMeasuredText guessMeasured = best;
-            if(!TryMeasureEllipsisCandidate(this.m_text, display, utf8, this.m_ellipsisCutsScratch[guess], ellipsisReq, this.m_ellipsisCandidateScratch, guessMeasured))
+            if(!TryMeasureEllipsisCandidate(display, utf8, this.m_ellipsisCutsScratch[guess], ellipsisReq, this.m_text, this.m_ellipsisCandidateScratch, guessMeasured))
                 return MakeUnexpected(Failure());
             if(guessMeasured.bounds.width <= maxWidth){
                 best = guessMeasured;
                 if(guess + 1u == cutCount)
                     return best;
                 CachedMeasuredText nextMeasured = best;
-                if(!TryMeasureEllipsisCandidate(this.m_text, display, utf8, this.m_ellipsisCutsScratch[guess + 1u], ellipsisReq, this.m_ellipsisCandidateScratch, nextMeasured))
+                if(!TryMeasureEllipsisCandidate(display, utf8, this.m_ellipsisCutsScratch[guess + 1u], ellipsisReq, this.m_text, this.m_ellipsisCandidateScratch, nextMeasured))
                     return MakeUnexpected(Failure());
                 if(nextMeasured.bounds.width > maxWidth)
                     return best;
@@ -1436,7 +1436,7 @@ Expected<CachedMeasuredText> Builder::resolveEllipsisLabel(in TextLayout layout,
                 if(guess == 1u)
                     return best;
                 CachedMeasuredText prevMeasured = best;
-                if(!TryMeasureEllipsisCandidate(this.m_text, display, utf8, this.m_ellipsisCutsScratch[guess - 1u], ellipsisReq, this.m_ellipsisCandidateScratch, prevMeasured))
+                if(!TryMeasureEllipsisCandidate(display, utf8, this.m_ellipsisCutsScratch[guess - 1u], ellipsisReq, this.m_text, this.m_ellipsisCandidateScratch, prevMeasured))
                     return MakeUnexpected(Failure());
                 if(prevMeasured.bounds.width <= maxWidth)
                     return prevMeasured;
@@ -1448,7 +1448,7 @@ Expected<CachedMeasuredText> Builder::resolveEllipsisLabel(in TextLayout layout,
     while(low < high){
         const usize mid = low + (high - low) / 2u;
         CachedMeasuredText measured = best;
-        if(!TryMeasureEllipsisCandidate(this.m_text, display, utf8, this.m_ellipsisCutsScratch[mid], ellipsisReq, this.m_ellipsisCandidateScratch, measured))
+        if(!TryMeasureEllipsisCandidate(display, utf8, this.m_ellipsisCutsScratch[mid], ellipsisReq, this.m_text, this.m_ellipsisCandidateScratch, measured))
             return MakeUnexpected(Failure());
         if(measured.bounds.width <= maxWidth){
             best = measured;

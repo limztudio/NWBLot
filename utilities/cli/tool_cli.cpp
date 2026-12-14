@@ -48,13 +48,13 @@ i32 ToolCliParseResult::exitLogged()const{
 }
 
 
-ToolCliOption ToolCli::addText(const AStringView names, AString<::ArenaBase>& output, const AStringView description){
+ToolCliOption ToolCli::addText(const AStringView names, const AStringView description, AString<::ArenaBase>& output){
     return ToolCliOption(*m_app.add_option_function<AInteropString>(AInteropString(names), [&output](const AInteropString& value){
         output.assign(value.data(), value.size());
     }, AInteropString(description)));
 }
 
-ToolCliOption ToolCli::addTexts(const AStringView names, Vector<AString<::ArenaBase>, ::ArenaBase>& output, const AStringView description){
+ToolCliOption ToolCli::addTexts(const AStringView names, const AStringView description, Vector<AString<::ArenaBase>, ::ArenaBase>& output){
     return ToolCliOption(*m_app.add_option_function<InteropVector<AInteropString>>(AInteropString(names), [&output](const InteropVector<AInteropString>& values){
         output.clear();
         output.reserve(values.size());
@@ -63,15 +63,15 @@ ToolCliOption ToolCli::addTexts(const AStringView names, Vector<AString<::ArenaB
     }, AInteropString(description)));
 }
 
-ToolCliOption ToolCli::addFlag(const AStringView names, b8& output, const AStringView description){
+ToolCliOption ToolCli::addFlag(const AStringView names, const AStringView description, b8& output){
     return ToolCliOption(*m_app.add_flag(AInteropString(names), output, AInteropString(description)));
 }
 
-ToolCliOption ToolCli::addF64(const AStringView names, f64& output, const AStringView description){
+ToolCliOption ToolCli::addF64(const AStringView names, const AStringView description, f64& output){
     return ToolCliOption(*m_app.add_option(AInteropString(names), output, AInteropString(description)));
 }
 
-ToolCliOption ToolCli::addU32(const AStringView names, u32& output, const AStringView description){
+ToolCliOption ToolCli::addU32(const AStringView names, const AStringView description, u32& output){
     return ToolCliOption(*m_app.add_option(AInteropString(names), output, AInteropString(description)));
 }
 

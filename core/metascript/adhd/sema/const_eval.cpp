@@ -535,6 +535,7 @@ namespace __hidden_adhd_const_eval{
     }
 }
 
+
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
@@ -696,7 +697,7 @@ b8 IsValidConstTemplateArgExpr(const Expr* const expr, const ClassDecl* const ow
     return __hidden_adhd_const_eval::IsConstantOperand(expr, ownerClass, method, symbols, depth);
 }
 
-b8 NormalizeConstantTemplateArg(TypeArg& arg, MetaArena& arena, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, const SymbolTable& symbols, b8* outDeferred){
+b8 NormalizeConstantTemplateArg(const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, const SymbolTable& symbols, TypeArg& arg, MetaArena& arena, b8* outDeferred){
     if(outDeferred)
         *outDeferred = false;
     if(arg.constantExpr)

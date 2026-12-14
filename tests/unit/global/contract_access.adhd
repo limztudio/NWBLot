@@ -53,7 +53,7 @@ extern class ContractOwner<T>{
 };
 
 [cpp_name("::NWB::Tests::GlobalContractCases::AdoptProbe")]
-extern ContractOwner<T> AdoptProbe<T>(mut u32 destroyed, in u32 tag, mut u32 deleted);
+extern ContractOwner<T> AdoptProbe<T>(in u32 tag, mut u32 destroyed, mut u32 deleted);
 
 [cpp_name("::NWB::Tests::GlobalContractCases::Target")]
 extern mut T ContractTarget<T>(in ContractOwner<T> owner);

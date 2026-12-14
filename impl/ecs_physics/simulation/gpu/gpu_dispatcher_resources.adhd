@@ -150,25 +150,25 @@ void PhysicsGpuDispatcherState::packToiResidentBodySlot(
 }
 
 b8 PhysicsGpuDispatcherState::ensureToiDispatchBuffersAndBuildGroup(
-    mut GraphicsRuntime graphics,
-    mut Device device,
-    mut GpuDescriptorHeap heap,
     in u32 toiBodyCount,
     in u32 toiShapeCount,
     in u32 toiPairCount,
     in u32 bulletMetaCount,
+    mut GraphicsRuntime graphics,
+    mut Device device,
+    mut GpuDescriptorHeap heap,
     mut PhysicsBulletToiBufferGroup outToiBufs
 ){
-    if(!this.ensureTypedBuffer<GpuPhysicsToiBodySweep>(graphics, device, heap, Name("physics/gpu/toi_body_sims"), toiBodyCount, false, this.m_toiBodySimSlot))
+    if(!this.ensureTypedBuffer<GpuPhysicsToiBodySweep>(Name("physics/gpu/toi_body_sims"), toiBodyCount, false, graphics, device, heap, this.m_toiBodySimSlot))
         return false;
-    if(!this.ensureTypedBuffer<GpuPhysicsShapeProxy>(graphics, device, heap, Name("physics/gpu/toi_shapes"), toiShapeCount, false, this.m_toiShapeSlot))
+    if(!this.ensureTypedBuffer<GpuPhysicsShapeProxy>(Name("physics/gpu/toi_shapes"), toiShapeCount, false, graphics, device, heap, this.m_toiShapeSlot))
         return false;
-    if(!this.ensureTypedBuffer<GpuPhysicsBroadphasePair>(graphics, device, heap, Name("physics/gpu/toi_pairs"), toiPairCount, false, this.m_toiPairSlot))
+    if(!this.ensureTypedBuffer<GpuPhysicsBroadphasePair>(Name("physics/gpu/toi_pairs"), toiPairCount, false, graphics, device, heap, this.m_toiPairSlot))
         return false;
-    if(!this.ensureTypedBuffer<GpuPhysicsNarrowphaseManifold>(graphics, device, heap, Name("physics/gpu/toi_manifolds"), toiPairCount, false, this.m_toiManifoldSlot))
+    if(!this.ensureTypedBuffer<GpuPhysicsNarrowphaseManifold>(Name("physics/gpu/toi_manifolds"), toiPairCount, false, graphics, device, heap, this.m_toiManifoldSlot))
         return false;
     if(bulletMetaCount > 0u){
-        if(!this.ensureTypedBuffer<GpuPhysicsBulletToiMeta>(graphics, device, heap, Name("physics/gpu/res_bullet_meta"), bulletMetaCount, false, this.m_resBulletMetaSlot))
+        if(!this.ensureTypedBuffer<GpuPhysicsBulletToiMeta>(Name("physics/gpu/res_bullet_meta"), bulletMetaCount, false, graphics, device, heap, this.m_resBulletMetaSlot))
             return false;
     }
 
@@ -575,8 +575,8 @@ void PhysicsGpuDispatcherState::invalidateResources(){
         this.retireTypedSlotStorage<GpuPhysicsSpatialQueryResult>(heap, this.m_spatialQueryMultiHitSlot);
         this.retireTypedSlotStorage<GpuPhysicsSpatialQueryShape>(heap, this.m_spatialQueryShapeSlot);
         for(usize ri = 0u; ri < s_PhysicsGpuExportRingSlots; ++ri){
-            this.retireExportSlot<GpuPhysicsRenderTransformBinding>(ri, this.m_renderBindingSlots[ri], true);
-            this.retireExportSlot<GpuPhysicsExportPose>(ri, this.m_exportPoseSlots[ri], true);
+            this.retireExportSlot<GpuPhysicsRenderTransformBinding>(ri, true, this.m_renderBindingSlots[ri]);
+            this.retireExportSlot<GpuPhysicsExportPose>(ri, true, this.m_exportPoseSlots[ri]);
             this.m_renderBindingBufferGens[ri] = 0u;
             this.m_exportPoseBufferGens[ri] = 0u;
         }

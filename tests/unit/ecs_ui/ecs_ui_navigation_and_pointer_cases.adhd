@@ -121,7 +121,7 @@ void RejectEcsUiNavigationTarget(mut UiEditNavigationGuardTests self, in Expecte
     EXPECT_EQ(self.core.m_context.input().targets().size(), targets);
 }
 
-void ApplyEcsUiNavigationCallbackMutation(mut UiEditNavigationGuardTests self, in CallbackMutation mutation, mut EditModelSnapshot callbackModel, mut EditNavigationSnapshot callbackNavigation, mut usize callbacks, mut b8 mutationAccepted, mut b8 innerRejected){
+void ApplyEcsUiNavigationCallbackMutation(in CallbackMutation mutation, mut UiEditNavigationGuardTests self, mut EditModelSnapshot callbackModel, mut EditNavigationSnapshot callbackNavigation, mut usize callbacks, mut b8 mutationAccepted, mut b8 innerRejected){
     ++callbacks;
     if(mutation == CallbackMutation::IdenticalSelection){
         mutationAccepted = self.m_navigationModel.setSelection(1u, 1u);
@@ -172,7 +172,7 @@ void RejectEcsUiNavigationMutation(mut UiEditNavigationGuardTests self, in Callb
     b8 mutationAccepted = false;
     b8 innerRejected = false;
     self.m_resolver.hook = lambda[mut self, in mutation, mut callbackModel, mut callbackNavigation, mut callbacks, mut mutationAccepted, mut innerRejected]() -> void{
-        ApplyEcsUiNavigationCallbackMutation(self, mutation, callbackModel, callbackNavigation, callbacks, mutationAccepted, innerRejected);
+        ApplyEcsUiNavigationCallbackMutation(mutation, self, callbackModel, callbackNavigation, callbacks, mutationAccepted, innerRejected);
     };
     ASSERT_TRUE(self.core.key(Key::Down));
     ASSERT_TRUE(self.commitNative("!"));
@@ -677,19 +677,19 @@ void VerifyUiEditActionHostTests_ReboundEditorModelCannotReceiveAnEarlierHeldSub
     ASSERT_TRUE(self.core.dispatch(down));
     EditModel replacement = EditModel();
     ASSERT_TRUE(replacement.setText("replacement"));
-    ASSERT_TRUE(PrepareEcsUiEditActionsFrame(self.core, replacement, EditBoxOptions(), Rect(10.0f, 20.0f, 180.0f, 30.0f), self.m_actions));
+    ASSERT_TRUE(PrepareEcsUiEditActionsFrame(EditBoxOptions(), Rect(10.0f, 20.0f, 180.0f, 30.0f), self.core, replacement, self.m_actions));
     ASSERT_TRUE(self.core.commit());
     self.m_actions.clear();
     InputEvent up = InputEvent();
     up.key = Key::Enter;
     up.type = InputEventType::KeyUp;
     ASSERT_TRUE(self.core.dispatch(up));
-    ASSERT_TRUE(PrepareEcsUiEditActionsFrame(self.core, replacement, EditBoxOptions(), Rect(10.0f, 20.0f, 180.0f, 30.0f), self.m_actions));
+    ASSERT_TRUE(PrepareEcsUiEditActionsFrame(EditBoxOptions(), Rect(10.0f, 20.0f, 180.0f, 30.0f), self.core, replacement, self.m_actions));
     ASSERT_TRUE(self.core.commit());
     EXPECT_FALSE(self.core.m_result.submitted);
     EXPECT_EQ(self.actionCount(EditAction::Submit), 0u);
     ASSERT_TRUE(self.core.key(Key::Enter));
-    ASSERT_TRUE(PrepareEcsUiEditActionsFrame(self.core, replacement, EditBoxOptions(), Rect(10.0f, 20.0f, 180.0f, 30.0f), self.m_actions));
+    ASSERT_TRUE(PrepareEcsUiEditActionsFrame(EditBoxOptions(), Rect(10.0f, 20.0f, 180.0f, 30.0f), self.core, replacement, self.m_actions));
     ASSERT_TRUE(self.core.commit());
     EXPECT_EQ(self.actionCount(EditAction::Submit), 1u);
 }
@@ -836,7 +836,7 @@ void VerifyUiMultilineClipboardTests_NormalizedCapacityFailurePreservesSelection
     ASSERT_EQ(controller.request(owner, model, EditClipboardAction::Paste, ClipboardChannel::Clipboard, false).status, UiEditClipboardStatus::Pending);
     ASSERT_TRUE(self.m_clipboard.pump());
     ASSERT_TRUE(self.m_clipboard.deliver(controller.token(), ClipboardStatus::Success, "x\r\ny\r\nz"));
-    EXPECT_EQ(controller.drain(owner, model, false).status, UiEditClipboardStatus::TooLarge);
+    EXPECT_EQ(controller.drain(owner, false, model).status, UiEditClipboardStatus::TooLarge);
     EXPECT_EQ(model.text(), "a\nb");
     EXPECT_EQ(model.anchor(), 1u);
     EXPECT_EQ(model.caret(), 2u);
@@ -856,7 +856,7 @@ void VerifyUiMultilineClipboardTests_UnsupportedControlsRejectBeforeReplacement(
     ASSERT_EQ(controller.request(owner, model, EditClipboardAction::Paste, ClipboardChannel::Clipboard, false).status, UiEditClipboardStatus::Pending);
     ASSERT_TRUE(self.m_clipboard.pump());
     ASSERT_TRUE(self.m_clipboard.deliver(controller.token(), ClipboardStatus::Success, "x\x01y"));
-    EXPECT_EQ(controller.drain(owner, model, false).status, UiEditClipboardStatus::InvalidText);
+    EXPECT_EQ(controller.drain(owner, false, model).status, UiEditClipboardStatus::InvalidText);
     EXPECT_EQ(model.text(), "a\nb");
     EXPECT_EQ(model.anchor(), 0u);
     EXPECT_EQ(model.caret(), 3u);

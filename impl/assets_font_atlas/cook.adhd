@@ -271,9 +271,9 @@ b8 FinalizeFontAtlasPayloadFromPreparedSource(
 b8 PopulateFontAtlasPayloadFromPreparedSourceConsuming(
     in Path nwbFilePath,
     in MetascriptValue asset,
-    mut PreparedFontSource source,
     in Font font,
     in b8 verifyPixelDigests,
+    mut PreparedFontSource source,
     mut FontAtlasPayload inOutPayload
 ){
     MoveSourceGroups(source, inOutPayload);
@@ -307,7 +307,7 @@ Expected<FontAtlasCookEntry> ParseFontAtlasCookMetadataValue(in Name virtualPath
         return MakeUnexpected(Failure());
     Font font(candidate.payload.font.name());
     font.setFontBytes(source.value().fontBytes, source.value().faceIndex);
-    if(!PopulateFontAtlasPayloadFromPreparedSourceConsuming(path, asset, source.value(), font, false, candidate.payload))
+    if(!PopulateFontAtlasPayloadFromPreparedSourceConsuming(path, asset, font, false, source.value(), candidate.payload))
         return MakeUnexpected(Failure());
     candidate.virtualPath = virtualPath;
     return candidate;

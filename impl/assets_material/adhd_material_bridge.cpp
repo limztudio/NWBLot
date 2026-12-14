@@ -110,12 +110,12 @@ void ResetExtractedInterface(AdhdExtractedMaterialInterface& iface){
     if(!Adhd::MaterialMetadataExtractor::ExtractFromSource(
         MStringView(sourceText.data(), sourceText.size()),
         genericView,
+        {},
+        false,
         metaArena,
         interfaces,
         errors,
-        &resolver,
-        {},
-        false
+        &resolver
     )){
         Adhd::FormatAdhdBridgeErrors(AStringView(sourceGeneric.data(), sourceGeneric.size()), errors, "ADHD material interface inspection failed with no diagnostics", outErrorMessage);
         return false;

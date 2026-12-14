@@ -14,11 +14,11 @@ class BvhFitPipeline{
         in GpuBuffer<f32x3u> positions,
         in GpuBuffer<u32> indices,
         in GpuBuffer<u32> payloads,
-        [globallycoherent] mut GpuBuffer<NwbBvhNode> nodes,
         in GpuBuffer<u32> parents,
-        [globallycoherent] mut GpuBuffer<u32> visitCounters,
         in u32 primitiveCount,
-        in u32 refitMode
+        in u32 refitMode,
+        [globallycoherent] mut GpuBuffer<NwbBvhNode> nodes,
+        [globallycoherent] mut GpuBuffer<u32> visitCounters
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32 leaf = dispatchThreadID.x;

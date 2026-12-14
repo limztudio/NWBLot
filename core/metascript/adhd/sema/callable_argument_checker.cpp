@@ -54,12 +54,12 @@ b8 CallableArgumentChecker::requiresRetainedClassTemporary(const TypeRef& expect
 
 b8 CallableArgumentChecker::checkBuiltinVisitor(
     ClassDecl* const ownerClass,
-    const Span<const ScopedVarInfo> scope,
     MethodDecl& method,
     Expr& arg,
+    MVector<ParseError>& errors,
+    const Span<const ScopedVarInfo> scope,
     const BuiltinVisitorRuleInfo& rule,
-    const b8 receiverIsConst,
-    MVector<ParseError>& errors
+    const b8 receiverIsConst
 ){
     const Expr* lambda = arg.kind == ExprKind::Lambda ? &arg : nullptr;
     const MethodDecl* function = nullptr;
@@ -123,6 +123,9 @@ b8 CallableArgumentChecker::checkBuiltinVisitor(
 b8 CallableArgumentChecker::check(
     ClassDecl* ownerClass,
     const Span<ScopedVarInfo> scope,
+    MethodDecl& method,
+    MVector<Expr*>& arguments,
+    MVector<ParseError>& errors,
     const MethodDecl* targetCallable,
     const ClassDecl* targetOwnerCls,
     const TypeRef* recvTypeRef,
@@ -133,9 +136,6 @@ b8 CallableArgumentChecker::check(
     const TypeRef* invokedFuncType,
     const ScopedVarInfo* localCallable,
     const MStringView calledMemberName,
-    MethodDecl& method,
-    MVector<Expr*>& arguments,
-    MVector<ParseError>& errors,
     const BuiltinReceiverMethodInfo* const builtinReceiverMethod
 ){
     b8 ok = true;
@@ -306,7 +306,7 @@ b8 CallableArgumentChecker::check(
             if(actualByteType != BuiltinTypeSemantics::BinaryByteViewTypeName() || m_checker.m_symbols.hasTypeSymbol(actualByteType))
                 arg->adaptToByteView = true;
         }
-        if(!m_checker.checkExpr(ownerClass, scope, paramIsMut, method, *arg, errors))
+        if(!m_checker.checkExpr(paramIsMut, ownerClass, scope, method, *arg, errors))
             ok = false;
         if(paramIsMut && m_checker.isConstGpuHandleFieldExpr(ownerClass, method, *arg, scope)){
             m_checker.reportError(errors, arg->span, arg->isReadOnlyGpuView
@@ -320,14 +320,14 @@ b8 CallableArgumentChecker::check(
             ok = false;
         }
         if(builtinArgRule){
-            if(const BuiltinVisitorRuleInfo* visitor = FindBuiltinVisitorRule(builtinArgRule->rule); visitor && !checkBuiltinVisitor(ownerClass, scope, method, *arg, *visitor, builtinReceiverIsConst, errors))
+            if(const BuiltinVisitorRuleInfo* visitor = FindBuiltinVisitorRule(builtinArgRule->rule); visitor && !checkBuiltinVisitor(ownerClass, method, *arg, errors, scope, *visitor, builtinReceiverIsConst))
                 ok = false;
         }
         if(wrapContainerRefElement)
             arg->wrapInNotNull = true;
         if(builtinFnInfo && builtinFnInfo->wrapsFormatArgs && i >= builtinFnInfo->minArity)
-            m_checker.markFormatArgWrap(ownerClass, &method, *arg, scope, false);
-        if(!m_checker.adaptSimdInput(ownerClass, method, scope, expectedParamType, *arg, paramIsMut, errors))
+            m_checker.markFormatArgWrap(ownerClass, &method, scope, false, *arg);
+        if(!m_checker.adaptSimdInput(ownerClass, method, scope, expectedParamType, paramIsMut, *arg, errors))
             ok = false;
         m_checker.markSimdResultWrapperAdaptation(expectedParamTypeRef, *arg);
         if(builtinFnInfo && (builtinFnInfo->returnRule == BuiltinFunctionReturnRule::PromoteSimd || builtinFnInfo->returnRule == BuiltinFunctionReturnRule::LaneScalar || builtinFnInfo->returnRule == BuiltinFunctionReturnRule::MatrixMultiply || builtinFnInfo->rejectsSimdStorage)){
@@ -556,7 +556,7 @@ b8 CallableArgumentChecker::check(
                         singleArg.type = CloneTypeRef(m_checker.m_arena, deducedSub);
                         singleArgList.push_back(singleArg);
                         const TemplateParamDecl singleParam = tp;
-                        if(!m_checker.checkTemplateArgBounds(Span<const TemplateParamDecl>(&singleParam, 1u), singleArgList, ownerClass, &method, arg->span, errors))
+                        if(!m_checker.checkTemplateArgBounds(Span<const TemplateParamDecl>(&singleParam, 1u), ownerClass, &method, arg->span, singleArgList, errors))
                             ok = false;
                     }
                 }

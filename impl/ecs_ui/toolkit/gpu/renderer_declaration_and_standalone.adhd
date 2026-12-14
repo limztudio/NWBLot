@@ -11,7 +11,6 @@
 
 
 b8 DeclareUiTypedBufferUpload<T>(
-    mut GpuTaskGraph graph,
     in GpuTaskSchedulingHint scheduling,
     in Span<T> elements,
     in GpuVersion<GpuTypedBufferVersion<T>> version,
@@ -19,6 +18,7 @@ b8 DeclareUiTypedBufferUpload<T>(
     in StringView bufferLabel,
     in Name taskName,
     in StringView uploadLabel,
+    mut GpuTaskGraph graph,
     mut QueueSubmissionToken outToken,
     mut GpuGraphResourceId outResource,
     mut FixedVector<GpuTaskId, s_GpuRasterDependencyCapacity> outDeps,
@@ -243,14 +243,14 @@ Expected<GpuTaskId> DeclareUiRasterPass(mut GpuTaskGraph graph, mut GraphicsRunt
         versions[0u].role = GpuTaskResourceVersionRole::Produce;
         desc.setResourceVersionUses(versions);
     }
-    GpuGraphGraphicsPass pass(graph, desc, graphics, ctx.frame.deref().m_resources.deref().m_pipelineCache);
+    GpuGraphGraphicsPass pass(desc, graph, graphics, ctx.frame.deref().m_resources.deref().m_pipelineCache);
     const GpuFrame frame = ctx.frame;
     const usize tokenSlotIndex = args.tokenSlotIndex;
     pass.setAccepted(lambda[in frame, in tokenSlotIndex](in QueueSubmissionToken token) -> void{
         AcceptUiRasterSubmission(frame, tokenSlotIndex, token);
     });
     return pass.submitBatch(lambda[in payload](mut GpuGraphicsCommandContext cmdCtx, in GpuTaskRecordContext recordCtx) -> b8{
-        return RecordGpuRaster(payload, cmdCtx, recordCtx);
+        return RecordGpuRaster(payload, recordCtx, cmdCtx);
     });
 }
 
@@ -355,22 +355,22 @@ Expected<GpuTaskGraphOutputLayer> GpuRendererState::declare(mut GpuTaskGraph gra
     GpuGraphResourceId indices;
     GpuUiEffectGraphResources effectBuffers;
     commonUses.push_back(GpuLayerResourceUse(skin, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read));
-    auto glyphPages = DeclareGpuGlyphPages(graph, snapshot, data.m_glyphPages, this.m_sampledTextureNames, commonUses);
+    auto glyphPages = DeclareGpuGlyphPages(snapshot, data.m_glyphPages, graph, this.m_sampledTextureNames, commonUses);
     if(!glyphPages.has_value())
         return MakeUnexpected(Failure());
-    auto sdfPages = DeclareGpuSdfPages(graph, snapshot, data.m_sdfPages, this.m_sampledTextureNames, commonUses);
+    auto sdfPages = DeclareGpuSdfPages(snapshot, data.m_sdfPages, graph, this.m_sampledTextureNames, commonUses);
     if(!sdfPages.has_value())
         return MakeUnexpected(Failure());
-    auto textureImages = DeclareGpuTextureImages(graph, snapshot, data.m_textureImages, this.m_sampledTextureNames, commonUses);
+    auto textureImages = DeclareGpuTextureImages(snapshot, data.m_textureImages, graph, this.m_sampledTextureNames, commonUses);
     if(!textureImages.has_value())
         return MakeUnexpected(Failure());
     if(!snapshot.vertices().empty()){
         if(
             !DeclareUiTypedBufferUpload<Vertex>(
-                graph, layerScheduling, Span<Vertex>(snapshot.vertices()),
+                layerScheduling, Span<Vertex>(snapshot.vertices()),
                 data.m_vertices, s_GpuVertexBufferName, s_GpuVerticesMarkerLabel,
                 s_GpuVertexUploadTaskName, s_GpuVertexUploadMarkerLabel,
-                data.m_vertexUpload, vertices, uploadDeps, commonUses
+                graph, data.m_vertexUpload, vertices, uploadDeps, commonUses
             )
         )
             return MakeUnexpected(Failure());
@@ -402,28 +402,28 @@ Expected<GpuTaskGraphOutputLayer> GpuRendererState::declare(mut GpuTaskGraph gra
     }
     if(
         !DeclareUiTypedBufferUpload<UiGradientRecord>(
-            graph, layerScheduling, Span<UiGradientRecord>(snapshot.gradients()),
+            layerScheduling, Span<UiGradientRecord>(snapshot.gradients()),
             data.m_effectBuffers.gradients, s_GpuGradientEffectBufferName, s_GpuEffectsMarkerLabel,
             s_GpuGradientEffectUploadTaskName, s_GpuEffectUploadMarkerLabel,
-            data.m_gradientsUpload, effectBuffers.gradients, uploadDeps, commonUses
+            graph, data.m_gradientsUpload, effectBuffers.gradients, uploadDeps, commonUses
         )
         || !DeclareUiTypedBufferUpload<UiDropShadowRecord>(
-            graph, layerScheduling, Span<UiDropShadowRecord>(snapshot.dropShadows()),
+            layerScheduling, Span<UiDropShadowRecord>(snapshot.dropShadows()),
             data.m_effectBuffers.dropShadows, s_GpuDropShadowEffectBufferName, s_GpuEffectsMarkerLabel,
             s_GpuDropShadowEffectUploadTaskName, s_GpuEffectUploadMarkerLabel,
-            data.m_dropShadowsUpload, effectBuffers.dropShadows, uploadDeps, commonUses
+            graph, data.m_dropShadowsUpload, effectBuffers.dropShadows, uploadDeps, commonUses
         )
         || !DeclareUiTypedBufferUpload<UiAnalyticClipRecord>(
-            graph, layerScheduling, Span<UiAnalyticClipRecord>(snapshot.analyticClips()),
+            layerScheduling, Span<UiAnalyticClipRecord>(snapshot.analyticClips()),
             data.m_effectBuffers.analyticClips, s_GpuAnalyticClipEffectBufferName, s_GpuEffectsMarkerLabel,
             s_GpuAnalyticClipEffectUploadTaskName, s_GpuEffectUploadMarkerLabel,
-            data.m_analyticClipsUpload, effectBuffers.analyticClips, uploadDeps, commonUses
+            graph, data.m_analyticClipsUpload, effectBuffers.analyticClips, uploadDeps, commonUses
         )
         || !DeclareUiTypedBufferUpload<UiBlurRecord>(
-            graph, layerScheduling, Span<UiBlurRecord>(snapshot.blurs()),
+            layerScheduling, Span<UiBlurRecord>(snapshot.blurs()),
             data.m_effectBuffers.blurs, s_GpuBlurEffectBufferName, s_GpuEffectsMarkerLabel,
             s_GpuBlurEffectUploadTaskName, s_GpuEffectUploadMarkerLabel,
-            data.m_blursUpload, effectBuffers.blurs, uploadDeps, commonUses
+            graph, data.m_blursUpload, effectBuffers.blurs, uploadDeps, commonUses
         )
     )
         return MakeUnexpected(Failure());
@@ -691,9 +691,9 @@ Expected<GpuTaskId> GpuRendererState::declareStandalone(mut GpuTaskGraph graph, 
     beginDesc.setIdentity(s_GpuFrameTimingBeginTaskName).setMarkerLabel(s_GpuFrameTimingBeginMarkerLabel)
         .setScheduling(beginScheduling)
         .setTiming(GpuLayerTiming(0u, GpuTaskTimingPolicy::PacketOnly));
-    const auto beginResult = AddFrameTimingBeginTask(graph,
-        beginDesc,
-        frameTimingTransaction, graphics.getDevice(), timingScope);
+    const auto beginResult = AddFrameTimingBeginTask(
+        beginDesc, timingScope,
+        graph, frameTimingTransaction, graphics.getDevice());
     if(!beginResult.has_value() || !graph.setNormalExecutionPrelude(beginResult.value()))
         return MakeUnexpected(Failure());
     const auto layer = this.declare(graph, false);
@@ -754,13 +754,13 @@ Expected<GpuTaskId> GpuRendererState::declareStandalone(mut GpuTaskGraph graph, 
         .setScheduling(scheduling).setDependency(layer.value().readyTask).setResourceUses(uses)
         .setResourceVersionUses(versions)
         .setTiming(GpuLayerTiming(ComputeGpuTimingResolutionHash(this.m_width, this.m_height), GpuTaskTimingPolicy::Task));
-    GpuGraphGraphicsPass outputPass(graph, outputDesc, graphics, frame.deref().m_resources.deref().m_pipelineCache);
+    GpuGraphGraphicsPass outputPass(outputDesc, graph, graphics, frame.deref().m_resources.deref().m_pipelineCache);
     outputPass.setRequiresPrimaryGraphicsQueue(true);
     outputPass.setAccepted(lambda[in frame](in QueueSubmissionToken token) -> void{
         AcceptUiOutputSubmission(frame, token);
     });
     const auto outputResult = outputPass.submitBatch(lambda[in outputPayload](mut GpuGraphicsCommandContext cmdCtx, in GpuTaskRecordContext recordCtx) -> b8{
-        return RecordGpuOutput(outputPayload, cmdCtx, recordCtx);
+        return RecordGpuOutput(outputPayload, recordCtx, cmdCtx);
     });
     if(!outputResult.has_value())
         return MakeUnexpected(Failure());
@@ -782,7 +782,7 @@ Expected<GpuTaskId> GpuRendererState::declareStandalone(mut GpuTaskGraph graph, 
     terminalDesc.setIdentity(s_GpuFrameTimingEndTaskName).setMarkerLabel(s_GpuFrameTimingEndMarkerLabel)
         .setScheduling(timingEndScheduling).setDependency(timingEndDependency)
         .setTiming(GpuLayerTiming(0u, GpuTaskTimingPolicy::PacketOnly));
-    const auto terminalResult = AddFrameTimingEndTask(graph, terminalDesc, frameTimingTransaction);
+    const auto terminalResult = AddFrameTimingEndTask(terminalDesc, graph, frameTimingTransaction);
     if(!terminalResult.has_value())
         return MakeUnexpected(Failure());
     GpuPresentEndpoint endpoint;

@@ -285,7 +285,7 @@ b8 RunGpuParityZeroReadbackResidentSubtest(mut GraphicsRuntime graphics, mut Phy
     mut Device bulDev = graphics.getDevice();
     mut GpuDescriptorHeap bulHeap = bulDev.getDescriptorHeap();
     PhysicsGpuTypedSlot<f32x4> bulTargetSlot;
-    if(!AllocatePhysicsGpuTypedBuffer<f32x4>(graphics, bulHeap, Name("physics/smoke/bullet_export_tg"), 16u, false, bulTargetSlot)){
+    if(!AllocatePhysicsGpuTypedBuffer<f32x4>(Name("physics/smoke/bullet_export_tg"), 16u, false, graphics, bulHeap, bulTargetSlot)){
         error("PhysicsStressSmoke: resident bullet TOI target buffer allocation failed");
         return false;
     }
@@ -301,7 +301,7 @@ b8 RunGpuParityZeroReadbackResidentSubtest(mut GraphicsRuntime graphics, mut Phy
     const auto bulToken = graphics.standaloneGraph().submitStandaloneTaskGraph(
         lambda[mut gpuDispatcher, in bulletWorld, in bulBindSpan, in bulTargetBuf, in bulRbBuf, in bulTargetHandle](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
             GpuGraphResourceId targetRes;
-            const auto exportTask = DeclareSmokePhysicsExportTask(gpuDispatcher, bulletWorld, bulBindSpan, bulTargetBuf, bulTargetHandle, graph, targetRes);
+            const auto exportTask = DeclareSmokePhysicsExportTask(bulletWorld, bulBindSpan, bulTargetBuf, bulTargetHandle, gpuDispatcher, graph, targetRes);
             if(!exportTask.has_value())
                 return exportTask;
 
@@ -344,11 +344,11 @@ b8 RunGpuParityZeroReadbackResidentSubtest(mut GraphicsRuntime graphics, mut Phy
 }
 
 Expected<GpuTaskId> DeclareSmokePhysicsExportTask(
-    mut PhysicsGpuDispatcher gpuDispatcher,
     in PhysicsWorld world,
     in Span<GpuPhysicsRenderTransformBinding> bindings,
     in BufferHandle targetBuffer,
     in GpuBuffer<f32x4> targetBufferHandle,
+    mut PhysicsGpuDispatcher gpuDispatcher,
     mut GpuTaskGraph graph,
     mut GpuGraphResourceId outTargetRes
 ){
@@ -374,7 +374,7 @@ Expected<GpuTaskId> DeclareSmokePhysicsExportTask(
     singleTarget[0u].baseFloat4Offset = 0u;
     singleTarget[0u].bindingOffset = 0u;
     singleTarget[0u].bindingCount = cast<u32>(bindings.size());
-    if(!gpuDispatcher.declareBatchExportRenderTransformsTasks(graph, world, bindings, Span<GpuPhysicsExportPose>(), Span<PhysicsBatchExportTargetInput>(singleTarget.data(), 1u), Name("physics/smoke/export_tg"), false, false, 1.0f, GpuTaskId(), exportTaskId))
+    if(!gpuDispatcher.declareBatchExportRenderTransformsTasks(world, bindings, Span<GpuPhysicsExportPose>(), Span<PhysicsBatchExportTargetInput>(singleTarget.data(), 1u), Name("physics/smoke/export_tg"), false, false, 1.0f, GpuTaskId(), graph, exportTaskId))
         return MakeUnexpected(Failure());
     return Expected<GpuTaskId>(exportTaskId);
 }
@@ -392,7 +392,7 @@ b8 RunSmokeTaskGraphTrsExportCheck(
     mut Device device = graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
     PhysicsGpuTypedSlot<f32x4> targetSlot;
-    if(!AllocatePhysicsGpuTypedBuffer<f32x4>(graphics, heap, bufferName, 64u, false, targetSlot)){
+    if(!AllocatePhysicsGpuTypedBuffer<f32x4>(bufferName, 64u, false, graphics, heap, targetSlot)){
         error("PhysicsStressSmoke: failed to allocate {} target buffer", errLabel);
         return false;
     }
@@ -410,7 +410,7 @@ b8 RunSmokeTaskGraphTrsExportCheck(
     const auto token = graphics.standaloneGraph().submitStandaloneTaskGraph(
         lambda[mut gpuDispatcher, in world, in bindings, in targetBuf, in rbBuf, in targetBufferHandle](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
             GpuGraphResourceId targetRes;
-            const auto exportTask = DeclareSmokePhysicsExportTask(gpuDispatcher, world, bindings, targetBuf, targetBufferHandle, graph, targetRes);
+            const auto exportTask = DeclareSmokePhysicsExportTask(world, bindings, targetBuf, targetBufferHandle, gpuDispatcher, graph, targetRes);
             if(!exportTask.has_value())
                 return exportTask;
 

@@ -264,9 +264,9 @@ u32 IslandLinkItemId(in JointLink link){
 }
 
 void UnlinkFromIslandSwapPop<LinkT, ItemT>(
+    in u32 islandId,
     mut Vector<Island> islands,
     mut Vector<SolverSet> sets,
-    in u32 islandId,
     mut ItemT item,
     mut Vector<LinkT> links,
     mut Vector<ItemT> items
@@ -297,7 +297,7 @@ void UnlinkContactFromIsland(mut Vector<Island> islands, mut Vector<SolverSet> s
     }
 
     mut Island island = islands[islandId];
-    UnlinkFromIslandSwapPop<ContactLink, Contact>(islands, sets, islandId, contact, island.contacts, contacts);
+    UnlinkFromIslandSwapPop<ContactLink, Contact>(islandId, islands, sets, contact, island.contacts, contacts);
 }
 
 void UnlinkJointFromIsland(mut Vector<Island> islands, mut Vector<SolverSet> sets, mut Vector<Joint> joints, in u32 jointId){
@@ -310,7 +310,7 @@ void UnlinkJointFromIsland(mut Vector<Island> islands, mut Vector<SolverSet> set
     }
 
     mut Island island = islands[islandId];
-    UnlinkFromIslandSwapPop<JointLink, Joint>(islands, sets, islandId, joint, island.joints, joints);
+    UnlinkFromIslandSwapPop<JointLink, Joint>(islandId, islands, sets, joint, island.joints, joints);
 }
 
 b8 MergeIslandBodyComponents(in u32 a, in u32 b, mut Vector<u32> parents, mut Vector<u8> ranks){

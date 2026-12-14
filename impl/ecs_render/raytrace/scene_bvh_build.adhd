@@ -39,7 +39,7 @@ b8 BuildAndPackSceneBvhNodesInto(
     }
 
     outNodes.resize(requiredNodeCount);
-    BuildSceneBvhDirectInto(work, rootCentroidMin, rootCentroidMax, outNodes);
+    BuildSceneBvhDirectInto(rootCentroidMin, rootCentroidMax, work, outNodes);
 
     for(usize nodeIdx = 0u; nodeIdx < requiredNodeCount; ++nodeIdx){
         in NwbBvhNode node = outNodes[nodeIdx];

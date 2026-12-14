@@ -169,7 +169,7 @@ static void DrainPendingAcks(const int ackReadFd)noexcept{
             return;
 
         CrashDetail::CrashAck ignoredAck;
-        if(!ReadAllFileDescriptor(ackReadFd, &ignoredAck, sizeof(ignoredAck)))
+        if(!ReadAllFileDescriptor(ackReadFd, sizeof(ignoredAck), &ignoredAck))
             return;
     }
 }
@@ -207,7 +207,7 @@ static void DrainPendingAcks(const int ackReadFd)noexcept{
         }
 
         CrashDetail::CrashAck ack;
-        if(!ReadAllFileDescriptor(ackReadFd, &ack, sizeof(ack)))
+        if(!ReadAllFileDescriptor(ackReadFd, sizeof(ack), &ack))
             return CrashDetail::CrashDumpTransportStatus::Failed;
         if(CrashDetail::CrashProtocol::CrashAckMatchesRequest(ack, request))
             return ack.packageWritten ? CrashDetail::CrashDumpTransportStatus::PackageWritten : CrashDetail::CrashDumpTransportStatus::PackageWriteFailed;

@@ -29,10 +29,10 @@ b8 CanRetainPreparedRuntimeResources(in b8 hasValidInstance, in u32 instanceEdit
 }
 
 b8 EnsureSkinningKernelPipeline(
-    mut GpuKernelPipelineCache cache,
     in ActiveSceneSubsystemsRef active,
     in Name shaderAssetId,
     in AssetManager assets,
+    mut GpuKernelPipelineCache cache,
     mut ShaderArchivePathResolver resolver
 ){
     if(!active.has_value() || !active.value().hasSubsystem<SkinningSubsystem>())
@@ -139,7 +139,7 @@ b8 MeshSkinningSystem::ensureSkinningPipelines(){
         GpuShaderId(RuntimeMeshRepackNormalsPipeline, "compute")
     );
     for(in Name shaderId : shaderIds){
-        if(!EnsureSkinningKernelPipeline(this.m_kernelPipelineCache, this.m_activeSceneSubsystems, shaderId, this.m_assetManager, this.m_shaderPathResolver))
+        if(!EnsureSkinningKernelPipeline(this.m_activeSceneSubsystems, shaderId, this.m_assetManager, this.m_kernelPipelineCache, this.m_shaderPathResolver))
             return false;
     }
     return true;

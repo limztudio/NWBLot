@@ -397,7 +397,7 @@ class PhysicsComponentBinaryCodec{
         return true;
     }
 
-    private b8 deserializeCompoundSubShapeWithDepth(in Span<u8> payload, mut usize inOutCursor, in u32 depth, mut CompoundSubShapeEntry outSub)const{
+    private b8 deserializeCompoundSubShapeWithDepth(in Span<u8> payload, in u32 depth, mut usize inOutCursor, mut CompoundSubShapeEntry outSub)const{
         if(depth >= 7u)
             return false;
         outSub = CompoundSubShapeEntry();
@@ -479,7 +479,7 @@ class PhysicsComponentBinaryCodec{
 
         outSub.compoundSubShapes.resize(bin.compoundSubShapeCount);
         for(u32 si = 0u; si < bin.compoundSubShapeCount; ++si){
-            if(!this.deserializeCompoundSubShapeWithDepth(payload, inOutCursor, depth + 1u, outSub.compoundSubShapes[si]))
+            if(!this.deserializeCompoundSubShapeWithDepth(payload, depth + 1u, inOutCursor, outSub.compoundSubShapes[si]))
                 return false;
         }
         return this.validCompoundSubShapeArrayFields(outSub, depth, false);
@@ -1344,7 +1344,7 @@ class PhysicsComponentBinaryCodec{
 
         outEntry.compoundSubShapes.resize(hdr.compoundSubShapeCount);
         for(u32 si = 0u; si < hdr.compoundSubShapeCount; ++si){
-            if(!this.deserializeCompoundSubShapeWithDepth(payload, inOutCursor, 0u, outEntry.compoundSubShapes[si]))
+            if(!this.deserializeCompoundSubShapeWithDepth(payload, 0u, inOutCursor, outEntry.compoundSubShapes[si]))
                 return false;
         }
 

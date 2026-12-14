@@ -9,11 +9,11 @@
 
 
 b8 PhysicsGpuDispatcherState::importPhysicsBufferForGraph(
-    mut GpuTaskGraph graph,
     in BufferHandle buffer,
     in StringView label,
     in ResourceStates initialAndFinalState,
     in Optional<GpuExternalCompletionId> initialAvailability,
+    mut GpuTaskGraph graph,
     mut GpuGraphResourceId outRes
 )const{
     outRes = GpuGraphResourceId();
@@ -218,8 +218,8 @@ void PhysicsGpuDispatcherState::onDeferredFrameBatchAccepted(in QueueSubmissionT
 }
 
 b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
-    mut GpuTaskGraph graph,
     in b8 isStandaloneFlush,
+    mut GpuTaskGraph graph,
     mut GpuTaskId outTerminalTask
 ){
     outTerminalTask = GpuTaskId();
@@ -264,7 +264,7 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
     }
 
     Vector<GpuExternalCompletionId> extWaits;
-    if(!this.importPhysicsExternalWaits(device, graph, batchPrefix, Span<QueueSubmissionToken>(extraWaits), extWaits))
+    if(!this.importPhysicsExternalWaits(batchPrefix, Span<QueueSubmissionToken>(extraWaits), device, graph, extWaits))
         return false;
 
     GpuTaskId chainDep;
@@ -296,7 +296,7 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
             if(up.byteSize == 0u)
                 continue;
             GpuGraphResourceId dstRes;
-            if(!this.importPhysicsBufferForGraph(graph, up.destination, "Physics upload dst", up.finalState, Optional<GpuExternalCompletionId>(), dstRes)){
+            if(!this.importPhysicsBufferForGraph(up.destination, "Physics upload dst", up.finalState, Optional<GpuExternalCompletionId>(), graph, dstRes)){
                 failed = true;
                 break;
             }
@@ -349,7 +349,7 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
             }
             in PhysicsDeferredBufferClear cl = this.m_deferredClears[cIdx];
             GpuGraphResourceId clrRes;
-            if(!this.importPhysicsBufferForGraph(graph, cl.destination, "Physics clear dst", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), clrRes)){
+            if(!this.importPhysicsBufferForGraph(cl.destination, "Physics clear dst", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), graph, clrRes)){
                 failed = true;
                 break;
             }
@@ -395,7 +395,7 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
                     break;
                 }
                 in PhysicsDeferredBufferUse bu = this.m_deferredComputeUses[rIdx];
-                if(!this.addPhysicsBufferUse(graph, bu.buffer, "Physics compute buf", bu.initialAndFinalState, bu.requiredState, bu.access, collector)){
+                if(!this.addPhysicsBufferUse(bu.buffer, "Physics compute buf", bu.initialAndFinalState, bu.requiredState, bu.access, graph, collector)){
                     failed = true;
                     break;
                 }
@@ -424,7 +424,7 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
                 compDesc.setExternalDependencies(Span<GpuExternalCompletionId>(extWaits));
                 appliedExtWaits = true;
             }
-            GpuGraphComputePass computePass(graph, compDesc, graphics, this.m_pipelineCache.deref());
+            GpuGraphComputePass computePass(compDesc, graph, graphics, this.m_pipelineCache.deref());
             computePass.setRequiresPrimaryGraphicsQueue(false);
             if(isStandaloneFlush && (op.hasSoftBodyWrite || op.kind == PhysicsDeferredOpKind::ResidentFreeStep || op.kind == PhysicsDeferredOpKind::ResidentFullStep)){
                 computePass.setAccepted(lambda[mut this](in QueueSubmissionToken token) -> void{
@@ -446,8 +446,8 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
             GpuGraphResourceId counterRes;
             GpuGraphResourceId eventRes;
             if(
-                !this.importPhysicsBufferForGraph(graph, op.resEventCounterBuf, "Physics prep counters", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), counterRes)
-                || !this.importPhysicsBufferForGraph(graph, op.resEventRingBuf, "Physics event ring", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), eventRes)
+                !this.importPhysicsBufferForGraph(op.resEventCounterBuf, "Physics prep counters", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), graph, counterRes)
+                || !this.importPhysicsBufferForGraph(op.resEventRingBuf, "Physics event ring", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), graph, eventRes)
             ){
                 failed = true;
                 break;
@@ -476,8 +476,6 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
             GpuTaskId rbLastTask;
             if(!this.m_resEventReadbackRing.scheduleGraphReadbackSlot(
                 slotIdx,
-                device,
-                graph,
                 counterRes,
                 eventRes,
                 op.resMaxEvents,
@@ -487,6 +485,8 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
                 this.nextUniqueBufferDebugName(Name("physics/gpu/res_events_rb")),
                 counterHooks,
                 eventHooks,
+                device,
+                graph,
                 rbLastTask
             )){
                 failed = true;
@@ -500,8 +500,8 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
             GpuGraphResourceId counterRes;
             GpuGraphResourceId eventRes;
             if(
-                !this.importPhysicsBufferForGraph(graph, op.envSplashCounterBuf, "Physics env splash counters", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), counterRes)
-                || !this.importPhysicsBufferForGraph(graph, op.envSplashRingBuf, "Physics env splash events", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), eventRes)
+                !this.importPhysicsBufferForGraph(op.envSplashCounterBuf, "Physics env splash counters", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), graph, counterRes)
+                || !this.importPhysicsBufferForGraph(op.envSplashRingBuf, "Physics env splash events", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), graph, eventRes)
             ){
                 failed = true;
                 break;
@@ -530,8 +530,6 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
             GpuTaskId rbLastTask;
             if(!this.m_envSplashReadbackRing.scheduleGraphReadbackSlot(
                 slotIdx,
-                device,
-                graph,
                 counterRes,
                 eventRes,
                 op.envMaxEvents,
@@ -541,6 +539,8 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
                 this.nextUniqueBufferDebugName(Name("physics/gpu/env_splash_events_rb")),
                 counterHooks,
                 eventHooks,
+                device,
+                graph,
                 rbLastTask
             )){
                 failed = true;
@@ -552,7 +552,7 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
 
         if(op.readbackBodyOut && op.bodyOutCount > 0u){
             GpuGraphResourceId boRes;
-            if(!this.importPhysicsBufferForGraph(graph, op.bodyOutBuf, "Physics body outputs", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), boRes)){
+            if(!this.importPhysicsBufferForGraph(op.bodyOutBuf, "Physics body outputs", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), graph, boRes)){
                 failed = true;
                 break;
             }
@@ -581,15 +581,15 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
                 this.m_resBodyOutCopyPending = false;
             });
             const Expected<GpuTaskId> boTaskRes = this.m_bodyOutReadback.scheduleGraphReadback(
-                graph,
                 rbTaskDesc,
-                device,
                 boRes,
                 op.bodyOutCount,
                 0u,
                 ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
                 this.nextUniqueBufferDebugName(Name("physics/gpu/body_outputs_rb")),
-                boHooks
+                boHooks,
+                graph,
+                device
             );
             if(!boTaskRes.has_value()){
                 failed = true;
@@ -601,7 +601,7 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
 
         if(op.readbackAsyncBodyOut && op.asyncBodyOutCount > 0u){
             GpuGraphResourceId asyncBoRes;
-            if(!this.importPhysicsBufferForGraph(graph, op.asyncBodyOutBuf, "Physics async body outputs", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), asyncBoRes)){
+            if(!this.importPhysicsBufferForGraph(op.asyncBodyOutBuf, "Physics async body outputs", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), graph, asyncBoRes)){
                 failed = true;
                 break;
             }
@@ -622,8 +622,6 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
             GpuTaskId asyncBoTask;
             if(!this.m_resAsyncBodyOutReadbackRing.scheduleGraphReadbackSlot(
                 slotIdx,
-                device,
-                graph,
                 asyncBoRes,
                 op.asyncBodyOutCount,
                 Span<u32>(op.asyncBodyOutSlotToBodyIds),
@@ -631,6 +629,8 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
                 chainDep,
                 this.nextUniqueBufferDebugName(Name("physics/gpu/async_body_outputs_rb")),
                 asyncBoHooks,
+                device,
+                graph,
                 asyncBoTask
             )){
                 failed = true;
@@ -648,7 +648,7 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
             }
             mut SoftBodyGpuInstanceSlot inst = sbIt.value();
             GpuGraphResourceId statsRes;
-            if(!this.importPhysicsBufferForGraph(graph, op.softStatsBuf, "Physics soft body stats", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), statsRes)){
+            if(!this.importPhysicsBufferForGraph(op.softStatsBuf, "Physics soft body stats", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), graph, statsRes)){
                 failed = true;
                 break;
             }
@@ -675,13 +675,13 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
             GpuTaskId statsTask;
             if(!inst.statsRing.scheduleGraphReadbackSlot(
                 slotIdx,
-                device,
-                graph,
                 statsRes,
                 rbNameRes.value(),
                 chainDep,
                 this.nextUniqueBufferDebugName(Name("physics/gpu/soft_stats_rb")),
                 statsHooks,
+                device,
+                graph,
                 statsTask
             )){
                 failed = true;
@@ -700,7 +700,7 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
             }
             mut SoftBodyGpuInstanceSlot instB = sbItB.value();
             GpuGraphResourceId statsResB;
-            if(!this.importPhysicsBufferForGraph(graph, op.softStatsBufB, "Physics soft body B stats", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), statsResB)){
+            if(!this.importPhysicsBufferForGraph(op.softStatsBufB, "Physics soft body B stats", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), graph, statsResB)){
                 failed = true;
                 break;
             }
@@ -727,13 +727,13 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
             GpuTaskId statsTaskB;
             if(!instB.statsRing.scheduleGraphReadbackSlot(
                 slotIdxB,
-                device,
-                graph,
                 statsResB,
                 rbNameResB.value(),
                 chainDep,
                 this.nextUniqueBufferDebugName(Name("physics/gpu/soft_stats_b_rb")),
                 statsHooksB,
+                device,
+                graph,
                 statsTaskB
             )){
                 failed = true;
@@ -832,7 +832,7 @@ b8 PhysicsGpuDispatcherState::flushPendingFrameGraphTasksStandalone(){
     const Expected<QueueSubmissionToken> submitted = graphics.standaloneGraph().submitStandaloneTaskGraph(
         lambda[mut this](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
             GpuTaskId terminalTask;
-            if(!this.declarePendingFrameGraphTasks(graph, true, terminalTask))
+            if(!this.declarePendingFrameGraphTasks(true, graph, terminalTask))
                 return MakeUnexpected(Failure());
             return Expected<GpuTaskId>(terminalTask);
         },
@@ -863,7 +863,6 @@ b8 PhysicsGpuDispatcherState::flushPendingFrameGraphTasksStandalone(){
 }
 
 b8 PhysicsGpuDispatcherState::appendStandaloneGraphUploadBytes(
-    mut GpuTaskGraph graph,
     in BufferHandle dst,
     in Span<u8> bytes,
     in u64 dstOffsetBytes,
@@ -872,6 +871,7 @@ b8 PhysicsGpuDispatcherState::appendStandaloneGraphUploadBytes(
     in u64 taskOrdinal,
     in StringView markerLabel,
     in Span<GpuExternalCompletionId> extWaits,
+    mut GpuTaskGraph graph,
     mut b8 inOutAppliedExtWaits,
     mut GpuTaskId inOutChainDep
 )const{
@@ -881,7 +881,7 @@ b8 PhysicsGpuDispatcherState::appendStandaloneGraphUploadBytes(
         return false;
 
     GpuGraphResourceId dstRes;
-    if(!this.importPhysicsBufferForGraph(graph, dst, markerLabel, finalState, Optional<GpuExternalCompletionId>(), dstRes))
+    if(!this.importPhysicsBufferForGraph(dst, markerLabel, finalState, Optional<GpuExternalCompletionId>(), graph, dstRes))
         return false;
 
     Vector<u8> paddedScratch;
@@ -929,20 +929,20 @@ b8 PhysicsGpuDispatcherState::appendStandaloneGraphUploadBytes(
 }
 
 b8 PhysicsGpuDispatcherState::appendStandaloneGraphClear(
-    mut GpuTaskGraph graph,
     in BufferHandle dst,
     in u32 clearValue,
     in Name identityPrefix,
     in u64 taskOrdinal,
     in StringView markerLabel,
     in Span<GpuExternalCompletionId> extWaits,
+    mut GpuTaskGraph graph,
     mut b8 inOutAppliedExtWaits,
     mut GpuTaskId inOutChainDep
 )const{
     if(!dst.valid())
         return false;
     GpuGraphResourceId clrRes;
-    if(!this.importPhysicsBufferForGraph(graph, dst, markerLabel, ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), clrRes))
+    if(!this.importPhysicsBufferForGraph(dst, markerLabel, ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), graph, clrRes))
         return false;
 
     const Expected<Name> clrNameRes = BuildPhysicsIndexedSuffixName(identityPrefix, ".clr_", taskOrdinal);

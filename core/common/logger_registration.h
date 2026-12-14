@@ -99,14 +99,14 @@ private:
     friend void RegisterLogger(
         LoggerRegistration& registration,
         ILogger& logger,
+        void* callbackContext,
         const LoggerBreakPolicy::Enum* breakPolicyOverride,
-        LoggerRegistrationCallback beforePublish,
-        void* callbackContext
+        LoggerRegistrationCallback beforePublish
     )noexcept;
     friend void UnregisterLogger(
         LoggerRegistration& registration,
-        LoggerRegistrationCallback afterUnpublish,
-        void* callbackContext
+        void* callbackContext,
+        LoggerRegistrationCallback afterUnpublish
     )noexcept;
 
 
@@ -122,14 +122,14 @@ private:
 void RegisterLogger(
     LoggerRegistration& registration,
     ILogger& logger,
+    void* callbackContext = nullptr,
     const LoggerBreakPolicy::Enum* breakPolicyOverride = nullptr,
-    LoggerRegistrationCallback beforePublish = nullptr,
-    void* callbackContext = nullptr
+    LoggerRegistrationCallback beforePublish = nullptr
 )noexcept;
 void UnregisterLogger(
     LoggerRegistration& registration,
-    LoggerRegistrationCallback afterUnpublish = nullptr,
-    void* callbackContext = nullptr
+    void* callbackContext = nullptr,
+    LoggerRegistrationCallback afterUnpublish = nullptr
 )noexcept;
 
 
@@ -152,7 +152,7 @@ public:
     LoggerRegistrationGuard(ILogger& logger, const LoggerBreakPolicy::Enum breakPolicy)noexcept
         : m_registration{ NotNull(&logger), nullptr, nullptr, nullptr, 0u, 0u, breakPolicy }
     {
-        LoggerDetail::RegisterLogger(m_registration, logger, &breakPolicy);
+        LoggerDetail::RegisterLogger(m_registration, logger, nullptr, &breakPolicy);
     }
     LoggerRegistrationGuard(
         ILogger& logger,
@@ -164,11 +164,11 @@ public:
         , m_afterUnpublish(afterUnpublish)
         , m_callbackContext(callbackContext)
     {
-        LoggerDetail::RegisterLogger(m_registration, logger, nullptr, beforePublish, callbackContext);
+        LoggerDetail::RegisterLogger(m_registration, logger, callbackContext, nullptr, beforePublish);
     }
     LoggerRegistrationGuard(LoggerRegistrationGuard&&) = delete;
     ~LoggerRegistrationGuard()noexcept{
-        LoggerDetail::UnregisterLogger(m_registration, m_afterUnpublish, m_callbackContext);
+        LoggerDetail::UnregisterLogger(m_registration, m_callbackContext, m_afterUnpublish);
     }
 
 

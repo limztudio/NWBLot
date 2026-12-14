@@ -374,13 +374,13 @@ b8 ApplyListControlAction(in IListDataSource source, in ListOptions options, in 
     )
         return false;
     if(action.kind == ControlActionKind::Wheel){
-        if(!ApplyListWheelScroll(action, inputGeneration, true, true, state.m_scroll, state.m_scrollX, state.m_inputGeneration, state.m_ensureCursor))
+        if(!ApplyListWheelScroll(action, inputGeneration, true, true, state.m_inputGeneration, state.m_scroll, state.m_scrollX, state.m_ensureCursor))
             return false;
         result.valid = true;
         return true;
     }
     if(action.kind == ControlActionKind::Left || action.kind == ControlActionKind::Right){
-        if(!ApplyListHorizontalKeyScroll(action, options.horizontalScrollbar, options.wheelColumns, state.m_scrollbars.horizontal.maximum, inputGeneration, state.m_scrollX, state.m_inputGeneration, state.m_ensureCursor))
+        if(!ApplyListHorizontalKeyScroll(action, options.horizontalScrollbar, options.wheelColumns, state.m_scrollbars.horizontal.maximum, inputGeneration, state.m_inputGeneration, state.m_scrollX, state.m_ensureCursor))
             return false;
         result.valid = true;
         return true;

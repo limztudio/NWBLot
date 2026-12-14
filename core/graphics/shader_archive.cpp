@@ -22,8 +22,6 @@ namespace __hidden_shader_archive{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-// Version 2 binds a table of acceleration structure addresses at set 2.
-// Archives with the former descriptor array are incompatible with this pipeline layout.
 static constexpr Array<char, 8> s_IndexMagic = {{ 'N', 'W', 'B', 'S', 'D', 'X', '2', '\0' }};
 inline constexpr usize s_IndexMagicByteCount = s_IndexMagic.size();
 

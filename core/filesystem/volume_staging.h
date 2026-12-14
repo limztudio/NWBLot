@@ -72,18 +72,18 @@ struct VolumePublicationObserver{
     void(*rollbackFailed)(void*)noexcept = nullptr;
 };
 
-b8 PublishStagedVolume(const StagedDirectoryPaths& stagedPaths, const Path& outputDirectory, AStringView volumeName, usize segmentCount, Alloc::ScratchArena& scratchArena, VolumePublicationObserver observer = {}, StagedDirectoryCleanupGuard* stageCleanup = nullptr, StagedDirectoryCleanupGuard* backupCleanup = nullptr);
-b8 PublishStagedVolume(const ::StagedDirectoryPaths<Alloc::ScratchArena>& stagedPaths, const ::Path<Alloc::ScratchArena>& outputDirectory, AStringView volumeName, usize segmentCount, Alloc::ScratchArena& scratchArena, VolumePublicationObserver observer = {}, StagedDirectoryCleanupGuard* stageCleanup = nullptr, StagedDirectoryCleanupGuard* backupCleanup = nullptr);
+b8 PublishStagedVolume(const StagedDirectoryPaths& stagedPaths, const Path& outputDirectory, AStringView volumeName, usize segmentCount, VolumePublicationObserver observer, Alloc::ScratchArena& scratchArena, StagedDirectoryCleanupGuard* stageCleanup = nullptr, StagedDirectoryCleanupGuard* backupCleanup = nullptr);
+b8 PublishStagedVolume(const ::StagedDirectoryPaths<Alloc::ScratchArena>& stagedPaths, const ::Path<Alloc::ScratchArena>& outputDirectory, AStringView volumeName, usize segmentCount, VolumePublicationObserver observer, Alloc::ScratchArena& scratchArena, StagedDirectoryCleanupGuard* stageCleanup = nullptr, StagedDirectoryCleanupGuard* backupCleanup = nullptr);
 
 template<typename StagedArenaT, typename OutArenaT>
     requires (
         (!IsSame_V<StagedArenaT, Alloc::GlobalArena> || !IsSame_V<OutArenaT, Alloc::GlobalArena>)
         && (!IsSame_V<StagedArenaT, Alloc::ScratchArena> || !IsSame_V<OutArenaT, Alloc::ScratchArena>)
     )
-FOUNDATION_INLINE b8 PublishStagedVolume(const ::StagedDirectoryPaths<StagedArenaT>& stagedPaths, const ::Path<OutArenaT>& outputDirectory, const AStringView volumeName, const usize segmentCount, Alloc::ScratchArena& scratchArena, const VolumePublicationObserver observer = {}, StagedDirectoryCleanupGuard* const stageCleanup = nullptr, StagedDirectoryCleanupGuard* const backupCleanup = nullptr){
+FOUNDATION_INLINE b8 PublishStagedVolume(const ::StagedDirectoryPaths<StagedArenaT>& stagedPaths, const ::Path<OutArenaT>& outputDirectory, const AStringView volumeName, const usize segmentCount, const VolumePublicationObserver observer, Alloc::ScratchArena& scratchArena, StagedDirectoryCleanupGuard* const stageCleanup = nullptr, StagedDirectoryCleanupGuard* const backupCleanup = nullptr){
     const ::StagedDirectoryPaths<Alloc::ScratchArena> scratchStaged(scratchArena, stagedPaths);
     const ::Path<Alloc::ScratchArena> scratchOutput(scratchArena, outputDirectory);
-    return PublishStagedVolume(scratchStaged, scratchOutput, volumeName, segmentCount, scratchArena, observer, stageCleanup, backupCleanup);
+    return PublishStagedVolume(scratchStaged, scratchOutput, volumeName, segmentCount, observer, scratchArena, stageCleanup, backupCleanup);
 }
 b8 RemoveVolumeSegments(const Path& outputDirectory, AStringView volumeName, Alloc::ScratchArena& scratchArena);
 

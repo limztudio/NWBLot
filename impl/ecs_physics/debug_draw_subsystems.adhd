@@ -354,7 +354,6 @@ void AppendEcsVehicleDebugLineItem<TSink : IPhysicsDebugLineSink>(
 
 void AppendEcsRagdollDebugLineItem<TSink : IPhysicsDebugLineSink>(
     in EntityID entity,
-    mut World ecsWorld,
     in RagdollComponent rc,
     in PhysicsWorld physicsWorld,
     in PhysicsDebugDrawOptions options,
@@ -364,6 +363,7 @@ void AppendEcsRagdollDebugLineItem<TSink : IPhysicsDebugLineSink>(
     in EcsScopedEntityNames scopedNames,
     in VectorSingle boneCol,
     in VectorSingle jointCol,
+    mut World ecsWorld,
     mut PhysicsDebugDrawScratch scratch,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget

@@ -126,7 +126,7 @@ b8 GpuTaskGraphCompiler::assignQueues(
             }
         }
     }
-    return assignQueuesInternal(graph, analysis, topology, options, scratchArena, outAssignments, nullptr, hasNonHazardDomainResource);
+    return assignQueuesInternal(graph, analysis, topology, options, hasNonHazardDomainResource, scratchArena, outAssignments, nullptr);
 }
 
 b8 GpuTaskGraphCompiler::assignQueuesInternal(
@@ -134,10 +134,10 @@ b8 GpuTaskGraphCompiler::assignQueuesInternal(
     const GpuTaskGraphAnalysis& analysis,
     const GpuPhysicalQueueTopology& topology,
     const GpuTaskGraphQueueAssignmentOptions& options,
+    const b8 hasNonHazardDomainResource,
     Alloc::ScratchArena& scratchArena,
     GpuTaskGraphQueueAssignments& outAssignments,
-    GpuTaskGraphCompilerDetail::DenseDescendantBitMatrix* const denseDesc,
-    const b8 hasNonHazardDomainResource
+    GpuTaskGraphCompilerDetail::DenseDescendantBitMatrix* const denseDesc
 )const{
     using namespace GpuTaskGraphCompilerDetail;
 
@@ -259,7 +259,7 @@ b8 GpuTaskGraphCompiler::assignQueuesInternal(
     GpuTaskSchedulingReachability schedulingReachability(scratchArena);
     if(needsSchedulingReachability && !BuildGpuTaskSchedulingReachability(graph, analysis, schedulingReachability, denseDesc))
         return fail(GpuTaskGraphQueueAssignmentStatus::InvalidGraphAnalysis);
-    GpuTaskQueueScoringData scoringData(graph, analysis, schedulingReachability, options, scratchArena, &topology, hasNonHazardDomainResource);
+    GpuTaskQueueScoringData scoringData(scratchArena, graph, analysis, schedulingReachability, options, &topology, hasNonHazardDomainResource);
 
     for(const GpuTaskQueuePlacementGroup& group : groups){
         auto& selectedQueue = *MakeNotNull(FindBestLegalQueuePlacementGroupCandidate(graph, analysis, topology, group, CommandQueue::kCount, &legalityCache));
@@ -353,9 +353,9 @@ b8 GpuTaskGraphCompiler::assignQueuesInternal(
                     taskID,
                     taskScheduling,
                     activeQueues.data(),
-                    activeScores.data(),
                     activeCount,
-                    computeOverlap
+                    computeOverlap,
+                    activeScores.data()
                 );
                 for(usize i = 0u; i < activeCount; ++i){
                     Candidate& candidate = candidates[activeIndices[i]];

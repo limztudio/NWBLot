@@ -480,11 +480,11 @@ void TraverseHeightfieldDistanceRings<EvalCellFn>(
     in VectorSingle cMax,
     in b8 stopAtZero,
     in f32 initialBestSurfDist,
+    in EvalCellFn evalCell,
     mut f32 bestSurfDist,
     mut f32 bestCoreBoundSq,
     mut b8 outBestFound,
-    mut b8 outHasBound,
-    in EvalCellFn evalCell
+    mut b8 outHasBound
 ){
     const u32 cellCols = hf.cols - 1u;
     const u32 cellRows = hf.rows - 1u;

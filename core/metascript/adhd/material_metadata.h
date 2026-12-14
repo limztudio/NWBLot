@@ -226,9 +226,9 @@ public:
         const b8 hasSingleArg,
         const b8 requireCompleteBindings,
         const SymbolTable& symbols,
-        MetaArena& arena,
         OnClassFn&& onClassDecl,
         OnMethodFn&& onMethodDecl,
+        MetaArena& arena,
         ExtractedMaterialInterface* const outExtracted = nullptr,
         ResolvedMaterialBindings* const outBindings = nullptr
     ){
@@ -315,10 +315,10 @@ public:
     [[nodiscard]] static b8 ExtractFromTranslationUnit(
         const TranslationUnit& unit,
         const SymbolTable& symbols,
+        b8 includeImported,
         MetaArena& arena,
         MVector<ExtractedMaterialInterface>& outInterfaces,
-        MVector<ParseError>& outErrors,
-        b8 includeImported = false
+        MVector<ParseError>& outErrors
     );
 
     [[nodiscard]] static b8 MayDeclareMaterialInterface(
@@ -329,12 +329,12 @@ public:
     [[nodiscard]] static b8 ExtractFromSource(
         MStringView sourceText,
         MStringView virtualFilePath,
+        Span<const MString> macroDefinitions,
+        b8 includeImported,
         MetaArena& arena,
         MVector<ExtractedMaterialInterface>& outInterfaces,
         MVector<ParseError>& outErrors,
-        IIncludeResolver* includeResolver = nullptr,
-        Span<const MString> macroDefinitions = {},
-        b8 includeImported = false
+        IIncludeResolver* includeResolver = nullptr
     );
 };
 

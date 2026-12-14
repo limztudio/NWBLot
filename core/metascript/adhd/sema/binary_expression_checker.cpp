@@ -121,7 +121,7 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
             }
         }
         else if(expr.lhs->kind == ExprKind::Identifier){
-            lhsLocal = m_checker.FindMutableScopedVar(scope, expr.lhs->text);
+            lhsLocal = m_checker.FindMutableScopedVar(expr.lhs->text, scope);
             if(lhsLocal && lhsLocal->type && !lhsLocal->isParam){
                 const MStringView baseLocalTypeName = m_checker.m_symbols.resolveBaseTypeName(lhsLocal->type->name);
                 const ParamPassingMode::Enum localRefMode = (lhsLocal->mode != ParamPassingMode::None) ? lhsLocal->mode : m_checker.m_symbols.resolveRefMode(lhsLocal->type);
@@ -137,14 +137,14 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
                 lhsNeedsMut = false;
                 if(expr.lhs->lhs){
                     const b8 savedDeref = expr.lhs->lhs->derefNotNull;
-                    if(!m_checker.checkExpr(ownerClass, scope, true, method, *expr.lhs->lhs, errors))
+                    if(!m_checker.checkExpr(true, ownerClass, scope, method, *expr.lhs->lhs, errors))
                         ok = false;
                     expr.lhs->lhs->derefNotNull = savedDeref;
                 }
             }
         }
     }
-    if(expr.lhs && !m_checker.checkExpr(ownerClass, scope, lhsNeedsMut, method, *expr.lhs, errors))
+    if(expr.lhs && !m_checker.checkExpr(lhsNeedsMut, ownerClass, scope, method, *expr.lhs, errors))
         ok = false;
     b8 rhsInClassArenaCtx = false;
     if(lhsThisField){
@@ -251,7 +251,7 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
         const b8 savedClassArenaCtx = m_checker.m_inClassArenaContext;
         if(rhsInClassArenaCtx)
             m_checker.m_inClassArenaContext = true;
-        if(!m_checker.checkExpr(ownerClass, scope, rhsNeedsMut, method, *expr.rhs, errors))
+        if(!m_checker.checkExpr(rhsNeedsMut, ownerClass, scope, method, *expr.rhs, errors))
             ok = false;
         m_checker.m_inClassArenaContext = savedClassArenaCtx;
         if(expr.op == TokenType::Equal && expr.lhs && expr.lhs->kind == ExprKind::ThisMember && LambdaCaptureAnalyzer(m_checker.m_arena, scope, m_checker.m_symbols).isEscapingMutCaptureLambda(expr.rhs)){
@@ -367,7 +367,7 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
                     const Expr* rootLhs = TypeChecker::UnwrapMemberOrIndexRoot(expr.lhs);
                     usize rootLocalIdx = 0u;
                     ScopedVarInfo* rootLocal = (rootLhs && rootLhs->kind == ExprKind::Identifier)
-                        ? TypeChecker::FindMutableScopedVar(scope, rootLhs->text, &rootLocalIdx)
+                        ? TypeChecker::FindMutableScopedVar(rootLhs->text, scope, &rootLocalIdx)
                         : nullptr;
                     if(!rootLocal || rootLocal->isParam || rootLocal->mode != ParamPassingMode::None || m_checker.m_symbols.resolveRefMode(rootLocal->type) != ParamPassingMode::None){
                         m_checker.reportError(errors, expr.span, "cannot store 'StringView' borrowing a stack-local string into an escaping target");
@@ -387,7 +387,7 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
         if(expr.op == TokenType::Equal && m_checker.wrappedReferenceType(m_checker.inferExprTypeRef(ownerClass, &method, *expr.lhs, scope))){
             if(const auto* source = BorrowLifetimeAnalyzer(m_checker).localReferenceOwner(ownerClass, method, *expr.rhs, scope)){
                 const Expr* root = TypeChecker::UnwrapMemberOrIndexRoot(expr.lhs);
-                ScopedVarInfo* target = root && root->kind == ExprKind::Identifier ? TypeChecker::FindMutableScopedVar(scope, root->text) : nullptr;
+                ScopedVarInfo* target = root && root->kind == ExprKind::Identifier ? TypeChecker::FindMutableScopedVar(root->text, scope) : nullptr;
                 if(!target || target->isParam || target->mode != ParamPassingMode::None || target < source){
                     m_checker.reportError(errors, expr.span, "cannot assign a stored reference into a longer-lived target");
                     ok = false;

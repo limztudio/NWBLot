@@ -121,10 +121,10 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
         mut GpuTimingRecorder timing = this.m_graphics.gpuTiming();
 
         const b8 timingReady =
-            timing.prepareScopeQueries(s_TimingScopeMeshSkinning.identity, device, s_PerRuntimeMeshTimingQueries)
-            && timing.prepareScopeQueries(s_TimingScopeMeshSkinningMeshletBounds.identity, device, s_PerRuntimeMeshTimingQueries)
-            && timing.prepareScopeQueries(s_TimingScopeMeshSkinningLocalBounds.identity, device, s_PerRuntimeMeshTimingQueries)
-            && timing.prepareScopeQueries(s_TimingScopeMeshSkinningRepackNormals.identity, device, s_PerRuntimeMeshTimingQueries)
+            timing.prepareScopeQueries(s_TimingScopeMeshSkinning.identity, s_PerRuntimeMeshTimingQueries, device)
+            && timing.prepareScopeQueries(s_TimingScopeMeshSkinningMeshletBounds.identity, s_PerRuntimeMeshTimingQueries, device)
+            && timing.prepareScopeQueries(s_TimingScopeMeshSkinningLocalBounds.identity, s_PerRuntimeMeshTimingQueries, device)
+            && timing.prepareScopeQueries(s_TimingScopeMeshSkinningRepackNormals.identity, s_PerRuntimeMeshTimingQueries, device)
         ;
         if(!timingReady)
             warning("MeshSkinningSystem: GPU timing scope preparation failed; timing samples may be skipped");

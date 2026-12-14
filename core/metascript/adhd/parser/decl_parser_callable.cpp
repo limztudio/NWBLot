@@ -61,7 +61,7 @@ MethodDecl* DeclParser::parseFreeOrOutOfLineCallable(const SourceSpan span, cons
     decl->isExtern = isExtern;
     decl->allowsCppUnwind = isExtern;
 
-    if(!applyCallableAttributes(attributes, *decl, !isExtern))
+    if(!applyCallableAttributes(*decl, attributes, !isExtern))
         return nullptr;
 
     if(!isExtern && m_cursor.check(TokenType::Identifier)){
@@ -81,7 +81,7 @@ MethodDecl* DeclParser::parseFreeOrOutOfLineCallable(const SourceSpan span, cons
                         return nullptr;
                     }
                     m_cursor.advance();
-                    if(!initializeDestructorDecl(*decl, maybeClass, "expected '(' in out-of-line destructor", &parsedOwnerTemplateParams, &parsedOwnerTemplateParamDecls))
+                    if(!initializeDestructorDecl(maybeClass, "expected '(' in out-of-line destructor", *decl, &parsedOwnerTemplateParams, &parsedOwnerTemplateParamDecls))
                         return nullptr;
                     decl->hasBody = true;
                     if(!m_stmtParser.parseBlockStatements(decl->body))
@@ -91,7 +91,7 @@ MethodDecl* DeclParser::parseFreeOrOutOfLineCallable(const SourceSpan span, cons
 
                 if(m_cursor.checkIdentifier(maybeClass)){
                     m_cursor.advance();
-                    if(!initializeConstructorDecl(*decl, maybeClass, &parsedOwnerTemplateParams, &parsedOwnerTemplateParamDecls))
+                    if(!initializeConstructorDecl(maybeClass, *decl, &parsedOwnerTemplateParams, &parsedOwnerTemplateParamDecls))
                         return nullptr;
                     decl->hasBody = true;
                     if(!m_stmtParser.parseBlockStatements(decl->body))
@@ -190,13 +190,13 @@ MethodDecl* DeclParser::parseFreeOrOutOfLineCallable(const SourceSpan span, cons
     return decl;
 }
 
-b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attributes, MethodDecl& decl, const b8 allowShaderAttributes, const b8 allowPipelineStageAttributes){
+b8 DeclParser::applyCallableAttributes(MethodDecl& decl, const Span<const ParsedAttribute> attributes, const b8 allowShaderAttributes, const b8 allowPipelineStageAttributes){
     ExternBindingAttrs extAttrs;
     ShaderCookAttrs shaderCookAttrs(m_cursor.arena());
     ShaderStageBehaviorAttrs stageBehaviorAttrs;
     for(const ParsedAttribute& attr : attributes){
         b8 matchedAttr = false;
-        if(!tryParseExternAttribute(attr, extAttrs, decl.isExtern, matchedAttr))
+        if(!tryParseExternAttribute(attr, decl.isExtern, extAttrs, matchedAttr))
             return false;
         if(matchedAttr){
             if(!extAttrs.cppExportName.empty())
@@ -212,7 +212,7 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
         }
         if(!matchedAttr && ShaderMetadataExtractor::IsShaderCookAttributeName(attr.name)){
             MString cookErr(m_cursor.arena());
-            if(!ShaderMetadataExtractor::TryParseCookAttribute(attr, shaderCookAttrs, m_cursor.arena(), cookErr, matchedAttr, m_reservedShaderDefines)){
+            if(!ShaderMetadataExtractor::TryParseCookAttribute(shaderCookAttrs, m_cursor.arena(), cookErr, matchedAttr, attr, m_reservedShaderDefines)){
                 m_cursor.error(attr.line, attr.column, MStringView(cookErr.data(), cookErr.size()));
                 return false;
             }

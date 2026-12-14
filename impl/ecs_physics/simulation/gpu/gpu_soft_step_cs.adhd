@@ -229,7 +229,6 @@ void SoftBendingColorKernel(
 [gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
 void SoftAeroDragKernel(
     in GpuBuffer<f32x4> particles,
-    out GpuBuffer<f32x4> particlesOut,
     in GpuBuffer<GpuPhysicsSoftParticleState> states,
     in GpuBuffer<u32> triRanges,
     in GpuBuffer<u32> triIdxList,
@@ -239,7 +238,8 @@ void SoftAeroDragKernel(
     in f32 liftCoeff,
     in f32 windVelX,
     in f32 windVelY,
-    in f32 windVelZ
+    in f32 windVelZ,
+    out GpuBuffer<f32x4> particlesOut
 ){
     const u32 tid = GpuIndex();
     const f32 h = deltaTime;
@@ -283,9 +283,9 @@ void SoftAeroDragKernel(
 [gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
 void SoftVelUpdateKernel(
     in GpuBuffer<f32x4> particles,
-    mut GpuBuffer<GpuPhysicsSoftParticleState> states,
     in u32 clearExtForceFlag,
-    in f32 invDeltaTime
+    in f32 invDeltaTime,
+    mut GpuBuffer<GpuPhysicsSoftParticleState> states
 ){
     const u32 tid = GpuIndex();
     const VectorSingle posInvMass = particles[tid];

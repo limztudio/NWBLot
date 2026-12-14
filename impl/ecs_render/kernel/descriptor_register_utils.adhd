@@ -25,7 +25,7 @@ void RetireDescriptor(mut GpuDescriptorHeap heap, mut GpuDescriptorHandle inOutH
     inOutHandle = GpuDescriptorHandleInvalid();
 }
 
-b8 ReplaceDescriptor(mut GpuDescriptorHeap heap, in GpuDescriptorClass descriptorClass, in DescriptorWriteItem item, mut GpuDescriptorHandle inOutHandle){
+b8 ReplaceDescriptor(in GpuDescriptorClass descriptorClass, in DescriptorWriteItem item, mut GpuDescriptorHeap heap, mut GpuDescriptorHandle inOutHandle){
     const Expected<GpuDescriptorHandle> descriptor = AllocateAndWriteGpuDescriptor(heap, descriptorClass, item);
     if(!descriptor.has_value())
         return false;
@@ -40,15 +40,15 @@ b8 ReplaceDescriptor(mut GpuDescriptorHeap heap, in GpuDescriptorClass descripto
 
 
 Expected<GpuDescriptorHandle> RegisterStructuredBuffer(mut GpuDescriptorHeap heap, mut Buffer buffer){
-    return AllocateAndWriteGpuDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemStructuredBufferSrv(0u, buffer));
+    return AllocateAndWriteGpuDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemStructuredBufferSrv(buffer, 0u));
 }
 
 DescriptorWriteItem MakeHeapBufferDescriptorWriteItem(mut Buffer buffer, in GpuDescriptorClass descriptorClass, in b8 writable){
     if(descriptorClass == GpuDescriptorClass::UniformBuffer)
-        return DescriptorWriteItemConstantBuffer(0u, buffer);
+        return DescriptorWriteItemConstantBuffer(buffer, 0u);
     if(writable)
-        return DescriptorWriteItemStructuredBufferUav(0u, buffer);
-    return DescriptorWriteItemStructuredBufferSrv(0u, buffer);
+        return DescriptorWriteItemStructuredBufferUav(buffer, 0u);
+    return DescriptorWriteItemStructuredBufferSrv(buffer, 0u);
 }
 
 Expected<GpuDescriptorHandle> RegisterHeapBuffer(mut GpuDescriptorHeap heap, mut Buffer buffer, in GpuDescriptorClass descriptorClass, in b8 writable){
@@ -66,7 +66,7 @@ b8 EnsureHeapBuffer(in GpuDescriptorClass descriptorClass, in b8 writable, mut G
 }
 
 b8 ReplaceHeapBuffer(in GpuDescriptorClass descriptorClass, in b8 writable, mut GpuDescriptorHeap heap, mut Buffer buffer, mut GpuDescriptorHandle inOutHandle){
-    return ReplaceDescriptor(heap, descriptorClass, MakeHeapBufferDescriptorWriteItem(buffer, descriptorClass, writable), inOutHandle);
+    return ReplaceDescriptor(descriptorClass, MakeHeapBufferDescriptorWriteItem(buffer, descriptorClass, writable), heap, inOutHandle);
 }
 
 b8 SyncTypedDescriptorHandle<HandleT>(in b8 ok, mut GpuTypedDescriptor<HandleT> inOutTyped){

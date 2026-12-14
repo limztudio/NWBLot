@@ -27,9 +27,9 @@ class RefractionTileProbePipeline{
     public void compute(
         in GpuBuffer<u32> tileList,
         in GpuBuffer<u32> tileArguments,
-        mut GpuBuffer<u32> probeVisits,
         in u32 width,
-        in u32 height
+        in u32 height,
+        mut GpuBuffer<u32> probeVisits
     ){
         const u32x3u groupId = GpuGroupId3();
         const u32x3u groupThreadId = GpuLocalIndex3();

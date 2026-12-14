@@ -797,7 +797,7 @@ void PhysicsWorld::overlapShapeCollectByIdImpl(
     in OverlapCollectorCallback collector
 )const{
     Vector<ShapeId> unusedOutShapes;
-    this.overlapShapeByIdCore(queryShapeId, queryTransform, filter, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, queryFilter, true, unusedOutShapes, Optional<OverlapCollectorCallback>(collector));
+    this.overlapShapeByIdCore(queryShapeId, queryTransform, filter, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, queryFilter, true, Optional<OverlapCollectorCallback>(collector), unusedOutShapes);
 }
 
 

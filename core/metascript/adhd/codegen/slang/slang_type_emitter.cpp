@@ -323,14 +323,6 @@ b8 SlangTypeEmitter::HasExplicitDefaultCtor(const ClassDecl& decl)noexcept{
     return false;
 }
 
-b8 SlangTypeEmitter::NeedsArrayFactory(const ClassDecl& decl, const SymbolTable& symbols)noexcept{
-    if(decl.isExtern || !symbols.isSelfDefaultedType(decl.name))
-        return false;
-    if(!decl.templateParams.empty() || HasExplicitDefaultCtor(decl))
-        return true;
-    return HasSynthesizedDefaultCtor(decl, symbols) && !__hidden_adhd_slang_type_emitter::HasZeroFieldDefaults(decl, symbols);
-}
-
 b8 SlangTypeEmitter::HasSynthesizedDefaultCtor(const ClassDecl& decl, const SymbolTable& symbols)noexcept{
     if(HasExplicitDefaultCtor(decl))
         return false;
@@ -346,6 +338,14 @@ b8 SlangTypeEmitter::HasSynthesizedDefaultCtor(const ClassDecl& decl, const Symb
             return true;
     }
     return false;
+}
+
+b8 SlangTypeEmitter::NeedsArrayFactory(const ClassDecl& decl, const SymbolTable& symbols)noexcept{
+    if(decl.isExtern || !symbols.isSelfDefaultedType(decl.name))
+        return false;
+    if(!decl.templateParams.empty() || HasExplicitDefaultCtor(decl))
+        return true;
+    return HasSynthesizedDefaultCtor(decl, symbols) && !__hidden_adhd_slang_type_emitter::HasZeroFieldDefaults(decl, symbols);
 }
 
 MStringView SlangTypeEmitter::GpuHandleDefaultInitArgs(const GpuHandleKind::Enum hk)noexcept{
@@ -364,10 +364,10 @@ void SlangTypeEmitter::EmitGpuHandleDefaultInitializer(MString& out, const GpuHa
 }
 
 MString SlangTypeEmitter::FormatDispatchInterfaceHelperName(
+    MetaArena& arena,
     const InterfaceDecl& iface,
     const MethodDecl& method,
     const SymbolTable& symbols,
-    MetaArena& arena,
     const DispatchInterfaceStatefulMode::Enum statefulMode
 ){
     u32 overloadIndex = 0u;
@@ -900,11 +900,11 @@ void SlangTypeEmitter::emitTemplateWhereClauses(MString& out, const Span<const T
 void SlangTypeEmitter::emitParamList(MString& out, const Span<const ParamDecl> params, const MStringView qualifyNamespace, const b8 atGlobalScope)const{
     out.push_back('(');
     b8 needComma = false;
-    appendParams(out, params, needComma, qualifyNamespace, atGlobalScope);
+    appendParams(out, needComma, params, qualifyNamespace, atGlobalScope);
     out.push_back(')');
 }
 
-void SlangTypeEmitter::appendParams(MString& out, const Span<const ParamDecl> params, b8& needComma, const MStringView qualifyNamespace, const b8 atGlobalScope)const{
+void SlangTypeEmitter::appendParams(MString& out, b8& needComma, const Span<const ParamDecl> params, const MStringView qualifyNamespace, const b8 atGlobalScope)const{
     for(const ParamDecl& p : params){
         if(needComma)
             out.append(", ");
@@ -998,7 +998,7 @@ b8 SlangTypeEmitter::HasGenericFieldDefaults(const ClassDecl& decl)noexcept{
     return false;
 }
 
-void SlangTypeEmitter::appendGenericFieldDefaults(MString& out, const TypeRef& type, b8& needComma)const{
+void SlangTypeEmitter::appendGenericFieldDefaults(MString& out, b8& needComma, const TypeRef& type)const{
     const TypeRef* eff = m_symbols.unwrapTypeAlias(&type);
     const ClassDecl* cls = eff && !eff->templateArgs.empty() ? m_symbols.findClassForTypeRef(*eff) : nullptr;
     if(!cls || !HasGenericFieldDefaults(*cls))
@@ -1065,7 +1065,7 @@ void SlangTypeEmitter::emitTypeDefaultValue(MString& out, const TypeRef& type)co
             if(!cls->templateParams.empty())
                 emitTypeDefaultValue(out, *leaf);
             else
-                SlangKernelSemantics::AppendArgs(out, SlangKernelSemantics::CallableMask(m_symbols.findClassConstructor(*cls, 0u)), comma);
+                SlangKernelSemantics::AppendArgs(SlangKernelSemantics::CallableMask(m_symbols.findClassConstructor(*cls, 0u)), out, comma);
             out.push_back(')');
             return;
         }
@@ -1133,8 +1133,8 @@ void SlangTypeEmitter::emitTypeDefaultValue(MString& out, const TypeRef& type)co
             b8 needComma = false;
             emitType(out, type);
             out.push_back('(');
-            SlangKernelSemantics::AppendArgs(out, SlangKernelSemantics::CallableMask(m_symbols.findClassConstructor(*cls, 0u)), needComma);
-            appendGenericFieldDefaults(out, eff, needComma);
+            SlangKernelSemantics::AppendArgs(SlangKernelSemantics::CallableMask(m_symbols.findClassConstructor(*cls, 0u)), out, needComma);
+            appendGenericFieldDefaults(out, needComma, eff);
             out.push_back(')');
             return;
         }

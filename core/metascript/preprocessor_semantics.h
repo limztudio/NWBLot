@@ -219,7 +219,7 @@ public:
         return true;
     }
 
-    [[nodiscard]] static b8 AdvancePreprocessorScanStep(const MStringView text, usize& index, const usize digitGuardStart, const b8 stopAtLineComment, b8& outHitTerminator)noexcept{
+    [[nodiscard]] static b8 AdvancePreprocessorScanStep(const MStringView text, const usize digitGuardStart, const b8 stopAtLineComment, usize& index, b8& outHitTerminator)noexcept{
         outHitTerminator = false;
         const MChar ch = text[index];
         if(ch == '\'' && index > digitGuardStart && (IsAsciiDigit(text[index - 1u]) || IsAsciiIdentifierChar(text[index - 1u]))){

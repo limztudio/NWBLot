@@ -93,7 +93,7 @@ b8 RendererMeshSystem::createMeshRenderBindings(mut MeshResources mesh){
             error("RendererSystem: runtime local bounds require a complete structured GPU buffer");
             return false;
         }
-        const Expected<GpuDescriptorHandle> localBoundsHandle = AllocateAndWriteGpuDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemStructuredBufferSrv(0u, mesh.runtimeLocalBoundsBuffer.deref()));
+        const Expected<GpuDescriptorHandle> localBoundsHandle = AllocateAndWriteGpuDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemStructuredBufferSrv(mesh.runtimeLocalBoundsBuffer.deref(), 0u));
         if(!localBoundsHandle.has_value()){
             this.releaseMeshGeometryHeapHandles(mesh);
             error("RendererSystem: failed to register runtime local bounds");
@@ -108,7 +108,7 @@ b8 RendererMeshSystem::createMeshRenderBindings(mut MeshResources mesh){
         const u64 requiredBytes = RequiredRuntimeMeshletBoundsByteSize(mesh.meshletCount, s_RuntimeMeshBoundsByteSize);
         b8 registered = false;
         if(HasCompleteMeshStructuredBoundsBuffer(heap.isInitialized(), desc.byteSize, requiredBytes, desc.structStride)){
-            const Expected<GpuDescriptorHandle> meshletBoundsHandle = AllocateAndWriteGpuDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemStructuredBufferSrv(0u, mesh.runtimeMeshletLocalBoundsBuffer.deref()));
+            const Expected<GpuDescriptorHandle> meshletBoundsHandle = AllocateAndWriteGpuDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemStructuredBufferSrv(mesh.runtimeMeshletLocalBoundsBuffer.deref(), 0u));
             if(meshletBoundsHandle.has_value()){
                 mesh.runtimeMeshletLocalBoundsHeapHandle = meshletBoundsHandle.value();
                 registered = true;
@@ -159,7 +159,7 @@ b8 RendererMeshSystem::createMeshGeometryHeapHandles(mut MeshResources mesh){
             return;
         }
 
-        const Expected<GpuDescriptorHandle> descriptor = AllocateAndWriteGpuDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemStructuredBufferSrv(0u, buffer.deref()));
+        const Expected<GpuDescriptorHandle> descriptor = AllocateAndWriteGpuDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemStructuredBufferSrv(buffer.deref(), 0u));
         if(!descriptor.has_value()){
             registered = false;
             return;
@@ -233,7 +233,7 @@ b8 MeshEmulationResources::prepare(mut GraphicsRuntime graphics, mut MeshResourc
         error("RendererSystem: compute-emulation vertex buffer requires the initialized global descriptor heap");
         return false;
     }
-    const Expected<GpuDescriptorHandle> descriptor = AllocateAndWriteGpuDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemStructuredBufferUav(0u, mesh.emulationVertexBuffer.deref()));
+    const Expected<GpuDescriptorHandle> descriptor = AllocateAndWriteGpuDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemStructuredBufferUav(mesh.emulationVertexBuffer.deref(), 0u));
     if(!descriptor.has_value()){
         error("RendererSystem: failed to register compute-emulation vertex buffer in the descriptor heap for mesh '{}'", mesh.meshName.resolvedText());
         return false;
@@ -283,7 +283,7 @@ b8 MeshSoftwareBvhBindings::ensure(mut GraphicsRuntime graphics, mut MeshResourc
         return registrationFailed();
     const GpuDescriptorHandle triangleIndexHandle = triangleIndexHandleResult.value();
     GpuDescriptorRetirementGuard retireTriangleIndex(heap, triangleIndexHandle);
-    if(!heap.write(positionHandle, DescriptorWriteItemStructuredBufferSrv(0u, mesh.buffers.positionBuffer.deref())) || !heap.write(triangleIndexHandle, DescriptorWriteItemStructuredBufferSrv(0u, mesh.triangleIndexBuffer.deref())))
+    if(!heap.write(positionHandle, DescriptorWriteItemStructuredBufferSrv(mesh.buffers.positionBuffer.deref(), 0u)) || !heap.write(triangleIndexHandle, DescriptorWriteItemStructuredBufferSrv(mesh.triangleIndexBuffer.deref(), 0u)))
         return registrationFailed();
 
     mesh.swBvhPositionHeapHandle = positionHandle;

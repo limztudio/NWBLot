@@ -104,13 +104,13 @@ class SoftShadowTemporalMergeRecorder : NoCopy{
     private mut DeferredFrameTargets m_targets;
 
     public SoftShadowTemporalMergeRecorder(
-        mut GpuKernelCommandContext cmdCtx,
         in RendererRayTracingState state,
         in u32 slotRangeCount,
         in u32 halfWidth,
         in u32 halfHeight,
         in u32 groupsX,
         in u32 groupsY,
+        mut GpuKernelCommandContext cmdCtx,
         mut DeferredFrameTargets targets
     ){
         this.m_cmdCtx = cmdCtx;
@@ -168,7 +168,7 @@ b8 CanUseSoftwareTransparentSamplingHistory(
     return inputs.temporalHistoryReadable && softTransparentTemporalReady && samplingHistoryUsable;
 }
 
-b8 CreateShadowVisibilityTarget(mut GraphicsRuntime graphics, in TextureDesc sourceDesc, in Name name, in StringView message, mut TextureHandle texture){
+b8 CreateShadowVisibilityTarget(in TextureDesc sourceDesc, in Name name, in StringView message, mut GraphicsRuntime graphics, mut TextureHandle texture){
     TextureDesc desc = sourceDesc;
     desc.setName(name);
     const Expected<TextureHandle> result = graphics.createTexture(desc);
@@ -197,7 +197,7 @@ b8 ShadowVisibilityTargetBuilder::build(mut DeferredFrameTargets targets){
         .setIsUAV(true)
         .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
     ;
-    if(!CreateShadowVisibilityTarget(this.m_graphics, visibilityDesc, s_ShadowVisibilityTargetName, "RendererSystem: failed to create shadow visibility target", targets.shadowVisibility))
+    if(!CreateShadowVisibilityTarget(visibilityDesc, s_ShadowVisibilityTargetName, "RendererSystem: failed to create shadow visibility target", this.m_graphics, targets.shadowVisibility))
         return false;
 
     const ShadowTargetGridExtents targetGridExtents = ResolveShadowTargetGridExtents(
@@ -218,7 +218,7 @@ b8 ShadowVisibilityTargetBuilder::build(mut DeferredFrameTargets targets){
         .setIsUAV(true)
         .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
     ;
-    if(!CreateShadowVisibilityTarget(this.m_graphics, coarseDesc, s_ShadowCoarseTransmittanceTargetName, "RendererSystem: failed to create shadow coarse transmittance target", targets.shadowCoarseTransmittance))
+    if(!CreateShadowVisibilityTarget(coarseDesc, s_ShadowCoarseTransmittanceTargetName, "RendererSystem: failed to create shadow coarse transmittance target", this.m_graphics, targets.shadowCoarseTransmittance))
         return false;
 
     targets.shadowSoftFormat = Format::RGBA16_FLOAT;
@@ -246,14 +246,14 @@ b8 ShadowVisibilityTargetBuilder::build(mut DeferredFrameTargets targets){
     ;
 
     if(
-        !CreateShadowVisibilityTarget(this.m_graphics, softHalfDesc, s_ShadowSoftHalfATargetName, "RendererSystem: failed to create soft shadow half-A target", targets.shadowSoftHalfA)
-        || !CreateShadowVisibilityTarget(this.m_graphics, softHalfDesc, s_ShadowSoftHalfBTargetName, "RendererSystem: failed to create soft shadow half-B target", targets.shadowSoftHalfB)
-        || !CreateShadowVisibilityTarget(this.m_graphics, softGeometryDesc, s_ShadowSoftGeometryTargetName, "RendererSystem: failed to create soft shadow geometry cache target", targets.shadowSoftGeometry)
-        || !CreateShadowVisibilityTarget(this.m_graphics, softHalfDesc, s_ShadowHistATargetName, "RendererSystem: failed to create soft shadow temporal history-A target", targets.shadowHistA)
-        || !CreateShadowVisibilityTarget(this.m_graphics, softHalfDesc, s_ShadowHistBTargetName, "RendererSystem: failed to create soft shadow temporal history-B target", targets.shadowHistB)
-        || !CreateShadowVisibilityTarget(this.m_graphics, softHalfDesc, s_ShadowMomentsATargetName, "RendererSystem: failed to create soft shadow temporal moments-A target", targets.shadowMomentsA)
-        || !CreateShadowVisibilityTarget(this.m_graphics, softHalfDesc, s_ShadowMomentsBTargetName, "RendererSystem: failed to create soft shadow temporal moments-B target", targets.shadowMomentsB)
-        || !CreateShadowVisibilityTarget(this.m_graphics, softGeometryDesc, s_ShadowSoftGeometryPrevTargetName, "RendererSystem: failed to create soft shadow previous-frame geometry cache target", targets.shadowSoftGeometryPrev)
+        !CreateShadowVisibilityTarget(softHalfDesc, s_ShadowSoftHalfATargetName, "RendererSystem: failed to create soft shadow half-A target", this.m_graphics, targets.shadowSoftHalfA)
+        || !CreateShadowVisibilityTarget(softHalfDesc, s_ShadowSoftHalfBTargetName, "RendererSystem: failed to create soft shadow half-B target", this.m_graphics, targets.shadowSoftHalfB)
+        || !CreateShadowVisibilityTarget(softGeometryDesc, s_ShadowSoftGeometryTargetName, "RendererSystem: failed to create soft shadow geometry cache target", this.m_graphics, targets.shadowSoftGeometry)
+        || !CreateShadowVisibilityTarget(softHalfDesc, s_ShadowHistATargetName, "RendererSystem: failed to create soft shadow temporal history-A target", this.m_graphics, targets.shadowHistA)
+        || !CreateShadowVisibilityTarget(softHalfDesc, s_ShadowHistBTargetName, "RendererSystem: failed to create soft shadow temporal history-B target", this.m_graphics, targets.shadowHistB)
+        || !CreateShadowVisibilityTarget(softHalfDesc, s_ShadowMomentsATargetName, "RendererSystem: failed to create soft shadow temporal moments-A target", this.m_graphics, targets.shadowMomentsA)
+        || !CreateShadowVisibilityTarget(softHalfDesc, s_ShadowMomentsBTargetName, "RendererSystem: failed to create soft shadow temporal moments-B target", this.m_graphics, targets.shadowMomentsB)
+        || !CreateShadowVisibilityTarget(softGeometryDesc, s_ShadowSoftGeometryPrevTargetName, "RendererSystem: failed to create soft shadow previous-frame geometry cache target", this.m_graphics, targets.shadowSoftGeometryPrev)
     )
         return false;
 
@@ -268,11 +268,11 @@ b8 ShadowVisibilityTargetBuilder::build(mut DeferredFrameTargets targets){
     );
 
     if(
-        !CreateShadowVisibilityTarget(this.m_graphics, softHalfDesc, s_TransparentSoftHalfTargetName, "RendererSystem: failed to create soft transparent shadow half target", targets.transparentSoftHalf)
-        || !CreateShadowVisibilityTarget(this.m_graphics, softHalfDesc, s_TransparentHistATargetName, "RendererSystem: failed to create soft transparent shadow history-A target", targets.transparentHistA)
-        || !CreateShadowVisibilityTarget(this.m_graphics, softHalfDesc, s_TransparentHistBTargetName, "RendererSystem: failed to create soft transparent shadow history-B target", targets.transparentHistB)
-        || !CreateShadowVisibilityTarget(this.m_graphics, softHalfDesc, s_TransparentMomentsATargetName, "RendererSystem: failed to create soft transparent shadow moments-A target", targets.transparentMomentsA)
-        || !CreateShadowVisibilityTarget(this.m_graphics, softHalfDesc, s_TransparentMomentsBTargetName, "RendererSystem: failed to create soft transparent shadow moments-B target", targets.transparentMomentsB)
+        !CreateShadowVisibilityTarget(softHalfDesc, s_TransparentSoftHalfTargetName, "RendererSystem: failed to create soft transparent shadow half target", this.m_graphics, targets.transparentSoftHalf)
+        || !CreateShadowVisibilityTarget(softHalfDesc, s_TransparentHistATargetName, "RendererSystem: failed to create soft transparent shadow history-A target", this.m_graphics, targets.transparentHistA)
+        || !CreateShadowVisibilityTarget(softHalfDesc, s_TransparentHistBTargetName, "RendererSystem: failed to create soft transparent shadow history-B target", this.m_graphics, targets.transparentHistB)
+        || !CreateShadowVisibilityTarget(softHalfDesc, s_TransparentMomentsATargetName, "RendererSystem: failed to create soft transparent shadow moments-A target", this.m_graphics, targets.transparentMomentsA)
+        || !CreateShadowVisibilityTarget(softHalfDesc, s_TransparentMomentsBTargetName, "RendererSystem: failed to create soft transparent shadow moments-B target", this.m_graphics, targets.transparentMomentsB)
     )
         return false;
 
@@ -392,9 +392,9 @@ b8 SoftShadowTemporalMergeRecorder::record(
         this.m_targets.bindless.shadowSoftGeometry,
         this.m_targets.bindless.shadowSoftGeometryPrev,
         this.m_targets.bindless.slots.gbufferWorldPosition,
+        params,
         resources.historyOutStorage,
-        resources.momentsOutStorage,
-        params
+        resources.momentsOutStorage
     );
 }
 
@@ -441,7 +441,7 @@ b8 RecordSoftwareAdaptiveShadow(
         AppendShadowKernelResource(coarseBindings, coarseCount, coarseStorage.slot, GpuResourceKind::RWTexture2DArray, GpuResourceAccess::Write);
         ctx.declareKernelResources(coarseBindings);
     }
-    if(!GpuDispatchGroups(ctx, SwShadowTransparentCoarsePipeline, coarseGroupsX, coarseGroupsY, 1u, deferredResources, materialContextSlots, coarseStorage, coarseParams))
+    if(!GpuDispatchGroups(ctx, SwShadowTransparentCoarsePipeline, coarseGroupsX, coarseGroupsY, 1u, deferredResources, materialContextSlots, coarseParams, coarseStorage))
         return false;
 
     if(compact){
@@ -462,7 +462,7 @@ b8 RecordSoftwareAdaptiveShadow(
             AppendShadowKernelResource(classifyBindings, classifyCount, edgeList.slot, GpuResourceKind::RWRawBuffer, GpuResourceAccess::Write);
             ctx.declareKernelResources(classifyBindings);
         }
-        if(!GpuDispatchGroups(ctx, SwShadowTransparentClassifyPipeline, fullGroupsX, fullGroupsY, 1u, deferredResources, coarseStorage, visibilityStorage, edgeCounter, edgeList, classifyParams))
+        if(!GpuDispatchGroups(ctx, SwShadowTransparentClassifyPipeline, fullGroupsX, fullGroupsY, 1u, deferredResources, coarseStorage, classifyParams, visibilityStorage, edgeCounter, edgeList))
             return false;
 
         const u32 traceGroupSize = cast<u32>(s_ShaderSwShadowTraceGroup);
@@ -480,7 +480,7 @@ b8 RecordSoftwareAdaptiveShadow(
             AppendShadowKernelResource(traceBindings, traceCount, visibilityStorage.slot, GpuResourceKind::RWTexture2DArray, GpuResourceAccess::ReadWrite);
             ctx.declareKernelResources(traceBindings);
         }
-        return GpuDispatchIndirect(ctx, SwShadowTransparentIndirectPipeline, state.shadow.m_swShadowIndirectArgsBuffer, 0u, instanceCount, traceGroupSize, deferredResources, materialContextSlots, edgeCounter, edgeList, visibilityStorage);
+        return GpuDispatchIndirect(ctx, SwShadowTransparentIndirectPipeline, state.shadow.m_swShadowIndirectArgsBuffer, 0u, instanceCount, traceGroupSize, deferredResources, materialContextSlots, edgeList, edgeCounter, visibilityStorage);
     }
     else{
         const NwbSwShadowTransparentResolveParams resolveParams = MakeSwShadowTransparentResolveParams(
@@ -498,7 +498,7 @@ b8 RecordSoftwareAdaptiveShadow(
             AppendShadowKernelResource(resolveBindings, resolveCount, visibilityStorage.slot, GpuResourceKind::RWTexture2DArray, GpuResourceAccess::ReadWrite);
             ctx.declareKernelResources(resolveBindings);
         }
-        return GpuDispatchGroups(ctx, SwShadowTransparentResolvePipeline, fullGroupsX, fullGroupsY, 1u, deferredResources, materialContextSlots, coarseStorage, visibilityStorage, resolveParams);
+        return GpuDispatchGroups(ctx, SwShadowTransparentResolvePipeline, fullGroupsX, fullGroupsY, 1u, deferredResources, materialContextSlots, coarseStorage, resolveParams, visibilityStorage);
     }
 }
 
@@ -550,11 +550,11 @@ b8 RecordSoftwareTransparentShadowTrace(
         1u,
         deferredResources,
         materialContextSlots,
-        outputStorage,
         geometryCurr,
         geometryPrev,
         momentsIn,
-        traceParams
+        traceParams,
+        outputStorage
     );
 }
 

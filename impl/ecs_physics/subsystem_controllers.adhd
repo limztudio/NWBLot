@@ -29,10 +29,10 @@ void SyncTrackedVehicleTrailerJoints(in VehicleController controller, mut EcsVeh
 
 void PruneRemovedEcsVehicleSyncStates(
     in World world,
+    in b8 destroyAll,
     mut PhysicsWorld physicsWorld,
     mut HashMap<EntityID, EcsVehicleEventSyncState> vehicleStates,
-    mut Vector<EntityID> scratchRemove,
-    in b8 destroyAll
+    mut Vector<EntityID> scratchRemove
 ){
     if(vehicleStates.empty())
         return;
@@ -58,9 +58,9 @@ void PruneRemovedEcsVehicleSyncStates(
 void BuildScaledEcsVehicleDefs(
     in EntityID entity,
     in b8 hasAnyPhysicsParents,
+    in VehicleComponent vc,
     mut World world,
     mut HashMap<EntityID, EcsWorldPose> poseCache,
-    in VehicleComponent vc,
     mut VehicleEngineDef outEngine,
     mut Vector<VehicleWheelDef> outWheels,
     mut VectorSingle outSignedScale

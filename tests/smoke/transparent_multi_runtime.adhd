@@ -197,9 +197,9 @@ class TransparentMultiSmokeProjectImpl : IProjectEntryCallbacks{
 
     private b8 configureFramebufferCapture(){
         return ConfigureSmokeFramebufferCapture(
-            this.m_context,
             "CausticSphereSmokeProject",
             s_CausticSphereDefaultCaptureFrameCount,
+            this.m_context,
             this.m_framebufferCapture
         );
     }

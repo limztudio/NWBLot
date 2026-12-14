@@ -32,12 +32,12 @@ void DestroyArticulationImportedProxies(
 
 void PruneRemovedEcsArticulationLiveStates(
     in World world,
+    in b8 destroyAll,
     mut PhysicsWorld physicsWorld,
     mut HashMap<EntityID, EcsArticulationLiveState> liveStates,
     mut Vector<EcsSlotOwner> bodyIndexToEntity,
     mut Vector<EcsSlotOwner> shapeIndexToEntity,
-    mut Vector<EntityID> scratchRemove,
-    in b8 destroyAll
+    mut Vector<EntityID> scratchRemove
 ){
     if(liveStates.empty())
         return;
@@ -76,11 +76,11 @@ void CopyImportedVisualGeomFromImport(
 
 void ResolveArticulationProxyBodies(
     in EntityID entity,
-    mut ArticulationComponent ac,
     in EcsScopedEntityNames scopedNames,
     in HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords,
     in PhysicsWorld physicsWorld,
     in u64 namedEntitiesVersion,
+    mut ArticulationComponent ac,
     mut HashMap<EntityID, EcsArticulationProxySyncState> proxySyncStates
 ){
     if(ac.initialized && !ac.dirty){
@@ -399,10 +399,10 @@ void ScaleArticulationRigidBodyConstraints(
 
 void ResolveArticulationRigidBodyConstraintBodies(
     in EntityID entity,
-    mut ArticulationComponent ac,
     in EcsScopedEntityNames scopedNames,
     in HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords,
-    in PhysicsWorld physicsWorld
+    in PhysicsWorld physicsWorld,
+    mut ArticulationComponent ac
 ){
     const usize rbCount = ac.rigidBodyConstraints.size();
     const usize nameCount = ac.rigidBodyConstraintEntityNames.size();
@@ -552,12 +552,12 @@ void ComputeEcsArticulationLiveSignatures(
 }
 
 void SyncArticulationLiveSettings(
-    mut ArticulationComponent ac,
     in VectorSingle signedScale,
     in VectorSingle absScale,
     in CollisionLayerMatrix collisionLayerMatrix,
     in b8 collisionLayerMatrixChanged,
     in Optional<mut AssetManager> assetManager,
+    mut ArticulationComponent ac,
     mut EcsPhysicsAssetCache assetCache,
     mut EcsArticulationLiveState live
 ){

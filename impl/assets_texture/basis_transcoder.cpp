@@ -24,7 +24,7 @@ void InitializeBasisTranscoder(){
     }();
 }
 
-b8 TranscodeBasisAstcSliceRange(const Span<const u8> source, const Span<u8> destination, const usize outputOffset, const usize blockBegin, const usize blockEnd){
+b8 TranscodeBasisAstcSliceRange(const Span<const u8> source, const usize outputOffset, const usize blockBegin, const usize blockEnd, const Span<u8> destination){
     const usize sourceBytes = source.size();
     if((sourceBytes % sizeof(basist::uastc_block)) != 0u)
         return false;
@@ -48,11 +48,11 @@ b8 TranscodeBasisAstcSliceRange(const Span<const u8> source, const Span<u8> dest
     return true;
 }
 
-b8 TranscodeBasisAstcSlice(const Span<const u8> source, const Span<u8> destination, const usize outputOffset){
-    return TranscodeBasisAstcSliceRange(source, destination, outputOffset, 0u, source.size() / sizeof(basist::uastc_block));
+b8 TranscodeBasisAstcSlice(const Span<const u8> source, const usize outputOffset, const Span<u8> destination){
+    return TranscodeBasisAstcSliceRange(source, outputOffset, 0u, source.size() / sizeof(basist::uastc_block), destination);
 }
 
-b8 UnpackBasisRgbaSliceRange(const u32 width, const u32 height, const u32 blockCountX, const u32 blockCountY, const Span<const u8> source, const b8 alphaOnly, const Span<u8> destination, const usize outputOffset, const u32 blockRowBegin, const u32 blockRowEnd){
+b8 UnpackBasisRgbaSliceRange(const u32 width, const u32 height, const u32 blockCountX, const u32 blockCountY, const Span<const u8> source, const b8 alphaOnly, const usize outputOffset, const u32 blockRowBegin, const u32 blockRowEnd, const Span<u8> destination){
     if(width == 0u || height == 0u || blockCountX != 1u + (width - 1u) / 4u || blockCountY != 1u + (height - 1u) / 4u)
         return false;
     if(blockRowBegin > blockRowEnd || blockRowEnd > blockCountY)
@@ -123,11 +123,11 @@ b8 UnpackBasisRgbaSliceRange(const u32 width, const u32 height, const u32 blockC
     return true;
 }
 
-b8 UnpackBasisRgbaSlice(const u32 width, const u32 height, const u32 blockCountX, const u32 blockCountY, const Span<const u8> source, const b8 alphaOnly, const Span<u8> destination, const usize outputOffset){
-    return UnpackBasisRgbaSliceRange(width, height, blockCountX, blockCountY, source, alphaOnly, destination, outputOffset, 0u, blockCountY);
+b8 UnpackBasisRgbaSlice(const u32 width, const u32 height, const u32 blockCountX, const u32 blockCountY, const Span<const u8> source, const b8 alphaOnly, const usize outputOffset, const Span<u8> destination){
+    return UnpackBasisRgbaSliceRange(width, height, blockCountX, blockCountY, source, alphaOnly, outputOffset, 0u, blockCountY, destination);
 }
 
-b8 TranscodeBasisImageRowRange(const Impl::BasisTranscodeFormat::Enum format, const Impl::BasisTranscodeLayout& layout, const Span<const u8> source, const Span<u8> bytes, const usize offset, const usize count, const u32 blockRowBegin, const u32 blockRowEnd){
+b8 TranscodeBasisImageRowRange(const Impl::BasisTranscodeFormat::Enum format, const Impl::BasisTranscodeLayout& layout, const Span<const u8> source, const usize offset, const usize count, const u32 blockRowBegin, const u32 blockRowEnd, const Span<u8> bytes){
     if(offset > bytes.size() || count > bytes.size() - offset)
         return false;
     const Span<u8> destination = bytes.subspan(offset, count);
@@ -180,8 +180,8 @@ b8 TranscodeBasisImageRowRange(const Impl::BasisTranscodeFormat::Enum format, co
     return transcode(decoder, false);
 }
 
-b8 TranscodeBasisImage(const Impl::BasisTranscodeFormat::Enum format, const Impl::BasisTranscodeLayout& layout, const Span<const u8> source, const Span<u8> bytes, const usize offset, const usize count){
-    return TranscodeBasisImageRowRange(format, layout, source, bytes, offset, count, 0u, layout.blockCountY);
+b8 TranscodeBasisImage(const Impl::BasisTranscodeFormat::Enum format, const Impl::BasisTranscodeLayout& layout, const Span<const u8> source, const usize offset, const usize count, const Span<u8> bytes){
+    return TranscodeBasisImageRowRange(format, layout, source, offset, count, 0u, layout.blockCountY, bytes);
 }
 
 u16 BasisFloatToHalf(const f32 value)noexcept{

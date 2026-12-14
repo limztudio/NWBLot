@@ -366,7 +366,7 @@ class GpuReadbackHandle<T>{
             const u64 actualCopyBytes = Min<u64>(copyByteSize, availableBytes);
             if(actualCopyBytes == 0u)
                 return false;
-            cmd.copyBuffer(this.m_stagingBuffer.deref(), 0u, srcBuffer, srcOffsetBytes, actualCopyBytes);
+            cmd.copyBuffer(this.m_stagingBuffer.deref(), srcBuffer, 0u, srcOffsetBytes, actualCopyBytes);
         }
 
         this.bindSource(0u, 0ull);
@@ -380,15 +380,15 @@ class GpuReadbackHandle<T>{
     }
 
     public Expected<GpuTaskId> scheduleGraphReadback(
-        mut GpuTaskGraph graph,
         in GpuTaskDesc desc,
-        mut Device device,
         in GpuGraphResourceId sourceBuffer,
         in u32 elementCount,
         in u64 srcOffsetBytes,
         in ResourceQueueSharing sharing,
         in Name debugName,
-        in GpuTaskLifecycleHooks hooks
+        in GpuTaskLifecycleHooks hooks,
+        mut GpuTaskGraph graph,
+        mut Device device
     ){
         if(!this.rejectIfInFlightAndClearCompletedPending(device))
             return MakeUnexpected(Failure());
@@ -726,7 +726,7 @@ class GpuTextureReadbackHandle<T>{
         if(texelCount64 > cast<u64>(u32.max))
             return false;
 
-        cmd.copyTexture(this.m_stagingTexture.deref(), slice, srcTexture, slice);
+        cmd.copyTexture(this.m_stagingTexture.deref(), srcTexture, slice, slice);
         this.m_slice = slice;
         this.m_tracker.markRecorded(cast<u32>(texelCount64), cmd.submissionScopeIdentity());
         return true;
@@ -744,12 +744,12 @@ class GpuTextureReadbackHandle<T>{
     }
 
     public Expected<GpuTaskId> scheduleGraphReadback(
-        mut GpuTaskGraph graph,
         in GpuTaskDesc desc,
-        mut Device device,
         in GpuGraphResourceId sourceTexture,
         in TextureDesc srcDesc,
-        in TextureSlice slice
+        in TextureSlice slice,
+        mut GpuTaskGraph graph,
+        mut Device device
     ){
         if(!this.rejectIfInFlightAndClearCompletedPending(device))
             return MakeUnexpected(Failure());

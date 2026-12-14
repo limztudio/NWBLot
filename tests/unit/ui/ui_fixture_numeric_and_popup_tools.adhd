@@ -137,7 +137,7 @@ class NumericFixture : WidgetFixture{
         return this.begin(generation) && this.m_builder.beginPanel(s_NumericPanelKey, Rect(20.0f, 20.0f, 740.0f, 520.0f));
     }
     public b8 beginParent(in u64 generation){
-        return this.begin(generation) && this.m_builder.beginPopup("parent", this.m_parent, MakeLargeLoanParentPopupOptions());
+        return this.begin(generation) && this.m_builder.beginPopup("parent", MakeLargeLoanParentPopupOptions(), this.m_parent);
     }
     public b8 acceptNumeric(){ return this.finishPanel() && this.m_context.commitFrame(this.m_context.readyGeneration()); }
     public void useHost(){ this.m_builder.setEditHost(this.m_host); }
@@ -334,10 +334,10 @@ b8 DeclarePopupToolsFixture(mut PopupToolsFixture self, in u64 generation, in b8
     self.m_builder.setDeltaSeconds(self.m_deltaSeconds);
     self.m_anchorActivated = self.m_builder.button(s_AnchorKey, "Anchor", self.m_anchorOptions);
     self.m_menuResult = ContextMenuResult();
-    if(tooltip && !self.m_builder.tooltip(s_TooltipKey, s_AnchorKey, "Helpful text", self.m_tooltip, self.m_tooltipOptions))
+    if(tooltip && !self.m_builder.tooltip(s_TooltipKey, s_AnchorKey, "Helpful text", self.m_tooltipOptions, self.m_tooltip))
         return false;
     if(menu){
-        self.m_menuResult = self.m_builder.contextMenu(s_MenuKey, s_AnchorKey, self.m_source, self.m_menu, self.m_menuOptions);
+        self.m_menuResult = self.m_builder.contextMenu(s_MenuKey, s_AnchorKey, self.m_source, self.m_menuOptions, self.m_menu);
         if(!self.m_menuResult.valid)
             return false;
     }
@@ -349,10 +349,10 @@ b8 AcceptPopupTooltipFixture(mut PopupToolsFixture self, in u64 generation){
         return false;
     const PopupOptions options = MakePopupTooltipFixtureOptions();
     self.m_builder.setDeltaSeconds(self.m_deltaSeconds);
-    if(!self.m_builder.beginPopup("plain", self.m_plainPopup, options))
+    if(!self.m_builder.beginPopup("plain", options, self.m_plainPopup))
         return false;
     self.m_anchorActivated = self.m_builder.button(s_AnchorKey, "Popup anchor", self.m_anchorOptions);
-    return self.m_builder.tooltip(s_TooltipKey, s_AnchorKey, "Overlay help", self.m_tooltip, self.m_tooltipOptions)
+    return self.m_builder.tooltip(s_TooltipKey, s_AnchorKey, "Overlay help", self.m_tooltipOptions, self.m_tooltip)
         && self.m_builder.endPopup()
         && self.m_context.endRoot()
         && self.m_context.finishFrame()

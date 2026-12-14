@@ -141,14 +141,14 @@ b8 PhysicsGpuDispatcherState::beginRenderExportFrame(in u32 estimatedBindings, i
         mut u32 bindGen = this.m_renderBindingBufferGens[ringIdx];
         mut PhysicsGpuTypedSlot<GpuPhysicsRenderTransformBinding> bindSlot = this.m_renderBindingSlots[ringIdx];
         if(!this.ensureSuballocatedExportSlot<GpuPhysicsRenderTransformBinding>(
-            graphics,
-            heap,
             ringIdx,
             "physics/gpu/render_bindings",
             Name("physics/gpu/render_bindings"),
             0u,
             estimatedBindings,
             true,
+            graphics,
+            heap,
             bindGen,
             unusedBase,
             bindSlot
@@ -160,14 +160,14 @@ b8 PhysicsGpuDispatcherState::beginRenderExportFrame(in u32 estimatedBindings, i
         mut u32 poseGen = this.m_exportPoseBufferGens[ringIdx];
         mut PhysicsGpuTypedSlot<GpuPhysicsExportPose> poseSlot = this.m_exportPoseSlots[ringIdx];
         if(!this.ensureSuballocatedExportSlot<GpuPhysicsExportPose>(
-            graphics,
-            heap,
             ringIdx,
             "physics/gpu/export_poses",
             Name("physics/gpu/export_poses"),
             0u,
             estimatedPoses,
             true,
+            graphics,
+            heap,
             poseGen,
             unusedPoseBase,
             poseSlot
@@ -178,7 +178,6 @@ b8 PhysicsGpuDispatcherState::beginRenderExportFrame(in u32 estimatedBindings, i
 }
 
 b8 PhysicsGpuDispatcherState::declareBatchExportRenderTransformsTasks(
-    mut GpuTaskGraph graph,
     in PhysicsWorld world,
     in Span<GpuPhysicsRenderTransformBinding> packedBindings,
     in Span<GpuPhysicsExportPose> customPoses,
@@ -188,6 +187,7 @@ b8 PhysicsGpuDispatcherState::declareBatchExportRenderTransformsTasks(
     in b8 allowMergeAcrossConsumerFrontier,
     in f32 interpolationAlpha,
     in GpuTaskId dependency,
+    mut GpuTaskGraph graph,
     mut GpuTaskId outTaskId
 ){
     outTaskId = GpuTaskId();
@@ -304,14 +304,14 @@ b8 PhysicsGpuDispatcherState::declareBatchExportRenderTransformsTasks(
     mut u32 bindGen = this.m_renderBindingBufferGens[ringIdx];
     mut PhysicsGpuTypedSlot<GpuPhysicsRenderTransformBinding> activeBindSlot = this.m_renderBindingSlots[ringIdx];
     if(!this.ensureSuballocatedExportSlot<GpuPhysicsRenderTransformBinding>(
-        graphics,
-        heap,
         ringIdx,
         "physics/gpu/render_bindings",
         Name("physics/gpu/render_bindings"),
         this.m_exportGraphBindingCursor,
         totalActive,
         false,
+        graphics,
+        heap,
         bindGen,
         bindBase,
         activeBindSlot
@@ -326,14 +326,14 @@ b8 PhysicsGpuDispatcherState::declareBatchExportRenderTransformsTasks(
     mut PhysicsGpuTypedSlot<GpuPhysicsExportPose> activePoseSlot = this.m_exportPoseSlots[ringIdx];
     if(totalPoseCount > 0u){
         if(!this.ensureSuballocatedExportSlot<GpuPhysicsExportPose>(
-            graphics,
-            heap,
             ringIdx,
             "physics/gpu/export_poses",
             Name("physics/gpu/export_poses"),
             this.m_exportGraphPoseCursor,
             totalPoseCount,
             false,
+            graphics,
+            heap,
             poseGen,
             poseBase,
             activePoseSlot
@@ -412,7 +412,7 @@ b8 PhysicsGpuDispatcherState::declareBatchExportRenderTransformsTasks(
 
     Vector<GpuExternalCompletionId> exportExtWaits;
     if(!activeTracker.queueTokens.empty()){
-        if(!this.importExportTrackerWaits(device, taskPrefix, ".export_qwait_", activeDevGen, Span<QueueSubmissionToken>(activeTracker.queueTokens), graph, exportExtWaits)){
+        if(!this.importExportTrackerWaits(taskPrefix, ".export_qwait_", activeDevGen, Span<QueueSubmissionToken>(activeTracker.queueTokens), device, graph, exportExtWaits)){
             activeTracker.discard(this.m_exportFrameStamp);
             return false;
         }
@@ -613,7 +613,7 @@ b8 PhysicsGpuDispatcherState::declareBatchExportRenderTransformsTasks(
 
     Vector<GpuExternalCompletionId> computeExtWaits;
     if(importedAnyFreshComputeBuffer && !this.m_activeComputeTokens.empty()){
-        if(!this.importExportTrackerWaits(device, taskPrefix, ".compute_qwait_", activeDevGen, Span<QueueSubmissionToken>(this.m_activeComputeTokens), graph, computeExtWaits)){
+        if(!this.importExportTrackerWaits(taskPrefix, ".compute_qwait_", activeDevGen, Span<QueueSubmissionToken>(this.m_activeComputeTokens), device, graph, computeExtWaits)){
             activeTracker.discard(this.m_exportFrameStamp);
             return false;
         }
@@ -658,7 +658,7 @@ b8 PhysicsGpuDispatcherState::declareBatchExportRenderTransformsTasks(
     if(!computeExtWaits.empty())
         taskDesc.setExternalDependencies(Span<GpuExternalCompletionId>(computeExtWaits));
     taskDesc.setResourceUses(Span<GpuTaskResourceUse>(this.m_batchExportUsesScratch.data(), this.m_batchExportUsesScratch.size()));
-    GpuGraphComputePass exportPass(graph, taskDesc, graphics, this.m_pipelineCache.deref());
+    GpuGraphComputePass exportPass(taskDesc, graph, graphics, this.m_pipelineCache.deref());
     exportPass.setRequiresPrimaryGraphicsQueue(mergeWithPrevious);
     exportPass.setAccepted(lambda[mut activeTracker, in exportFrameStamp](in QueueSubmissionToken token) -> void{
         activeTracker.accept(token, exportFrameStamp);

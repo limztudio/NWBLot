@@ -63,12 +63,12 @@ b8 CanAppendUniqueU32(in Span<u32> items, in u32 val, in usize cap){
 }
 
 void SolveBulletToiCoupledJoints(
-    mut PhysicsWorld world,
     in u32 rootBodyIdA,
     in u32 rootBodyIdB,
     in f32 bestT,
     in f32 remFrac,
     in f32 dt,
+    mut PhysicsWorld world,
     mut FixedVector<u32, 64u> outCoupledBodyIds
 ){
     outCoupledBodyIds.clear();
@@ -178,7 +178,7 @@ void SolveBulletToiCoupledJoints(
 
     for(u32 velIter = 0u; velIter < 4u; ++velIter){
         for(usize ji = 0u; ji < jcs.size(); ++ji)
-            SolveJointConstraintCachedWithExtra(world.m_solverSets[s_AwakeSetIndex].states, jcs[ji], jCaches[ji], h, false, world.m_jointExtraData);
+            SolveJointConstraintCachedWithExtra(h, false, world.m_solverSets[s_AwakeSetIndex].states, jcs[ji], jCaches[ji], world.m_jointExtraData);
     }
 
     for(u32 projIter = 0u; projIter < 2u; ++projIter){
@@ -242,10 +242,10 @@ void SolveBulletToiCoupledJoints(
 }
 
 void ApplyBulletContinuousToiResultWithBounce(
-    mut PhysicsWorld world,
     in BulletToiQueryResult hit,
     in f32 remFrac,
     in f32 dt,
+    mut PhysicsWorld world,
     mut f32 outNextRemFrac,
     mut b8 outCanContinue,
     mut u32 outBodyBIdx,
@@ -664,7 +664,7 @@ void ApplyBulletContinuousToiResultWithBounce(
             world.m_contactHitEvents.push_back(hitEv);
         }
 
-        SolveBulletToiCoupledJoints(world, bodyIdA, bodyIdB, bestT, remFrac, dt, outCoupledBodyIds);
+        SolveBulletToiCoupledJoints(bodyIdA, bodyIdB, bestT, remFrac, dt, world, outCoupledBodyIds);
         if(typeA == BodyType::Dynamic){
             in BodyState postStA = world.m_solverSets[s_AwakeSetIndex].states[idx];
             vA = VectorSingle(postStA.linearVelocity);

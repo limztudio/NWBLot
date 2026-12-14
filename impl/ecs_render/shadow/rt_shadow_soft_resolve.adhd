@@ -162,9 +162,9 @@ b8 RecordSoftShadowResolvePass(
             bindless.slots.gbufferWorldPosition,
             bindless.slots.gbufferNormal,
             resources.inputColor,
-            dispatch.visibilityStorage,
             dispatch.sceneShading,
-            params
+            params,
+            dispatch.visibilityStorage
         );
     }
     ShadowResolveWaveletPipeline::NwbShadowResolveChannels waveletAxis = ShadowResolveWaveletPipeline::NwbShadowResolveChannels::V1;
@@ -180,8 +180,8 @@ b8 RecordSoftShadowResolvePass(
         bindless.shadowSoftGeometry,
         resources.inputColor,
         resources.moments,
-        resources.outputStorage,
-        params
+        params,
+        resources.outputStorage
     );
 }
 
@@ -282,9 +282,9 @@ Expected<u32> RendererRayTracingSystem::renderShadowVisibility(
                 targets.bindless.slots.gbufferNormal,
                 targets.bindless.slots.gbufferDepth,
                 targets.bindless.slotsBufferDescriptor,
-                targets.bindless.shadowSoftHalfAStorage,
                 softParams,
-                this.m_rayTracingState.sceneBvh.m_tlasHeapHandle.handle
+                this.m_rayTracingState.sceneBvh.m_tlasHeapHandle.handle,
+                targets.bindless.shadowSoftHalfAStorage
             ))
                 return MakeUnexpected(Failure());
         }
@@ -323,8 +323,8 @@ Expected<u32> RendererRayTracingSystem::renderShadowVisibility(
             targets.bindless.slots.gbufferNormal,
             targets.bindless.slots.gbufferDepth,
             targets.bindless.slotsBufferDescriptor,
-            targets.bindless.shadowVisibilityStorage,
-            this.m_rayTracingState.sceneBvh.m_tlasHeapHandle.handle
+            this.m_rayTracingState.sceneBvh.m_tlasHeapHandle.handle,
+            targets.bindless.shadowVisibilityStorage
         ))
             return MakeUnexpected(Failure());
     }
@@ -550,8 +550,8 @@ b8 RendererRayTracingSystem::dispatchSoftShadowDenoiseAndTransparentFold(
                 targets.bindless.slots.gbufferWorldPosition,
                 targets.bindless.slots.gbufferNormal,
                 targets.bindless.slots.sceneShading,
-                targets.bindless.shadowSoftGeometryStorage,
-                geometryParams
+                geometryParams,
+                targets.bindless.shadowSoftGeometryStorage
             ))
                 return false;
         }
@@ -570,8 +570,8 @@ b8 RendererRayTracingSystem::dispatchSoftShadowDenoiseAndTransparentFold(
     const b8 transparentHistoryReadable = this.softTransparentShadowTemporalHistoryUsable();
 
     SoftShadowTemporalMergeRecorder mergeRecorder(
-        ctx, this.m_rayTracingState, slotRangeCount, softHalfWidth, softHalfHeight, softGroupsX, softGroupsY,
-        targets
+        this.m_rayTracingState, slotRangeCount, softHalfWidth, softHalfHeight, softGroupsX, softGroupsY,
+        ctx, targets
     );
 
     if(dispatchOpaqueResolve || dispatchOpaqueResolveTail){

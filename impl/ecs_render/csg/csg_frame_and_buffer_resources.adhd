@@ -312,12 +312,12 @@ static_assert(size_of<RendererCsgState>() == s_RendererCsgStateByteSize, "Render
 u32 CountFrameReceiverCutters(
     in RendererCsgSystem system,
     in CsgFrameReceiverLookup lookup,
-    mut World world,
     in EntityID entity,
     in CsgResolvedReceiver resolved,
     in b8 transparent,
     in NwbCsgBounds bounds,
-    in CsgReceiverPass pass
+    in CsgReceiverPass pass,
+    mut World world
 ){
     if(!ShouldEvaluateCsgPassCutters(transparent, resolved.receiver.affectOpaquePass, resolved.receiver.affectTransparentPass, pass))
         return 0u;
@@ -394,8 +394,8 @@ CsgFrameState RendererCsgSystem::buildFrameState(mut IMaterialSurfaceLookup mate
             continue;
         }
         const CsgReceiverPassWorkSummary work = SummarizeCsgReceiverPassWork(
-            CountFrameReceiverCutters(this, lookup, this.m_world, entity, receiver.value(), material.value().transparent, mesh.value().csgLocalBounds, CsgReceiverPass::Opaque),
-            CountFrameReceiverCutters(this, lookup, this.m_world, entity, receiver.value(), material.value().transparent, mesh.value().csgLocalBounds, CsgReceiverPass::Transparent)
+            CountFrameReceiverCutters(this, lookup, entity, receiver.value(), material.value().transparent, mesh.value().csgLocalBounds, CsgReceiverPass::Opaque, this.m_world),
+            CountFrameReceiverCutters(this, lookup, entity, receiver.value(), material.value().transparent, mesh.value().csgLocalBounds, CsgReceiverPass::Transparent, this.m_world)
         );
         if(work.anyWork())
             AddCsgFrameReceiverWork(receiver.value().receiverKind, work.opaqueWork, work.transparentWork, work.maxCutterCount, state);

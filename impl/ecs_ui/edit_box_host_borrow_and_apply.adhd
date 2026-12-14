@@ -96,7 +96,7 @@ void SynchronizeUiEditBoxSession(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-EditBoxResult UiEditBoxHost::editBorrowed(in WidgetState widget, in EditBoxOptions options, in PopupToken popup, mut EditModel model, in Optional<mut IEditActionSink> actions, in Optional<mut UiEditNavigationBorrow> navigation){
+EditBoxResult UiEditBoxHost::editBorrowed(in WidgetState widget, in EditBoxOptions options, in PopupToken popup, in Optional<mut IEditActionSink> actions, in Optional<mut UiEditNavigationBorrow> navigation, mut EditModel model){
     if(this.rejectBorrowedMutation())
         return EditBoxResult();
     if(navigation.has_value() && model.textMode() != EditTextMode::Multiline)
@@ -183,7 +183,7 @@ EditBoxResult UiEditBoxHost::editBorrowed(in WidgetState widget, in EditBoxOptio
         navigation.value().state.reset();
         entry.value().navigationResetPending = false;
     }
-    if(abandon && !this.applyAction(options, EditAction::Abandon, entry.value(), model, result, actions.value(), navigation)){
+    if(abandon && !this.applyAction(options, EditAction::Abandon, navigation, entry.value(), model, result, actions.value())){
         result.valid = false;
         this.discard(owner);
         return result;
@@ -208,7 +208,7 @@ EditBoxResult UiEditBoxHost::editBorrowed(in WidgetState widget, in EditBoxOptio
         if(actions.has_value() && event.focusGeneration <= entry.value().retiredFocusGeneration)
             continue;
         if(options.enabled){
-            if(!this.apply(options, event, entry.value(), model, result, actions, navigation)){
+            if(!this.apply(options, actions, navigation, event, entry.value(), model, result)){
                 result.valid = false;
                 this.discard(owner);
                 if(HasPendingUiEditOwnerTransfer(owner, this.m_session.owner(), this.m_clipboard.pending(), this.m_clipboardOwner, this.m_primary.pending(), this.m_primaryOwner))
@@ -230,7 +230,7 @@ EditBoxResult UiEditBoxHost::editBorrowed(in WidgetState widget, in EditBoxOptio
                 if(this.m_session.owner() == owner && !this.m_session.cancel())
                     TerminateInvariant();
             }
-            const auto completion = this.m_clipboard.drain(owner, model, options.readOnly);
+            const auto completion = this.m_clipboard.drain(owner, options.readOnly, model);
             result.textChanged |= completion.textChanged;
             result.selectionChanged |= completion.selectionChanged;
             if(navigation.has_value() && !this.m_borrowRejected && mutates && completion.status == UiEditClipboardStatus::Applied)
@@ -238,7 +238,7 @@ EditBoxResult UiEditBoxHost::editBorrowed(in WidgetState widget, in EditBoxOptio
         }
     }
     if(this.m_primary.pending() && this.m_primaryOwner == owner){
-        const auto completion = this.m_primary.drain(owner, model, options.readOnly);
+        const auto completion = this.m_primary.drain(owner, options.readOnly, model);
         result.textChanged |= completion.textChanged;
         result.selectionChanged |= completion.selectionChanged;
     }
@@ -252,7 +252,7 @@ EditBoxResult UiEditBoxHost::editBorrowed(in WidgetState widget, in EditBoxOptio
     return result;
 }
 
-b8 UiEditBoxHost::apply(in EditBoxOptions options, mut UiEditBoxEvent event, mut UiEditBoxEntry entry, mut EditModel model, mut EditBoxResult result, in Optional<mut IEditActionSink> actions, in Optional<mut UiEditNavigationBorrow> navigation){
+b8 UiEditBoxHost::apply(in EditBoxOptions options, in Optional<mut IEditActionSink> actions, in Optional<mut UiEditNavigationBorrow> navigation, mut UiEditBoxEvent event, mut UiEditBoxEntry entry, mut EditModel model, mut EditBoxResult result){
     const u64 revision = model.revision();
     const u64 externalRevision = model.externalRevision();
     const u64 selectionGeneration = model.selectionGeneration();
@@ -277,7 +277,7 @@ b8 UiEditBoxHost::apply(in EditBoxOptions options, mut UiEditBoxEvent event, mut
             EditAction action = EditAction::Cancel;
             if(command.submitted)
                 action = EditAction::Submit;
-            if(!this.applyAction(options, action, entry, model, result, actions.value(), navigation))
+            if(!this.applyAction(options, action, navigation, entry, model, result, actions.value()))
                 return false;
         }
         if(command.cancelled){
@@ -403,7 +403,7 @@ b8 UiEditBoxHost::apply(in EditBoxOptions options, mut UiEditBoxEvent event, mut
     }
     else if(event.kind == UiEditBoxEventKind::Blur && actions.has_value()){
         entry.retiredFocusGeneration = event.focusGeneration;
-        return this.applyAction(options, EditAction::Blur, entry, model, result, actions.value(), navigation);
+        return this.applyAction(options, EditAction::Blur, navigation, entry, model, result, actions.value());
     }
     else if(event.kind == UiEditBoxEventKind::Focus && navigation.has_value()){
         navigation.value().state.reset();
@@ -444,7 +444,7 @@ b8 UiEditBoxHost::applyNavigation(in UiEditBoxEvent event, in EditNavigationDire
     return true;
 }
 
-b8 UiEditBoxHost::applyAction(in EditBoxOptions options, in EditAction action, mut UiEditBoxEntry entry, mut EditModel model, mut EditBoxResult result, mut IEditActionSink actions, in Optional<mut UiEditNavigationBorrow> navigation){
+b8 UiEditBoxHost::applyAction(in EditBoxOptions options, in EditAction action, in Optional<mut UiEditNavigationBorrow> navigation, mut UiEditBoxEntry entry, mut EditModel model, mut EditBoxResult result, mut IEditActionSink actions){
     const u64 revision = model.revision();
     const u64 selectionGeneration = model.selectionGeneration();
     const u64 compositionGeneration = model.compositionGeneration();

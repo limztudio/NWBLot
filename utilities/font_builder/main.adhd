@@ -16,16 +16,16 @@ i32 RunConsole(in ConsoleArguments arguments){
     String renderer(s_FontAtlasRasterModeBitmap);
     BakeOptions options;
     ToolCli app(s_FontBuilderAppDescription);
-    auto sourceOption = app.addText(s_FontOptionFlag, source, "Static source .ttf/.otf or prepared .font");
+    auto sourceOption = app.addText(s_FontOptionFlag, "Static source .ttf/.otf or prepared .font", source);
     sourceOption.required();
-    auto outputOption = app.addText(s_OutputOptionFlag, output, "Output .nwb asset bunch; paired binary .font shares its stem");
+    auto outputOption = app.addText(s_OutputOptionFlag, "Output .nwb asset bunch; paired binary .font shares its stem", output);
     outputOption.required();
-    app.addU32(s_PpemOptionFlag, options.ppem, "Bake pixels per em (16..256, default64)");
-    app.addU32(s_SpreadOptionFlag, options.spread, "SDF distance range (2..32, default8)");
-    app.addU32(s_ExtentOptionFlag, options.extent, "Maximum square packing extent; final groups are cropped (32..2048, default1024)");
-    app.addU32(s_MaxGroupsOptionFlag, options.maxGroups, "Maximum four-plane packing groups (1..8, default8)");
-    app.addText(s_RendererOptionFlag, renderer, "bitmap (default) or outline; errors never switch algorithms");
-    app.addFlag(s_OverwriteOptionFlag, options.overwrite, "Replace an existing complete .nwb/.font pair");
+    app.addU32(s_PpemOptionFlag, "Bake pixels per em (16..256, default64)", options.ppem);
+    app.addU32(s_SpreadOptionFlag, "SDF distance range (2..32, default8)", options.spread);
+    app.addU32(s_ExtentOptionFlag, "Maximum square packing extent; final groups are cropped (32..2048, default1024)", options.extent);
+    app.addU32(s_MaxGroupsOptionFlag, "Maximum four-plane packing groups (1..8, default8)", options.maxGroups);
+    app.addText(s_RendererOptionFlag, "bitmap (default) or outline; errors never switch algorithms", renderer);
+    app.addFlag(s_OverwriteOptionFlag, "Replace an existing complete .nwb/.font pair", options.overwrite);
     const auto parsed = app.parse(arguments);
     if(!parsed.ok())
         return parsed.exitToConsole();

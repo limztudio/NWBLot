@@ -269,16 +269,18 @@ b8 ShadowVisibilityGraphCoordinator::declareDeferredShadowVisibilityTask(
             return false;
 
         const SoftShadowSplitTaskChainInputs taskChainInputs(
-            deferredTargets, deferredLightingResources, rayTracingResources,
-            rayTracingPlan, context.shadowPrepared, timingTicket,
-            asyncTiming, shadowVisibilityTiming, opaqueResolveTiming,
-            transparentResolveTiming, opaqueProduced, transparentTraceProduced,
-            opaqueFrameIndex, splitRoute, traceGeometryResources,
+            deferredLightingResources, rayTracingResources,
+            rayTracingPlan, context.shadowPrepared,
+            splitRoute, traceGeometryResources,
             Span<GpuTaskResourceSetUse>(traceResourceSets.uses).first(traceResourceSets.useCount),
             traceGeometrySetUse,
             historyDependencies,
             currentBindlessSlots, sceneShading, lights,
-            materialContextSlots, prefixTask
+            materialContextSlots, prefixTask,
+            deferredTargets, timingTicket,
+            asyncTiming, shadowVisibilityTiming, opaqueResolveTiming,
+            transparentResolveTiming, opaqueProduced, transparentTraceProduced,
+            opaqueFrameIndex
         );
         SoftShadowSplitTasks splitTasks;
         SoftShadowSplitTaskChainBuilder taskChainBuilder(context.graph, context.graphics, context.rayTracing);
@@ -368,7 +370,7 @@ b8 ShadowVisibilityGraphCoordinator::declareDeferredShadowVisibilityTask(
         .setResourceUses(shadowResourcePlan.resourceUses)
         .setResourceSetUses(Span<GpuTaskResourceSetUse>(traceResourceSets.uses).first(traceResourceSets.useCount))
     ;
-    const auto deferredShadowVisibilityTaskResult = context.rayTracing.declareShadowVisibilityTask(context.graph, desc, deferredLightingResources, context.shadowPrepared, hardwareShadowSupported, graphOwnedAdaptivePlan, deferredTargets, timingTicket);
+    const auto deferredShadowVisibilityTaskResult = context.rayTracing.declareShadowVisibilityTask(desc, deferredLightingResources, context.shadowPrepared, hardwareShadowSupported, graphOwnedAdaptivePlan, context.graph, deferredTargets, timingTicket);
     if(!deferredShadowVisibilityTaskResult.has_value()){
         this.m_deferredShadowVisibilityTask = GpuTaskId();
         warning("RendererSystem: could not declare deferred shadow-visibility graph task");
@@ -410,9 +412,9 @@ void ShadowVisibilityMergeValidator::validate(in GpuCompiledGraphReadView compil
 
 
 b8 ImportShadowHardwareTransparentScratchBuffers(
-    mut GpuTaskGraph graph,
     in RayTracingDeferredGraphResourceSnapshot rayTracingResources,
     in b8 appendResourceUses,
+    mut GpuTaskGraph graph,
     mut ShadowVisibilityResourcePlan result
 ){
     Array<BufferHandle, 3u> buffers;
@@ -477,7 +479,7 @@ b8 ShadowVisibilityResourcePlanner::prepare(in ShadowVisibilityResourceInputs in
             result.sceneTlas = sceneTlasResult.value();
         }
         if(hardwareTransparentTrace){
-            if(!ImportShadowHardwareTransparentScratchBuffers(this.m_graph, inputs.rayTracingResources, false, result))
+            if(!ImportShadowHardwareTransparentScratchBuffers(inputs.rayTracingResources, false, this.m_graph, result))
                 return false;
         }
         if(!traceGeometryStatesGraphOwned){
@@ -541,7 +543,7 @@ b8 ShadowVisibilityResourcePlanner::prepare(in ShadowVisibilityResourceInputs in
             result.resourceUses.push_back(ReadUse(result.sceneTlas, ResourceStates::AccelStructRead));
     }
     if(hardwareTransparentTrace){
-        if(!ImportShadowHardwareTransparentScratchBuffers(this.m_graph, inputs.rayTracingResources, true, result))
+        if(!ImportShadowHardwareTransparentScratchBuffers(inputs.rayTracingResources, true, this.m_graph, result))
             return false;
         for(in GpuTaskResourceUse use : inputs.hardwareSceneReads.uses)
             result.resourceUses.push_back(use);

@@ -64,12 +64,12 @@ void PhysicsGpuDispatcherState::packResidentBodyVolumes(in PhysicsWorld world, i
 
 b8 PhysicsGpuDispatcherState::prepareEnvBodyTables(
     in PhysicsWorld world,
-    mut GraphicsRuntime graphics,
-    mut Device device,
-    mut GpuDescriptorHeap heap,
     in u32 awakeCount,
     in b8 needUploadInit,
     in b8 needVolumes,
+    mut GraphicsRuntime graphics,
+    mut Device device,
+    mut GpuDescriptorHeap heap,
     mut u32 outBodyFilterVec4Count,
     mut b8 outUploadFilters,
     mut b8 outUploadVols
@@ -93,7 +93,7 @@ b8 PhysicsGpuDispatcherState::prepareEnvBodyTables(
         PackResidentBodyFilterTable(world, awakeCount, this.m_envBodyFilterScratch);
         outBodyFilterVec4Count = cast<u32>(this.m_envBodyFilterScratch.size());
         if(outBodyFilterVec4Count > 0u){
-            if(!this.ensureTypedBuffer<GpuPhysicsBodyFilter>(graphics, device, heap, Name("physics/gpu/env_body_filters"), outBodyFilterVec4Count, false, this.m_envBodyFilterSlot))
+            if(!this.ensureTypedBuffer<GpuPhysicsBodyFilter>(Name("physics/gpu/env_body_filters"), outBodyFilterVec4Count, false, graphics, device, heap, this.m_envBodyFilterSlot))
                 return false;
             outUploadFilters = true;
         }
@@ -103,7 +103,7 @@ b8 PhysicsGpuDispatcherState::prepareEnvBodyTables(
         const u32 needVolVec4s = awakeCount * 2u;
         if(!this.m_envBodyVolGpuValid || !this.m_fluidBodyVolSlot.hasValidUav() || this.m_fluidBodyVolSlot.capacity < needVolVec4s){
             this.packResidentBodyVolumes(world, awakeCount);
-            if(!this.ensureTypedBuffer<f32x4>(graphics, device, heap, Name("physics/gpu/fluid_body_vols"), needVolVec4s, false, this.m_fluidBodyVolSlot))
+            if(!this.ensureTypedBuffer<f32x4>(Name("physics/gpu/fluid_body_vols"), needVolVec4s, false, graphics, device, heap, this.m_fluidBodyVolSlot))
                 return false;
             outUploadVols = true;
         }
@@ -460,7 +460,7 @@ b8 PhysicsGpuDispatcherState::applyEnvironmentGpu(
         return false;
 
     b8 needUploadInit = false;
-    if(!this.ensureResidentBodyBuffers(world, graphics, device, heap, awakeCount, needUploadInit))
+    if(!this.ensureResidentBodyBuffers(awakeCount, world, graphics, device, heap, needUploadInit))
         return false;
 
     this.m_forceFieldsScratch.clear();
@@ -472,10 +472,10 @@ b8 PhysicsGpuDispatcherState::applyEnvironmentGpu(
     this.m_gerstnerWavesScratch.clear();
     AppendFluidGerstnerWaves(
         Span<FluidVolume>(env.fluids),
-        this.m_gerstnerWavesScratch,
-        this.m_fluidVolumesScratch,
         false,
-        Filter()
+        Filter(),
+        this.m_gerstnerWavesScratch,
+        this.m_fluidVolumesScratch
     );
 
     const u32 fieldCount = cast<u32>(this.m_forceFieldsScratch.size());
@@ -489,27 +489,27 @@ b8 PhysicsGpuDispatcherState::applyEnvironmentGpu(
     u32 bodyFilterVec4Count = 0u;
     b8 uploadFilters = false;
     b8 uploadVols = false;
-    if(!this.prepareEnvBodyTables(world, graphics, device, heap, awakeCount, needUploadInit, needVolumes, bodyFilterVec4Count, uploadFilters, uploadVols))
+    if(!this.prepareEnvBodyTables(world, awakeCount, needUploadInit, needVolumes, graphics, device, heap, bodyFilterVec4Count, uploadFilters, uploadVols))
         return false;
 
     u32 envMaxEvents = 0u;
     if(fluidCount > 0u){
         envMaxEvents = Max(awakeCount * Max(fluidCount + 1u, 2u), 64u);
-        if(!this.ensureRawBuffer<GpuRWRawBuffer>(graphics, device, heap, Name("physics/gpu/env_splash_counters"), cast<u32>(size_of<GpuPhysicsPrepCounters>()), true, this.m_envSplashCounterSlot))
+        if(!this.ensureRawBuffer<GpuRWRawBuffer>(Name("physics/gpu/env_splash_counters"), cast<u32>(size_of<GpuPhysicsPrepCounters>()), true, graphics, device, heap, this.m_envSplashCounterSlot))
             return false;
-        if(!this.ensureTypedBuffer<GpuPhysicsEvent>(graphics, device, heap, Name("physics/gpu/env_splash_events"), envMaxEvents, false, this.m_envSplashEventSlot))
+        if(!this.ensureTypedBuffer<GpuPhysicsEvent>(Name("physics/gpu/env_splash_events"), envMaxEvents, false, graphics, device, heap, this.m_envSplashEventSlot))
             return false;
     }
 
     if(fluidCount > 0u){
         b8 fluidsInvalid = false;
-        if(!this.ensureTrackedTypedBuffer<GpuPhysicsFluidVolume>(graphics, device, heap, Name("physics/gpu/fluid_volumes"), fluidCount, this.m_envFluidsGpuValid, this.m_fluidVolumeSlot, fluidsInvalid))
+        if(!this.ensureTrackedTypedBuffer<GpuPhysicsFluidVolume>(Name("physics/gpu/fluid_volumes"), fluidCount, this.m_envFluidsGpuValid, graphics, device, heap, this.m_fluidVolumeSlot, fluidsInvalid))
             return false;
         if(fluidsInvalid)
             this.m_envFluidsGpuValid = false;
         if(waveVec4Count > 0u){
             b8 wavesInvalid = false;
-            if(!this.ensureTrackedTypedBuffer<GpuPhysicsFluidGerstnerWave>(graphics, device, heap, Name("physics/gpu/gerstner_waves"), waveVec4Count, this.m_envWavesGpuValid, this.m_gerstnerWaveSlot, wavesInvalid))
+            if(!this.ensureTrackedTypedBuffer<GpuPhysicsFluidGerstnerWave>(Name("physics/gpu/gerstner_waves"), waveVec4Count, this.m_envWavesGpuValid, graphics, device, heap, this.m_gerstnerWaveSlot, wavesInvalid))
                 return false;
             if(wavesInvalid)
                 this.m_envWavesGpuValid = false;
@@ -517,13 +517,13 @@ b8 PhysicsGpuDispatcherState::applyEnvironmentGpu(
     }
     if(fieldCount > 0u){
         b8 fieldsInvalid = false;
-        if(!this.ensureTrackedTypedBuffer<GpuPhysicsForceField>(graphics, device, heap, Name("physics/gpu/force_fields"), fieldCount, this.m_envFieldsGpuValid, this.m_forceFieldSlot, fieldsInvalid))
+        if(!this.ensureTrackedTypedBuffer<GpuPhysicsForceField>(Name("physics/gpu/force_fields"), fieldCount, this.m_envFieldsGpuValid, graphics, device, heap, this.m_forceFieldSlot, fieldsInvalid))
             return false;
         if(fieldsInvalid)
             this.m_envFieldsGpuValid = false;
         if(vecGridCount > 0u){
             b8 vecInvalid = false;
-            if(!this.ensureTrackedTypedBuffer<f32x4>(graphics, device, heap, Name("physics/gpu/force_field_vec_grids"), vecGridCount, this.m_envVecGridGpuValid, this.m_forceFieldVecGridSlot, vecInvalid))
+            if(!this.ensureTrackedTypedBuffer<f32x4>(Name("physics/gpu/force_field_vec_grids"), vecGridCount, this.m_envVecGridGpuValid, graphics, device, heap, this.m_forceFieldVecGridSlot, vecInvalid))
                 return false;
             if(vecInvalid)
                 this.m_envVecGridGpuValid = false;
@@ -709,13 +709,13 @@ b8 PhysicsGpuDispatcherState::applyExplosionDefGpu(
         return false;
 
     b8 needUploadInit = false;
-    if(!this.ensureResidentBodyBuffers(world, graphics, device, heap, awakeCount, needUploadInit))
+    if(!this.ensureResidentBodyBuffers(awakeCount, world, graphics, device, heap, needUploadInit))
         return false;
 
     u32 bodyFilterVec4Count = 0u;
     b8 uploadFilters = false;
     b8 uploadVols = false;
-    if(!this.prepareEnvBodyTables(world, graphics, device, heap, awakeCount, needUploadInit, true, bodyFilterVec4Count, uploadFilters, uploadVols))
+    if(!this.prepareEnvBodyTables(world, awakeCount, needUploadInit, true, graphics, device, heap, bodyFilterVec4Count, uploadFilters, uploadVols))
         return false;
 
     const usize rollbackUp = this.m_deferredUploads.size();

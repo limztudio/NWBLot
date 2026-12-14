@@ -117,9 +117,9 @@ LoggerRegistrationLease::~LoggerRegistrationLease()noexcept{
 void RegisterLogger(
     LoggerRegistration& registration,
     ILogger& logger,
+    void* const callbackContext,
     const LoggerBreakPolicy::Enum* const breakPolicyOverride,
-    const LoggerRegistrationCallback beforePublish,
-    void* const callbackContext
+    const LoggerRegistrationCallback beforePublish
 )noexcept{
     NothrowScopedLock lock(__hidden_common_log::s_RegistrationMutex);
     LoggerRegistration* const previous = __hidden_common_log::s_LoggerRegistration;
@@ -146,8 +146,8 @@ void RegisterLogger(
 
 void UnregisterLogger(
     LoggerRegistration& registration,
-    const LoggerRegistrationCallback afterUnpublish,
-    void* const callbackContext
+    void* const callbackContext,
+    const LoggerRegistrationCallback afterUnpublish
 )noexcept{
     const void* const currentThreadTag = __hidden_common_log::CurrentThreadTag();
     __hidden_common_log::s_RegistrationMutex.lock();

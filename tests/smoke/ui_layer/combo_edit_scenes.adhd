@@ -167,7 +167,7 @@ b8 UiComboSmokeScene::paint(mut UiPaintContext context){
         options.height.value = 36.0f;
         options.popupHeight = 240.0f;
         options.enabled = this.m_enabled;
-        const ComboResult result = context.ui.comboBox("choice", this.m_source, this.m_state, options);
+        const ComboResult result = context.ui.comboBox("choice", this.m_source, options, this.m_state);
         if(!result.valid)
             return false;
         this.m_focused = result.focused;
@@ -316,7 +316,7 @@ b8 UiEditSmokeScene::paint(mut UiPaintContext context){
     options.readOnly = this.m_readOnly;
     this.m_primaryFocused = false;
     if(this.m_visible){
-        const EditBoxResult result = context.ui.editBox(s_UiEditSmokePrimaryKey, this.m_primary, this.m_primaryState, options);
+        const EditBoxResult result = context.ui.editBox(s_UiEditSmokePrimaryKey, options, this.m_primary, this.m_primaryState);
         if(!result.valid)
             return false;
         this.m_primaryFocused = result.focused;
@@ -327,7 +327,7 @@ b8 UiEditSmokeScene::paint(mut UiPaintContext context){
     if(!context.ui.label("secondary_caption", "Clipboard destination", label))
         return false;
     options.readOnly = false;
-    const EditBoxResult secondary = context.ui.editBox(s_UiEditSmokeSecondaryKey, this.m_secondary, this.m_secondaryState, options);
+    const EditBoxResult secondary = context.ui.editBox(s_UiEditSmokeSecondaryKey, options, this.m_secondary, this.m_secondaryState);
     if(!secondary.valid)
         return false;
     this.m_secondaryFocused = secondary.focused;
@@ -562,7 +562,7 @@ b8 UiImageSmokeScene::paintPopups(mut Builder ui, in f32 right){
     PopupOptions parent();
     parent.anchor = Rect(right, 300.0f, 8.0f, 24.0f);
     parent.size = MakeSmokePoint(280.0f, 128.0f);
-    if(!ui.beginPopup("image_parent", this.m_parent, parent))
+    if(!ui.beginPopup("image_parent", parent, this.m_parent))
         return !ui.failed();
     const WidgetOptions button = MakeStretchWidthSmokeWidget(28.0f);
     if(ui.button("parent_action", "Parent action", button))
@@ -577,7 +577,7 @@ b8 UiImageSmokeScene::paintPopups(mut Builder ui, in f32 right){
     PopupOptions child();
     child.anchor = Rect(right + 100.0f, 370.0f, 8.0f, 16.0f);
     child.size = MakeSmokePoint(240.0f, 128.0f);
-    if(ui.beginPopup("image_child", this.m_child, child)){
+    if(ui.beginPopup("image_child", child, this.m_child)){
         options.tint = Color(0.5f, 1.0f, 0.5f, 0.75f);
         if(!ui.image("child_value", s_UiSmokeNameRadioMark, options))
             return false;
@@ -657,7 +657,7 @@ b8 UiInteractiveSmokeScene::paint(mut UiPaintContext context){
         this.logAction(s_UiInteractiveSmokeIncrease);
     }
     const WidgetOptions checkbox = MakeFixedSmokeWidget(140.0f, 36.0f);
-    if(context.ui.checkbox(s_UiInteractiveSmokeEnabled, "Enabled", this.m_enabled, checkbox))
+    if(context.ui.checkbox(s_UiInteractiveSmokeEnabled, "Enabled", checkbox, this.m_enabled))
         this.logAction(s_UiInteractiveSmokeEnabled);
     if(!context.ui.endContainer())
         return false;
@@ -728,7 +728,7 @@ b8 UiListSmokeScene::paint(mut UiPaintContext context){
         ListOptions options();
         options.height.policy = LayoutSizePolicy::Fixed;
         options.height.value = 240.0f;
-        const ListResult result = context.ui.virtualList("rows", this.m_source, this.m_state, options);
+        const ListResult result = context.ui.virtualList("rows", this.m_source, options, this.m_state);
         if(!result.valid)
             return false;
         this.m_focused = result.focused;

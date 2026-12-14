@@ -944,10 +944,10 @@ class FractureClusterBody{
         in SurfaceMaterial mat,
         in f32 totalClusterMass,
         in b8 isStaticBody,
-        mut PhysicsWorld world,
         in Transform3D bodyXf,
         in VectorSingle linVel,
         in VectorSingle angVel,
+        mut PhysicsWorld world,
         mut BodyId outBodyId,
         mut ShapeId outShapeId
     ){
@@ -1100,10 +1100,10 @@ class FractureClusterBody{
             mat,
             activeMassSum,
             anyAnchored,
-            world,
             worldXf,
             VectorSingle(0.0f),
             VectorSingle(0.0f),
+            world,
             this.rootBodyId,
             this.rootShapeId
         )){
@@ -1525,10 +1525,10 @@ class FractureClusterBody{
                 this.material,
                 compMass,
                 compIsAnchored,
-                world,
                 bodyXf,
                 spawnLinVel,
                 spawnAngVel,
+                world,
                 newBody,
                 newShape
             )){
@@ -1594,10 +1594,10 @@ class FractureClusterBody{
     }
 
     public u32 applyImpactDamage(
-        mut PhysicsWorld world,
         in VectorSingle worldPoint,
         in f32 impulseMagnitude,
         in f32 damageRadius,
+        mut PhysicsWorld world,
         mut Vector<FractureSplitEvent> outEvents
     ){
         return this.applyImpactDamageToBody(this.rootBodyId, worldPoint, impulseMagnitude, damageRadius, world, outEvents);

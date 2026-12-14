@@ -85,11 +85,11 @@ namespace Tests::AssetsGraphicsStep2Probe{
 
     Impl::TextureMipDecoder decoder;
 
-    const auto decodeFailure = decoder.decodeAndUploadStaticTextureMips(textureAsset, Core::Format::R8_UNORM, graphics, Core::TextureHandle{});
+    const auto decodeFailure = decoder.decodeAndUploadStaticTextureMips(textureAsset, Core::Format::R8_UNORM, Core::TextureHandle{}, graphics);
     if(decodeFailure.has_value() || decodeFailure.error() != Impl::TextureUploadFailure::Decode)
         return false;
 
-    const auto submitFailureNull = decoder.decodeAndUploadStaticTextureMips(textureAsset, Core::Format::RGBA8_UNORM, graphics, Core::TextureHandle{});
+    const auto submitFailureNull = decoder.decodeAndUploadStaticTextureMips(textureAsset, Core::Format::RGBA8_UNORM, Core::TextureHandle{}, graphics);
     if(submitFailureNull.has_value() || submitFailureNull.error() != Impl::TextureUploadFailure::Submit)
         return false;
 
@@ -160,7 +160,7 @@ namespace Tests::AssetsGraphicsStep2Probe{
                 ADD_FAILURE() << "device->createTexture(mismatchDesc) failed";
             }
             else{
-                const auto submitFailureMismatch = decoder.decodeAndUploadStaticTextureMips(textureAsset, Core::Format::RGBA8_UNORM, graphics, *mismatchTextureResult);
+                const auto submitFailureMismatch = decoder.decodeAndUploadStaticTextureMips(textureAsset, Core::Format::RGBA8_UNORM, *mismatchTextureResult, graphics);
                 if(submitFailureMismatch.has_value() || submitFailureMismatch.error() != Impl::TextureUploadFailure::Submit){
                     ADD_FAILURE() << "submitFailureMismatch has_value=" << submitFailureMismatch.has_value()
                         << " err=" << (submitFailureMismatch.has_value() ? -1 : static_cast<i32>(submitFailureMismatch.error()));

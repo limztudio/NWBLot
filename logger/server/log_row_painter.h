@@ -33,7 +33,7 @@ namespace FrameDetail{
 class LogRowPainter final{
 public:
     static constexpr int s_FontHeight = ::NWB::Log::s_LogServerValueFrameWinLogFontHeight;
-    static void Measure(HWND hwnd, HWND listHwnd, MEASUREITEMSTRUCT& item, const MessageItem& message);
+    static void Measure(HWND hwnd, HWND listHwnd, const MessageItem& message, MEASUREITEMSTRUCT& item);
     static void Draw(DRAWITEMSTRUCT& item, const MessageItem& message);
 };
 

@@ -58,12 +58,12 @@ class ReflectionSpatialPipeline{
     [numthreads(s_ShaderReflectionSpatialGroupSize, s_ShaderReflectionSpatialGroupSize)]
     public void compute(
         in GpuTexture2D<f32x4> sourceRadiance,
-        out GpuRWTexture2D<f32x4> destinationRadiance,
         in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
         in GpuTexture2D<f32x4> opaqueSpecular,
         in GpuConstant<NwbMeshViewBuffer> view,
         in u32 width,
-        in u32 height
+        in u32 height,
+        out GpuRWTexture2D<f32x4> destinationRadiance
     ){
         const u32x3u dispatchThreadId = GpuIndex3();
         const u32x3u groupId = GpuGroupId3();

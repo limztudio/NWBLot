@@ -125,17 +125,17 @@ void CaptureMetadataRegistrySnapshot(CookMetadataRegistrySnapshot& outSnapshot);
 [[nodiscard]] b8 IsNonStandaloneAssetType(const CookMetadataRegistrySnapshot& snapshot, const Name& assetType)noexcept;
 [[nodiscard]] b8 IsLikelyNonStandaloneFirstToken(const CookMetadataRegistrySnapshot& snapshot, AStringView firstToken)noexcept;
 [[nodiscard]] b8 ComputeNwbFileAssetCacheData(
-    const DiscoveredNwbFile& discoveredNwbFile,
-    AStringView metaText,
-    const Sha256Digest& producerDigest,
-    const CookMetadataRegistrySnapshot& registrySnapshot,
     ScratchArena& scratchArena,
     ScratchString& outSourcePathText,
     ScratchString& outCacheFileName,
     Sha256Digest& outParamSha256,
-    CookExternalSourceDigestCache* externalDigestCache = nullptr,
-    EnsureCookParsedDocumentFunction ensureParsedDocument = nullptr,
-    void* ensureParsedDocumentUser = nullptr
+    CookExternalSourceDigestCache* externalDigestCache,
+    void* ensureParsedDocumentUser,
+    const DiscoveredNwbFile& discoveredNwbFile,
+    AStringView metaText,
+    const Sha256Digest& producerDigest,
+    const CookMetadataRegistrySnapshot& registrySnapshot,
+    EnsureCookParsedDocumentFunction ensureParsedDocument = nullptr
 );
 void PopulateNwbFileAssetCacheRecord(
     const Path& assetCacheDirectory,
@@ -146,18 +146,18 @@ void PopulateNwbFileAssetCacheRecord(
     NwbFileAssetCacheRecord& outRecord
 );
 void PrepareNwbFileAssetCacheRecord(
+    ScratchArena& scratchArena,
+    ScratchString& inOutSourcePathText,
+    ScratchString& inOutCacheFileName,
+    NwbFileAssetCacheRecord& outRecord,
+    CookExternalSourceDigestCache* externalDigestCache,
+    void* ensureParsedDocumentUser,
     const Path& assetCacheDirectory,
     const DiscoveredNwbFile& discoveredNwbFile,
     AStringView metaText,
     const Sha256Digest& producerDigest,
     const CookMetadataRegistrySnapshot& registrySnapshot,
-    ScratchArena& scratchArena,
-    ScratchString& inOutSourcePathText,
-    ScratchString& inOutCacheFileName,
-    NwbFileAssetCacheRecord& outRecord,
-    CookExternalSourceDigestCache* externalDigestCache = nullptr,
-    EnsureCookParsedDocumentFunction ensureParsedDocument = nullptr,
-    void* ensureParsedDocumentUser = nullptr
+    EnsureCookParsedDocumentFunction ensureParsedDocument = nullptr
 );
 [[nodiscard]] NwbCacheLoadResult::Enum TryLoadNwbFileAssetCache(
     NwbFileAssetCacheRecord& inOutRecord,

@@ -148,7 +148,7 @@ namespace __hidden_texture{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Texture::Texture(const VulkanContext& context, VulkanAllocator& allocator, const TextureDesc& creationDesc, const VkImageCreateInfo& imageInfo, const b8 initialStateKnown)
+Texture::Texture(const VulkanContext& context, const TextureDesc& creationDesc, const VkImageCreateInfo& imageInfo, const b8 initialStateKnown, VulkanAllocator& allocator)
     : RefCounter<GraphicsResource>(context.cpuScheduler)
     , m_desc(creationDesc)
     , m_creationDesc(creationDesc)

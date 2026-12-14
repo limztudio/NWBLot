@@ -27,7 +27,7 @@ void* CoreAlloc(usize size, ArenaMemoryTracker* arenaTracker)noexcept{
     return result;
 }
 
-void* CoreRealloc(void* p, usize size, ArenaMemoryTracker* arenaTracker)noexcept{
+void* CoreRealloc(usize size, void* p, ArenaMemoryTracker* arenaTracker)noexcept{
     const u64 oldBytes = p ? static_cast<u64>(scalable_msize(p)) : 0u;
     void* const result = scalable_realloc(p, size);
     if(result || size == 0u){
@@ -37,7 +37,7 @@ void* CoreRealloc(void* p, usize size, ArenaMemoryTracker* arenaTracker)noexcept
     return result;
 }
 
-void* CoreReallocAligned(void* p, usize size, usize align, ArenaMemoryTracker* arenaTracker)noexcept{
+void* CoreReallocAligned(usize size, usize align, void* p, ArenaMemoryTracker* arenaTracker)noexcept{
     if(align == 0u || (align & (align - 1u)) != 0u)
         return scalable_aligned_realloc(p, size, align);
 
@@ -71,7 +71,7 @@ void CoreFree(void* ptr, ArenaMemoryTracker* arenaTracker)noexcept{
     scalable_free(ptr);
 }
 
-void CoreFreeSize(void* ptr, [[maybe_unused]] usize size, ArenaMemoryTracker* arenaTracker)noexcept{
+void CoreFreeSize([[maybe_unused]] usize size, void* ptr, ArenaMemoryTracker* arenaTracker)noexcept{
     CoreFree(ptr, arenaTracker);
 }
 
@@ -83,7 +83,7 @@ void CoreFreeAligned(void* ptr, ArenaMemoryTracker* arenaTracker)noexcept{
     scalable_aligned_free(ptr);
 }
 
-void CoreFreeSizeAligned(void* ptr, [[maybe_unused]] usize size, ArenaMemoryTracker* arenaTracker)noexcept{
+void CoreFreeSizeAligned([[maybe_unused]] usize size, void* ptr, ArenaMemoryTracker* arenaTracker)noexcept{
     CoreFreeAligned(ptr, arenaTracker);
 }
 

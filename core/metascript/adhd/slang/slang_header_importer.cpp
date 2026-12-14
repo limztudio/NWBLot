@@ -59,7 +59,7 @@ void PopulateTemplateParams(
         tp.name = InternArenaString(arena, MStringView(rawName));
         const u32 constraintCount = SlangApi::genTypeParamConstraintCount(gen, tpVar);
         for(u32 ci = 0u; ci < constraintCount; ++ci){
-            if(TypeRef* bound = MapSlangTypeToAdhd(SlangApi::genTypeParamConstraintType(gen, tpVar, ci), false, arena))
+            if(TypeRef* bound = MapSlangTypeToAdhd(false, SlangApi::genTypeParamConstraintType(gen, tpVar, ci), arena))
                 tp.interfaceBounds.push_back(bound);
         }
         outParams.push_back(Move(tp));
@@ -69,7 +69,7 @@ void PopulateTemplateParams(
     for(u32 i = 0u; i < valCount; ++i){
         slang::VariableReflection* vpVar = SlangApi::genValueParam(gen, i);
         const char* rawName = SlangApi::varName(vpVar);
-        TypeRef* valType = MapSlangTypeToAdhd(SlangApi::varType(vpVar), false, arena);
+        TypeRef* valType = MapSlangTypeToAdhd(false, SlangApi::varType(vpVar), arena);
         if(!rawName || rawName[0] == '\0' || !valType)
             continue;
         TemplateParamDecl vp(arena);
@@ -82,11 +82,11 @@ void PopulateTemplateParams(
 [[nodiscard]] MethodDecl* BuildMethodFromFunctionReflection(
     slang::FunctionReflection* fn,
     slang::GenericReflection* enclosingGen,
+    MetaArena& arena,
     const MStringView headerAttrLiteral,
     const MStringView scopePrefix,
     const ClassDecl* const ownerClass,
-    const SourceSpan& span,
-    MetaArena& arena
+    const SourceSpan& span
 ){
     if(!fn)
         return nullptr;
@@ -95,7 +95,7 @@ void PopulateTemplateParams(
     if(IsInternalSlangName(leafName) && leafName != "__init")
         return nullptr;
 
-    TypeRef* retType = MapSlangTypeToAdhd(SlangApi::fnReturnType(fn), true, arena);
+    TypeRef* retType = MapSlangTypeToAdhd(true, SlangApi::fnReturnType(fn), arena);
     if(!retType && leafName != "__init")
         return nullptr;
 
@@ -134,7 +134,7 @@ void PopulateTemplateParams(
     b8 seenDefault = false;
     for(u32 i = 0u; i < paramCount; ++i){
         slang::VariableReflection* paramVar = SlangApi::fnParam(fn, i);
-        TypeRef* pType = MapSlangTypeToAdhd(SlangApi::varType(paramVar), true, arena);
+        TypeRef* pType = MapSlangTypeToAdhd(true, SlangApi::varType(paramVar), arena);
         if(!pType)
             return nullptr;
 
@@ -442,7 +442,7 @@ private:
             return;
         }
 
-        TypeRef* mappedType = MapSlangTypeToAdhd(SlangApi::varType(var), false, m_arena);
+        TypeRef* mappedType = MapSlangTypeToAdhd(false, SlangApi::varType(var), m_arena);
         if(!mappedType)
             return;
 
@@ -511,7 +511,7 @@ private:
                 const char* fNameRaw = SlangApi::varName(fv);
                 if(!fNameRaw || fNameRaw[0] == '\0')
                     continue;
-                TypeRef* fType = MapSlangTypeToAdhd(SlangApi::varType(fv), false, m_arena);
+                TypeRef* fType = MapSlangTypeToAdhd(false, SlangApi::varType(fv), m_arena);
                 if(!fType)
                     continue;
                 FieldDecl* field = AllocateAstNode<FieldDecl>(m_arena);
@@ -565,7 +565,7 @@ private:
         if(!fn)
             return;
         auto addOrMerge = [&](slang::FunctionReflection* singleFn){
-            MethodDecl* m = BuildMethodFromFunctionReflection(singleFn, mGen, headerAttrLiteral, {}, cls, span, m_arena);
+            MethodDecl* m = BuildMethodFromFunctionReflection(singleFn, mGen, m_arena, headerAttrLiteral, {}, cls, span);
             if(!m)
                 return;
             for(MethodDecl* existing : cls->methods){
@@ -597,7 +597,7 @@ private:
             return;
 
         auto tryAdd = [&](slang::FunctionReflection* singleFn){
-            MethodDecl* decl = BuildMethodFromFunctionReflection(singleFn, gen, headerAttrLiteral, scopePrefix, nullptr, span, m_arena);
+            MethodDecl* decl = BuildMethodFromFunctionReflection(singleFn, gen, m_arena, headerAttrLiteral, scopePrefix, nullptr, span);
             if(!decl)
                 return;
             if(const auto fnIt = m_freeFnByName.find(decl->name); fnIt != m_freeFnByName.end()){

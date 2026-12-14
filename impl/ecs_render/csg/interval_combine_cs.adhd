@@ -209,18 +209,18 @@ void NwbCsgIntervalCombineSpan(
 }
 
 void NwbCsgIntervalCombineWriteEntries(
-    mut DeferredBindlessResourceSlots resources,
     in GpuRWTexture2DArray<f32x4> backCapNormalTex,
     in GpuRWTexture2DArray<u32x4> receiverSpanDataTex,
     in u32x2u pixel,
     in Array<u32x4, s_ShaderCsgReceiverSpanLayerCount> cachedSpanData,
     in Array<f32x4, s_ShaderCsgPeelLayerCount> intervalDepths,
-    mut Array<f16x4, s_ShaderCsgPeelLayerCount> cachedCapNormals,
-    mut u32 inOutCachedCapNormalMask,
     in Array<NwbCsgRemovedIntervalCandidate, s_ShaderCsgRemovedIntervalLayerCount> entries,
     in u32 removedIntervalLayerCount,
     in u32 removedIntervalCount,
-    in u32 flags
+    in u32 flags,
+    mut DeferredBindlessResourceSlots resources,
+    mut Array<f16x4, s_ShaderCsgPeelLayerCount> cachedCapNormals,
+    mut u32 inOutCachedCapNormalMask
 ){
     GpuRWTexture2DArray<f32x4> removedIntervalDepthTex = resources.csgRemovedIntervalDepth;
     GpuRWTexture2DArray<f32x4> removedIntervalCapNormalTex = resources.csgRemovedIntervalCapNormal;
@@ -351,7 +351,7 @@ class CsgIntervalCombinePipeline{
             NwbCsgIntervalCombineSpan(backCapNormalTex, pixel, u32x4u(spanData.x, spanData.y, spanData.z, spanData.w), spanIndex, loadedIntervalCount, removedIntervalLayerCount, intervalIds, intervalDepths, cachedCapNormals, cachedCapNormalMask, entries, removedIntervalCount, flags);
         }
 
-        NwbCsgIntervalCombineWriteEntries(resources, backCapNormalTex, receiverSpanDataTex, pixel, cachedSpanData, intervalDepths, cachedCapNormals, cachedCapNormalMask, entries, removedIntervalLayerCount, removedIntervalCount, flags);
+        NwbCsgIntervalCombineWriteEntries(backCapNormalTex, receiverSpanDataTex, pixel, cachedSpanData, intervalDepths, entries, removedIntervalLayerCount, removedIntervalCount, flags, resources, cachedCapNormals, cachedCapNormalMask);
     }
 }
 

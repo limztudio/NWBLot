@@ -72,10 +72,10 @@ b8 AddMeshletTriangleToBuilder(
     in StringView metaKind,
     in StringView filePathText,
     in MeshletTriangleData triangle,
+    in u32 currentMeshletStamp,
     mut Vector<u32> localSourceVertexRefs,
     mut Vector<u32> vertexMeshletStamps,
     mut Vector<u8> vertexLocalIndices,
-    in u32 currentMeshletStamp,
     mut UnpackedMeshletDesc meshlet,
     mut Vector<u8> primitiveIndices
 ){
@@ -108,11 +108,11 @@ b8 AddVisitedMeshletTriangle(
     in Span<MeshletTriangleCalculation> triangleCalculations,
     in Span<u32> positionTriangleOffsets,
     in Span<u32> positionTriangleIndices,
+    in u32 currentMeshletStamp,
     mut Vector<u8> visitedTriangles,
     mut Vector<u32> localSourceVertexRefs,
     mut Vector<u32> vertexMeshletStamps,
     mut Vector<u8> vertexLocalIndices,
-    in u32 currentMeshletStamp,
     mut UnpackedMeshletDesc meshlet,
     mut Vector<u8> primitiveIndices,
     mut MeshletScoreState scoreState,
@@ -124,10 +124,10 @@ b8 AddVisitedMeshletTriangle(
         metaKind,
         filePathText,
         triangle,
+        currentMeshletStamp,
         localSourceVertexRefs,
         vertexMeshletStamps,
         vertexLocalIndices,
-        currentMeshletStamp,
         meshlet,
         primitiveIndices
     ))

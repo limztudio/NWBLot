@@ -407,7 +407,7 @@ void CommandList::setTextureState(Texture* textureResource, TextureSubresourceSe
     if(permanentState == ResourceStates::Unknown && resolvedSubresources.numMipLevels == 1u && resolvedSubresources.numArraySlices == 1u){
         retainResource(&texture);
         ResourceStates::Mask subresourceOldState = ResourceStates::Unknown;
-        if(!m_stateTracker.tryTransitionSingleSubresourceTransientTexture(texture, resolvedSubresources.baseMipLevel, resolvedSubresources.baseArraySlice, stateBits, false, uavBarrierEnabled, forceMemoryDependency, subresourceOldState))
+        if(!m_stateTracker.tryTransitionSingleSubresourceTransientTexture(resolvedSubresources.baseMipLevel, resolvedSubresources.baseArraySlice, stateBits, false, uavBarrierEnabled, forceMemoryDependency, texture, subresourceOldState))
             return;
 
         VkImageMemoryBarrier2 barrier = VulkanStateTrackingDetail::BuildTextureStateBarrier(texture.m_image, texture.m_aspectMask, resolvedSubresources, subresourceOldState, stateBits, m_context.extensions.khrRayTracingPipeline);
@@ -498,7 +498,7 @@ void CommandList::setAccelStructState(RayTracingAccelStruct* accelStructResource
         setBufferState(as.m_buffer.get(), stateBits, forceMemoryDependency);
 }
 
-void CommandList::transitionBindlessResources(const GpuDescriptorHeap& heap, const Span<const GpuResourceBinding> bindings, Buffer* const indirectBuffer, const BufferRange indirectRange){
+void CommandList::transitionBindlessResources(const GpuDescriptorHeap& heap, const Span<const GpuResourceBinding> bindings, const BufferRange indirectRange, Buffer* const indirectBuffer){
     if(bindings.empty() && !indirectBuffer)
         return;
 

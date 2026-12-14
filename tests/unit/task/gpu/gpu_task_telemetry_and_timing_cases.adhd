@@ -877,11 +877,11 @@ void VerifyGpuTelemetry_RanksEqualDurationsAfterShorterCandidateAppears(){
     GpuTaskSchedulingReachability reachability = GpuTaskSchedulingReachability(scratch.scratchArena);
     ASSERT_TRUE(BuildGpuTaskSchedulingReachability(declarations, analysis, reachability));
     GpuTaskQueueScoringData scoringData = GpuTaskQueueScoringData(
+        scratch.scratchArena,
         declarations,
         analysis,
         reachability,
-        GpuTaskGraphQueueAssignmentOptions(),
-        scratch.scratchArena
+        GpuTaskGraphQueueAssignmentOptions()
     );
     for(in auto candidateOrder : candidateOrders){
         const ScopedTestTrace orderTrace = ScopedTestTrace(candidateOrder[0u]);

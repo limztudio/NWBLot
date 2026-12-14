@@ -233,13 +233,13 @@ VectorHalf NwbCsgShadowRayVisibility(
     in GpuAccelStruct tlas,
 #endif
     in NwbRayTraceMaterialContextSlots contextSlots,
-    mut GpuBuffer<u32> csgContext,
     in u32 csgFlags,
     in u32 instanceCount,
     in VectorSingle origin,
     in VectorSingle direction,
     in f32 minimum,
-    in f32 maximum
+    in f32 maximum,
+    mut GpuBuffer<u32> csgContext
 ){
     if(!NwbCsgShadowEnabled(csgFlags))
         return VectorHalf(1.0h);

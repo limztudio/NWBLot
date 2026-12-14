@@ -30,7 +30,7 @@ Expected<usize> IFilesystem::readWholeFile(const Name& virtualPath, void* const 
     u8* const destination = prepareBuffer(context, byteCount);
     if(byteCount != 0u && !destination)
         return MakeUnexpected(Failure{});
-    return readFile(virtualPath, 0u, destination, byteCount);
+    return readFile(virtualPath, 0u, byteCount, destination);
 }
 
 Optional<b8> IFilesystem::visitWholeFile([[maybe_unused]] const Name& virtualPath, [[maybe_unused]] void* const context, [[maybe_unused]] b8 (* const visitor)(void* context, Span<const u8> bytes))const{
@@ -46,7 +46,7 @@ Expected<FileCursor> IFilesystem::openFile(const Name& virtualPath)const{
 Expected<usize> IFilesystem::readFile(FileCursor& cursor, void* data, const usize bytes)const{
     if(cursor.filesystem != this)
         return MakeUnexpected(Failure{});
-    const auto bytesRead = readFile(cursor.virtualPath, cursor.offset, data, bytes);
+    const auto bytesRead = readFile(cursor.virtualPath, cursor.offset, bytes, data);
     if(!bytesRead)
         return bytesRead;
     if(*bytesRead > bytes || static_cast<u64>(*bytesRead) > Limit<u64>::s_Max - cursor.offset)

@@ -24,7 +24,7 @@ namespace __hidden_gpu_command_ir_upload_lowering{
 
 [[nodiscard]] static GpuCommandIrReplayError::Enum ValidateUploadBufferBackendImpl(const GpuGraphResourceId destinationId, const ResourceStates::Mask finalState, const GpuTaskGraphDeclarationReadView& graph, const GpuPhysicalQueueInfo& queue, CommandList& commandList)noexcept{
     auto& destination = *MakeNotNull(graph.bufferForResource(destinationId));
-    if(!GraphicsBackend::IsBufferReadyForState(commandList.getDevice(), &destination, ResourceStates::CopyDest) || !ResourceQueueAdmissionAdmitsQueue(destination.getQueueAdmissionSnapshot(), queue))
+    if(!GraphicsBackend::IsBufferReadyForState(commandList.getDevice(), ResourceStates::CopyDest, &destination) || !ResourceQueueAdmissionAdmitsQueue(destination.getQueueAdmissionSnapshot(), queue))
         return GpuCommandIrReplayError::BackendResourceNotReady;
     const ResourceStates::Mask permanentState = commandList.getPermanentBufferState(&destination);
     if(permanentState != ResourceStates::Unknown && permanentState != finalState)
@@ -34,7 +34,7 @@ namespace __hidden_gpu_command_ir_upload_lowering{
 
 [[nodiscard]] static GpuCommandIrReplayError::Enum ValidateUploadTextureBackendImpl(const GpuGraphResourceId destinationId, const ResourceStates::Mask finalState, const GpuTaskGraphDeclarationReadView& graph, const GpuPhysicalQueueInfo& queue, CommandList& commandList)noexcept{
     auto& destination = *MakeNotNull(graph.textureForResource(destinationId));
-    if(!GraphicsBackend::IsTextureReadyForState(commandList.getDevice(), &destination, ResourceStates::CopyDest) || !ResourceQueueAdmissionAdmitsQueue(destination.getQueueAdmissionSnapshot(), queue))
+    if(!GraphicsBackend::IsTextureReadyForState(commandList.getDevice(), ResourceStates::CopyDest, &destination) || !ResourceQueueAdmissionAdmitsQueue(destination.getQueueAdmissionSnapshot(), queue))
         return GpuCommandIrReplayError::BackendResourceNotReady;
     const ResourceStates::Mask permanentState = commandList.getPermanentTextureState(&destination);
     if(permanentState != ResourceStates::Unknown && permanentState != finalState)

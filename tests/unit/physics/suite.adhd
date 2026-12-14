@@ -65,16 +65,16 @@ PhysicsDebugDrawStats CollectPhysicsDebugLinesForTest(
 }
 
 PhysicsDebugDrawStats CollectEcsPhysicsDebugLinesForTest(
-    mut World ecsWorld,
     in PhysicsSystem physicsSystem,
     in PhysicsDebugDrawOptions options,
     in PhysicsDebugScreenProjector projector,
+    mut World ecsWorld,
     mut Vector<TestPhysicsDebugLine> outLines
 ){
     GpuDebugLineCollector collector;
     PhysicsGpuDebugLineSink sink(collector, options.maxLines, options.depthTest, ResolvePhysicsDebugLineThickness(options), MatrixIdentity());
     PhysicsDebugDrawScratch scratch;
-    const PhysicsDebugDrawStats stats = BuildEcsPhysicsDebugLinesToSink(ecsWorld, physicsSystem, options, projector, sink, scratch);
+    const PhysicsDebugDrawStats stats = BuildEcsPhysicsDebugLinesToSink(physicsSystem, options, projector, ecsWorld, sink, scratch);
     FinalizeTestDebugCollectorLines(collector, outLines);
     return stats;
 }

@@ -648,7 +648,7 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
         }
         b8 matchedCookAttr = false;
         MString cookErrMsg(m_cursor.arena());
-        if(!ShaderMetadataExtractor::TryParseCookAttribute(attr, cookAttrs, m_cursor.arena(), cookErrMsg, matchedCookAttr, m_reservedShaderDefines)){
+        if(!ShaderMetadataExtractor::TryParseCookAttribute(cookAttrs, m_cursor.arena(), cookErrMsg, matchedCookAttr, attr, m_reservedShaderDefines)){
             m_cursor.error(attr.line, attr.column, MStringView(cookErrMsg.data(), cookErrMsg.size()));
             return nullptr;
         }

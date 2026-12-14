@@ -241,8 +241,8 @@ Expected<u32> RendererRayTracingSystem::renderGpuBvhShadowVisibility(
             1u,
             targets.bindless.slotsBufferDescriptor,
             this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.handle,
-            targets.bindless.shadowVisibilityStorage,
-            opaqueParams
+            opaqueParams,
+            targets.bindless.shadowVisibilityStorage
         ))
             return MakeUnexpected(Failure());
     }
@@ -293,8 +293,8 @@ Expected<u32> RendererRayTracingSystem::renderGpuBvhShadowVisibility(
                     1u,
                     targets.bindless.slotsBufferDescriptor,
                     this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.handle,
-                    targets.bindless.shadowSoftHalfAStorage,
-                    softTraceParams
+                    softTraceParams,
+                    targets.bindless.shadowSoftHalfAStorage
                 ))
                     return MakeUnexpected(Failure());
             }

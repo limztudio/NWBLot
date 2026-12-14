@@ -26,7 +26,7 @@ class TimingProbeUnfocusedPass : IRenderPass{
 
     public b8 prepareScope(in Name scope, in u32 ranges){
         mut GraphicsRuntime graphics = this.getGraphics();
-        return graphics.gpuTiming().prepareScopeQueries(scope, graphics.getDevice(), ranges);
+        return graphics.gpuTiming().prepareScopeQueries(scope, ranges, graphics.getDevice());
     }
 
     public b8 prepareScopes(in Span<Name> scopes, in StringView probeName, in StringView scopeLabel){

@@ -644,13 +644,13 @@ b8 ApplyTableControlAction(
     if((action.kind == ControlActionKind::PageUp || action.kind == ControlActionKind::PageDown) && action.pageRows == 0u)
         return false;
     if(action.kind == ControlActionKind::Wheel){
-        if(!ApplyListWheelScroll(action, inputGeneration, options.horizontalScrollbar != ScrollbarPolicy::Never, false, state.m_scroll, state.m_scrollX, state.m_inputGeneration, state.m_ensureCursor))
+        if(!ApplyListWheelScroll(action, inputGeneration, options.horizontalScrollbar != ScrollbarPolicy::Never, false, state.m_inputGeneration, state.m_scroll, state.m_scrollX, state.m_ensureCursor))
             return false;
         result.valid = true;
         return true;
     }
     if(action.kind == ControlActionKind::Left || action.kind == ControlActionKind::Right){
-        if(!ApplyListHorizontalKeyScroll(action, options.horizontalScrollbar, options.wheelColumns, state.m_scrollbars.horizontal.maximum, inputGeneration, state.m_scrollX, state.m_inputGeneration, state.m_ensureCursor))
+        if(!ApplyListHorizontalKeyScroll(action, options.horizontalScrollbar, options.wheelColumns, state.m_scrollbars.horizontal.maximum, inputGeneration, state.m_inputGeneration, state.m_scrollX, state.m_ensureCursor))
             return false;
         result.valid = true;
         return true;

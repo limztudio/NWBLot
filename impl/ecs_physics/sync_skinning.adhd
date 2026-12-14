@@ -497,10 +497,10 @@ void SyncEcsSkinnedMeshColliders(
     in Optional<mut AssetManager> assetManager,
     in EcsScopedEntityNames scopedNames,
     in b8 hasAnyPhysicsParents,
+    in HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords,
     mut EcsPhysicsAssetCache assetCache,
     mut World world,
     mut PhysicsWorld physicsWorld,
-    in HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords,
     mut EcsPhysicsSyncScratch scratch
 ){
     if(!scratch.skinnedColliderEntrySigs.empty()){
@@ -547,7 +547,7 @@ void SyncEcsSkinnedMeshColliders(
 
             VectorSingle worldScale(xf.scale);
             if(hasAnyPhysicsParents && EntityUsesLocalHierarchyTransform(world, entity))
-                worldScale = ResolveEntityWorldScaleFast(entity, world, scratch.writeBackPoseCache);
+                worldScale = ResolveEntityWorldScaleFast(entity, scratch.writeBackPoseCache, world);
             const VectorSingle signedScale = ResolveSignedColliderScale(worldScale);
             const u64 skinInputSig = ComputeEcsEntitySkinInputSignature(entity, scopedNames, world);
             if(skinInputSig == 0u)

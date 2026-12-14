@@ -94,8 +94,8 @@ b8 ExecuteSmokeDualBufferBatchPatch(
     GpuReadbackHandle<f32x4> readbackA;
     GpuReadbackHandle<f32x4> readbackB;
     b8 ok =
-        AllocatePhysicsGpuTypedBuffer<f32x4>(graphics, heap, slotAName, 64u, false, slotA)
-        && AllocatePhysicsGpuTypedBuffer<f32x4>(graphics, heap, slotBName, 64u, false, slotB)
+        AllocatePhysicsGpuTypedBuffer<f32x4>(slotAName, 64u, false, graphics, heap, slotA)
+        && AllocatePhysicsGpuTypedBuffer<f32x4>(slotBName, 64u, false, graphics, heap, slotB)
         && readbackA.ensureStagingCapacity(device, 64u, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("physics/smoke/patch_rb_a"))
         && readbackB.ensureStagingCapacity(device, 64u, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("physics/smoke/patch_rb_b"))
         && physSys.prepareInstanceTransformPatches();
@@ -121,8 +121,8 @@ b8 ExecuteSmokeDualBufferBatchPatch(
                 GpuTaskId upTaskB;
                 const GpuTaskId noDep = GpuTaskId();
                 if(
-                    !AddSmokeBufferUploadTask(graph, bufA, initWordsA, resAName, resALabel, upAName, upALabel, noDep, false, resA, upTaskA)
-                    || !AddSmokeBufferUploadTask(graph, bufB, initWordsB, resBName, resBLabel, upBName, upBLabel, upTaskA, true, resB, upTaskB)
+                    !AddSmokeBufferUploadTask(bufA, initWordsA, resAName, resALabel, upAName, upALabel, noDep, false, graph, resA, upTaskA)
+                    || !AddSmokeBufferUploadTask(bufB, initWordsB, resBName, resBLabel, upBName, upBLabel, upTaskA, true, graph, resB, upTaskB)
                 )
                     return MakeUnexpected(Failure());
 
@@ -814,7 +814,7 @@ b8 RunGpuParityWave5And6Subtest(
         overlapTransforms[1u] = Transform3D(VectorSingle(50.0f, 50.0f, 50.0f), QuaternionIdentity());
         Vector<GpuPhysicsSpatialQueryResult> overlapResults;
         Vector<GpuPhysicsSpatialQueryResult> overlapMultiHits;
-        if(!gpuDispatcher.overlapShapeBatchGpu(qWorld, Span<ShapeProxy>(overlapProxies.data(), 2u), Span<Transform3D>(overlapTransforms.data(), 2u), Filter(), false, Span<BodyId>(), Span<ShapeId>(), overlapResults, overlapMultiHits, 4u) || overlapResults.size() != 2u){
+        if(!gpuDispatcher.overlapShapeBatchGpu(qWorld, Span<ShapeProxy>(overlapProxies.data(), 2u), Span<Transform3D>(overlapTransforms.data(), 2u), Filter(), false, Span<BodyId>(), Span<ShapeId>(), 4u, overlapResults, overlapMultiHits) || overlapResults.size() != 2u){
             error("PhysicsStressSmoke: Wave5 overlapShapeBatchGpu failed");
             return false;
         }

@@ -565,8 +565,8 @@ class RagdollBinaryCodec{
 
     public b8 readRagdollFieldsInto(
         in Span<u8> binary,
-        mut usize cursor,
         in b8 allowEmptyBones,
+        mut usize cursor,
         mut Vector<RagdollBoneDef> bones,
         mut RagdollMode mode,
         mut b8 enableSelfCollision,

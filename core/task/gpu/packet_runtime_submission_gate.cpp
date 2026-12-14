@@ -142,7 +142,7 @@ GpuGraphSubmissionTransaction::SubmissionOperation::SubmissionOperation(const Gp
                 m_writerReservation.reset();
                 return;
             }
-            GpuPacketRuntimeDetail::WaitAtomicStateValue(transaction.m_submissionGateState, transaction.m_submissionGateStateWaiters, expectedState);
+            GpuPacketRuntimeDetail::WaitAtomicStateValue(transaction.m_submissionGateState, expectedState, transaction.m_submissionGateStateWaiters);
             expectedState = 0u;
         }
     }
@@ -150,12 +150,12 @@ GpuGraphSubmissionTransaction::SubmissionOperation::SubmissionOperation(const Gp
         for(;;){
             const u32 writerCount = transaction.m_submissionGateWriterCount.load(MemoryOrder::acquire);
             if(writerCount != 0u){
-                GpuPacketRuntimeDetail::WaitAtomicStateValue(transaction.m_submissionGateWriterCount, transaction.m_submissionGateWriterWaiters, writerCount);
+                GpuPacketRuntimeDetail::WaitAtomicStateValue(transaction.m_submissionGateWriterCount, writerCount, transaction.m_submissionGateWriterWaiters);
                 continue;
             }
             u32 operationState = transaction.m_submissionGateState.load(MemoryOrder::acquire);
             if((operationState & __hidden_gpu_packet_runtime_submission_gate::s_WriterBit) != 0u){
-                GpuPacketRuntimeDetail::WaitAtomicStateValue(transaction.m_submissionGateState, transaction.m_submissionGateStateWaiters, operationState);
+                GpuPacketRuntimeDetail::WaitAtomicStateValue(transaction.m_submissionGateState, operationState, transaction.m_submissionGateStateWaiters);
                 continue;
             }
             if((operationState & __hidden_gpu_packet_runtime_submission_gate::s_ReaderMask) == __hidden_gpu_packet_runtime_submission_gate::s_ReaderMask)

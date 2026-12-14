@@ -76,7 +76,7 @@ b8 PreprocessorMacroExpander::expandToView(const MStringView lineText, const u32
                 if(ch == '"' || ch == '\'' || ch == '/'){
                     const usize stepStart = i;
                     b8 hitTerminator = false;
-                    if(PreprocessorSemantics::AdvancePreprocessorScanStep(lineText, i, 0u, true, hitTerminator)){
+                    if(PreprocessorSemantics::AdvancePreprocessorScanStep(lineText, 0u, true, i, hitTerminator)){
                         if(hitTerminator){
                             __hidden_metascript_macro_expander::RecordPreprocessorTerminatorOutcome(lineText, stepStart, *outScanOutcome);
                             break;
@@ -106,7 +106,7 @@ b8 PreprocessorMacroExpander::expandToView(const MStringView lineText, const u32
             if(ch == '"' || ch == '\'' || ch == '/'){
                 const usize stepStart = i;
                 b8 hitTerminator = false;
-                if(PreprocessorSemantics::AdvancePreprocessorScanStep(currentView, i, 0u, true, hitTerminator)){
+                if(PreprocessorSemantics::AdvancePreprocessorScanStep(currentView, 0u, true, i, hitTerminator)){
                     if(hitTerminator){
                         if(outScanOutcome && pass == 0u && !anyReplaced)
                             __hidden_metascript_macro_expander::RecordPreprocessorTerminatorOutcome(currentView, stepStart, *outScanOutcome);
@@ -141,6 +141,8 @@ b8 PreprocessorMacroExpander::expandToView(const MStringView lineText, const u32
                 }
 
                 const PreprocessorMacro& macro = it.value();
+                if(m_owner)
+                    m_owner->notifyMacroReferenced(macro);
                 if(!macro.isFunctionLike){
                     if(!anyReplaced)
                         next.reserve(currentView.size());
@@ -165,7 +167,7 @@ b8 PreprocessorMacroExpander::expandToView(const MStringView lineText, const u32
                 usize argStart = argScan;
                 while(argScan < currentView.size() && parenDepth > 0u){
                     b8 argTerminator = false;
-                    if(PreprocessorSemantics::AdvancePreprocessorScanStep(currentView, argScan, lookahead + 1u, false, argTerminator)){
+                    if(PreprocessorSemantics::AdvancePreprocessorScanStep(currentView, lookahead + 1u, false, argScan, argTerminator)){
                         if(argTerminator)
                             break;
                         continue;

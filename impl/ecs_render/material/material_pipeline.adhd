@@ -136,15 +136,8 @@ Expected<mut MaterialPipelineResources> RendererMaterialSystem::createRendererPi
         return failMaterialPipeline();
 
     const MaterialPipelineBuildInputs buildInputs(
-        this,
-        this.m_shaderSystem,
-        this.m_materialState,
-        resources,
         materialInfo,
         pipelineKey,
-        framebuffer,
-        device,
-        heap,
         renderState,
         materialKey,
         sharedMeshShaderAssetName,
@@ -154,7 +147,14 @@ Expected<mut MaterialPipelineResources> RendererMaterialSystem::createRendererPi
         meshShaderVariant,
         avboitCsgShaderVariant,
         pass,
-        avboitCsgClipPipeline
+        avboitCsgClipPipeline,
+        this,
+        this.m_shaderSystem,
+        this.m_materialState,
+        resources,
+        framebuffer,
+        device,
+        heap
     );
     MaterialPipelineBuilder pipelineBuilder(buildInputs);
 
@@ -323,9 +323,9 @@ b8 MaterialPipelineBuilder::buildMesh(){
         pipelineDesc,
         fbInfo,
         shaderSystem.assetManager(),
-        shaderSystem.shaderPathResolver(),
         false,
-        GpuMeshletShaderLoadOptions()
+        GpuMeshletShaderLoadOptions(),
+        shaderSystem.shaderPathResolver()
     );
     if(!meshletPipelineResult.has_value()){
         inputs.resources.meshletPipeline.reset();

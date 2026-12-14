@@ -21,8 +21,8 @@ class NarrowphaseBulletToiPipeline{
         in GpuBuffer<GpuPhysicsMeshTriangle> meshTris,
         in GpuBuffer<GpuPhysicsBroadphasePair> pairs,
         in GpuRawBuffer geomArena,
-        mut GpuBuffer<GpuPhysicsNarrowphaseManifold> manifolds,
-        in GpuBuffer<GpuPhysicsToiCounters> counters
+        in GpuBuffer<GpuPhysicsToiCounters> counters,
+        mut GpuBuffer<GpuPhysicsNarrowphaseManifold> manifolds
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32 idx = dispatchThreadID.x;
@@ -31,7 +31,7 @@ class NarrowphaseBulletToiPipeline{
             activePairs = Min(counters[0u].pairCount, maxPairs);
         if(idx >= activePairs)
             return;
-        NwbPhysicsSolveBulletToi(idx, bodySweeps, shapes, pairs, geomArena, manifolds, meshNodes, meshTris, linearSlop);
+        NwbPhysicsSolveBulletToi(idx, bodySweeps, shapes, pairs, geomArena, meshNodes, meshTris, linearSlop, manifolds);
     }
 }
 

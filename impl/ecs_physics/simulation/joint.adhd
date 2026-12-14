@@ -67,16 +67,16 @@ void Solve2DAngularPerpRows(
 }
 
 void SolveJointConstraintCachedWithExtraWithKinematics(
-    mut Span<BodyState> states,
-    mut JointConstraint jc,
-    mut JointConstraintStepCache cache,
     in f32 h,
     in b8 useBias,
-    mut Span<JointExtraData> jointExtraData,
     in Span<u32> movingKinSlots,
     in Span<BodyState> movingKinStates,
     in u32 kinStride,
-    in u32 kinStage
+    in u32 kinStage,
+    mut Span<BodyState> states,
+    mut JointConstraint jc,
+    mut JointConstraintStepCache cache,
+    mut Span<JointExtraData> jointExtraData
 ){
     const u32 dynBit = cast<u32>(BodyFlags::Dynamic);
     u32 flagsA = 0u;
@@ -1085,14 +1085,14 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
 }
 
 void SolveJointConstraintCachedWithExtra(
+    in f32 h,
+    in b8 useBias,
     mut Span<BodyState> states,
     mut JointConstraint jc,
     mut JointConstraintStepCache cache,
-    in f32 h,
-    in b8 useBias,
     mut Span<JointExtraData> jointExtraData
 ){
-    SolveJointConstraintCachedWithExtraWithKinematics(states, jc, cache, h, useBias, jointExtraData, Span<u32>(), Span<BodyState>(), 0u, 0u);
+    SolveJointConstraintCachedWithExtraWithKinematics(h, useBias, Span<u32>(), Span<BodyState>(), 0u, 0u, states, jc, cache, jointExtraData);
 }
 
 void StoreJointConstraintImpulsesWithExtra(in JointConstraint jc, in f32 invDt, in Vector<JointExtraData> jointExtraData, mut Joint joint){
@@ -1111,10 +1111,10 @@ void StoreJointConstraintImpulsesWithExtra(in JointConstraint jc, in f32 invDt, 
 }
 
 void StoreJointConstraintImpulsesWithExtraCached(
-    mut JointConstraint jc,
     in f32 invDt,
     in Vector<JointExtraData> jointExtraData,
     in JointConstraintStepCache cache,
+    mut JointConstraint jc,
     mut Joint joint
 ){
     if(jc.breakForce > 0.0f){

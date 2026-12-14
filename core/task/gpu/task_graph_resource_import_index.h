@@ -103,9 +103,9 @@ public:
     [[nodiscard]] u32 findResourceSetIdentity(Span<const ResourceSetNode> sets, const Name& identity, ResourceSetLookupHint* outHint = nullptr)const noexcept;
     void prepareResourceIndexes(Span<const ResourceNode> resources, const ResourcePointerKey& pendingPointer);
     void prepareResourceSetIndex(Span<const ResourceSetNode> sets);
-    [[nodiscard]] b8 publishResource(const NameHash& identity, const ResourcePointerKey& pointer, u32 index, Publication& publication, const ResourceLookupHint* hint = nullptr);
+    [[nodiscard]] b8 publishResource(Publication& publication, const NameHash& identity, const ResourcePointerKey& pointer, u32 index, const ResourceLookupHint* hint = nullptr);
     void rollbackResource(const NameHash& identity, const ResourcePointerKey& pointer, const Publication& publication)noexcept;
-    [[nodiscard]] b8 publishResourceSet(const NameHash& identity, u32 index, b8& inserted, const ResourceSetLookupHint* hint = nullptr);
+    [[nodiscard]] b8 publishResourceSet(b8& inserted, const NameHash& identity, u32 index, const ResourceSetLookupHint* hint = nullptr);
     void rollbackResourceSet(const NameHash& identity, b8 inserted)noexcept;
     void clearResources();
     void clearResourceSets();

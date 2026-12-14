@@ -39,11 +39,11 @@ class HardwareTransparentGatherPipeline{
     public void compute(
         in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
         in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        in NwbHardwareTransparentShadowParams params,
+        in GpuAccelStruct tlas,
         mut GpuBuffer<u32> crossings,
         mut GpuBuffer<u32> overflowList,
-        mut GpuBuffer<u32> overflowArgs,
-        in NwbHardwareTransparentShadowParams params,
-        in GpuAccelStruct tlas
+        mut GpuBuffer<u32> overflowArgs
     ){
         const u32x3u dispatchThreadId = GpuIndex3();
         const u32x2u halfPixel = u32x2u(dispatchThreadId.x, dispatchThreadId.y);
@@ -56,7 +56,7 @@ class HardwareTransparentGatherPipeline{
             NwbHwShadowBuildRay(params, deferredResources.loadUniform(), halfPixel, ray)
             && !this.rayOutsideTransparentBounds(materialContextSlots.loadUniform(), ray)
         ){
-            NwbHwShadowCollect(tlas, crossings, overflowList, overflowArgs, ray, pixel, extent.x * extent.y);
+            NwbHwShadowCollect(tlas, ray, pixel, extent.x * extent.y, crossings, overflowList, overflowArgs);
         }
         else{
             crossings[pixel] = 0u;

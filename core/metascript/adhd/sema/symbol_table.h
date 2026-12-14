@@ -186,6 +186,15 @@ public:
     [[nodiscard]] MStringView findTypeNamespace(MStringView name)const noexcept;
     [[nodiscard]] MStringView unitCppNamespace()const noexcept{ return m_unit.cppNamespace; }
     [[nodiscard]] const TranslationUnit& unit()const noexcept{ return m_unit; }
+    [[nodiscard]] b8 isMacroCustomizedSourceFile(const MStringView file)const noexcept{
+        if(file.empty())
+            return false;
+        for(const MString& customized : m_unit.macroCustomizedAdhdFiles){
+            if(MStringView(customized.data(), customized.size()) == file)
+                return true;
+        }
+        return false;
+    }
     [[nodiscard]] b8 hasTypeSymbol(MStringView name)const noexcept;
     [[nodiscard]] b8 isEnumType(MStringView name)const noexcept;
     [[nodiscard]] b8 isInterfaceOrAbstractType(MStringView name)const noexcept;

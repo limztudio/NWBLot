@@ -103,7 +103,7 @@ u32 BuildBvhBitonicSortSteps(in u32 paddedCount, mut FixedVector<BvhSortStep, s_
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 EnsureBvhStorageDescriptors(mut GpuDescriptorHeap heap, in BufferHandle first, in BufferHandle second, mut GpuDescriptorHandle firstHandle, mut GpuDescriptorHandle secondHandle){
+b8 EnsureBvhStorageDescriptors(in BufferHandle first, in BufferHandle second, mut GpuDescriptorHeap heap, mut GpuDescriptorHandle firstHandle, mut GpuDescriptorHandle secondHandle){
     GpuDescriptorHandle acquiredFirst = GpuDescriptorHandleInvalid();
     if(!firstHandle.valid()){
         const auto registered = RegisterHeapBuffer(heap, first.deref(), GpuDescriptorClass::StorageBuffer, true);
@@ -124,8 +124,8 @@ b8 EnsureBvhStorageDescriptors(mut GpuDescriptorHeap heap, in BufferHandle first
     return IsDescriptorClass(firstHandle, GpuDescriptorClass::StorageBuffer) && IsDescriptorClass(secondHandle, GpuDescriptorClass::StorageBuffer);
 }
 
-b8 EnsureTypedBvhStorageDescriptors<HandleT>(mut GpuDescriptorHeap heap, in BufferHandle first, in BufferHandle second, mut GpuTypedDescriptor<HandleT> firstHandle, mut GpuTypedDescriptor<HandleT> secondHandle){
-    if(!EnsureBvhStorageDescriptors(heap, first, second, firstHandle.descriptor, secondHandle.descriptor))
+b8 EnsureTypedBvhStorageDescriptors<HandleT>(in BufferHandle first, in BufferHandle second, mut GpuDescriptorHeap heap, mut GpuTypedDescriptor<HandleT> firstHandle, mut GpuTypedDescriptor<HandleT> secondHandle){
+    if(!EnsureBvhStorageDescriptors(first, second, heap, firstHandle.descriptor, secondHandle.descriptor))
         return false;
     return SyncTypedDescriptorHandle(true, firstHandle) && SyncTypedDescriptorHandle(true, secondHandle);
 }
@@ -170,7 +170,7 @@ b8 SoftwareBvhBuilder::ensureBvhSortBuffers(in usize paddedCount){
         return false;
 
     if(this.m_state.m_bvhSortKeysBuffer.valid() && this.m_state.m_bvhSortPayloadBuffer.valid() && this.m_state.m_bvhSortCapacity >= paddedCount){
-        if(!EnsureTypedBvhStorageDescriptors<GpuBuffer<u32>>(heap, this.m_state.m_bvhSortKeysBuffer, this.m_state.m_bvhSortPayloadBuffer, this.m_state.m_bvhSortKeysHeapHandle, this.m_state.m_bvhSortPayloadHeapHandle)){
+        if(!EnsureTypedBvhStorageDescriptors<GpuBuffer<u32>>(this.m_state.m_bvhSortKeysBuffer, this.m_state.m_bvhSortPayloadBuffer, heap, this.m_state.m_bvhSortKeysHeapHandle, this.m_state.m_bvhSortPayloadHeapHandle)){
             error("RendererSystem: failed to register existing BVH sort scratch in the descriptor heap");
             return false;
         }
@@ -201,7 +201,7 @@ b8 SoftwareBvhBuilder::ensureBvhSortBuffers(in usize paddedCount){
 
     GpuTypedDescriptor<GpuBuffer<u32>> keysHeapHandle;
     GpuTypedDescriptor<GpuBuffer<u32>> payloadHeapHandle;
-    if(!EnsureTypedBvhStorageDescriptors<GpuBuffer<u32>>(heap, keysBuffer, payloadBuffer, keysHeapHandle, payloadHeapHandle)){
+    if(!EnsureTypedBvhStorageDescriptors<GpuBuffer<u32>>(keysBuffer, payloadBuffer, heap, keysHeapHandle, payloadHeapHandle)){
         error("RendererSystem: failed to register BVH sort scratch in the descriptor heap");
         return false;
     }
@@ -386,7 +386,7 @@ b8 SoftwareBvhBuilder::createMeshBvhStorage(in usize primitiveCount, mut BufferH
         return false;
 
     if(nodeBuffer.valid() && parentBuffer.valid()){
-        if(!EnsureBvhStorageDescriptors(heap, nodeBuffer, parentBuffer, nodeHeapHandle, parentHeapHandle)){
+        if(!EnsureBvhStorageDescriptors(nodeBuffer, parentBuffer, heap, nodeHeapHandle, parentHeapHandle)){
             error("RendererSystem: failed to register existing per-mesh BVH storage in the descriptor heap");
             return false;
         }
@@ -421,7 +421,7 @@ b8 SoftwareBvhBuilder::createMeshBvhStorage(in usize primitiveCount, mut BufferH
 
     GpuDescriptorHandle newNodeHeapHandle = GpuDescriptorHandleInvalid();
     GpuDescriptorHandle newParentHeapHandle = GpuDescriptorHandleInvalid();
-    if(!EnsureBvhStorageDescriptors(heap, newNodeBuffer, newParentBuffer, newNodeHeapHandle, newParentHeapHandle)){
+    if(!EnsureBvhStorageDescriptors(newNodeBuffer, newParentBuffer, heap, newNodeHeapHandle, newParentHeapHandle)){
         error("RendererSystem: failed to register per-mesh BVH storage in the descriptor heap");
         return false;
     }
@@ -488,11 +488,11 @@ b8 SoftwareBvhBuilder::buildMeshSwBvhPrepared(
         1u,
         positions,
         indices,
-        keys,
-        payloads,
         primitiveCount,
         f32x3u(aabbMin),
-        f32x3u(aabbMax)
+        f32x3u(aabbMax),
+        keys,
+        payloads
     ))
         return false;
 
@@ -511,9 +511,9 @@ b8 SoftwareBvhBuilder::buildMeshSwBvhPrepared(
             1u,
             1u,
             keys,
+            primitiveCount,
             nodes,
-            parents,
-            primitiveCount
+            parents
         ))
             return false;
     }
@@ -527,11 +527,11 @@ b8 SoftwareBvhBuilder::buildMeshSwBvhPrepared(
         positions,
         indices,
         payloads,
-        nodes,
         parents,
-        visitCounters,
         primitiveCount,
-        s_ShaderBvhBuildModeFull
+        s_ShaderBvhBuildModeFull,
+        nodes,
+        visitCounters
     );
 }
 
@@ -565,11 +565,11 @@ b8 SoftwareBvhBuilder::refitMeshSwBvhPrepared(
         positions,
         indices,
         readPayloads,
-        nodes,
         readParents,
-        visitCounters,
         primitiveCount,
-        s_BvhBuildModeRefit
+        s_BvhBuildModeRefit,
+        nodes,
+        visitCounters
     );
 }
 

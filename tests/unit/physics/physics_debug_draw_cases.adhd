@@ -717,7 +717,7 @@ void VerifyPhysicsEdgeCases_Wave3EcsAssetsDebugDrawAndSoftBodyMesh(){
             dbgSubOpts.drawSubsystems = true;
             dbgSubOpts.drawMeshBvh = true;
             Vector<TestPhysicsDebugLine> subLines;
-            CollectEcsPhysicsDebugLinesForTest(tw.world, physSys, dbgSubOpts, PhysicsDebugScreenProjector(), subLines);
+            CollectEcsPhysicsDebugLinesForTest(physSys, dbgSubOpts, PhysicsDebugScreenProjector(), tw.world, subLines);
             b8 sawCompChar = false;
             b8 sawWaveGrid = false;
             b8 sawVfArrow = false;
@@ -1048,7 +1048,7 @@ void VerifyPhysicsEdgeCases_Wave4AEcsDebugDrawAndSoftBodyMesh(){
             subOpts.drawSubsystems = true;
             subOpts.lineThickness = 1.0f;
             Vector<TestPhysicsDebugLine> hullCharLines;
-            CollectEcsPhysicsDebugLinesForTest(tw.world, physSys, subOpts, PhysicsDebugScreenProjector(), hullCharLines);
+            CollectEcsPhysicsDebugLinesForTest(physSys, subOpts, PhysicsDebugScreenProjector(), tw.world, hullCharLines);
             EXPECT_GT(hullCharLines.size(), 12u);
 
             TransformComponent camXf;
@@ -1075,7 +1075,7 @@ void VerifyPhysicsEdgeCases_Wave4AEcsDebugDrawAndSoftBodyMesh(){
             EXPECT_TRUE(physSys.debugWorldLabels().empty());
 
             Vector<TestPhysicsDebugLine> finLines;
-            CollectEcsPhysicsDebugLinesForTest(tw.world, physSys, dbgOpts, PhysicsDebugScreenProjector(), finLines);
+            CollectEcsPhysicsDebugLinesForTest(physSys, dbgOpts, PhysicsDebugScreenProjector(), tw.world, finLines);
             EXPECT_TRUE(finLines.empty());
         }
     }

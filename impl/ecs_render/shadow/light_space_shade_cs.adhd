@@ -66,12 +66,12 @@ class LightSpaceShadePipeline{
     [numthreads(s_ShaderLightSpaceShadeGroupSize)]
     public void compute(
         in GpuBuffer<LightSpaceViewGpu> views,
-        mut GpuBuffer<u32> counts,
-        mut GpuBuffer<u32> events,
         in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
         in GpuBuffer<u32> csgContext,
-        mut GpuBuffer<u32> csgOpaqueDepth,
-        in NwbLightSpaceShadeParams params
+        in NwbLightSpaceShadeParams params,
+        mut GpuBuffer<u32> counts,
+        mut GpuBuffer<u32> events,
+        mut GpuBuffer<u32> csgOpaqueDepth
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
     const u32 pixelIndex = dispatchThreadID.x + dispatchThreadID.y * (s_ShaderLightSpaceShadeMaxGroupsX * s_ShaderLightSpaceShadeGroupSize);
@@ -215,7 +215,7 @@ class LightSpaceShadePipeline{
 #if NWB_LIGHT_SPACE_CSG_SHADE
     if(NwbCsgShadowEnabled(params.csgFlags)){
         b8 converted = false;
-        if(!NwbCsgShadowConvertEvents(contextSlots, csgContext, params.csgFlags, params.instanceCount, counts, events, csgOpaqueDepth, pixelIndex, view, pixel, count, converted))
+        if(!NwbCsgShadowConvertEvents(contextSlots, csgContext, params.csgFlags, params.instanceCount, pixelIndex, view, pixel, count, counts, events, csgOpaqueDepth, converted))
             NwbCsgShadowConservativeTexel(counts, csgOpaqueDepth, pixelIndex);
         else if(converted)
             NwbLightSpaceSortEvents(events, pixelIndex, counts[pixelIndex]);

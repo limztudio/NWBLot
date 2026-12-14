@@ -138,7 +138,7 @@ public:
     [[nodiscard]] static b8 NeedsArrayFactory(const ClassDecl& decl, const SymbolTable& symbols)noexcept;
     [[nodiscard]] static MStringView GpuHandleDefaultInitArgs(GpuHandleKind::Enum hk)noexcept;
     static void EmitGpuHandleDefaultInitializer(MString& out, GpuHandleKind::Enum hk);
-    [[nodiscard]] static MString FormatDispatchInterfaceHelperName(const InterfaceDecl& iface, const MethodDecl& method, const SymbolTable& symbols, MetaArena& arena, DispatchInterfaceStatefulMode::Enum statefulMode = DispatchInterfaceStatefulMode::Stateless);
+    [[nodiscard]] static MString FormatDispatchInterfaceHelperName(MetaArena& arena, const InterfaceDecl& iface, const MethodDecl& method, const SymbolTable& symbols, DispatchInterfaceStatefulMode::Enum statefulMode = DispatchInterfaceStatefulMode::Stateless);
     [[nodiscard]] static DispatchInterfaceStatefulMode::Enum ResolveDispatchInterfaceStatefulMode(const Expr& expr, const SymbolTable& symbols)noexcept;
 
     void appendGpuHandleMangledSuffix(MString& out, const TypeRef& elemType)const;
@@ -153,11 +153,11 @@ public:
     void emitTypeArgList(MString& out, Span<const TypeArg> args, MStringView qualifyNamespace = {}, b8 atGlobalScope = false)const;
     void emitTemplateParams(MString& out, Span<const TemplateParamDecl> params, MStringView extraParams = {}, MStringView qualifyNamespace = {}, b8 atGlobalScope = false)const;
     void emitTemplateWhereClauses(MString& out, Span<const TemplateParamDecl> params)const;
-    void appendParams(MString& out, Span<const ParamDecl> params, b8& needComma, MStringView qualifyNamespace = {}, b8 atGlobalScope = false)const;
+    void appendParams(MString& out, b8& needComma, Span<const ParamDecl> params, MStringView qualifyNamespace = {}, b8 atGlobalScope = false)const;
     void emitParamList(MString& out, Span<const ParamDecl> params, MStringView qualifyNamespace = {}, b8 atGlobalScope = false)const;
     void emitShaderFieldOrParamQualifiers(MString& out, u8 interpMask)const;
     [[nodiscard]] static b8 HasGenericFieldDefaults(const ClassDecl& decl)noexcept;
-    void appendGenericFieldDefaults(MString& out, const TypeRef& type, b8& needComma)const;
+    void appendGenericFieldDefaults(MString& out, b8& needComma, const TypeRef& type)const;
     void emitTypeDefaultValue(MString& out, const TypeRef& type)const;
 
 

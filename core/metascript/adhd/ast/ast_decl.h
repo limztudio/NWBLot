@@ -888,6 +888,7 @@ struct TranslationUnit{
     MVector<MString> includedAdhdResolvedKeys;
     MVector<ResolvedAdhdInclude> resolvedAdhdIncludes;
     MVector<MString> cppIncludedAdhdFiles;
+    MVector<MString> macroCustomizedAdhdFiles;
     MVector<MString> resolvedIncludedFiles;
     MVector<MString> resolvedSlangFiles;
     MVector<Stmt*> globalConstants;
@@ -944,6 +945,7 @@ public:
         , includedAdhdResolvedKeys(arena)
         , resolvedAdhdIncludes(arena)
         , cppIncludedAdhdFiles(arena)
+        , macroCustomizedAdhdFiles(arena)
         , resolvedIncludedFiles(arena)
         , resolvedSlangFiles(arena)
         , globalConstants(arena)

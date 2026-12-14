@@ -122,9 +122,9 @@ class RaySceneGraphReadsContext{
 
 
 Expected<OpaqueCsgIntervalClearResult> DeclareOpaqueCsgIntervalClear(
+    in GpuTaskId dependency,
     mut GpuTaskGraph graph,
     mut DeferredFrameTargets targets,
-    in GpuTaskId dependency,
     mut GraphClearTimingRecordState clearTimingState
 ){
     OpaqueCsgIntervalClearInputs inputs;
@@ -146,7 +146,7 @@ void AcceptNullOutputLayer(in u64 frameGeneration, in QueueSubmissionToken token
     AcceptDeferredOutputLayer(Optional<mut IGpuTaskGraphOutputLayerContributor>(), frameGeneration, token);
 }
 
-void AcceptRecordingOutputLayer(mut RecordingLayerContributor contributor, in u64 frameGeneration, in QueueSubmissionToken token){
+void AcceptRecordingOutputLayer(in u64 frameGeneration, in QueueSubmissionToken token, mut RecordingLayerContributor contributor){
     mut IGpuTaskGraphOutputLayerContributor base = contributor;
     AcceptDeferredOutputLayer(Optional<mut IGpuTaskGraphOutputLayerContributor>(base), frameGeneration, token);
 }
@@ -249,12 +249,12 @@ void VerifyObjectGeometryCacheTests_RuntimeReuseRequiresAcceptedNonzeroCurrentCo
 
 
 Expected<OpaqueCsgIntervalClearResult> RunOpaqueCsgIntervalClear(
+    in GpuTaskId dependency,
     mut OpaqueCsgClearContext context,
     mut DeferredFrameTargets targets,
-    in GpuTaskId dependency,
     mut GraphClearTimingRecordState clearTimingState
 ){
-    return DeclareOpaqueCsgIntervalClear(context.graph, targets, dependency, clearTimingState);
+    return DeclareOpaqueCsgIntervalClear(dependency, context.graph, targets, clearTimingState);
 }
 
 void VerifyOpaqueCsgIntervalClearBuilder_NoOpaqueWorkDoesNotPublishDependencyAsClear(){
@@ -276,7 +276,7 @@ void VerifyOpaqueCsgIntervalClearBuilder_NoOpaqueWorkDoesNotPublishDependencyAsC
 
     DeferredFrameTargets targets = DeferredFrameTargets();
     GraphClearTimingRecordState clearTimingState = GraphClearTimingRecordState();
-    const Expected<OpaqueCsgIntervalClearResult> result = RunOpaqueCsgIntervalClear(context, targets, dependency, clearTimingState);
+    const Expected<OpaqueCsgIntervalClearResult> result = RunOpaqueCsgIntervalClear(dependency, context, targets, clearTimingState);
     ASSERT_TRUE(result.has_value());
     EXPECT_FALSE(result.value().clearTask.valid());
     EXPECT_FALSE(result.value().clearFirstTask.valid());
@@ -307,7 +307,7 @@ void VerifyAvboitClearChain_FailedDeclarationResetsStageAndLeavesGraphClean(){
     stageState.m_clearTask = uploadTask;
     GraphClearTimingRecordState clearTimingState = GraphClearTimingRecordState();
 
-    const Expected<AvboitClearChainResult> clearResult = DeclareAvboitClearChain(context.graph, stageState, inputs, clearTimingState);
+    const Expected<AvboitClearChainResult> clearResult = DeclareAvboitClearChain(inputs, context.graph, stageState, clearTimingState);
     EXPECT_FALSE(clearResult.has_value());
     EXPECT_FALSE(stageState.m_clearFirstTask.valid());
     EXPECT_FALSE(stageState.m_clearTask.valid());
@@ -669,7 +669,7 @@ void VerifyOutputLayerColor_NegativeUiRadianceClampsAndHighlightsRemainBelowTheO
 }
 
 void PublishRecordingOutputLayer(mut RecordingLayerContributor contributor, in u64 frameGeneration, in QueueSubmissionToken token){
-    AcceptRecordingOutputLayer(contributor, frameGeneration, token);
+    AcceptRecordingOutputLayer(frameGeneration, token, contributor);
 }
 
 void VerifyOutputLayer_MissingContributorInvalidTokenAndZeroGenerationCannotPublishAcceptance(){

@@ -573,11 +573,11 @@ b8 ExtractAdhdShaderMetadataViews(
     MVector<Adhd::ExtractedShaderEntry> extracted(metaArena);
     MVector<ParseError> errors(metaArena);
     if(!Adhd::ShaderMetadataExtractor::ExtractFromSource(
-        MStringView(sourceText.data(), sourceText.size()),
-        relPath,
         metaArena,
         extracted,
         errors,
+        MStringView(sourceText.data(), sourceText.size()),
+        relPath,
         metaOpts
     )){
         Adhd::FormatAdhdBridgeErrors(AStringView(sourceGeneric.data(), sourceGeneric.size()), errors, "ADHD shader compilation failed with no diagnostics", outErrorMessage);

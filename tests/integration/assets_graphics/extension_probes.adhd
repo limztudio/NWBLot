@@ -57,12 +57,12 @@ class ReentrantExtension{
     public usize identity;
     public usize nested;
 
-    public ReentrantExtension(mut ParsedAssetMetadata metadata, in Name name, mut MetadataExtensionState state, in b8 recurse){
+    public ReentrantExtension(in Name name, in b8 recurse, mut ParsedAssetMetadata metadata, mut MetadataExtensionState state){
         this.m_state = state;
         this.identity = ++state.constructions;
         this.nested = 0u;
         if(recurse){
-            mut ReentrantExtension existing = RequireExtension<ReentrantExtension>(metadata, name, metadata, name, state, false);
+            mut ReentrantExtension existing = RequireExtension<ReentrantExtension>(metadata, name, name, false, metadata, state);
             this.nested = TestValueAddress(existing);
         }
     }

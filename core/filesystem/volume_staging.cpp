@@ -205,7 +205,7 @@ static Expected<usize> CountExistingVolumeSegments(const ::Path<ArenaT>& fromDir
 
 
 template<typename StagedArenaT, typename OutArenaT>
-static b8 PublishStagedVolumeImpl(const ::StagedDirectoryPaths<StagedArenaT>& stagedPaths, const ::Path<OutArenaT>& outputDirectory, const AStringView volumeName, const usize segmentCount, Alloc::ScratchArena& scratchArena, const VolumePublicationObserver observer, StagedDirectoryCleanupGuard* const stageCleanup, StagedDirectoryCleanupGuard* const backupCleanup){
+static b8 PublishStagedVolumeImpl(const ::StagedDirectoryPaths<StagedArenaT>& stagedPaths, const ::Path<OutArenaT>& outputDirectory, const AStringView volumeName, const usize segmentCount, const VolumePublicationObserver observer, Alloc::ScratchArena& scratchArena, StagedDirectoryCleanupGuard* const stageCleanup, StagedDirectoryCleanupGuard* const backupCleanup){
     if(segmentCount == 0u){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Filesystem volume publish: staged volume '{}' did not produce any segments"), ConvertString(volumeName));
         return false;
@@ -295,12 +295,12 @@ static b8 PublishStagedVolumeImpl(const ::StagedDirectoryPaths<StagedArenaT>& st
     return promoted;
 }
 
-b8 PublishStagedVolume(const StagedDirectoryPaths& stagedPaths, const Path& outputDirectory, const AStringView volumeName, const usize segmentCount, Alloc::ScratchArena& scratchArena, const VolumePublicationObserver observer, StagedDirectoryCleanupGuard* const stageCleanup, StagedDirectoryCleanupGuard* const backupCleanup){
-    return PublishStagedVolumeImpl(stagedPaths, outputDirectory, volumeName, segmentCount, scratchArena, observer, stageCleanup, backupCleanup);
+b8 PublishStagedVolume(const StagedDirectoryPaths& stagedPaths, const Path& outputDirectory, const AStringView volumeName, const usize segmentCount, const VolumePublicationObserver observer, Alloc::ScratchArena& scratchArena, StagedDirectoryCleanupGuard* const stageCleanup, StagedDirectoryCleanupGuard* const backupCleanup){
+    return PublishStagedVolumeImpl(stagedPaths, outputDirectory, volumeName, segmentCount, observer, scratchArena, stageCleanup, backupCleanup);
 }
 
-b8 PublishStagedVolume(const ::StagedDirectoryPaths<Alloc::ScratchArena>& stagedPaths, const ::Path<Alloc::ScratchArena>& outputDirectory, const AStringView volumeName, const usize segmentCount, Alloc::ScratchArena& scratchArena, const VolumePublicationObserver observer, StagedDirectoryCleanupGuard* const stageCleanup, StagedDirectoryCleanupGuard* const backupCleanup){
-    return PublishStagedVolumeImpl(stagedPaths, outputDirectory, volumeName, segmentCount, scratchArena, observer, stageCleanup, backupCleanup);
+b8 PublishStagedVolume(const ::StagedDirectoryPaths<Alloc::ScratchArena>& stagedPaths, const ::Path<Alloc::ScratchArena>& outputDirectory, const AStringView volumeName, const usize segmentCount, const VolumePublicationObserver observer, Alloc::ScratchArena& scratchArena, StagedDirectoryCleanupGuard* const stageCleanup, StagedDirectoryCleanupGuard* const backupCleanup){
+    return PublishStagedVolumeImpl(stagedPaths, outputDirectory, volumeName, segmentCount, observer, scratchArena, stageCleanup, backupCleanup);
 }
 
 b8 RemoveVolumeSegments(const Path& outputDirectory, const AStringView volumeName, Alloc::ScratchArena& scratchArena){

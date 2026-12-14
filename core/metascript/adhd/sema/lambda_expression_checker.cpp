@@ -18,7 +18,7 @@ NWB_ADHD_BEGIN
 b8 LambdaExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope, MethodDecl& method, Expr& expr, MVector<ParseError>& errors){
     b8 ok = true;
 
-    if(expr.lambdaReturnType && !m_checker.checkReturnTypeRef(*expr.lambdaReturnType, ownerClass, &method, expr.span, errors))
+    if(expr.lambdaReturnType && !m_checker.checkReturnTypeRef(*expr.lambdaReturnType, errors, ownerClass, &method, expr.span))
         ok = false;
     expr.lambdaInjectsCallerArena = expr.lambdaReturnType
         && m_checker.m_symbols.resolveRefMode(expr.lambdaReturnType) == ParamPassingMode::None
@@ -116,7 +116,7 @@ b8 LambdaExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
             ok = false;
         }
         if(p.type){
-            if(!m_checker.checkTypeRef(*p.type, ownerClass, &method, errors))
+            if(!m_checker.checkTypeRef(*p.type, errors, ownerClass, &method))
                 ok = false;
             if(!p.type->isFuncType && SymbolTable::IsSimdStorageType(m_checker.m_symbols.resolveBaseTypeName(p.type->name))){
                 m_checker.reportError(errors, p.span, "SIMD memory-layout type cannot be used as a parameter; use 'VectorHalf', 'VectorSingle', 'VectorDouble', 'MatrixSingle', or 'MatrixDouble' instead");

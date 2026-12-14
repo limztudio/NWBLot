@@ -149,13 +149,13 @@ PointerGesture MakeUiSliderBehaviorGesture(in UiSliderBehaviorTests self, in b8 
 
 b8 BeginUiSliderPopupParent(mut UiSliderPopupTests self, in u64 generation){
     return self.begin(generation)
-        && self.m_builder.beginPopup(s_UiFixtureParentPopupKey, self.m_parent, MakeNestedParentPopupOptions())
-        && self.m_builder.slider(s_UiSliderKey, self.m_state, MakeSliderFixtureOptions());
+        && self.m_builder.beginPopup(s_UiFixtureParentPopupKey, MakeNestedParentPopupOptions(), self.m_parent)
+        && self.m_builder.slider(s_UiSliderKey, MakeSliderFixtureOptions(), self.m_state);
 }
 
 b8 BeginUiSliderPopupChild(mut UiSliderPopupTests self){
-    return self.m_builder.beginPopup(s_UiFixtureChildPopupKey, self.m_child, MakeNestedChildPopupOptions())
-        && self.m_builder.slider(s_UiSliderKey, self.m_childState, MakeSliderFixtureOptions());
+    return self.m_builder.beginPopup(s_UiFixtureChildPopupKey, MakeNestedChildPopupOptions(), self.m_child)
+        && self.m_builder.slider(s_UiSliderKey, MakeSliderFixtureOptions(), self.m_childState);
 }
 
 b8 DeclareUiSliderPopupFamily(mut UiSliderPopupTests self, in u64 generation){
@@ -692,7 +692,7 @@ void VerifyUiSliderLifetimeTests_ChangedClipRetiresOldPointerGeometryEvenWhenThe
     EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PointerMove, Point(origin.x + 30.0f, origin.y))).pointerConsumed);
     ASSERT_TRUE(self.begin(2u, MakeUiDisplayMetrics(180.0f, 600.0f, 1.0f, 1.0f)));
     ASSERT_TRUE(self.m_builder.beginPanel(s_UiSliderPanelKey, Rect(10.0f, 10.0f, 360.0f, 240.0f)));
-    ASSERT_TRUE(self.m_builder.slider(s_UiSliderKey, self.m_state, MakeSliderFixtureOptions()));
+    ASSERT_TRUE(self.m_builder.slider(s_UiSliderKey, MakeSliderFixtureOptions(), self.m_state));
     ASSERT_TRUE(self.finishPanel());
     ASSERT_TRUE(self.m_context.commitFrame(2u));
     EXPECT_FLOAT_EQ(self.m_state.placement().track.width, before.track.width);
@@ -706,7 +706,7 @@ void VerifyUiSliderLifetimeTests_AStateCannotBeAliasedByTwoDeclarationsInTheSame
     ASSERT_TRUE(self.accept(1u));
     const UiFixtureAcceptedInputState<64u> displayed = self.accepted();
     ASSERT_TRUE(self.declare(2u));
-    EXPECT_FALSE(self.m_builder.slider("alias", self.m_state, MakeSliderFixtureOptions()));
+    EXPECT_FALSE(self.m_builder.slider("alias", MakeSliderFixtureOptions(), self.m_state));
     EXPECT_TRUE(self.m_context.failed());
     EXPECT_FALSE(self.m_state.result().valid);
     EXPECT_FALSE(self.m_context.commitFrame(2u));
@@ -719,7 +719,7 @@ void VerifyUiSliderLifetimeTests_FinalWholeScopeValidationCannotPublishAnEarlier
     SliderState other = SliderState();
     ASSERT_TRUE(other.setValue(0.5));
     ASSERT_TRUE(self.declare(2u));
-    ASSERT_TRUE(self.m_builder.slider("other", other, MakeSliderFixtureOptions()));
+    ASSERT_TRUE(self.m_builder.slider("other", MakeSliderFixtureOptions(), other));
     const u64 token = self.m_state.inputGeneration();
     self.m_laterSource.armState(UiFixtureSliderCallbackMutation::AwayAndBack, self.m_state);
     ASSERT_TRUE(self.sibling());
@@ -881,8 +881,8 @@ void VerifyUiSliderPopupTests_ChildCallbackRejectsTheEarlierParentLoanInTheFinal
 void VerifyUiSliderPopupTests_ParentAndChildCannotBorrowTheSameSliderStateAtTheSameTime(mut UiSliderPopupTests self){
     ASSERT_TRUE(self.acceptFamily(1u));
     ASSERT_TRUE(self.beginParent(2u));
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiSliderChildPopupKey, self.m_child, MakeNestedChildPopupOptions()));
-    EXPECT_FALSE(self.m_builder.slider("alias", self.m_state, MakeSliderFixtureOptions()));
+    ASSERT_TRUE(self.m_builder.beginPopup(s_UiSliderChildPopupKey, MakeNestedChildPopupOptions(), self.m_child));
+    EXPECT_FALSE(self.m_builder.slider("alias", MakeSliderFixtureOptions(), self.m_state));
     EXPECT_TRUE(self.m_context.failed());
     EXPECT_FALSE(self.m_state.result().valid);
     EXPECT_DOUBLE_EQ(self.m_state.value(), 0.25);
@@ -909,7 +909,7 @@ void VerifyUiSliderPopupTests_AncestorClosureBeforePaintSuppressesCallbacksAndRe
     EXPECT_FALSE(self.m_context.input().capture().valid());
     self.m_parent.open();
     ASSERT_TRUE(self.beginParent(3u));
-    EXPECT_FALSE(self.m_builder.beginPopup(s_UiSliderChildPopupKey, self.m_child, MakeNestedChildPopupOptions()));
+    EXPECT_FALSE(self.m_builder.beginPopup(s_UiSliderChildPopupKey, MakeNestedChildPopupOptions(), self.m_child));
     EXPECT_FALSE(self.m_child.isOpen());
     ASSERT_TRUE(self.finishParent());
     ASSERT_TRUE(self.m_context.commitFrame(3u));

@@ -103,15 +103,17 @@ inline void PrepareCacheRecord(
     Core::Assets::CookMetadataDetail::CookMetadataRegistrySnapshot registrySnapshot(scratchArena);
     Core::Assets::CookMetadataDetail::CaptureMetadataRegistrySnapshot(registrySnapshot);
     Core::Assets::CookMetadataDetail::PrepareNwbFileAssetCacheRecord(
+        scratchArena,
+        inOutSourcePathText,
+        inOutCacheFileName,
+        outRecord,
+        nullptr,
+        nullptr,
         assetCacheDirectory,
         discoveredNwbFile,
         metaText,
         producerDigest,
-        registrySnapshot,
-        scratchArena,
-        inOutSourcePathText,
-        inOutCacheFileName,
-        outRecord
+        registrySnapshot
     );
 }
 

@@ -186,15 +186,15 @@ struct VulkanBdaTree{
         return Rebalance(root);
     }
 
-    [[nodiscard]] static Node* Remove(Node* root, const u64 baseAddress, const Buffer* buffer, Node*& outRemoved)noexcept{
+    [[nodiscard]] static Node* Remove(const u64 baseAddress, const Buffer* buffer, Node* root, Node*& outRemoved)noexcept{
         if(!root)
             return nullptr;
         if(KeyLess(baseAddress, buffer, root->baseAddress, root->buffer)){
-            root->left = Remove(root->left, baseAddress, buffer, outRemoved);
+            root->left = Remove(baseAddress, buffer, root->left, outRemoved);
             return Rebalance(root);
         }
         if(KeyLess(root->baseAddress, root->buffer, baseAddress, buffer)){
-            root->right = Remove(root->right, baseAddress, buffer, outRemoved);
+            root->right = Remove(baseAddress, buffer, root->right, outRemoved);
             return Rebalance(root);
         }
 
@@ -227,7 +227,7 @@ void VulkanNativeResourceRegistry::registerBufferDeviceAddress(const u64 deviceA
     if(found != m_bdaNodesByBuffer.end()){
         BdaIntervalNode* existing = found.value();
         BdaIntervalNode* detached = nullptr;
-        m_bdaRoot = VulkanBdaTree::Remove(m_bdaRoot, existing->baseAddress, &buffer, detached);
+        m_bdaRoot = VulkanBdaTree::Remove(existing->baseAddress, &buffer, m_bdaRoot, detached);
         FOUNDATION_ASSERT(detached == existing);
         if(detached){
             detached->baseAddress = deviceAddress;
@@ -276,7 +276,7 @@ void VulkanNativeResourceRegistry::unregisterBufferDeviceAddress(Buffer& buffer)
     m_bdaNodesByBuffer.erase(found);
 
     BdaIntervalNode* removed = nullptr;
-    m_bdaRoot = VulkanBdaTree::Remove(m_bdaRoot, target->baseAddress, &buffer, removed);
+    m_bdaRoot = VulkanBdaTree::Remove(target->baseAddress, &buffer, m_bdaRoot, removed);
     if(removed){
         removed->~BdaIntervalNode();
         m_arena.deallocate(removed, alignof(BdaIntervalNode), sizeof(BdaIntervalNode));

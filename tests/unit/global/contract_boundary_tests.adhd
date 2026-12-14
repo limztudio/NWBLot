@@ -206,7 +206,7 @@ void VerifyGlobalContractBoundaries_ConvertingCopyFromAConstReferenceOwnerRetain
     u32 destroyedCount = 0u;
     u32 deleteCount = 0u;
     {
-        const ContractOwner<ReferenceProbeDerived> source = AdoptProbe<ReferenceProbeDerived>(destroyedCount, s_GlobalContractDeleterTag, deleteCount);
+        const ContractOwner<ReferenceProbeDerived> source = AdoptProbe<ReferenceProbeDerived>(s_GlobalContractDeleterTag, destroyedCount, deleteCount);
         {
             const ContractOwner<ReferenceProbeBase> copied(source);
             EXPECT_TRUE(SameProbe(copied, source));

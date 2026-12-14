@@ -51,14 +51,14 @@ b8 AreOpaqueCsgComputeEmulationTaskResourcesReady(
 }
 
 void RecordOpaqueCsgComputeEmulationDrawItems(
-    mut CommandList commands,
     in ViewportState viewportState,
     in MeshFrameBindingSnapshot frameBindings,
     in MaterialPipelinePass pass,
     in CsgGraphResourceSnapshot csgResources,
     in FramebufferHandle framebuffer,
-    mut RendererMaterialSystem materialSystem,
-    in Span<MaterialPassDrawItem> computeDrawItems
+    in Span<MaterialPassDrawItem> computeDrawItems,
+    mut CommandList commands,
+    mut RendererMaterialSystem materialSystem
 ){
     MaterialPassDrawContext drawContext(
         commands,
@@ -106,14 +106,14 @@ b8 OpaqueCsgReceiverComputeEmulationGraphTaskPayload::record(mut CommandList com
     ViewportState csgViewportState;
     csgViewportState.addViewport(this.targets.framebuffer.deref().getFramebufferInfo().getViewport()).addScissorRect(ToCoreRect(csgFrameData.workRegion.resolveRect(this.targets.width, this.targets.height)));
     RecordOpaqueCsgComputeEmulationDrawItems(
-        commands,
         csgViewportState,
         this.frameBindings,
         MaterialPipelinePass::CsgReceiverSurface,
         this.csgResources,
         this.targets.framebuffer,
-        this.materialSystem,
-        drawItems.computeDrawItems
+        drawItems.computeDrawItems,
+        commands,
+        this.materialSystem
     );
     return true;
 }
@@ -156,14 +156,14 @@ b8 OpaqueCsgIntervalSampleComputeEmulationGraphTask::record(mut CommandList comm
     if(!FinishSplitGpuTimingMarker(this.opaqueCsgTiming))
         return false;
     RecordOpaqueCsgComputeEmulationDrawItems(
-        commands,
         deferredViewportState,
         this.frameBindings,
         MaterialPipelinePass::Opaque,
         this.csgResources,
         FramebufferHandle(),
-        this.materialSystem,
-        drawItems.computeDrawItems
+        drawItems.computeDrawItems,
+        commands,
+        this.materialSystem
     );
     return true;
 }

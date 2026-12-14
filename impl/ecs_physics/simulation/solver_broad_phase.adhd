@@ -390,13 +390,13 @@ void UpdateEnlargedBodyShapes(
 }
 
 b8 EvaluateAndApplyBodyEnlargeStep(
-    mut Body body,
-    mut BodySim sim,
-    mut BodyState state,
     in VectorSingle gravity,
     in f32 dt,
     in b8 canEnlarge,
     in b8 globalCcd,
+    mut Body body,
+    mut BodySim sim,
+    mut BodyState state,
     mut b8 outIsFastOrBullet,
     mut b8 outHadEnlarged,
     mut VectorSingle outDisp
@@ -466,7 +466,7 @@ void EnlargeFastAndBulletBroadphaseBounds(mut PhysicsWorld world, in f32 dt){
             b8 isFastOrBullet = false;
             b8 hadEnlarged = false;
             VectorSingle disp(0.0f);
-            const b8 enlarge = EvaluateAndApplyBodyEnlargeStep(body, sim, state, gravity, dt, canEnlarge, globalCcd, isFastOrBullet, hadEnlarged, disp);
+            const b8 enlarge = EvaluateAndApplyBodyEnlargeStep(gravity, dt, canEnlarge, globalCcd, body, sim, state, isFastOrBullet, hadEnlarged, disp);
 
             u8 act = 0u;
             if(enlarge){
@@ -508,7 +508,7 @@ void EnlargeFastAndBulletBroadphaseBounds(mut PhysicsWorld world, in f32 dt){
         b8 isFastOrBullet = false;
         b8 hadEnlarged = false;
         VectorSingle disp(0.0f);
-        const b8 enlarge = EvaluateAndApplyBodyEnlargeStep(body, sim, state, gravity, dt, canEnlarge, globalCcd, isFastOrBullet, hadEnlarged, disp);
+        const b8 enlarge = EvaluateAndApplyBodyEnlargeStep(gravity, dt, canEnlarge, globalCcd, body, sim, state, isFastOrBullet, hadEnlarged, disp);
         if(isFastOrBullet)
             anyFastOrBullet = true;
 

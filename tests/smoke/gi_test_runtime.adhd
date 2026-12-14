@@ -140,7 +140,7 @@ class GiTestSmokeProjectImpl : IProjectEntryCallbacks, ISmokeCapturePredicate{
             if(captureFreezeFrame != 0u){
                 const FramebufferCaptureOptions options = MakeSmokeCaptureOptions(this, 1280u, 900u, true);
                 if(
-                    !ConfigureSmokeFramebufferCapture(this.m_context, "GiTestSmokeProject", captureFreezeFrame, options, this.m_complexCapture)
+                    !ConfigureSmokeFramebufferCapture("GiTestSmokeProject", captureFreezeFrame, options, this.m_context, this.m_complexCapture)
                     || !SmokeFramebufferCaptureValid(this.m_complexCapture)
                 ){
                     error("GiTestSmokeProject: complex GI baseline requires application framebuffer capture");

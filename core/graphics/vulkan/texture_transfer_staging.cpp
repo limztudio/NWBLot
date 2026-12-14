@@ -62,14 +62,14 @@ static constexpr TStringView s_SliceCopyContractReason = FOUNDATION_TEXT("source
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void CommandList::copyTexture(StagingTexture& dest, const TextureSlice& destSlice, Texture& src, const TextureSlice& srcSlice){
+void CommandList::copyTexture(StagingTexture& dest, Texture& src, const TextureSlice& destSlice, const TextureSlice& srcSlice){
     constexpr TStringView s_OperationName = FOUNDATION_TEXT("copy texture to staging texture");
     if(!validateStagingTextureCopyResources(dest, src, CpuAccessMode::Read, VK_IMAGE_USAGE_TRANSFER_SRC_BIT, s_OperationName))
         return;
     if(!validateTextureForGpuState(&src, ResourceStates::CopySource, s_OperationName, VK_IMAGE_USAGE_TRANSFER_SRC_BIT))
         return;
 
-    const auto region = prepareStagingTextureCopy(dest, destSlice, src, srcSlice);
+    const auto region = prepareStagingTextureCopy(dest, src, destSlice, srcSlice);
     if(!region){
         rejectCommandRecording(s_OperationName, __hidden_texture_transfer_staging::s_SliceCopyContractReason);
         return;
@@ -90,14 +90,14 @@ void CommandList::copyTexture(StagingTexture& dest, const TextureSlice& destSlic
     retainResource(&dest);
 }
 
-void CommandList::copyTexture(Texture& dest, const TextureSlice& destSlice, StagingTexture& src, const TextureSlice& srcSlice){
+void CommandList::copyTexture(Texture& dest, StagingTexture& src, const TextureSlice& destSlice, const TextureSlice& srcSlice){
     constexpr TStringView s_OperationName = FOUNDATION_TEXT("copy staging texture to texture");
     if(!validateStagingTextureCopyResources(src, dest, CpuAccessMode::Write, VK_IMAGE_USAGE_TRANSFER_DST_BIT, s_OperationName))
         return;
     if(!validateTextureForGpuState(&dest, ResourceStates::CopyDest, s_OperationName, VK_IMAGE_USAGE_TRANSFER_DST_BIT))
         return;
 
-    const auto region = prepareStagingTextureCopy(src, srcSlice, dest, destSlice);
+    const auto region = prepareStagingTextureCopy(src, dest, srcSlice, destSlice);
     if(!region){
         rejectCommandRecording(s_OperationName, __hidden_texture_transfer_staging::s_SliceCopyContractReason);
         return;
@@ -219,7 +219,7 @@ b8 CommandList::validateStagingTextureCopyResources(StagingTexture& stagingTextu
     return true;
 }
 
-Expected<VkBufferImageCopy> CommandList::prepareStagingTextureCopy(StagingTexture& stagingResource, const TextureSlice& stagingSlice, Texture& textureResource, const TextureSlice& textureSlice)const noexcept{
+Expected<VkBufferImageCopy> CommandList::prepareStagingTextureCopy(StagingTexture& stagingResource, Texture& textureResource, const TextureSlice& stagingSlice, const TextureSlice& textureSlice)const noexcept{
     const TextureDesc& stagingDesc = stagingResource.m_creationDesc;
     const TextureDesc& textureDesc = textureResource.m_creationDesc;
     if(textureDesc.sampleCount != 1)

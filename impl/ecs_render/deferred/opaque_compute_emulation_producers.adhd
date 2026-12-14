@@ -79,7 +79,7 @@ class OpaqueComputeEmulationProducerBuilder : NoCopy{
             return MakeUnexpected(Failure());
         }
         const Shared<OpaqueRegularComputeEmulationGraphTaskPayload> sharedPayload = sharedResult.value();
-        GpuGraphComputePass computePass(this.m_graph, desc, payload.materialSystem.graphics(), payload.materialSystem.kernelPipelineCache());
+        GpuGraphComputePass computePass(desc, this.m_graph, payload.materialSystem.graphics(), payload.materialSystem.kernelPipelineCache());
         computePass.setRebindableTimingTicket(payload.timingTicket);
         const auto added = computePass.submitBatch(
             lambda[in sharedPayload](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
@@ -122,7 +122,7 @@ class OpaqueComputeEmulationProducerBuilder : NoCopy{
             return MakeUnexpected(Failure());
         }
         const Shared<OpaqueCsgReceiverComputeEmulationGraphTaskPayload> sharedPayload = sharedResult.value();
-        GpuGraphComputePass computePass(this.m_graph, desc, payload.materialSystem.graphics(), payload.materialSystem.kernelPipelineCache());
+        GpuGraphComputePass computePass(desc, this.m_graph, payload.materialSystem.graphics(), payload.materialSystem.kernelPipelineCache());
         computePass.setRebindableTimingTicket(payload.timingTicket);
         const auto added = computePass.submitBatch(
             lambda[in sharedPayload](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{

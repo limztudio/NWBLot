@@ -32,9 +32,9 @@ class CsgDeformBoundaryAdjacency{
 }
 
 void PrependCsgDeformBoundaryVertexEdge(
-    mut HashMap<u32, CsgDeformVertexEdgeHead> vertexHeads,
     in u32 vertex,
     in usize edgeIndex,
+    mut HashMap<u32, CsgDeformVertexEdgeHead> vertexHeads,
     mut Vector<usize> nextLinks
 ){
     const auto inserted = vertexHeads.try_emplace(vertex, CsgDeformVertexEdgeHead());
@@ -54,14 +54,14 @@ void BuildCsgDeformBoundaryAdjacency(in Span<CsgDeformCutLoopEdge> edges, mut Cs
     for(usize reverseStep = edges.size(); reverseStep > 0u; --reverseStep){
         const usize edgeIndex = reverseStep - 1u;
         in CsgDeformCutLoopEdge edge = edges[edgeIndex];
-        PrependCsgDeformBoundaryVertexEdge(outAdj.vertexHeads, edge.first, edgeIndex, outAdj.nextForFirst);
+        PrependCsgDeformBoundaryVertexEdge(edge.first, edgeIndex, outAdj.vertexHeads, outAdj.nextForFirst);
         if(edge.first == edge.second){
             const auto found = outAdj.vertexHeads.find(edge.first);
             if(found != outAdj.vertexHeads.end())
                 ++found.value().degree;
             continue;
         }
-        PrependCsgDeformBoundaryVertexEdge(outAdj.vertexHeads, edge.second, edgeIndex, outAdj.nextForSecond);
+        PrependCsgDeformBoundaryVertexEdge(edge.second, edgeIndex, outAdj.vertexHeads, outAdj.nextForSecond);
     }
 }
 

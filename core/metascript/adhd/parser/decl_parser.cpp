@@ -36,7 +36,7 @@ b8 DeclParser::parseTranslationUnit(TranslationUnit& outUnit, const IIncludeReso
     return !m_cursor.failed();
 }
 
-b8 DeclParser::inferSiblingHeader(TranslationUnit& unit, const MStringView sourceFile, const SourceSpan span, MStringView& header){
+b8 DeclParser::inferSiblingHeader(const MStringView sourceFile, const SourceSpan span, TranslationUnit& unit, MStringView& header){
     if(!m_includeResolver)
         return false;
     MetaArena& arena = m_cursor.arena();
@@ -65,7 +65,7 @@ b8 DeclParser::inferSiblingHeader(TranslationUnit& unit, const MStringView sourc
 void DeclParser::inferExternBindings(TranslationUnit& unit){
     MetaArena& arena = m_cursor.arena();
     const auto infer = [&](auto& decl){
-        if(!decl.isExtern || decl.isSlangExtern || !inferSiblingHeader(unit, decl.importedSourceFile, decl.span, decl.requiredHeader))
+        if(!decl.isExtern || decl.isSlangExtern || !inferSiblingHeader(decl.importedSourceFile, decl.span, unit, decl.requiredHeader))
             return false;
         if(IsDefaultSiblingCppName(decl.name, decl.cppExportName) && IsAsciiIdentifier(decl.name)){
             m_cursor.error(decl.span.line, decl.span.column, "redundant '[cpp_name(...)]' attribute; the sibling C++ header already implies this global name");
@@ -123,7 +123,7 @@ DeclParser::ImportedTokenOrigin DeclParser::currentTokenImportOrigin()const noex
     return origin;
 }
 
-b8 DeclParser::tryParseExternAttribute(const ParsedAttribute& attr, ExternBindingAttrs& outAttrs, const b8 isExtern, b8& outMatched){
+b8 DeclParser::tryParseExternAttribute(const ParsedAttribute& attr, const b8 isExtern, ExternBindingAttrs& outAttrs, b8& outMatched){
     outMatched = false;
     MStringView duplicateError;
     MStringView argError;
@@ -339,7 +339,7 @@ b8 DeclParser::parseRegistration(TranslationUnit& unit, const MVector<ParsedAttr
         ExternBindingAttrs extAttrs;
         for(const ParsedAttribute& attr : attributes){
             b8 matched = false;
-            if(!tryParseExternAttribute(attr, extAttrs, true, matched))
+            if(!tryParseExternAttribute(attr, true, extAttrs, matched))
                 return false;
             if(!matched || extAttrs.isSlangExtern){
                 m_cursor.error(attr.line, attr.column, "unsupported registration attribute");
@@ -348,7 +348,7 @@ b8 DeclParser::parseRegistration(TranslationUnit& unit, const MVector<ParsedAttr
         }
         binding.cppName = extAttrs.cppExportName;
         binding.header = extAttrs.cppRequiredHeader;
-        inferSiblingHeader(unit, origin.sourceFile, span, binding.header);
+        inferSiblingHeader(origin.sourceFile, span, unit, binding.header);
         if(binding.header.empty() || !IsAsciiIdentifier(binding.cppName)){
             m_cursor.error(span.line, span.column, "extern registration requires a sibling header or '[cpp_header(...)]' and a macro identifier in '[cpp_name(...)]'");
             return false;
@@ -434,7 +434,7 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
         for(const ParsedAttribute& attr : attributes){
             b8 matchedCook = false;
             MString cookErr(m_cursor.arena());
-            if(!ShaderMetadataExtractor::TryParseCookAttribute(attr, cookAttrs, m_cursor.arena(), cookErr, matchedCook)){
+            if(!ShaderMetadataExtractor::TryParseCookAttribute(cookAttrs, m_cursor.arena(), cookErr, matchedCook, attr)){
                 m_cursor.error(attr.line, attr.column, MStringView(cookErr.data(), cookErr.size()));
                 return false;
             }
@@ -599,7 +599,7 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
         b8 isSpecConst = false;
         for(const ParsedAttribute& attr : attributes){
             b8 matchedExtern = false;
-            if(!tryParseExternAttribute(attr, extAttrs, isExtern, matchedExtern))
+            if(!tryParseExternAttribute(attr, isExtern, extAttrs, matchedExtern))
                 return false;
             if(!matchedExtern){
                 if(!isExtern && attr.name == KeywordSemantics::s_VkConstantId){
@@ -738,7 +738,7 @@ TypeAliasDecl* DeclParser::parseTypeAlias(const SourceSpan span, const Span<cons
     ExternBindingAttrs extAttrs;
     for(const ParsedAttribute& attr : attributes){
         b8 matchedExtern = false;
-        if(!tryParseExternAttribute(attr, extAttrs, isExtern, matchedExtern))
+        if(!tryParseExternAttribute(attr, isExtern, extAttrs, matchedExtern))
             return nullptr;
         if(!matchedExtern){
             m_cursor.error(span.line, span.column, isExtern
@@ -785,7 +785,7 @@ EnumDecl* DeclParser::parseEnumDecl(const SourceSpan span, const Span<const Pars
     ExternBindingAttrs extAttrs;
     for(const ParsedAttribute& attr : attributes){
         b8 matchedAttr = false;
-        if(!tryParseExternAttribute(attr, extAttrs, isExtern, matchedAttr))
+        if(!tryParseExternAttribute(attr, isExtern, extAttrs, matchedAttr))
             return nullptr;
         if(!matchedAttr){
             if(attr.name == "reflect")
@@ -918,7 +918,7 @@ InterfaceDecl* DeclParser::parseInterfaceDecl(const SourceSpan span, const Span<
     ExternBindingAttrs extAttrs;
     for(const ParsedAttribute& attr : attributes){
         b8 matchedAttr = false;
-        if(!tryParseExternAttribute(attr, extAttrs, isExtern, matchedAttr))
+        if(!tryParseExternAttribute(attr, isExtern, extAttrs, matchedAttr))
             return nullptr;
         struct InterfaceStringAttrDesc{
             MStringView attrName;
@@ -995,7 +995,7 @@ InterfaceDecl* DeclParser::parseInterfaceDecl(const SourceSpan span, const Span<
         method->isImported = isExtern;
         method->isExtern = isExtern;
         method->allowsCppUnwind = isExtern;
-        if(!applyCallableAttributes(methodAttrs, *method, false))
+        if(!applyCallableAttributes(*method, methodAttrs, false))
             return nullptr;
         method->isSlangExtern = method->isSlangExtern || decl->isSlangExtern;
         method->isCppExternMember = decl->isCppExtern();
@@ -1088,9 +1088,9 @@ b8 DeclParser::parseMethodOrOperatorName(MStringView& outName, b8& outIsOperator
 }
 
 b8 DeclParser::initializeDestructorDecl(
-    MethodDecl& method,
     const MStringView ownerName,
     const MStringView missingLeftParenMsg,
+    MethodDecl& method,
     MVector<MStringView>* const ownerTemplateParams,
     MVector<TemplateParamDecl>* const ownerTemplateParamDecls
 ){
@@ -1109,8 +1109,8 @@ b8 DeclParser::initializeDestructorDecl(
 }
 
 b8 DeclParser::initializeConstructorDecl(
-    MethodDecl& method,
     const MStringView ownerName,
+    MethodDecl& method,
     MVector<MStringView>* const ownerTemplateParams,
     MVector<TemplateParamDecl>* const ownerTemplateParamDecls
 ){

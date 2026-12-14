@@ -530,17 +530,17 @@ void SoftBody::solveSubstepConstraintsAndAttachmentsSerial(in f32 h, in f32 invD
         for(usize i = 0u; i < this.distanceConstraints.size(); ++i){
             mut SoftBodyDistanceConstraint dc = this.distanceConstraints[i];
             f32 lam = dc.lambda;
-            this.solveDistancePair(dc.p0, dc.p1, dc.restLength, dc.compliance, lam, invDt2);
+            this.solveDistancePair(dc.p0, dc.p1, dc.restLength, dc.compliance, invDt2, lam);
             dc.lambda = lam;
         }
         for(usize i = 0u; i < this.bendingConstraints.size(); ++i){
             mut SoftBodyBendingConstraint bc = this.bendingConstraints[i];
             f32 lam = bc.lambda;
-            this.solveDistancePair(bc.p0, bc.p1, bc.restLength, bc.compliance, lam, invDt2);
+            this.solveDistancePair(bc.p0, bc.p1, bc.restLength, bc.compliance, invDt2, lam);
             bc.lambda = lam;
         }
         for(usize i = 0u; i < this.anisotropicConstraints.size(); ++i)
-            SolveSoftBodyAnisotropicClothConstraint(this.anisotropicConstraints[i], invDt2, this.particles);
+            SolveSoftBodyAnisotropicClothConstraint(invDt2, this.anisotropicConstraints[i], this.particles);
         this.solveDihedralBending(invDt2);
         for(usize i = 0u; i < this.volumeConstraints.size(); ++i){
             mut SoftBodyVolumeConstraint vc = this.volumeConstraints[i];
@@ -576,12 +576,12 @@ void SoftBody::solveSubstepConstraintsAndAttachmentsParallel(in f32 h, in f32 in
             const usize bLen = bEnd - bStart;
             if(bLen >= s_SoftBodyParallelThreshold){
                 parallel_for(usize k = bStart; k < bEnd; k += 16u){
-                    SolveSoftBodyAnisotropicClothConstraint(this.anisotropicConstraints[this.m_anisoColorIndices[k]], invDt2, partsSpan);
+                    SolveSoftBodyAnisotropicClothConstraint(invDt2, this.anisotropicConstraints[this.m_anisoColorIndices[k]], partsSpan);
                 }
             }
             else{
                 for(usize k = bStart; k < bEnd; ++k)
-                    SolveSoftBodyAnisotropicClothConstraint(this.anisotropicConstraints[this.m_anisoColorIndices[k]], invDt2, partsSpan);
+                    SolveSoftBodyAnisotropicClothConstraint(invDt2, this.anisotropicConstraints[this.m_anisoColorIndices[k]], partsSpan);
             }
         }
         const usize dbColorBuckets = this.m_dihedralColorOffsets.size();

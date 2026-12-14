@@ -564,14 +564,15 @@ RayCastHit PhysicsWorld::rayCastClosestImpl(in RayCastInput input, in Optional<S
     const VectorSingle translation = VectorSingle(input.translation);
     this.rayCastTraverseImpl(
         input,
-        maxFrac,
         lambda[in this, in inputRef, in filterRef, in origin, in translation, mut best, mut maxFrac](in u32 shapeIdx, in f32 treeMaxFrac, mut b8 outStop) -> f32{
             const f32 nextFrac = this.evalRayCastClosestShape(shapeIdx, inputRef, filterRef, origin, translation, treeMaxFrac, best);
             maxFrac = best.fraction;
             if(best.hit && best.fraction <= 0.0f)
                 outStop = true;
             return nextFrac;
-        });
+        },
+        maxFrac
+    );
     return best;
 }
 
@@ -610,7 +611,6 @@ b8 PhysicsWorld::rayCastAnyImpl(in RayCastInput input, in Optional<ShapeQueryFil
     const VectorSingle translation = VectorSingle(input.translation);
     this.rayCastTraverseImpl(
         input,
-        maxFrac,
         lambda[in this, in inputRef, in filterRef, in origin, in translation, mut anyHit, mut maxFrac](in u32 shapeIdx, in f32 treeMaxFrac, mut b8 outStop) -> f32{
             const f32 nextFrac = this.evalRayCastAnyShape(shapeIdx, inputRef, filterRef, origin, translation, 1.0f, anyHit);
             if(anyHit){
@@ -619,7 +619,9 @@ b8 PhysicsWorld::rayCastAnyImpl(in RayCastInput input, in Optional<ShapeQueryFil
                 return 0.0f;
             }
             return nextFrac;
-        });
+        },
+        maxFrac
+    );
     return anyHit;
 }
 
@@ -678,11 +680,12 @@ void PhysicsWorld::rayCastCollectImpl(in RayCastInput input, in Optional<ShapeQu
     const VectorSingle translation = VectorSingle(input.translation);
     this.rayCastTraverseImpl(
         input,
-        curMaxFrac,
         lambda[in this, in inputRef, in filterRef, in origin, in translation, in collectorRef, mut curMaxFrac](in u32 shapeIdx, in f32 treeMaxFrac, mut b8 outStop) -> f32{
             curMaxFrac = treeMaxFrac;
             return this.evalRayCastCollectShape(shapeIdx, inputRef, filterRef, origin, translation, collectorRef, curMaxFrac, outStop);
-        });
+        },
+        curMaxFrac
+    );
 }
 
 

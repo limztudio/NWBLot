@@ -41,7 +41,7 @@ public:
 };
 
 struct BuildBlasTask : public GpuTaskGraphBuiltinDetail::SingletonTokenTaskBase<BuildBlasPayload>{
-    [[nodiscard]] static b8 Record(const Payload& payload, CommandList& commandList, const GpuTaskRecordContext& context){
+    [[nodiscard]] static b8 Record(const Payload& payload, const GpuTaskRecordContext& context, CommandList& commandList){
         FOUNDATION_ASSERT(payload.destination && !payload.geometries.empty());
         if(context.commandIrCapture)
             return false;
@@ -70,7 +70,7 @@ public:
 };
 
 struct BuildTlasTask : public GpuTaskGraphBuiltinDetail::SingletonTokenTaskBase<BuildTlasPayload>{
-    [[nodiscard]] static b8 Record(const Payload& payload, CommandList& commandList, const GpuTaskRecordContext& context){
+    [[nodiscard]] static b8 Record(const Payload& payload, const GpuTaskRecordContext& context, CommandList& commandList){
         FOUNDATION_ASSERT(payload.destination && payload.instanceCount != 0u);
         if(context.commandIrCapture)
             return false;

@@ -27,11 +27,11 @@ constexpr u32 s_MaxIncludeDepth = 64u;
 [[nodiscard]] b8 ParseSingleMacroDirectiveName(
     const MStringView rest,
     const u32 line,
-    MetaArena& arena,
-    MVector<ParseError>& errors,
     const MStringView expectedMsg,
     const MStringView trailingMsg,
     const b8 rejectDefined,
+    MetaArena& arena,
+    MVector<ParseError>& errors,
     MStringView& outName
 ){
     if(rest.empty() || !IsAsciiIdentifierStart(rest[0])){
@@ -97,7 +97,7 @@ struct MacroCallScanState{
         while(scan < text.size() && parenDepth > 0u){
             const usize stepStart = scan;
             b8 innerTerminator = false;
-            if(PreprocessorSemantics::AdvancePreprocessorScanStep(text, scan, 0u, true, innerTerminator)){
+            if(PreprocessorSemantics::AdvancePreprocessorScanStep(text, 0u, true, scan, innerTerminator)){
                 if(innerTerminator){
                     state.scanOffset = stepStart;
                     state.parenDepth = parenDepth;
@@ -130,7 +130,7 @@ struct MacroCallScanState{
 
     while(i < text.size()){
         b8 hitTerminator = false;
-        if(PreprocessorSemantics::AdvancePreprocessorScanStep(text, i, 0u, true, hitTerminator)){
+        if(PreprocessorSemantics::AdvancePreprocessorScanStep(text, 0u, true, i, hitTerminator)){
             if(hitTerminator)
                 break;
             continue;
@@ -198,6 +198,9 @@ Preprocessor::Preprocessor(MetaArena& arena, Alloc::ScratchArena& scratchArena, 
     , m_includes(arena, errors, includeResolver, allowNwbInclude)
     , m_macroDefiningFileSet(0, TransparentStringHash<MString>(), TransparentStringEqual<MString>(), arena)
     , m_macroDefiningFiles(arena)
+    , m_macroCustomizedFileSet(0, TransparentStringHash<MString>(), TransparentStringEqual<MString>(), arena)
+    , m_macroCustomizedFiles(arena)
+    , m_activeFileStack(arena)
 {
 #if defined(NWB_DEBUG) && NWB_DEBUG
     defineObjectMacro(PreprocessorSemantics::s_DebugConfigMacro, PreprocessorSemantics::s_DefaultDefinedMacroBody);
@@ -248,7 +251,17 @@ b8 Preprocessor::process(const MStringView source, MString& outProcessed){
 }
 
 b8 Preprocessor::includeAdditionalModule(const MStringView modulePath, MString& outProcessed, MString& outResolvedKey, b8& outFreshlyLoaded){
-    return m_includes.processExternalModule(*this, modulePath, outProcessed, outResolvedKey, outFreshlyLoaded);
+    return m_includes.processExternalModule(*this, outProcessed, outResolvedKey, outFreshlyLoaded, modulePath);
+}
+
+void Preprocessor::notifyMacroReferenced(const PreprocessorMacro& macro){
+    if(macro.defineSeq == 0u)
+        return;
+    for(usize i = 1u; i < m_activeFileStack.size(); ++i){
+        const ActiveFileFrame& frame = m_activeFileStack[i];
+        if(macro.defineSeq <= frame.minOwnMacroSeq)
+            recordMacroCustomizedFile(frame.fileKey);
+    }
 }
 
 void Preprocessor::rebuildMacroFilter()noexcept{
@@ -283,6 +296,15 @@ void Preprocessor::recordMacroDefiningFile(const MStringView currentFileKey){
     m_macroDefiningFiles.emplace_back(currentFileKey.data(), currentFileKey.size(), m_arena);
 }
 
+void Preprocessor::recordMacroCustomizedFile(const MStringView fileKey){
+    if(fileKey.empty() || fileKey == PreprocessorSemantics::s_RootFileKey)
+        return;
+    if(m_macroCustomizedFileSet.find(fileKey) != m_macroCustomizedFileSet.end())
+        return;
+    m_macroCustomizedFileSet.emplace(MString(fileKey.data(), fileKey.size(), m_arena), 1u);
+    m_macroCustomizedFiles.emplace_back(fileKey.data(), fileKey.size(), m_arena);
+}
+
 b8 Preprocessor::processInternal(const MStringView source, const u32 depth, const MStringView currentFileKey, MString& outProcessed){
     using namespace __hidden_metascript_preprocessor;
 
@@ -290,6 +312,20 @@ b8 Preprocessor::processInternal(const MStringView source, const u32 depth, cons
         m_errors.push_back(ParseError{1u, 1u, MString("maximum #include nesting depth exceeded", m_arena)});
         return false;
     }
+
+    struct ActiveFileStackGuard{
+        MVector<ActiveFileFrame>& stack;
+        explicit ActiveFileStackGuard(MVector<ActiveFileFrame>& inStack, const MStringView fileKey, const u64 seq)noexcept
+            : stack(inStack)
+        {
+            stack.push_back(ActiveFileFrame{ fileKey, seq });
+        }
+        ~ActiveFileStackGuard()noexcept{
+            if(!stack.empty())
+                stack.pop_back();
+        }
+    };
+    const ActiveFileStackGuard activeFileGuard(m_activeFileStack, currentFileKey, m_macroSeq);
 
     Vector<ConditionalFrame, Alloc::ScratchArena> condStack{m_scratchArena};
     condStack.reserve(8u);
@@ -459,6 +495,7 @@ b8 Preprocessor::processInternal(const MStringView source, const u32 depth, cons
             PreprocessorMacroExpander::LineScanOutcome scanOutcome{};
             if(!m_macros.empty()){
                 PreprocessorMacroExpander macroExpander(m_arena, m_macros, m_errors, &m_macroFilter);
+                macroExpander.setOwner(this);
                 if(!macroExpander.expandToView(effectiveLine, startLine, expandedTail, expandedView, &scanOutcome))
                     return false;
             }
@@ -552,15 +589,18 @@ b8 Preprocessor::handleDirective(const MStringView directiveLine, const u32 line
             if(!__hidden_metascript_preprocessor::ParseSingleMacroDirectiveName(
                 rest,
                 line,
-                m_arena,
-                m_errors,
                 MStringView("expected macro name after #ifdef/#ifndef"),
                 MStringView("unexpected tokens after macro name in #ifdef/#ifndef"),
                 false,
+                m_arena,
+                m_errors,
                 macroName
             ))
                 return false;
-            const b8 defined = m_macros.find(macroName) != m_macros.end();
+            const auto macroIt = m_macros.find(macroName);
+            const b8 defined = macroIt != m_macros.end();
+            if(defined)
+                notifyMacroReferenced(macroIt.value());
             condResult = (kind == PreprocessorDirectiveKind::Ifdef) ? defined : !defined;
         }
         frame.currentActive = condResult;
@@ -630,7 +670,7 @@ b8 Preprocessor::handleDirective(const MStringView directiveLine, const u32 line
     if(kind == PreprocessorDirectiveKind::Include){
         if(m_metadataScanMode)
             return true;
-        return m_includes.process(*this, rest, line, depth, currentFileKey, outProcessed);
+        return m_includes.process(*this, outProcessed, rest, line, depth, currentFileKey);
     }
     if(kind == PreprocessorDirectiveKind::Error){
         if(m_metadataScanMode || m_includeScanMode)
@@ -711,6 +751,7 @@ b8 Preprocessor::handleDefine(const MStringView rest, const u32 line){
         --m_functionMacroCount;
     if(macro.isFunctionLike)
         ++m_functionMacroCount;
+    macro.defineSeq = ++m_macroSeq;
     MString key(name.data(), name.size(), m_arena);
     m_macros.insert_or_assign(Move(key), Move(macro));
     rebuildMacroFilter();
@@ -722,11 +763,11 @@ b8 Preprocessor::handleUndef(const MStringView rest, const u32 line){
     if(!__hidden_metascript_preprocessor::ParseSingleMacroDirectiveName(
         rest,
         line,
-        m_arena,
-        m_errors,
         MStringView("expected macro name after #undef"),
         MStringView("unexpected tokens after macro name in #undef"),
         true,
+        m_arena,
+        m_errors,
         name
     ))
         return false;

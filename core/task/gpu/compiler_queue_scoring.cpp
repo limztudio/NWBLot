@@ -436,9 +436,9 @@ void BuildSingleTaskQueueCandidateScores(
     const GpuTaskId taskId,
     const GpuTaskSchedulingHint& taskScheduling,
     const GpuPhysicalQueueInfo* const* const candidates,
-    GpuQueueAssignmentScore* const outScores,
     const usize candidateCount,
-    const b8 computeOverlap
+    const b8 computeOverlap,
+    GpuQueueAssignmentScore* const outScores
 )noexcept{
     if(candidateCount == 0u || candidateCount > CommandQueue::kCount)
         return;

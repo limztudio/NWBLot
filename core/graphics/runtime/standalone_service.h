@@ -99,41 +99,41 @@ public:
         });
     }
     [[nodiscard]] Expected<QueueSubmissionToken> submitStandaloneTaskGraph(
-        void* userData,
         StandaloneTaskGraphDeclaration declareTask,
-        GpuPhysicalQueueId requiredTerminalQueue = {},
+        GpuPhysicalQueueId requiredTerminalQueue,
+        void* userData,
         GpuTimingRecorder* timingRecorder = nullptr,
         GpuTimingFrameTransaction* frameTimingTransaction = nullptr
     )const;
     template<typename Declare>
     [[nodiscard]] Expected<QueueSubmissionToken> submitStandaloneTaskGraph(Declare&& declare, GpuPhysicalQueueId requiredTerminalQueue)const{
-        return submitCallable(declare, requiredTerminalQueue, nullptr, nullptr);
+        return submitCallable(requiredTerminalQueue, declare, nullptr, nullptr);
     }
 
     template<typename Declare>
     [[nodiscard]] Expected<QueueSubmissionToken> submitStandaloneTaskGraphWithTiming(
         Declare&& declare, GpuPhysicalQueueId requiredTerminalQueue, GpuTimingRecorder& timingRecorder, GpuTimingFrameTransaction& frameTimingTransaction
     )const{
-        return submitCallable(declare, requiredTerminalQueue, &timingRecorder, &frameTimingTransaction);
+        return submitCallable(requiredTerminalQueue, declare, &timingRecorder, &frameTimingTransaction);
     }
 
     template<typename Declare>
     [[nodiscard]] Expected<QueueSubmissionToken> submitStandaloneTaskGraphWithTiming(
         Declare&& declare, GpuPhysicalQueueId requiredTerminalQueue, GpuTimingRecorder& timingRecorder
     )const{
-        return submitCallable(declare, requiredTerminalQueue, &timingRecorder, nullptr);
+        return submitCallable(requiredTerminalQueue, declare, &timingRecorder, nullptr);
     }
 
 
 private:
     template<typename Declare>
     [[nodiscard]] Expected<QueueSubmissionToken> submitCallable(
-        Declare& declare, GpuPhysicalQueueId queue, GpuTimingRecorder* timingRecorder, GpuTimingFrameTransaction* frameTimingTransaction
+        GpuPhysicalQueueId queue, Declare& declare, GpuTimingRecorder* timingRecorder, GpuTimingFrameTransaction* frameTimingTransaction
     )const{
         auto invoke = [&declare](GpuTaskGraph& graph){ return declare(graph); };
-        return submitStandaloneTaskGraph(&invoke, [](void* context, GpuTaskGraph& graph){
+        return submitStandaloneTaskGraph([](void* context, GpuTaskGraph& graph){
             return (*static_cast<decltype(invoke)*>(context))(graph);
-        }, queue, timingRecorder, frameTimingTransaction);
+        }, queue, &invoke, timingRecorder, frameTimingTransaction);
     }
 
 

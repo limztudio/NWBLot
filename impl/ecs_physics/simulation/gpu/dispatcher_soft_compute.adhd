@@ -158,7 +158,6 @@ b8 RecordGpuSoftBodyStepCompute(mut GpuKernelCommandContext ctx, in PhysicsSoftB
                 SoftAeroDragKernel,
                 params.particleCount,
                 curPos,
-                altPos,
                 params.stateBuf,
                 params.aeroRanges,
                 params.aeroList,
@@ -168,7 +167,8 @@ b8 RecordGpuSoftBodyStepCompute(mut GpuKernelCommandContext ctx, in PhysicsSoftB
                 params.liftCoeff,
                 params.windVelocity.x,
                 params.windVelocity.y,
-                params.windVelocity.z
+                params.windVelocity.z,
+                altPos
             ))
                 return false;
 
@@ -307,9 +307,9 @@ b8 RecordGpuSoftBodyStepCompute(mut GpuKernelCommandContext ctx, in PhysicsSoftB
         if(params.wantSelfCollide){
             if(!GpuDispatch(ctx, SoftSelfClearKernel, params.scTableSize, params.scHeads))
                 return false;
-            if(!GpuDispatch(ctx, SoftSelfInsertKernel, params.particleCount, curPos, params.scHeads, params.scNext, params.scTableSize - 1u, selfMinDist))
+            if(!GpuDispatch(ctx, SoftSelfInsertKernel, params.particleCount, curPos, params.scTableSize - 1u, selfMinDist, params.scHeads, params.scNext))
                 return false;
-            if(!GpuDispatch(ctx, SoftSelfSolveKernel, params.particleCount, curPos, altPos, params.stateBuf, params.adjRanges, params.adjList, params.scHeads, params.scNext, params.particleCount, params.scTableSize - 1u, selfMinDist, selfStiff, selfFric))
+            if(!GpuDispatch(ctx, SoftSelfSolveKernel, params.particleCount, curPos, params.stateBuf, params.adjRanges, params.adjList, params.scHeads, params.scNext, params.particleCount, params.scTableSize - 1u, selfMinDist, selfStiff, selfFric, altPos))
                 return false;
 
             const GpuBuffer<f32x4> prevPosHandle = curPos;
@@ -333,14 +333,14 @@ b8 RecordGpuSoftBodyStepCompute(mut GpuKernelCommandContext ctx, in PhysicsSoftB
                 fricScale,
                 params.surfaceRestitution,
                 params.particleRadius,
-                curPos,
-                params.stateBuf,
                 params.worldShapes,
                 params.worldPoses,
                 params.hullVerts,
                 params.worldAabbs,
                 params.meshNodes,
-                params.meshTris
+                params.meshTris,
+                curPos,
+                params.stateBuf
             ))
                 return false;
         }
@@ -360,14 +360,14 @@ b8 RecordGpuSoftBodyStepCompute(mut GpuKernelCommandContext ctx, in PhysicsSoftB
                 fricScale,
                 params.surfaceRestitution,
                 params.particleRadius,
-                curPos,
-                params.stateBuf,
                 params.resShapes,
                 params.resPoses,
                 params.hullVerts,
                 params.resAabbs,
                 params.meshNodes,
-                params.meshTris
+                params.meshTris,
+                curPos,
+                params.stateBuf
             ))
                 return false;
         }
@@ -376,7 +376,7 @@ b8 RecordGpuSoftBodyStepCompute(mut GpuKernelCommandContext ctx, in PhysicsSoftB
             u32 clearExtForceFlag = 0u;
             if(sub + 1u == subSteps)
                 clearExtForceFlag = 1u;
-            if(!GpuDispatch(ctx, SoftVelUpdateKernel, params.particleCount, curPos, params.stateBuf, clearExtForceFlag, invH))
+            if(!GpuDispatch(ctx, SoftVelUpdateKernel, params.particleCount, curPos, clearExtForceFlag, invH, params.stateBuf))
                 return false;
         }
     }
@@ -424,16 +424,16 @@ b8 RecordGpuSoftBodyPairwiseCollideCompute(mut GpuKernelCommandContext ctx, in P
 
     if(!GpuDispatch(ctx, SoftSelfClearKernel, params.scTableSize, params.scHeads))
         return false;
-    if(!GpuDispatch(ctx, SoftSelfInsertKernel, params.pCountB, params.posBIn, params.scHeads, params.scNext, tableMask, params.minDist))
+    if(!GpuDispatch(ctx, SoftSelfInsertKernel, params.pCountB, params.posBIn, tableMask, params.minDist, params.scHeads, params.scNext))
         return false;
-    if(!GpuDispatch(ctx, SoftPairParticleSolveKernel, params.pCountA, params.posAIn, params.posAOut, params.stateA, params.posBIn, params.stateB, params.scHeads, params.scNext, params.pCountB, tableMask, params.minDist, params.stiffness, params.friction))
+    if(!GpuDispatch(ctx, SoftPairParticleSolveKernel, params.pCountA, params.posAIn, params.stateA, params.posBIn, params.stateB, params.scHeads, params.scNext, params.pCountB, tableMask, params.minDist, params.stiffness, params.friction, params.posAOut))
         return false;
 
     if(!GpuDispatch(ctx, SoftSelfClearKernel, params.scTableSize, params.scHeads))
         return false;
-    if(!GpuDispatch(ctx, SoftSelfInsertKernel, params.pCountA, params.posAIn, params.scHeads, params.scNext, tableMask, params.minDist))
+    if(!GpuDispatch(ctx, SoftSelfInsertKernel, params.pCountA, params.posAIn, tableMask, params.minDist, params.scHeads, params.scNext))
         return false;
-    if(!GpuDispatch(ctx, SoftPairParticleSolveKernel, params.pCountB, params.posBIn, params.posBOut, params.stateB, params.posAIn, params.stateA, params.scHeads, params.scNext, params.pCountA, tableMask, params.minDist, params.stiffness, params.friction))
+    if(!GpuDispatch(ctx, SoftPairParticleSolveKernel, params.pCountB, params.posBIn, params.stateB, params.posAIn, params.stateA, params.scHeads, params.scNext, params.pCountA, tableMask, params.minDist, params.stiffness, params.friction, params.posBOut))
         return false;
 
     const b8 hasGeomPasses = (params.surfTriCountB > 0u) || (params.surfTriCountA > 0u) || (params.edgeCountA > 0u && params.edgeCountB > 0u);
@@ -459,13 +459,13 @@ b8 RecordGpuSoftBodyPairwiseCollideCompute(mut GpuKernelCommandContext ctx, in P
             params.minDist,
             params.stiffness,
             params.friction,
-            params.posAOut,
             params.stateA,
             params.posBOut,
             params.stateB,
             params.surfTrisB,
             params.statsA,
             params.statsB,
+            params.posAOut,
             params.deltasB
         ))
             return false;
@@ -488,13 +488,13 @@ b8 RecordGpuSoftBodyPairwiseCollideCompute(mut GpuKernelCommandContext ctx, in P
             params.minDist,
             params.stiffness,
             params.friction,
-            params.posBOut,
             params.stateB,
             params.posAOut,
             params.stateA,
             params.surfTrisA,
             params.statsB,
             params.statsA,
+            params.posBOut,
             params.deltasA
         ))
             return false;
@@ -530,11 +530,11 @@ b8 RecordGpuSoftBodyPairwiseCollideCompute(mut GpuKernelCommandContext ctx, in P
             params.stateA,
             params.distConsA,
             params.statsA,
-            params.deltasA,
             params.posBOut,
             params.stateB,
             params.distConsB,
             params.statsB,
+            params.deltasA,
             params.deltasB
         ))
             return false;

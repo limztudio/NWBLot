@@ -110,10 +110,10 @@ u8 EvaluateAwakeBodyFinalize(
 }
 
 void CommitMovedBodiesBroadphaseAndEvents(
-    mut PhysicsWorld world,
     in Span<u8> finalizeFlags,
     in Span<u8> keepEnlargedFlags,
     in b8 moveEventsWritten,
+    mut PhysicsWorld world,
     mut b8 outAnyCanSleep
 ){
     outAnyCanSleep = false;
@@ -212,7 +212,7 @@ void FinalizeMovedBodiesBroadphaseAndEvents(mut PhysicsWorld world, in f32 dt, i
             keepEnlargedSpan[idx] = keepEnlarged;
         }
         b8 anyCanSleep = false;
-        CommitMovedBodiesBroadphaseAndEvents(world, Span<u8>(finalizeFlags), Span<u8>(keepEnlargedFlags), directEvents, anyCanSleep);
+        CommitMovedBodiesBroadphaseAndEvents(Span<u8>(finalizeFlags), Span<u8>(keepEnlargedFlags), directEvents, world, anyCanSleep);
         world.m_cpuScratch.parFinalizeAnyCanSleep = anyCanSleep;
         world.m_cpuScratch.parFinalizeCanSleepValid = true;
         return;

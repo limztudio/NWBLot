@@ -79,9 +79,9 @@ class CausticsStagePrefixInputs{
     public b8 hardwareCaustics = false;
 
     public CausticsStagePrefixInputs(
-        mut DeferredFrameTargets targets,
         in MeshViewBufferSnapshot meshViewSnapshot,
         in borrow b8 shadowPreparationReady,
+        mut DeferredFrameTargets targets,
         mut GpuTimingSubmissionTicket timingTicket,
         mut Optional<GpuTimingMeasure> photonTiming
     ){

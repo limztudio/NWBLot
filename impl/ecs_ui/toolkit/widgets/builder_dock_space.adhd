@@ -55,7 +55,7 @@ b8 FindDockTitleLayout(in u64 panelKey, in Vector<DockPanelTitleEntry> titles, i
     return false;
 }
 
-b8 Builder::beginDockSpace(in StringView stableKey, mut DockSpaceState state, in DockSpaceOptions options){
+b8 Builder::beginDockSpace(in StringView stableKey, in DockSpaceOptions options, mut DockSpaceState state){
     if(
         this.itemDeclarationBlocked()
         || !this.m_skin.has_value()

@@ -652,7 +652,7 @@ void CommandList::discardUnsubmittedUploadChunks(){
     }
 
     m_device.forEachUploadManager(usedMask, [&](UploadManager& manager){
-        manager.discardChunks(ownerQueue, &owner, nativeRecordingID, *reusableVersion);
+        manager.discardChunks(ownerQueue, nativeRecordingID, *reusableVersion, &owner);
     });
 }
 
@@ -665,7 +665,7 @@ void CommandList::abandonUnsubmittedUploadChunks()noexcept{
     const u64 nativeRecordingID = m_nativeRecordingID;
     const GpuPhysicalQueueId ownerQueue = owner.m_queue.m_physicalQueue;
     m_device.forEachUploadManager(usedMask, [&](UploadManager& manager)noexcept{
-        manager.abandonChunks(ownerQueue, &owner, nativeRecordingID);
+        manager.abandonChunks(ownerQueue, nativeRecordingID, &owner);
     });
 }
 

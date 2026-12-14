@@ -350,7 +350,7 @@ namespace __hidden_sha1{
 #endif
 
 template<u32 Phase>
-inline void ScalarRoundStep(const u32 a, u32& b, const u32 c, const u32 d, u32& e, const u32 word)noexcept{
+inline void ScalarRoundStep(const u32 a, const u32 c, const u32 d, const u32 word, u32& b, u32& e)noexcept{
     u32 f = 0u;
     u32 k = 0u;
     if constexpr(Phase == 0u){
@@ -392,32 +392,32 @@ void CompressBlocksScalar(
         u32 d = state[3u];
         u32 e = state[4u];
         for(u32 index = 0u; index < Sha1Detail::s_RoundPhase1End; index += 5u){
-            ScalarRoundStep<0u>(a, b, c, d, e, words[index + 0u]);
-            ScalarRoundStep<0u>(e, a, b, c, d, words[index + 1u]);
-            ScalarRoundStep<0u>(d, e, a, b, c, words[index + 2u]);
-            ScalarRoundStep<0u>(c, d, e, a, b, words[index + 3u]);
-            ScalarRoundStep<0u>(b, c, d, e, a, words[index + 4u]);
+            ScalarRoundStep<0u>(a, c, d, words[index + 0u], b, e);
+            ScalarRoundStep<0u>(e, b, c, words[index + 1u], a, d);
+            ScalarRoundStep<0u>(d, a, b, words[index + 2u], e, c);
+            ScalarRoundStep<0u>(c, e, a, words[index + 3u], d, b);
+            ScalarRoundStep<0u>(b, d, e, words[index + 4u], c, a);
         }
         for(u32 index = Sha1Detail::s_RoundPhase1End; index < Sha1Detail::s_RoundPhase2End; index += 5u){
-            ScalarRoundStep<1u>(a, b, c, d, e, words[index + 0u]);
-            ScalarRoundStep<1u>(e, a, b, c, d, words[index + 1u]);
-            ScalarRoundStep<1u>(d, e, a, b, c, words[index + 2u]);
-            ScalarRoundStep<1u>(c, d, e, a, b, words[index + 3u]);
-            ScalarRoundStep<1u>(b, c, d, e, a, words[index + 4u]);
+            ScalarRoundStep<1u>(a, c, d, words[index + 0u], b, e);
+            ScalarRoundStep<1u>(e, b, c, words[index + 1u], a, d);
+            ScalarRoundStep<1u>(d, a, b, words[index + 2u], e, c);
+            ScalarRoundStep<1u>(c, e, a, words[index + 3u], d, b);
+            ScalarRoundStep<1u>(b, d, e, words[index + 4u], c, a);
         }
         for(u32 index = Sha1Detail::s_RoundPhase2End; index < Sha1Detail::s_RoundPhase3End; index += 5u){
-            ScalarRoundStep<2u>(a, b, c, d, e, words[index + 0u]);
-            ScalarRoundStep<2u>(e, a, b, c, d, words[index + 1u]);
-            ScalarRoundStep<2u>(d, e, a, b, c, words[index + 2u]);
-            ScalarRoundStep<2u>(c, d, e, a, b, words[index + 3u]);
-            ScalarRoundStep<2u>(b, c, d, e, a, words[index + 4u]);
+            ScalarRoundStep<2u>(a, c, d, words[index + 0u], b, e);
+            ScalarRoundStep<2u>(e, b, c, words[index + 1u], a, d);
+            ScalarRoundStep<2u>(d, a, b, words[index + 2u], e, c);
+            ScalarRoundStep<2u>(c, e, a, words[index + 3u], d, b);
+            ScalarRoundStep<2u>(b, d, e, words[index + 4u], c, a);
         }
         for(u32 index = Sha1Detail::s_RoundPhase3End; index < Sha1Detail::s_RoundCount; index += 5u){
-            ScalarRoundStep<3u>(a, b, c, d, e, words[index + 0u]);
-            ScalarRoundStep<3u>(e, a, b, c, d, words[index + 1u]);
-            ScalarRoundStep<3u>(d, e, a, b, c, words[index + 2u]);
-            ScalarRoundStep<3u>(c, d, e, a, b, words[index + 3u]);
-            ScalarRoundStep<3u>(b, c, d, e, a, words[index + 4u]);
+            ScalarRoundStep<3u>(a, c, d, words[index + 0u], b, e);
+            ScalarRoundStep<3u>(e, b, c, words[index + 1u], a, d);
+            ScalarRoundStep<3u>(d, a, b, words[index + 2u], e, c);
+            ScalarRoundStep<3u>(c, e, a, words[index + 3u], d, b);
+            ScalarRoundStep<3u>(b, d, e, words[index + 4u], c, a);
         }
 
         state[0u] += a;

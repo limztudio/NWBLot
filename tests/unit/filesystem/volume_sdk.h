@@ -23,10 +23,10 @@ using namespace Core::Filesystem;
 
 inline Expected<usize> ReadCursor(const IFilesystem& filesystem, FileCursor& cursor, Span<u8> bytes){ return filesystem.readFile(cursor, bytes.data(), bytes.size()); }
 inline b8 WriteNull(IFilesystem& filesystem, const Name path, const usize count){ return filesystem.writeFile(path, nullptr, count); }
-inline Expected<usize> ReadNull(const IFilesystem& filesystem, const Name path, const u64 offset, const usize count){ return filesystem.readFile(path, offset, nullptr, count); }
+inline Expected<usize> ReadNull(const IFilesystem& filesystem, const Name path, const u64 offset, const usize count){ return filesystem.readFile(path, offset, count, nullptr); }
 
 template<typename DirectoryArena>
-void StagedPaths(HeapStorage& storage, const ::Path<DirectoryArena>& directory, AStringView name, ScratchStorage& scratch, ::StagedDirectoryPaths<::ArenaBase>& output){
+void StagedPaths(const ::Path<DirectoryArena>& directory, AStringView name, HeapStorage& storage, ScratchStorage& scratch, ::StagedDirectoryPaths<::ArenaBase>& output){
     const auto paths = FilesystemVolumeStagingDetail::BuildStagedVolumePaths(Path(storage.arena, directory), name, scratch.arena);
     output = ::StagedDirectoryPaths<::ArenaBase>(output.stageDirectory.arena(), paths);
 }
@@ -37,8 +37,8 @@ VolumePublicationObserver BindObserver(Observer& value)noexcept{
 }
 
 template<typename DirectoryArena, typename StagedArena>
-b8 Publish(const ::StagedDirectoryPaths<StagedArena>& paths, const ::Path<DirectoryArena>& directory, AStringView name, usize count, ScratchStorage& scratch, VolumePublicationObserver observer, StagedDirectoryCleanupGuard& stage, StagedDirectoryCleanupGuard& backup){
-    return PublishStagedVolume(paths, directory, name, count, scratch.arena, observer, &stage, &backup);
+b8 Publish(const ::StagedDirectoryPaths<StagedArena>& paths, const ::Path<DirectoryArena>& directory, AStringView name, usize count, VolumePublicationObserver observer, ScratchStorage& scratch, StagedDirectoryCleanupGuard& stage, StagedDirectoryCleanupGuard& backup){
+    return PublishStagedVolume(paths, directory, name, count, observer, scratch.arena, &stage, &backup);
 }
 template<typename Factory>
 Expected<UniquePtr<IFilesystem>> CreateWithFactory(HeapStorage& owner, const VolumeMountDesc& mount){

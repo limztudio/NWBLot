@@ -25,10 +25,10 @@ class RefractionResolveScreenPipeline{
         in GpuConstant<NwbMeshViewBuffer> view,
         in GpuBuffer<u32> tileList,
         in GpuBuffer<u32> tileArguments,
-        out GpuRWTexture2D<f32x4> outputImage,
         in u32 width,
         in u32 height,
-        in u32 flags
+        in u32 flags,
+        out GpuRWTexture2D<f32x4> outputImage
     ){
         const u32x3u groupId = GpuGroupId3();
         const u32x3u groupThreadId = GpuLocalIndex3();

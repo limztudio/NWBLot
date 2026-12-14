@@ -24,7 +24,7 @@ extern StringView GraphicsCurrentTestName();
 [cpp_name("::NWB::Tests::GraphicsCookToolSdk::MergeOutput")]
 extern mut HeapStorageVector<u8> TestGatherOutput(mut BinaryUpdateContext context);
 [cpp_header("<core/assets/volume/pack_manifest.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::AppendPayloadBytesToManifest")]
-extern b8 AppendTestCookPayload(in Name name, in Span<u8> bytes, mut CookPackManifest manifest, in u64 key);
+extern b8 AppendTestCookPayload(mut CookPackManifest manifest, in Name name, in Span<u8> bytes, in u64 key);
 
 [cpp_name("::NWB::Tests::GraphicsCookToolSdk::TakeAssetValue")]
 extern Expected<Asset> TakeTestAssetValue<Asset>(mut IAsset source);
@@ -37,7 +37,7 @@ extern mut HeapStorageVector<Entry> GraphicsRegistryEntries<Entry>(mut CookEntry
 [cpp_name("::NWB::Tests::GraphicsCookToolSdk::HasBucket")]
 extern b8 HasCookEntryRegistryBucket(in CookEntryRegistry registry, in Name type);
 [cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::ParseAssetMetadata")]
-extern b8 ParseGraphicsAssetMetadata(in auto files, in auto cache, mut auto outputStorage, mut auto scheduler, mut auto scratch, mut ParsedAssetMetadata metadata);
+extern b8 ParseGraphicsAssetMetadata(mut auto outputStorage, mut auto scheduler, mut auto scratch, mut ParsedAssetMetadata metadata, in auto files, in auto cache);
 [cpp_header("<core/assets/cook_metadata_internal.h>"), cpp_name("::NWB::Core::Assets::CookMetadataDetail::CopyPairedSidecarRules")]
 extern void CopyGraphicsSidecarRules(mut ScratchStorageVector<AssetPairedSidecarRule> rules);
 [cpp_header("<core/assets/paths.h>"), cpp_name("::NWB::Core::Assets::ResolveVirtualAssetPath")]
@@ -140,7 +140,7 @@ extern mut AssetByteBuffer GraphicsCodecBytes(mut auto buffer);
 
 
 [cpp_header("<core/assets/input_list.h>"), cpp_name("::NWB::Core::Assets::ReadAssetInputList")]
-extern b8 ReadGraphicsInputList(in auto path, mut auto scratch, mut auto outputs, in b8 resolve);
+extern b8 ReadGraphicsInputList(mut auto outputs, mut auto scratch, in auto path, in b8 resolve);
 [cpp_header("<core/assets/built_asset_format.h>"), cpp_name("::NWB::Core::Assets::s_BuiltAssetMagic")]
 extern const u32 s_BuiltAssetMagic;
 [cpp_header("<core/assets/built_asset_format.h>"), cpp_name("::NWB::Core::Assets::s_BuiltAssetVersion")]

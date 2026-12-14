@@ -227,14 +227,14 @@ WidgetOptions MakeUiNestedPopupControlOptions(in f32 width){
 }
 
 b8 BeginUiNestedPopupBuilderParent(mut UiNestedPopupBuilderTests self, in u64 generation){
-    return self.begin(generation) && self.m_builder.beginPopup(s_UiFixtureParentPopupKey, self.m_parent, MakeNestedParentPopupOptions());
+    return self.begin(generation) && self.m_builder.beginPopup(s_UiFixtureParentPopupKey, MakeNestedParentPopupOptions(), self.m_parent);
 }
 
 b8 PrepareUiNestedPopupBuilderButtons(mut UiNestedPopupBuilderTests self, in u64 generation){
     if(!BeginUiNestedPopupBuilderParent(self, generation))
         return false;
     self.m_beforeActivated = self.m_builder.button("before", "Before", MakeUiNestedPopupControlOptions(120.0f));
-    if(self.m_builder.beginPopup(s_UiFixtureChildPopupKey, self.m_child, MakeNestedChildPopupOptions())){
+    if(self.m_builder.beginPopup(s_UiFixtureChildPopupKey, MakeNestedChildPopupOptions(), self.m_child)){
         self.m_childActivated = self.m_builder.button("apply", "Child", MakeUiNestedPopupControlOptions(120.0f));
         if(!self.m_builder.endPopup())
             return false;
@@ -268,7 +268,7 @@ b8 PublishUiNestedPopupDeclaration(mut UiNestedPopupContextTests self, in UiNest
 }
 
 b8 BeginUiNestedPopupLifetimeParent(mut UiNestedPopupLifetimeTests self, in u64 generation){
-    if(!self.begin(generation) || !self.m_builder.beginPopup(s_UiFixtureParentPopupKey, self.m_parent, MakeNestedParentPopupOptions()))
+    if(!self.begin(generation) || !self.m_builder.beginPopup(s_UiFixtureParentPopupKey, MakeNestedParentPopupOptions(), self.m_parent))
         return false;
     const b8 activated = self.m_builder.button("before", "Before");
     return !activated;
@@ -282,7 +282,7 @@ b8 FinishUiNestedPopupLifetimeParent(mut UiNestedPopupLifetimeTests self, in u64
 b8 AcceptUiNestedPopupLifetimePlain(mut UiNestedPopupLifetimeTests self, in u64 generation){
     if(!BeginUiNestedPopupLifetimeParent(self, generation))
         return false;
-    self.m_childVisible = self.m_builder.beginPopup(s_UiFixtureChildPopupKey, self.m_child, MakeNestedChildPopupOptions());
+    self.m_childVisible = self.m_builder.beginPopup(s_UiFixtureChildPopupKey, MakeNestedChildPopupOptions(), self.m_child);
     if(self.m_childVisible){
         const b8 activated = self.m_builder.button("apply", "Child");
         if(activated || !self.m_builder.endPopup())
@@ -296,14 +296,14 @@ b8 AcceptUiNestedPopupLifetimePlain(mut UiNestedPopupLifetimeTests self, in u64 
 b8 AcceptUiNestedPopupLifetimeCombo(mut UiNestedPopupLifetimeTests self, in u64 generation){
     if(!BeginUiNestedPopupLifetimeParent(self, generation))
         return false;
-    self.m_result = self.m_builder.comboBox(s_ComboKey, self.m_source, self.m_state, MakeComboFixtureOptions());
+    self.m_result = self.m_builder.comboBox(s_ComboKey, self.m_source, MakeComboFixtureOptions(), self.m_state);
     return self.m_result.valid && FinishUiNestedPopupLifetimeParent(self, generation);
 }
 
 b8 AcceptUiNestedPopupLifetimeSearch(mut UiNestedPopupLifetimeTests self, in u64 generation){
     if(!BeginUiNestedPopupLifetimeParent(self, generation))
         return false;
-    self.m_searchResult = self.m_builder.searchComboBox(s_ComboKey, self.m_searchSource, self.m_search, MakeSearchComboFixtureOptions());
+    self.m_searchResult = self.m_builder.searchComboBox(s_ComboKey, MakeSearchComboFixtureOptions(), self.m_searchSource, self.m_search);
     return self.m_searchResult.combo.valid && FinishUiNestedPopupLifetimeParent(self, generation);
 }
 
@@ -318,19 +318,19 @@ b8 AcceptUiNestedPopupLifetimeMenu(mut UiNestedPopupLifetimeTests self, in u64 g
 }
 
 b8 DeclareUiNestedPopupLifetimeReserved(mut UiNestedPopupLifetimeTests self, in u64 generation, in b8 overflow){
-    if(!BeginUiNestedPopupLifetimeParent(self, generation) || !self.m_builder.comboBox(s_ComboKey, self.m_source, self.m_state, MakeComboFixtureOptions()).valid)
+    if(!BeginUiNestedPopupLifetimeParent(self, generation) || !self.m_builder.comboBox(s_ComboKey, self.m_source, MakeComboFixtureOptions(), self.m_state).valid)
         return false;
     const b8 activated = self.m_builder.button(s_AnchorKey, "Commands");
     if(activated || !self.m_builder.contextMenu(s_MenuKey, s_AnchorKey, self.m_menuSource, self.m_menu).valid)
         return false;
-    if(!self.m_builder.beginPopup(s_UiFixtureChildPopupKey, self.m_child, MakeNestedChildPopupOptions()) || !self.m_builder.comboBox(s_ComboKey, self.m_source, self.m_childCombo, MakeComboFixtureOptions()).valid)
+    if(!self.m_builder.beginPopup(s_UiFixtureChildPopupKey, MakeNestedChildPopupOptions(), self.m_child) || !self.m_builder.comboBox(s_ComboKey, self.m_source, MakeComboFixtureOptions(), self.m_childCombo).valid)
         return false;
     for(usize index = 0u; index < 3u; ++index){
-        if(!self.m_builder.beginPopup("deep", self.m_deeper[index], MakeNestedChildPopupOptions()))
+        if(!self.m_builder.beginPopup("deep", MakeNestedChildPopupOptions(), self.m_deeper[index]))
             return false;
     }
     if(overflow)
-        return self.m_builder.beginPopup("deep", self.m_deeper[3u], MakeNestedChildPopupOptions());
+        return self.m_builder.beginPopup("deep", MakeNestedChildPopupOptions(), self.m_deeper[3u]);
     const b8 leafActivated = self.m_builder.button("leaf", "Deepest");
     if(leafActivated)
         return false;
@@ -826,10 +826,10 @@ void VerifyUiNestedPopupBuilderTests_NestedScopeCapacityRejectsTheNextChildWitho
     ASSERT_TRUE(self.begin(1u));
     for(usize index = 0u; index < s_InputMaxPopups; ++index){
         states[index].open();
-        ASSERT_TRUE(self.m_builder.beginPopup("level", states[index], MakeNestedParentPopupOptions()));
+        ASSERT_TRUE(self.m_builder.beginPopup("level", MakeNestedParentPopupOptions(), states[index]));
     }
     states[s_InputMaxPopups].open();
-    EXPECT_FALSE(self.m_builder.beginPopup("level", states[s_InputMaxPopups], MakeNestedChildPopupOptions()));
+    EXPECT_FALSE(self.m_builder.beginPopup("level", MakeNestedChildPopupOptions(), states[s_InputMaxPopups]));
     EXPECT_TRUE(self.m_context.failed());
     EXPECT_FALSE(self.m_context.finishFrame());
     EXPECT_FALSE(self.m_context.commitFrame(1u));
@@ -838,7 +838,7 @@ void VerifyUiNestedPopupBuilderTests_NestedScopeCapacityRejectsTheNextChildWitho
 
 void VerifyUiNestedPopupBuilderTests_WrongPanelEndCannotCloseTheChildPopupOrPublishIt(mut UiNestedPopupBuilderTests self){
     ASSERT_TRUE(self.beginParent(1u));
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiNestedPopupContextChildKey, self.m_child, MakeNestedChildPopupOptions()));
+    ASSERT_TRUE(self.m_builder.beginPopup(s_UiNestedPopupContextChildKey, MakeNestedChildPopupOptions(), self.m_child));
     EXPECT_FALSE(self.m_builder.button(s_UiNestedPopupBuilderApplyKey, "Child", self.controlOptions()));
     EXPECT_FALSE(self.m_builder.endPanel());
     EXPECT_TRUE(self.m_context.failed());
@@ -849,7 +849,7 @@ void VerifyUiNestedPopupBuilderTests_WrongPanelEndCannotCloseTheChildPopupOrPubl
 
 void VerifyUiNestedPopupBuilderTests_UnbalancedChildContainerPreventsTheOuterFrameFromPublishing(mut UiNestedPopupBuilderTests self){
     ASSERT_TRUE(self.beginParent(1u));
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiNestedPopupContextChildKey, self.m_child, MakeNestedChildPopupOptions()));
+    ASSERT_TRUE(self.m_builder.beginPopup(s_UiNestedPopupContextChildKey, MakeNestedChildPopupOptions(), self.m_child));
     ASSERT_TRUE(self.m_builder.beginColumn("unbalanced"));
     EXPECT_FALSE(self.m_builder.endPopup());
     EXPECT_TRUE(self.m_context.failed());

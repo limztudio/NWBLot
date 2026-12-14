@@ -157,16 +157,16 @@ class SurfelGiTaskBuilder : NoCopy{
     public Expected<GpuTaskId> declarePhaseTask(
         in GpuTaskDesc desc,
         in DeferredLightingGraphResources deferredLightingResources,
+        in SurfelGraphPhase phase,
         mut DeferredFrameTargets targets,
-        mut GpuTimingSubmissionTicket timingTicket,
-        in SurfelGraphPhase phase
+        mut GpuTimingSubmissionTicket timingTicket
     );
     public Expected<GpuTaskId> declarePhaseTask(
         in GpuTaskDesc desc,
         in DeferredLightingGraphResources deferredLightingResources,
+        in SurfelGraphPhase phase,
         mut DeferredFrameTargets targets,
         mut GpuTimingSubmissionTicket timingTicket,
-        in SurfelGraphPhase phase,
         mut Optional<GpuTimingMeasure> asyncTiming
     );
 }

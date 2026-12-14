@@ -786,7 +786,7 @@ void VerifyGpuDecl_RejectsReentrantTelemetryReadsDuringDeclarationMutationWithou
         ASSERT_TRUE(initialTelemetry.has_value());
         savedTelemetry = initialTelemetry.value();
         const GpuTaskGraphTelemetryOptions initialOptions = MakeTelemetryOptions(assignments, reads.compiled, tracker);
-        ASSERT_TRUE(reads.declarations.appendFrameGraphTelemetry(analysis, scratch.scratchArena, builder, initialOptions));
+        ASSERT_TRUE(reads.declarations.appendFrameGraphTelemetry(scratch.scratchArena, builder, analysis, initialOptions));
     }
     const usize nodeCount = nodes.size();
     const usize edgeCount = edges.size();
@@ -804,7 +804,7 @@ void VerifyGpuDecl_RejectsReentrantTelemetryReadsDuringDeclarationMutationWithou
             state.trackerUpdateAttempted = true;
             state.trackerUpdateSucceeded = tracker.updateWithScratch(declarations, assignments, compiledPlan, transaction, scratch.scratchArena);
             state.appendAttempted = true;
-            state.appendSucceeded = declarations.appendAcceptedFrameGraphTelemetry(analysis, builder, assignments, compiledPlan, tracker);
+            state.appendSucceeded = declarations.appendAcceptedFrameGraphTelemetry(analysis, assignments, compiledPlan, tracker, builder);
             return GpuReentrantDeclarationProbe();
         });
     ASSERT_TRUE(probeTaskResult.has_value());
@@ -847,7 +847,7 @@ void VerifyGpuDecl_RejectsReentrantTelemetryReadsDuringDeclarationMutationWithou
     ASSERT_TRUE(tracker.updateWithScratch(reads.declarations, assignments, reads.compiled, transaction, scratch.scratchArena));
     EXPECT_TRUE(tracker.validFor(reads.declarations, assignments, reads.compiled));
     const GpuTaskGraphTelemetryOptions recoveredOptions = MakeTelemetryOptions(assignments, reads.compiled, tracker);
-    EXPECT_TRUE(reads.declarations.appendFrameGraphTelemetry(analysis, scratch.scratchArena, recoveredBuilder, recoveredOptions));
+    EXPECT_TRUE(reads.declarations.appendFrameGraphTelemetry(scratch.scratchArena, recoveredBuilder, analysis, recoveredOptions));
 }
 
 void VerifyGpuDecl_OwnsUploadBlobsAndInvalidatesThemOnReset(){
@@ -1174,7 +1174,7 @@ void GpuDecl_CheckDenseDependencies(in usize taskCount, in GpuDeclDenseScenario 
     edges.reserve(pairCount + resourceUseCount);
     TestScratchArena scratch = TestScratchArena(s_TaskGpuScratch);
     FrameGraphBuilder builder = GpuDecl_MakeFrameGraphBuilder(scratch, nodes, edges, pending);
-    ASSERT_TRUE(view.appendFrameGraphTelemetry(analysis, scratch.scratchArena, builder));
+    ASSERT_TRUE(view.appendFrameGraphTelemetry(scratch.scratchArena, builder, analysis));
     EXPECT_LT(scratch.scratchArena.memoryStats().peakUsedBytes, s_GpuDeclMaxDenseScratchBytes);
     EXPECT_EQ(nodes.size(), taskCount + view.resourceCount());
     EXPECT_EQ(edges.size(), pairCount + resourceUseCount);
@@ -1638,7 +1638,7 @@ void VerifyGpuDecl_RejectsExplicitCyclesAndExportsExternalMetadata(){
     {
         const GpuTaskGraphDeclarationReadView declarations = GpuTaskGraphDeclarationReadView(graph);
         ASSERT_TRUE(declarations.valid());
-        EXPECT_TRUE(declarations.appendFrameGraphTelemetry(analysis, telemetryScratch.scratchArena, builder));
+        EXPECT_TRUE(declarations.appendFrameGraphTelemetry(telemetryScratch.scratchArena, builder, analysis));
     }
 
     {
@@ -1653,7 +1653,7 @@ void VerifyGpuDecl_RejectsExplicitCyclesAndExportsExternalMetadata(){
     {
         const GpuTaskGraphDeclarationReadView declarations = GpuTaskGraphDeclarationReadView(graph);
         ASSERT_TRUE(declarations.valid());
-        EXPECT_FALSE(declarations.appendFrameGraphTelemetry(analysis, telemetryScratch.scratchArena, builder));
+        EXPECT_FALSE(declarations.appendFrameGraphTelemetry(telemetryScratch.scratchArena, builder, analysis));
     }
 }
 

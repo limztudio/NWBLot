@@ -237,7 +237,7 @@ class UiEditActionHostTests{
     public void setup(){ this.core.setup(); this.core.m_includeButton = true; }
     public b8 actionFrame(){ return this.actionFrame(EditBoxOptions()); }
     public b8 actionFrame(in EditBoxOptions options){
-        return PrepareEcsUiEditActionsFrame(this.core, this.core.m_model, options, Rect(10.0f, 20.0f, 180.0f, 30.0f), this.m_actions) && this.core.commit();
+        return PrepareEcsUiEditActionsFrame(options, Rect(10.0f, 20.0f, 180.0f, 30.0f), this.core, this.core.m_model, this.m_actions) && this.core.commit();
     }
     public b8 activateActions(){ return ActivateEcsUiEditActions(this); }
     public b8 commitNative(in StringView text){ return this.core.m_textInput.commit(text) == TextInputAdmission::Accepted; }
@@ -393,7 +393,7 @@ b8 PrepareEcsUiEditBoxFrame(mut UiEditBoxHostTests self, mut EditModel model, in
     return FinishEcsUiEditBoxPrepare(self, model, options, bounds);
 }
 
-b8 PrepareEcsUiEditActionsFrame(mut UiEditBoxHostTests self, mut EditModel model, in EditBoxOptions options, in Rect bounds, mut IEditActionSink actions){
+b8 PrepareEcsUiEditActionsFrame(in EditBoxOptions options, in Rect bounds, mut UiEditBoxHostTests self, mut EditModel model, mut IEditActionSink actions){
     if(!BeginEcsUiEditFrame(self)){
         return false;
     }

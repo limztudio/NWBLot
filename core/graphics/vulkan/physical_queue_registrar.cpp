@@ -46,7 +46,7 @@ b8 Device::PhysicalQueueRegistrar::registerQueue(const VulkanPhysicalQueueDesc& 
         .capabilities = desc.capabilities,
         .dedicated = desc.dedicated,
     };
-    Queue* const queue = NewArenaObject<Queue>(m_device.m_context.objectArena, m_device.m_context, m_device, info, nativeQueue);
+    Queue* const queue = NewArenaObject<Queue>(m_device.m_context.objectArena, m_device.m_context, info, m_device, nativeQueue);
     if(!queue)
         return false;
     ScopeExit destroyQueue([&]()noexcept{ DestroyArenaObjectNoexcept(m_device.m_context.objectArena, queue); });

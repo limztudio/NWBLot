@@ -93,10 +93,10 @@ void NwbPhysicsEmitCanonicalBroadphasePairIfAllowed(
     in u32x4u metaB,
     in GpuBuffer<u32> nonCollideTable,
     in u32 nonCollideMask,
+    in u32 maxPairs,
     mut GpuBuffer<GpuPhysicsBroadphasePair> pairs,
     mut GpuBuffer<GpuPhysicsBroadphasePair> surfacePairs,
-    mut GpuRWRawBuffer counters,
-    in u32 maxPairs
+    mut GpuRWRawBuffer counters
 ){
     if(((metaA.w & metaB.w) & s_GpuShapeFlagHasNonCollideJoint) != 0u && ((metaA.w | metaB.w) & s_GpuShapeFlagSensor) == 0u && NwbPhysicsIsNonCollidingBodyPair(nonCollideTable, nonCollideMask, metaA.x, metaB.x))
         return;
@@ -123,14 +123,14 @@ void NwbPhysicsTryEmitBroadphasePair(
     in u32x4u filterB,
     in GpuBuffer<u32> nonCollideTable,
     in u32 nonCollideMask,
+    in u32 maxPairs,
     mut GpuBuffer<GpuPhysicsBroadphasePair> pairs,
     mut GpuBuffer<GpuPhysicsBroadphasePair> surfacePairs,
-    mut GpuRWRawBuffer counters,
-    in u32 maxPairs
+    mut GpuRWRawBuffer counters
 ){
     if(!NwbPhysicsShouldCollideFields(metaA, filterA, metaB, filterB))
         return;
-    NwbPhysicsEmitCanonicalBroadphasePairIfAllowed(idxA, metaA, idxB, metaB, nonCollideTable, nonCollideMask, pairs, surfacePairs, counters, maxPairs);
+    NwbPhysicsEmitCanonicalBroadphasePairIfAllowed(idxA, metaA, idxB, metaB, nonCollideTable, nonCollideMask, maxPairs, pairs, surfacePairs, counters);
 }
 
 

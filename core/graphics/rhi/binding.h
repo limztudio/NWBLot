@@ -162,81 +162,81 @@ struct DescriptorWriteItem{
 
 
 public:
-    static DescriptorWriteItem Base(u32 slot, ResourceType::Enum type, void* resourceHandle, Format::Enum format, TextureDimension::Enum dimension)noexcept;
+    static DescriptorWriteItem Base(void* resourceHandle, u32 slot, ResourceType::Enum type, Format::Enum format, TextureDimension::Enum dimension)noexcept;
 
     static DescriptorWriteItem None(u32 slot = 0)noexcept{
-        return Base(slot, ResourceType::None, nullptr, Format::UNKNOWN, TextureDimension::Unknown);
+        return Base(nullptr, slot, ResourceType::None, Format::UNKNOWN, TextureDimension::Unknown);
     }
 
-    static DescriptorWriteItem TextureSrv(u32 slot, Texture* texture, Format::Enum format = Format::UNKNOWN, TextureSubresourceSet subresources = s_AllSubresources, TextureDimension::Enum dimension = TextureDimension::Unknown)noexcept;
-    static DescriptorWriteItem TextureSrv(u32 slot, Texture& texture, Format::Enum format = Format::UNKNOWN, TextureSubresourceSet subresources = s_AllSubresources, TextureDimension::Enum dimension = TextureDimension::Unknown)noexcept{
-        return TextureSrv(slot, &texture, format, subresources, dimension);
+    static DescriptorWriteItem TextureSrv(Texture* texture, u32 slot, Format::Enum format = Format::UNKNOWN, TextureSubresourceSet subresources = s_AllSubresources, TextureDimension::Enum dimension = TextureDimension::Unknown)noexcept;
+    static DescriptorWriteItem TextureSrv(Texture& texture, u32 slot, Format::Enum format = Format::UNKNOWN, TextureSubresourceSet subresources = s_AllSubresources, TextureDimension::Enum dimension = TextureDimension::Unknown)noexcept{
+        return TextureSrv(&texture, slot, format, subresources, dimension);
     }
 
     static DescriptorWriteItem TextureUav(
-        u32 slot,
         Texture* texture,
+        u32 slot,
         Format::Enum format = Format::UNKNOWN,
         TextureSubresourceSet subresources = TextureSubresourceSet(0, 1, 0, TextureSubresourceSet::s_AllArraySlices),
         TextureDimension::Enum dimension = TextureDimension::Unknown
     )noexcept;
     static DescriptorWriteItem TextureUav(
-        u32 slot,
         Texture& texture,
+        u32 slot,
         Format::Enum format = Format::UNKNOWN,
         TextureSubresourceSet subresources = TextureSubresourceSet(0, 1, 0, TextureSubresourceSet::s_AllArraySlices),
         TextureDimension::Enum dimension = TextureDimension::Unknown
     )noexcept{
-        return TextureUav(slot, &texture, format, subresources, dimension);
+        return TextureUav(&texture, slot, format, subresources, dimension);
     }
 
-    static DescriptorWriteItem TypedBufferSrv(u32 slot, Buffer* buffer, Format::Enum format = Format::UNKNOWN, BufferRange range = s_EntireBuffer)noexcept;
-    static DescriptorWriteItem TypedBufferSrv(u32 slot, Buffer& buffer, Format::Enum format = Format::UNKNOWN, BufferRange range = s_EntireBuffer)noexcept{
-        return TypedBufferSrv(slot, &buffer, format, range);
+    static DescriptorWriteItem TypedBufferSrv(Buffer* buffer, u32 slot, Format::Enum format = Format::UNKNOWN, BufferRange range = s_EntireBuffer)noexcept;
+    static DescriptorWriteItem TypedBufferSrv(Buffer& buffer, u32 slot, Format::Enum format = Format::UNKNOWN, BufferRange range = s_EntireBuffer)noexcept{
+        return TypedBufferSrv(&buffer, slot, format, range);
     }
 
-    static DescriptorWriteItem TypedBufferUav(u32 slot, Buffer* buffer, Format::Enum format = Format::UNKNOWN, BufferRange range = s_EntireBuffer)noexcept;
-    static DescriptorWriteItem TypedBufferUav(u32 slot, Buffer& buffer, Format::Enum format = Format::UNKNOWN, BufferRange range = s_EntireBuffer)noexcept{
-        return TypedBufferUav(slot, &buffer, format, range);
+    static DescriptorWriteItem TypedBufferUav(Buffer* buffer, u32 slot, Format::Enum format = Format::UNKNOWN, BufferRange range = s_EntireBuffer)noexcept;
+    static DescriptorWriteItem TypedBufferUav(Buffer& buffer, u32 slot, Format::Enum format = Format::UNKNOWN, BufferRange range = s_EntireBuffer)noexcept{
+        return TypedBufferUav(&buffer, slot, format, range);
     }
 
-    static DescriptorWriteItem ConstantBuffer(u32 slot, Buffer* buffer, BufferRange range = s_EntireBuffer)noexcept;
-    static DescriptorWriteItem ConstantBuffer(u32 slot, Buffer& buffer, BufferRange range = s_EntireBuffer)noexcept{
-        return ConstantBuffer(slot, &buffer, range);
+    static DescriptorWriteItem ConstantBuffer(Buffer* buffer, u32 slot, BufferRange range = s_EntireBuffer)noexcept;
+    static DescriptorWriteItem ConstantBuffer(Buffer& buffer, u32 slot, BufferRange range = s_EntireBuffer)noexcept{
+        return ConstantBuffer(&buffer, slot, range);
     }
 
     static DescriptorWriteItem Sampler(u32 slot, Core::Sampler* sampler)noexcept{
-        return Base(slot, ResourceType::Sampler, sampler, Format::UNKNOWN, TextureDimension::Unknown);
+        return Base(sampler, slot, ResourceType::Sampler, Format::UNKNOWN, TextureDimension::Unknown);
     }
     static DescriptorWriteItem Sampler(u32 slot, Core::Sampler& sampler)noexcept{
         return Sampler(slot, &sampler);
     }
 
     static DescriptorWriteItem RayTracingAccelStruct(u32 slot, Core::RayTracingAccelStruct* as)noexcept{
-        return Base(slot, ResourceType::RayTracingAccelStruct, as, Format::UNKNOWN, TextureDimension::Unknown);
+        return Base(as, slot, ResourceType::RayTracingAccelStruct, Format::UNKNOWN, TextureDimension::Unknown);
     }
     static DescriptorWriteItem RayTracingAccelStruct(u32 slot, Core::RayTracingAccelStruct& as)noexcept{
         return RayTracingAccelStruct(slot, &as);
     }
 
-    static DescriptorWriteItem StructuredBufferSrv(u32 slot, Buffer* buffer, Format::Enum format = Format::UNKNOWN, BufferRange range = s_EntireBuffer)noexcept;
-    static DescriptorWriteItem StructuredBufferSrv(u32 slot, Buffer& buffer, Format::Enum format = Format::UNKNOWN, BufferRange range = s_EntireBuffer)noexcept{
-        return StructuredBufferSrv(slot, &buffer, format, range);
+    static DescriptorWriteItem StructuredBufferSrv(Buffer* buffer, u32 slot, Format::Enum format = Format::UNKNOWN, BufferRange range = s_EntireBuffer)noexcept;
+    static DescriptorWriteItem StructuredBufferSrv(Buffer& buffer, u32 slot, Format::Enum format = Format::UNKNOWN, BufferRange range = s_EntireBuffer)noexcept{
+        return StructuredBufferSrv(&buffer, slot, format, range);
     }
 
-    static DescriptorWriteItem StructuredBufferUav(u32 slot, Buffer* buffer, Format::Enum format = Format::UNKNOWN, BufferRange range = s_EntireBuffer)noexcept;
-    static DescriptorWriteItem StructuredBufferUav(u32 slot, Buffer& buffer, Format::Enum format = Format::UNKNOWN, BufferRange range = s_EntireBuffer)noexcept{
-        return StructuredBufferUav(slot, &buffer, format, range);
+    static DescriptorWriteItem StructuredBufferUav(Buffer* buffer, u32 slot, Format::Enum format = Format::UNKNOWN, BufferRange range = s_EntireBuffer)noexcept;
+    static DescriptorWriteItem StructuredBufferUav(Buffer& buffer, u32 slot, Format::Enum format = Format::UNKNOWN, BufferRange range = s_EntireBuffer)noexcept{
+        return StructuredBufferUav(&buffer, slot, format, range);
     }
 
-    static DescriptorWriteItem RawBufferSrv(u32 slot, Buffer* buffer, BufferRange range = s_EntireBuffer)noexcept;
-    static DescriptorWriteItem RawBufferSrv(u32 slot, Buffer& buffer, BufferRange range = s_EntireBuffer)noexcept{
-        return RawBufferSrv(slot, &buffer, range);
+    static DescriptorWriteItem RawBufferSrv(Buffer* buffer, u32 slot, BufferRange range = s_EntireBuffer)noexcept;
+    static DescriptorWriteItem RawBufferSrv(Buffer& buffer, u32 slot, BufferRange range = s_EntireBuffer)noexcept{
+        return RawBufferSrv(&buffer, slot, range);
     }
 
-    static DescriptorWriteItem RawBufferUav(u32 slot, Buffer* buffer, BufferRange range = s_EntireBuffer)noexcept;
-    static DescriptorWriteItem RawBufferUav(u32 slot, Buffer& buffer, BufferRange range = s_EntireBuffer)noexcept{
-        return RawBufferUav(slot, &buffer, range);
+    static DescriptorWriteItem RawBufferUav(Buffer* buffer, u32 slot, BufferRange range = s_EntireBuffer)noexcept;
+    static DescriptorWriteItem RawBufferUav(Buffer& buffer, u32 slot, BufferRange range = s_EntireBuffer)noexcept{
+        return RawBufferUav(&buffer, slot, range);
     }
 
 

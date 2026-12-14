@@ -49,10 +49,10 @@ class UiListGallery{
         b8 declared = context.ui.label(s_TitleKey, "100000 virtual rows");
         ListOptions options = ListOptions();
         options.height = LayoutSize(LayoutSizePolicy::Fixed, s_ListGalleryListHeight);
-        const ListResult result = context.ui.virtualList("rows", this.m_source, this.m_state, options);
+        const ListResult result = context.ui.virtualList("rows", this.m_source, options, this.m_state);
         if(result.activated)
             [essential] info("Testbed: custom list selected key={}", this.m_state.selectedKey());
-        declared = DeclareSelectedKeyLabel(context.ui, this.m_state.selectedKey(), this.m_selectedKeyCache) && result.valid && declared;
+        declared = DeclareSelectedKeyLabel(this.m_state.selectedKey(), context.ui, this.m_selectedKeyCache) && result.valid && declared;
         const b8 valid = context.ui.endPanel() && declared;
         RestoreBuilderFontSize(context.ui, previousFontSize);
         if(!valid)
@@ -72,10 +72,10 @@ class UiComboGallery{
         b8 declared = context.ui.label(s_TitleKey, "Keyed combo selection");
         ComboOptions options = ComboOptions();
         options.popupHeight = s_ComboGalleryPopupHeight;
-        const ComboResult result = context.ui.comboBox(s_ChoiceKey, this.m_source, this.m_state, options);
+        const ComboResult result = context.ui.comboBox(s_ChoiceKey, this.m_source, options, this.m_state);
         if(result.committed)
             [essential] info("Testbed: custom combo selected key={}", this.m_state.selectedKey());
-        declared = DeclareSelectedKeyLabel(context.ui, this.m_state.selectedKey(), this.m_selectedKeyCache) && result.valid && declared;
+        declared = DeclareSelectedKeyLabel(this.m_state.selectedKey(), context.ui, this.m_selectedKeyCache) && result.valid && declared;
         const b8 valid = context.ui.endPanel() && declared;
         RestoreBuilderFontSize(context.ui, previousFontSize);
         if(!valid)
@@ -101,11 +101,11 @@ class UiEditGallery{
         const f32 previousFontSize = SetBuilderFontSize(context.ui, s_GalleryFontSize);
         b8 declared = context.ui.label(s_TitleKey, "Text editing");
         EditBoxOptions options = EditBoxOptions();
-        const EditBoxResult text = context.ui.editBox("editable", this.m_text, this.m_textState, options);
+        const EditBoxResult text = context.ui.editBox("editable", options, this.m_text, this.m_textState);
         if(text.textChanged)
             [essential] info("Testbed: custom edit text bytes={}", this.m_text.text().size());
         options.readOnly = true;
-        const EditBoxResult readOnly = context.ui.editBox(s_ReadOnlyKey, this.m_readOnly, this.m_readOnlyState, options);
+        const EditBoxResult readOnly = context.ui.editBox(s_ReadOnlyKey, options, this.m_readOnly, this.m_readOnlyState);
         declared = text.valid && readOnly.valid && declared;
         declared = context.ui.label(s_HintKey, "Ctrl+A/C/X/V, undo and redo") && declared;
         const b8 valid = context.ui.endPanel() && declared;
@@ -122,7 +122,7 @@ class UiEditGallery{
 
 class UiImageGallery{
     public b8 loadAssets(mut ProjectRuntimeContext context, in ActiveSceneSubsystems sceneSubsystems){
-        Expected<SharedImageSource> source = LoadUiGallerySkinImageSource(this.m_imagePool, context, sceneSubsystems);
+        Expected<SharedImageSource> source = LoadUiGallerySkinImageSource(this.m_imagePool, sceneSubsystems, context);
         if(!source.has_value())
             return false;
         this.m_source = source.value();
@@ -187,7 +187,7 @@ class UiNestedPopupGallery{
             PopupOptions parent = PopupOptions();
             parent.anchor = ResolveNestedPopupParentAnchorRect(x, y);
             parent.size = Point(s_NestedPopupParentWidth, s_NestedPopupParentHeight);
-            if(context.ui.beginPopup("nested_parent", this.m_parent, parent)){
+            if(context.ui.beginPopup("nested_parent", parent, this.m_parent)){
                 valid = this.paintParent(context.ui) && valid;
                 valid = context.ui.endPopup() && valid;
             }
@@ -224,8 +224,8 @@ class UiNestedPopupGallery{
             return false;
         if(ui.button(s_NestedPopupActionKey, "Before", button))
             this.recordAction("Before");
-        const EditBoxResult before = ui.editBox(s_NestedPopupEditKey, this.m_beforeText, this.m_beforeEdit, edit);
-        if(!before.valid || !ui.endContainer() || !ui.virtualList("before_list", this.m_source, this.m_beforeList, list).valid)
+        const EditBoxResult before = ui.editBox(s_NestedPopupEditKey, edit, this.m_beforeText, this.m_beforeEdit);
+        if(!before.valid || !ui.endContainer() || !ui.virtualList("before_list", this.m_source, list, this.m_beforeList).valid)
             return false;
         if(ui.button("open_child", "Open child outside parent clip", wide))
             this.m_child.open();
@@ -233,23 +233,23 @@ class UiNestedPopupGallery{
             return false;
         if(ui.button(s_NestedPopupActionKey, "After", button))
             this.recordAction("After");
-        const EditBoxResult after = ui.editBox(s_NestedPopupEditKey, this.m_afterText, this.m_afterEdit, edit);
-        if(!after.valid || !ui.endContainer() || !ui.virtualList("after_list", this.m_source, this.m_afterList, list).valid)
+        const EditBoxResult after = ui.editBox(s_NestedPopupEditKey, edit, this.m_afterText, this.m_afterEdit);
+        if(!after.valid || !ui.endContainer() || !ui.virtualList("after_list", this.m_source, list, this.m_afterList).valid)
             return false;
         ComboOptions combo = ComboOptions();
         combo.popupHeight = s_NestedPopupComboPopupHeight;
-        if(!ui.comboBox("combo", this.m_source, this.m_combo, combo).valid)
+        if(!ui.comboBox("combo", this.m_source, combo, this.m_combo).valid)
             return false;
         SearchComboOptions search = SearchComboOptions();
         search.combo = combo;
         search.combo.popupHeight = s_NestedPopupSearchPopupHeight;
-        if(!ui.searchComboBox("search", this.m_source, this.m_search, search).combo.valid)
+        if(!ui.searchComboBox("search", search, this.m_source, this.m_search).combo.valid)
             return false;
         if(ui.button(s_NestedPopupMenuAnchorKey, "Right-click / Menu for commands", wide))
             this.recordAction("Parent anchor");
         ContextMenuOptions menu = ContextMenuOptions();
         menu.size = Point(s_NestedPopupMenuWidth, s_NestedPopupMenuHeight);
-        const ContextMenuResult result = ui.contextMenu(s_CommandsKey, s_NestedPopupMenuAnchorKey, this.m_source, this.m_menu, menu);
+        const ContextMenuResult result = ui.contextMenu(s_CommandsKey, s_NestedPopupMenuAnchorKey, this.m_source, menu, this.m_menu);
         if(result.activated)
             [essential] info("Testbed: nested context command={}", result.key);
         return result.valid;
@@ -261,7 +261,7 @@ class UiNestedPopupGallery{
         options.anchor = ResolveNestedPopupChildAnchorRect(parent);
         options.side = PopupPlacementSide::Right;
         options.size = Point(s_NestedPopupChildWidth, s_NestedPopupChildHeight);
-        if(!ui.beginPopup("right_child", this.m_child, options))
+        if(!ui.beginPopup("right_child", options, this.m_child))
             return !ui.failed();
         WidgetOptions button = WidgetOptions();
         button.width = LayoutSize(LayoutSizePolicy::Stretch, 1.0f);
@@ -270,7 +270,7 @@ class UiNestedPopupGallery{
         if(ui.button(s_NestedPopupActionKey, "Child action", button))
             this.recordAction("Child action");
         EditBoxOptions edit = EditBoxOptions();
-        const EditBoxResult result = ui.editBox(s_NestedPopupEditKey, this.m_childText, this.m_childEdit, edit);
+        const EditBoxResult result = ui.editBox(s_NestedPopupEditKey, edit, this.m_childText, this.m_childEdit);
         if(ui.button("close_branch", "Close ancestor and entire branch", button))
             this.m_parent.close();
         return result.valid && ui.endPopup();
@@ -308,11 +308,11 @@ class UiNumericEditGallery{
         const f32 previousFontSize = SetBuilderFontSize(context.ui, s_GalleryFontSize);
         b8 declared = context.ui.label(s_TitleKey, "Exact integer / decimal editing");
         IntegerEditOptions integer = IntegerEditOptions();
-        const NumericEditBoxResult first = context.ui.integerEdit("integer", this.m_integer, this.m_integerState, integer);
+        const NumericEditBoxResult first = context.ui.integerEdit("integer", integer, this.m_integer, this.m_integerState);
         FloatEditOptions floating = FloatEditOptions();
         floating.bounds = FloatBounds(-s_NumericEditDecimalLimit, s_NumericEditDecimalLimit, NumericBoundsPolicy::Clamp);
-        const NumericEditBoxResult second = context.ui.floatEdit("float", this.m_float, this.m_floatState, floating);
-        declared = DeclareCommittedNumericLabel(context.ui, this.m_integer.value(), this.m_float.value(), this.m_committedCache) && first.edit.valid && second.edit.valid && declared;
+        const NumericEditBoxResult second = context.ui.floatEdit("float", floating, this.m_float, this.m_floatState);
+        declared = DeclareCommittedNumericLabel(this.m_integer.value(), this.m_float.value(), context.ui, this.m_committedCache) && first.edit.valid && second.edit.valid && declared;
         declared = context.ui.label(s_HintKey, "Enter: commit, Escape: restore") && declared;
         const b8 valid = context.ui.endPanel() && declared;
         RestoreBuilderFontSize(context.ui, previousFontSize);
@@ -339,7 +339,7 @@ class UiPopupGallery{
         PopupOptions options = PopupOptions();
         options.anchor = ResolvePopupGalleryAnchorRect(x, y);
         options.size = Point(s_PopupGalleryWidth, s_PopupGalleryHeight);
-        if(!context.ui.beginPopup("gallery_menu", this.m_popup, options))
+        if(!context.ui.beginPopup("gallery_menu", options, this.m_popup))
             return;
         const f32 previousFontSize = SetBuilderFontSize(context.ui, s_GalleryFontSize);
         WidgetOptions row = WidgetOptions();
@@ -356,7 +356,7 @@ class UiPopupGallery{
             if(!this.m_keepOpen)
                 this.m_popup.close();
         }
-        if(context.ui.checkbox("keep_open", "Keep open on selection", this.m_keepOpen, row))
+        if(context.ui.checkbox("keep_open", "Keep open on selection", row, this.m_keepOpen))
             [essential] info("Testbed: popup keep open={}", this.m_keepOpen);
         const b8 valid = context.ui.endPopup() && declared;
         RestoreBuilderFontSize(context.ui, previousFontSize);
@@ -380,12 +380,12 @@ class UiPopupToolsGallery{
         declared = context.ui.tooltip("help", s_PopupToolsAnchorKey, "Open commands here; Delete is disabled.", this.m_tooltip) && declared;
         ContextMenuOptions options = ContextMenuOptions();
         options.size = Point(s_PopupToolsMenuWidth, s_PopupToolsMenuHeight);
-        const ContextMenuResult result = context.ui.contextMenu(s_CommandsKey, s_PopupToolsAnchorKey, this.m_source, this.m_menu, options);
+        const ContextMenuResult result = context.ui.contextMenu(s_CommandsKey, s_PopupToolsAnchorKey, this.m_source, options, this.m_menu);
         if(result.activated){
             this.m_command = result.key;
             [essential] info("Testbed: custom context command key={}", this.m_command);
         }
-        declared = DeclarePopupToolsStatusLabel(context.ui, this.m_command, this.m_anchorClicks, this.m_statusCache) && result.valid && declared;
+        declared = DeclarePopupToolsStatusLabel(this.m_command, this.m_anchorClicks, context.ui, this.m_statusCache) && result.valid && declared;
         const b8 valid = context.ui.endPanel() && declared;
         RestoreBuilderFontSize(context.ui, previousFontSize);
         if(!valid)
@@ -408,7 +408,7 @@ class UiProgressGallery{
         if(context.ui.button("advance", "Advance by 25%"))
             this.m_fraction = AdvanceProgressGalleryFraction(this.m_fraction);
         valid = context.ui.progress(s_AmountKey, this.m_fraction) && valid;
-        valid = DeclareProgressPercentLabel(context.ui, this.m_fraction * s_ProgressPercentScale, this.m_percentCache) && valid;
+        valid = DeclareProgressPercentLabel(this.m_fraction * s_ProgressPercentScale, context.ui, this.m_percentCache) && valid;
         valid = context.ui.endPanel() && valid;
         if(!valid)
             error("Testbed: custom progress declaration failed");
@@ -444,10 +444,10 @@ class UiSearchComboGallery{
         b8 declared = context.ui.label(s_TitleKey, "Searchable fruit selection");
         SearchComboOptions options = SearchComboOptions();
         options.combo.popupHeight = s_SearchComboPopupHeight;
-        const SearchComboResult result = context.ui.searchComboBox(s_ChoiceKey, this.m_source, this.m_state, options);
+        const SearchComboResult result = context.ui.searchComboBox(s_ChoiceKey, options, this.m_source, this.m_state);
         if(result.combo.committed)
             [essential] info("Testbed: custom searchable combo selected key={}", this.m_state.combo().selectedKey());
-        declared = DeclareSelectedKeyLabel(context.ui, this.m_state.combo().selectedKey(), this.m_selectedKeyCache) && result.combo.valid && declared;
+        declared = DeclareSelectedKeyLabel(this.m_state.combo().selectedKey(), context.ui, this.m_selectedKeyCache) && result.combo.valid && declared;
         const b8 valid = context.ui.endPanel() && declared;
         RestoreBuilderFontSize(context.ui, previousFontSize);
         if(!valid)
@@ -469,7 +469,7 @@ class UiSliderGallery{
         SliderOptions options = SliderOptions();
         options.enabled = this.m_enabled;
         options.keyStep = s_SliderKeyStep;
-        valid = context.ui.slider(s_AmountKey, this.m_state, options) && valid;
+        valid = context.ui.slider(s_AmountKey, options, this.m_state) && valid;
         valid = context.ui.label(s_HintKey, "Drag, arrows, Home / End") && valid;
         valid = context.ui.endPanel() && valid;
         const SliderResult result = this.m_state.result();
@@ -645,7 +645,7 @@ class UiTextAreaGallery{
         TextAreaOptions options = TextAreaOptions();
         options.height = LayoutSize(LayoutSizePolicy::Stretch, 1.0f);
         options.readOnly = this.m_readOnly;
-        const EditBoxResult result = context.ui.textArea("document", this.m_document, this.m_state, options);
+        const EditBoxResult result = context.ui.textArea("document", options, this.m_document, this.m_state);
         declared = result.valid && context.ui.label(s_HintKey, "Home / End: line; Ctrl: whole document") && declared;
         const b8 valid = context.ui.endPanel() && declared;
         RestoreBuilderFontSize(context.ui, previousFontSize);
@@ -689,7 +689,7 @@ class UiWidgetGallery{
             ++this.m_selectedGallery;
         valid = context.ui.endContainer() && valid;
         const u32 selected = this.m_selectedGallery;
-        valid = DeclareGallerySectionLabel(context.ui, selected + 1u, cast<u32>(Section::kCount), SectionName(cast<Section>(selected)), this.m_sectionCache) && valid;
+        valid = DeclareGallerySectionLabel(selected + 1u, cast<u32>(Section::kCount), SectionName(cast<Section>(selected)), context.ui, this.m_sectionCache) && valid;
         valid = context.ui.endPanel() && valid;
         if(!valid){
             error("Testbed: UI gallery selector declaration failed");
@@ -741,7 +741,7 @@ class UiWidgetGallery{
             this.m_count = 0u;
         this.m_popups.trigger(context.ui);
         valid = context.ui.endContainer() && valid;
-        valid = DeclareCounterLabel(context.ui, this.m_count, this.m_counterCache) && valid;
+        valid = DeclareCounterLabel(this.m_count, context.ui, this.m_counterCache) && valid;
         valid = context.ui.label("keyboard_hint", "Tab / Shift+Tab, Enter / Space") && valid;
         valid = context.ui.endPanel() && valid;
         if(!valid)
@@ -947,7 +947,7 @@ b8 PaintMeasuredLabel(in Label label, in Rect measured, in Rect bounds, in Color
     return painted && restored;
 }
 
-b8 TryResolveSkinGalleryRegion(in PaintBuilder paint, in Name region, mut Array<usize, 12u> outIndices, in usize slot){
+b8 TryResolveSkinGalleryRegion(in PaintBuilder paint, in Name region, in usize slot, mut Array<usize, 12u> outIndices){
     const Optional<usize> resolved = paint.resolveRegionIndex(region, region);
     if(!resolved.has_value())
         return false;
@@ -956,18 +956,18 @@ b8 TryResolveSkinGalleryRegion(in PaintBuilder paint, in Name region, mut Array<
 }
 
 b8 ResolveSkinGalleryRegionIndices(in PaintBuilder paint, mut Array<usize, 12u> outIndices){
-    return TryResolveSkinGalleryRegion(paint, s_Panel, outIndices, 0u)
-        && TryResolveSkinGalleryRegion(paint, s_ButtonNormal, outIndices, 1u)
-        && TryResolveSkinGalleryRegion(paint, s_ButtonHover, outIndices, 2u)
-        && TryResolveSkinGalleryRegion(paint, s_ButtonPressed, outIndices, 3u)
-        && TryResolveSkinGalleryRegion(paint, s_ButtonDisabled, outIndices, 4u)
-        && TryResolveSkinGalleryRegion(paint, s_EditFocused, outIndices, 5u)
-        && TryResolveSkinGalleryRegion(paint, s_ComboArrow, outIndices, 6u)
-        && TryResolveSkinGalleryRegion(paint, s_Checkbox, outIndices, 7u)
-        && TryResolveSkinGalleryRegion(paint, s_CheckboxMark, outIndices, 8u)
-        && TryResolveSkinGalleryRegion(paint, s_ProgressTrack, outIndices, 9u)
-        && TryResolveSkinGalleryRegion(paint, s_ProgressFill, outIndices, 10u)
-        && TryResolveSkinGalleryRegion(paint, s_EditNormal, outIndices, 11u);
+    return TryResolveSkinGalleryRegion(paint, s_Panel, 0u, outIndices)
+        && TryResolveSkinGalleryRegion(paint, s_ButtonNormal, 1u, outIndices)
+        && TryResolveSkinGalleryRegion(paint, s_ButtonHover, 2u, outIndices)
+        && TryResolveSkinGalleryRegion(paint, s_ButtonPressed, 3u, outIndices)
+        && TryResolveSkinGalleryRegion(paint, s_ButtonDisabled, 4u, outIndices)
+        && TryResolveSkinGalleryRegion(paint, s_EditFocused, 5u, outIndices)
+        && TryResolveSkinGalleryRegion(paint, s_ComboArrow, 6u, outIndices)
+        && TryResolveSkinGalleryRegion(paint, s_Checkbox, 7u, outIndices)
+        && TryResolveSkinGalleryRegion(paint, s_CheckboxMark, 8u, outIndices)
+        && TryResolveSkinGalleryRegion(paint, s_ProgressTrack, 9u, outIndices)
+        && TryResolveSkinGalleryRegion(paint, s_ProgressFill, 10u, outIndices)
+        && TryResolveSkinGalleryRegion(paint, s_EditNormal, 11u, outIndices);
 }
 
 void DrawOffsetSkinRegionByIndex(mut PaintBuilder paint, in usize regionIndex, in VectorSingle origin, in VectorSingle offset, in f32 width, in f32 height){

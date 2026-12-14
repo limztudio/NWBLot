@@ -194,7 +194,7 @@ b8 VolumeFileSystem::compact(const b8 shrinkSegments){
             state.filesystem.unmountLocked();
         },
     };
-    if(!PublishStagedVolume(stagedPaths, m_mountDirectory, m_volumeName.view(), stagedSegmentCount, scratchArena, observer, &stageCleanup, &backupCleanup))
+    if(!PublishStagedVolume(stagedPaths, m_mountDirectory, m_volumeName.view(), stagedSegmentCount, observer, scratchArena, &stageCleanup, &backupCleanup))
         return false;
     stageCleanup.dismiss();
     backupCleanup.dismiss();

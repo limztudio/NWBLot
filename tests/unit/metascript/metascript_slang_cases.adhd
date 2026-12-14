@@ -195,7 +195,7 @@ void VerifyAdhdCompiler_SlangExternManualAndDirectImport(){
     opts.virtualFilePath = "impl/shaders/test_slang_extern.adhd";
     opts.emitCpp = false;
     GlobalString emittedExterns(arena.arena);
-    SetSlangImportDirsAndOutput(opts, cppDirs, slangDirs, emittedExterns);
+    SetSlangImportDirsAndOutput(cppDirs, slangDirs, opts, emittedExterns);
     CompileResult res(arena.arena);
     ASSERT_TRUE(CompileOptionsResult(opts, arena.arena, res));
 
@@ -261,7 +261,7 @@ void VerifyAdhdCompiler_DualCpuGpuExternAndDomainSeparation(){
     opts.source = dualSource;
     opts.virtualFilePath = "impl/shaders/test_dual_extern.adhd";
     GlobalString emittedExterns(arena.arena);
-    SetSlangImportDirsAndOutput(opts, cppDirs, slangDirs, emittedExterns);
+    SetSlangImportDirsAndOutput(cppDirs, slangDirs, opts, emittedExterns);
     CompileResult res(arena.arena);
     ASSERT_TRUE(CompileOptionsResult(opts, arena.arena, res));
 
@@ -298,7 +298,7 @@ void VerifyAdhdCompiler_DualCpuGpuExternAndDomainSeparation(){
         CompilerOptions slangStructOpts;
         slangStructOpts.virtualFilePath = "impl/shaders/slang_struct_ok.adhd";
         GlobalString slangStructExterns(arena.arena);
-        SetSlangImportDirsAndOutput(slangStructOpts, cppDirs, slangDirs, slangStructExterns);
+        SetSlangImportDirsAndOutput(cppDirs, slangDirs, slangStructOpts, slangStructExterns);
         slangStructOpts.source = "[cpp_header(\"<test/plain_pod.h>\"), cpp_name(\"::Test::PlainPod\")]\r\nextern class PlainPod{\r\n    f32x4 pos;\r\n    f32x4 color;\r\n};\r\n[gpu_kernel(1, 1, 1)]\r\nvoid main(in GpuBuffer<PlainPod> items, mut GpuSpan<f32x4> outColors){\r\n    const PlainPod p = items[0u];\r\n    outColors[0u] = p.color;\r\n}\r\n";
         CompileResult slangStructRes(arena.arena);
         ASSERT_TRUE(CompileOptionsResult(slangStructOpts, arena.arena, slangStructRes));
@@ -312,7 +312,7 @@ void VerifyAdhdCompiler_DualCpuGpuExternAndDomainSeparation(){
         CompilerOptions slangStructPipeOpts;
         slangStructPipeOpts.virtualFilePath = "impl/shaders/slang_struct_pipeline_ok.adhd";
         GlobalString slangStructPipeExterns(arena.arena);
-        SetSlangImportDirsAndOutput(slangStructPipeOpts, cppDirs, slangDirs, slangStructPipeExterns);
+        SetSlangImportDirsAndOutput(cppDirs, slangDirs, slangStructPipeOpts, slangStructPipeExterns);
         slangStructPipeOpts.source = "[cpp_header(\"<test/plain_pod.h>\"), cpp_name(\"::Test::PlainPod\")]\r\nextern class PlainPod{\r\n    f32x4 pos;\r\n    f32x4 color;\r\n};\r\nclass PlainPodOut{\r\n    [semantic(\"SV_Position\")] public f32x4 position = f32x4(0.0f);\r\n    [semantic(\"COLOR0\")] public f32x4 color = f32x4(0.0f);\r\n};\r\nclass PlainPodPipeline{\r\n    public PlainPodOut vertex([semantic(\"SV_VertexID\")] in u32 vertexIndex, in GpuBuffer<PlainPod> items){\r\n        const PlainPod p = items.loadUniform(vertexIndex);\r\n        PlainPodOut o;\r\n        o.position = p.pos;\r\n        o.color = p.color;\r\n        return o;\r\n    }\r\n    public f32x4 fragment(in PlainPodOut input){ return input.color; }\r\n}\r\n";
         CompileResult slangStructPipeRes(arena.arena);
         ASSERT_TRUE(CompileOptionsResult(slangStructPipeOpts, arena.arena, slangStructPipeRes));

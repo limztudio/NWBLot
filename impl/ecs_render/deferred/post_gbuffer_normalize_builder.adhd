@@ -23,8 +23,8 @@ class PostGbufferNormalizeInputs{
     public PostGbufferNormalizeInputs(
         in DeferredGraphResourceImportResult resources,
         in GpuTaskId shadowVisibilityTask,
-        mut Optional<GpuTimingMeasure> asyncPrefixTiming,
-        in GraphicsPrefixTimingTicket timingTicket
+        in GraphicsPrefixTimingTicket timingTicket,
+        mut Optional<GpuTimingMeasure> asyncPrefixTiming
     ){
         this.resources = resources;
         this.shadowVisibilityTask = shadowVisibilityTask;

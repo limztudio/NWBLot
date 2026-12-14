@@ -102,11 +102,11 @@ b8 EnsureHwCausticPipeline(
 }
 
 b8 EnsureHwCausticScratchBuffer(
-    mut GraphicsRuntime graphics,
-    mut GpuDescriptorHeap heap,
     in u64 byteSize,
     in b8 isIndirectArgs,
     in Name debugName,
+    mut GraphicsRuntime graphics,
+    mut GpuDescriptorHeap heap,
     mut BufferHandle inOutBuffer,
     mut GpuTypedDescriptor<GpuBuffer<u32>> inOutHeapHandle
 ){
@@ -126,14 +126,14 @@ b8 EnsureHwCausticScratchBuffer(
         if(!bufferResult.has_value())
             return false;
         BufferHandle replacement = bufferResult.value();
-        if(!SyncTypedDescriptorHandle(ReplaceDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemRawBufferUav(0u, replacement.deref()), inOutHeapHandle.descriptor), inOutHeapHandle))
+        if(!SyncTypedDescriptorHandle(ReplaceDescriptor(GpuDescriptorClass::StorageBuffer, DescriptorWriteItemRawBufferUav(replacement.deref(), 0u), heap, inOutHeapHandle.descriptor), inOutHeapHandle))
             return false;
         inOutBuffer = replacement;
         return true;
     }
     if(IsDescriptorClass(inOutHeapHandle, GpuDescriptorClass::StorageBuffer))
         return true;
-    return SyncTypedDescriptorHandle(ReplaceDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemRawBufferUav(0u, inOutBuffer.deref()), inOutHeapHandle.descriptor), inOutHeapHandle);
+    return SyncTypedDescriptorHandle(ReplaceDescriptor(GpuDescriptorClass::StorageBuffer, DescriptorWriteItemRawBufferUav(inOutBuffer.deref(), 0u), heap, inOutHeapHandle.descriptor), inOutHeapHandle);
 }
 
 void EnsureHwCausticDeferredScratch(mut GraphicsRuntime graphics, mut RtCausticState caustics, in u32 requiredCapacity){
@@ -144,8 +144,8 @@ void EnsureHwCausticDeferredScratch(mut GraphicsRuntime graphics, mut RtCausticS
         return;
     const u64 queueByteSize = cast<u64>(requiredCapacity) * cast<u64>(sizeof(u32));
     if(
-        !EnsureHwCausticScratchBuffer(graphics, heap, 16u, true, s_RenderNameCausticHwDeferredArgs, caustics.m_hwCausticDeferredArgsBuffer, caustics.m_hwCausticDeferredArgsHeapHandle)
-        || !EnsureHwCausticScratchBuffer(graphics, heap, queueByteSize, false, s_RenderNameCausticHwDeferredQueue, caustics.m_hwCausticDeferredQueueBuffer, caustics.m_hwCausticDeferredQueueHeapHandle)
+        !EnsureHwCausticScratchBuffer(16u, true, s_RenderNameCausticHwDeferredArgs, graphics, heap, caustics.m_hwCausticDeferredArgsBuffer, caustics.m_hwCausticDeferredArgsHeapHandle)
+        || !EnsureHwCausticScratchBuffer(queueByteSize, false, s_RenderNameCausticHwDeferredQueue, graphics, heap, caustics.m_hwCausticDeferredQueueBuffer, caustics.m_hwCausticDeferredQueueHeapHandle)
     ){
         warning("RendererSystem: failed to prepare hardware caustic split scratch buffers; falling back to single pass");
         return;
@@ -263,7 +263,7 @@ b8 CausticActivityResources::prepareCausticResolveActivity(in u32 halfWidth, in 
             return false;
         }
         this.m_activity.buffers[index] = bufferResult.value();
-        const auto descriptor = RegisterTypedSlotDescriptor<GpuBuffer<u32>>(heap, true, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemRawBufferUav(0u, this.m_activity.buffers[index].deref()));
+        const auto descriptor = RegisterTypedSlotDescriptor<GpuBuffer<u32>>(heap, true, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemRawBufferUav(this.m_activity.buffers[index].deref(), 0u));
         if(!descriptor.has_value()){
             this.releaseCausticResolveActivity();
             return false;

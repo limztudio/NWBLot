@@ -83,7 +83,7 @@ Expected<ComputePipelineHandle> Device::createComputePipeline(const ComputePipel
     specInfos.reserve(1u);
     subgroupSizeInfos.reserve(1u);
 
-    if(!appendPipelineShaderStage(cs, VK_SHADER_STAGE_COMPUTE_BIT, specInfos, subgroupSizeInfos, shaderStages, s_OperationName))
+    if(!appendPipelineShaderStage(cs, VK_SHADER_STAGE_COMPUTE_BIT, s_OperationName, specInfos, subgroupSizeInfos, shaderStages))
         return MakeUnexpected(Failure{});
 
     if(!configurePipelineBindings(desc.bindingLayouts, s_OperationName, scratchArena, *pso))

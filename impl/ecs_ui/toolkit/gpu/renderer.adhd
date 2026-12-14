@@ -23,7 +23,7 @@ class GpuRenderer : IGpuTaskGraphOutputLayerContributor, NoCopy{
         mut GpuRendererState state = this.m_state.value();
         if(!IsValidGpuRendererExtent(width, height))
             return false;
-        state.m_frameTimingScopePrepared = state.m_graphics.gpuTiming().prepareScopeQueries(s_UiFrameTimingScope.identity, state.m_graphics.getDevice(), s_GpuFrameTimingQueryCount);
+        state.m_frameTimingScopePrepared = state.m_graphics.gpuTiming().prepareScopeQueries(s_UiFrameTimingScope.identity, s_GpuFrameTimingQueryCount, state.m_graphics.getDevice());
         if(!state.m_frameTimingScopePrepared)
             warning("GpuRenderer: could not prepare standalone frame timing scope");
         if(MatchesValidatedGpuRendererExtent(state.m_width, state.m_height, width, height, state.m_resources.valid()))
@@ -44,7 +44,7 @@ class GpuRenderer : IGpuTaskGraphOutputLayerContributor, NoCopy{
         }
         Array<GpuVersion<GpuTargetVersion>, s_GpuTargetSlotCount> targets;
         for(mut auto target : targets){
-            auto created = CreateGpuTarget(state.m_versions, state.m_graphics, width, height);
+            auto created = CreateGpuTarget(state.m_versions, width, height, state.m_graphics);
             if(!created.has_value())
                 return false;
             target = created.value();

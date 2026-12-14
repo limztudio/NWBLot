@@ -36,7 +36,7 @@ struct FrameTimingResetGraphTask{
 
 
 public:
-    [[nodiscard]] static b8 Record(const Payload& payload, CommandList& commandList, [[maybe_unused]] const GpuTaskRecordContext& context){
+    [[nodiscard]] static b8 Record(const Payload& payload, [[maybe_unused]] const GpuTaskRecordContext& context, CommandList& commandList){
         payload.timing->recordFrameReset(commandList);
         return true;
     }
@@ -98,7 +98,7 @@ b8 FrameTimingResetGraph::Submit(const GraphicsRuntime& graphics, StandaloneGrap
         return false;
 
     __hidden_frame_timing_reset::FrameTimingResetSubmissionData submissionData{ .timing = timing, };
-    const auto acceptedToken = SubmitGraphOwnedStandaloneTask(graphics, MakeNotNull(&__hidden_frame_timing_reset::DeclareFrameTimingResetGraph), &submissionData, workspaces, graphicsQueue);
+    const auto acceptedToken = SubmitGraphOwnedStandaloneTask(graphics, MakeNotNull(&__hidden_frame_timing_reset::DeclareFrameTimingResetGraph), graphicsQueue, &submissionData, workspaces);
     if(!acceptedToken)
         return false;
 

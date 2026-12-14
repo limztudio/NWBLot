@@ -658,7 +658,7 @@ Rect ResolveNestedPopupChildAnchorRect(in Rect parentBounds){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 DeclareSelectedKeyLabel(mut Builder ui, in u64 selectedKey, mut UiSelectedKeyLabelCache cache){
+b8 DeclareSelectedKeyLabel(in u64 selectedKey, mut Builder ui, mut UiSelectedKeyLabelCache cache){
     if(!cache.valid || cache.key != selectedKey){
         b8 ok = cache.text.assign(s_SelectedTextPrefix);
         AppendUnsignedU64Text(cache.text, selectedKey);
@@ -668,7 +668,7 @@ b8 DeclareSelectedKeyLabel(mut Builder ui, in u64 selectedKey, mut UiSelectedKey
     return ui.label(s_SelectedKey, cache.text.view());
 }
 
-b8 DeclareCommittedNumericLabel(mut Builder ui, in i64 integerValue, in f64 floatValue, mut UiCommittedNumericLabelCache cache){
+b8 DeclareCommittedNumericLabel(in i64 integerValue, in f64 floatValue, mut Builder ui, mut UiCommittedNumericLabelCache cache){
     const u64 floatBits = bit_cast<u64>(floatValue);
     if(!cache.valid || cache.integerValue != integerValue || cache.floatBits != floatBits){
         cache.text = StringFormat("Committed: {} / {}", integerValue, floatValue);
@@ -679,7 +679,7 @@ b8 DeclareCommittedNumericLabel(mut Builder ui, in i64 integerValue, in f64 floa
     return ui.label("committed", StringView(cache.text));
 }
 
-b8 DeclarePopupToolsStatusLabel(mut Builder ui, in u64 commandKey, in u32 anchorClicks, mut UiPopupToolsStatusLabelCache cache){
+b8 DeclarePopupToolsStatusLabel(in u64 commandKey, in u32 anchorClicks, mut Builder ui, mut UiPopupToolsStatusLabelCache cache){
     if(!cache.valid || cache.commandKey != commandKey || cache.anchorClicks != anchorClicks){
         b8 ok = cache.text.assign("Command: ");
         AppendUnsignedU64Text(cache.text, commandKey);
@@ -692,7 +692,7 @@ b8 DeclarePopupToolsStatusLabel(mut Builder ui, in u64 commandKey, in u32 anchor
     return ui.label(s_SelectedKey, cache.text.view());
 }
 
-b8 DeclareProgressPercentLabel(mut Builder ui, in f64 percent, mut UiProgressPercentLabelCache cache){
+b8 DeclareProgressPercentLabel(in f64 percent, mut Builder ui, mut UiProgressPercentLabelCache cache){
     const f64 clamped = ClampNonNegativeFiniteF64(percent, 1.0e9);
     const i64 rounded = cast<i64>(clamped + 0.5);
     if(!cache.valid || cache.roundedPercent != rounded){
@@ -705,7 +705,7 @@ b8 DeclareProgressPercentLabel(mut Builder ui, in f64 percent, mut UiProgressPer
     return ui.label("value", cache.text.view());
 }
 
-b8 DeclareGallerySectionLabel(mut Builder ui, in u32 sectionNumber, in u32 sectionCount, in StringView sectionName, mut UiGallerySectionLabelCache cache){
+b8 DeclareGallerySectionLabel(in u32 sectionNumber, in u32 sectionCount, in StringView sectionName, mut Builder ui, mut UiGallerySectionLabelCache cache){
     if(!cache.valid || cache.sectionNumber != sectionNumber || cache.sectionCount != sectionCount || cache.sectionName.view() != sectionName){
         b8 ok = cache.text.assign("UI samples ");
         AppendUnsignedU64Text(cache.text, cast<u64>(sectionNumber));
@@ -721,7 +721,7 @@ b8 DeclareGallerySectionLabel(mut Builder ui, in u32 sectionNumber, in u32 secti
     return ui.label("section", cache.text.view());
 }
 
-b8 DeclareCounterLabel(mut Builder ui, in u32 count, mut UiCounterLabelCache cache){
+b8 DeclareCounterLabel(in u32 count, mut Builder ui, mut UiCounterLabelCache cache){
     if(!cache.valid || cache.count != count){
         b8 ok = cache.text.assign("Count: ");
         AppendUnsignedU64Text(cache.text, cast<u64>(count));
@@ -745,7 +745,7 @@ AssetRef<Texture> ResolveUiGallerySkinTextureRef(in AssetManager assets, in Acti
     return AssetRef<Texture>();
 }
 
-Expected<SharedImageSource> LoadUiGallerySkinImageSource(in SharedPool pool, mut ProjectRuntimeContext context, in ActiveSceneSubsystems sceneSubsystems){
+Expected<SharedImageSource> LoadUiGallerySkinImageSource(in SharedPool pool, in ActiveSceneSubsystems sceneSubsystems, mut ProjectRuntimeContext context){
     const AssetRef<Texture> textureRef = ResolveUiGallerySkinTextureRef(context.assetManager, sceneSubsystems);
     if(!textureRef.valid())
         return MakeUnexpected(Failure());

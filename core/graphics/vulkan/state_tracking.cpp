@@ -249,13 +249,13 @@ void StateTracker::beginTrackingResolvedTransientTexture(Texture& texture, const
 }
 
 b8 StateTracker::tryTransitionSingleSubresourceTransientTexture(
-    Texture& texture,
     const MipLevel mipLevel,
     const ArraySlice arraySlice,
     const ResourceStates::Mask stateBits,
     const b8 checkRecentCache,
     const b8 uavBarrierEnabled,
     const b8 forceMemoryDependency,
+    Texture& texture,
     ResourceStates::Mask& outOldState
 ){
     const TextureSubresourceStateKey key{ &texture, mipLevel, arraySlice };
@@ -345,7 +345,7 @@ void StateTracker::seedResolvedTransientTexture(Texture& texture, const TextureS
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CommandList::resolveTrackedTextureSubresources(Texture* const texture, TextureSubresourceSet subresources, const ResourceStates::Mask stateBits, const TStringView operationName, TextureSubresourceSet& outResolvedSubresources){
+b8 CommandList::resolveTrackedTextureSubresources(TextureSubresourceSet subresources, const ResourceStates::Mask stateBits, const TStringView operationName, Texture* const texture, TextureSubresourceSet& outResolvedSubresources){
     if(!texture)
         return false;
     if(!validateCommandRecordingScope(operationName))
@@ -367,7 +367,7 @@ b8 CommandList::resolveTrackedTextureSubresources(Texture* const texture, Textur
 
 void CommandList::beginTrackingTextureState(Texture* texture, TextureSubresourceSet subresources, ResourceStates::Mask stateBits){
     TextureSubresourceSet resolvedSubresources{};
-    if(!resolveTrackedTextureSubresources(texture, subresources, stateBits, FOUNDATION_TEXT("begin tracking texture state"), resolvedSubresources))
+    if(!resolveTrackedTextureSubresources(subresources, stateBits, FOUNDATION_TEXT("begin tracking texture state"), texture, resolvedSubresources))
         return;
 
     m_stateTracker.beginTrackingTexture(*texture, resolvedSubresources, stateBits);
@@ -376,7 +376,7 @@ void CommandList::beginTrackingTextureState(Texture* texture, TextureSubresource
 
 void CommandList::seedTextureState(Texture* texture, TextureSubresourceSet subresources, ResourceStates::Mask stateBits){
     TextureSubresourceSet resolvedSubresources{};
-    if(!resolveTrackedTextureSubresources(texture, subresources, stateBits, FOUNDATION_TEXT("seed texture state"), resolvedSubresources))
+    if(!resolveTrackedTextureSubresources(subresources, stateBits, FOUNDATION_TEXT("seed texture state"), texture, resolvedSubresources))
         return;
 
     m_stateTracker.seedResolvedTransientTexture(*texture, resolvedSubresources, stateBits);

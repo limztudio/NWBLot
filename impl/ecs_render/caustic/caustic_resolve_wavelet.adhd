@@ -152,11 +152,11 @@ void NwbCausticResolveWaveletRun(
     in GpuTexture2D<f32x4> inputColorTex,
     in GpuTexture2D<f32x4> geometryTex,
     in GpuBuffer<u32> activityInput,
-    out GpuRWTexture2D<f32x4> resolveOutput,
-    mut GpuBuffer<u32> activityOutput,
     in u32x3u dispatchThreadID,
     in u32x3u groupThreadID,
-    in u32x3u groupID
+    in u32x3u groupID,
+    out GpuRWTexture2D<f32x4> resolveOutput,
+    mut GpuBuffer<u32> activityOutput
 ){
     const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
     const b8 inBounds = pixel.x < params.halfWidth && pixel.y < params.halfHeight;
@@ -166,7 +166,7 @@ void NwbCausticResolveWaveletRun(
         result = NwbCausticResolveWaveletFilter(params, inputColorTex, geometryTex, pixel, groupThreadID, groupID);
     if(inBounds)
         resolveOutput.store(pixel, f32x4(cast<f32>(result.x), cast<f32>(result.y), cast<f32>(result.z), cast<f32>(result.w)));
-    NwbCausticResolvePublishActivity(params, activityOutput, VectorHalf(result.x, result.y, result.z, 0.0h), inBounds, u32x2u(groupID.x, groupID.y), threadIndex);
+    NwbCausticResolvePublishActivity(params, VectorHalf(result.x, result.y, result.z, 0.0h), inBounds, u32x2u(groupID.x, groupID.y), threadIndex, activityOutput);
 }
 
 

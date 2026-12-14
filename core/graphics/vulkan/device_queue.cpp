@@ -269,7 +269,7 @@ Device::GraphCommandListBatchResult Device::executeGraphCommandListsBatch(
                 localWaits.push_back(Queue::SubmissionWait{ producerQueue->m_trackingSemaphore, token.value });
         }
         if(entry.submitDesc.waitHostSignalCount > 0u){
-            if(!appendHostSignalWaits(Span<const GpuHostSignalToken>(entry.submitDesc.waitHostSignals, entry.submitDesc.waitHostSignalCount), localWaits, waitOffset)){
+            if(!appendHostSignalWaits(Span<const GpuHostSignalToken>(entry.submitDesc.waitHostSignals, entry.submitDesc.waitHostSignalCount), waitOffset, localWaits)){
                 NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to execute command lists: host wait signal token is invalid or unavailable"));
                 return GraphCommandListBatchResult{ GraphCommandListBatchResult::Status::ValidationFailed };
             }
@@ -322,7 +322,7 @@ Device::GraphCommandListBatchResult Device::executeGraphCommandListsBatch(
     }
 
     const b8 callerPreValidated = !hookInvoked;
-    const Queue::BatchSubmissionResult batchResult = queue->submitBatch(Span<const Queue::BatchSubmitEntry>(queueEntries.data(), queueEntries.size()), Span<Queue::SubmissionReceipt>(queueReceipts.data(), queueReceipts.size()), callerPreValidated);
+    const Queue::BatchSubmissionResult batchResult = queue->submitBatch(Span<Queue::SubmissionReceipt>(queueReceipts.data(), queueReceipts.size()), Span<const Queue::BatchSubmitEntry>(queueEntries.data(), queueEntries.size()), callerPreValidated);
     const b8 submissionAccepted = batchResult.status == Queue::BatchSubmissionResult::Status::Accepted;
     const u64 submittedID = batchResult.lastSubmittedID;
 
@@ -460,7 +460,7 @@ Expected<QueueSubmissionReceipt> Device::executeCommandListsInternal(
         }
     }
     if(submitDesc.waitHostSignalCount > 0u){
-        if(!appendHostSignalWaits(Span<const GpuHostSignalToken>(submitDesc.waitHostSignals, submitDesc.waitHostSignalCount), localWaits, 0u)){
+        if(!appendHostSignalWaits(Span<const GpuHostSignalToken>(submitDesc.waitHostSignals, submitDesc.waitHostSignalCount), 0u, localWaits)){
             NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to execute command lists: host wait signal token is invalid or unavailable"));
             return MakeUnexpected(Failure{});
         }

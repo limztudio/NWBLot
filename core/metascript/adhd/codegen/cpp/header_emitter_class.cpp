@@ -1151,7 +1151,6 @@ b8 HeaderEmitter::TryResolveGpuPushConstantSimdStorage(
 }
 
 b8 HeaderEmitter::EmitGpuScalarFieldTransferCpp(
-    MString& out,
     const SymbolTable& symbols,
     const TypeRef& typeRef,
     const usize constOff,
@@ -1160,6 +1159,7 @@ b8 HeaderEmitter::EmitGpuScalarFieldTransferCpp(
     const MStringView indentStr,
     const b8 isPack,
     const u32 depth,
+    MString& out,
     MetaArena& arena
 ){
     if(depth > 16u)
@@ -1223,7 +1223,7 @@ b8 HeaderEmitter::EmitGpuScalarFieldTransferCpp(
         if(TryResolveGpuPushConstantSimdStorage(baseName, ownedTypeBuf, simdStorage)){
             usize fSize = 0u;
             usize fAlign = 1u;
-            if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(eff, symbols, GpuDataLayoutKind::Scalar, fSize, fAlign, depth + 1u) || fSize == 0u)
+            if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(fSize, fAlign, eff, symbols, GpuDataLayoutKind::Scalar, depth + 1u) || fSize == 0u)
                 return false;
             out.append(indentStr.data(), indentStr.size());
             if(isPack){
@@ -1288,7 +1288,7 @@ b8 HeaderEmitter::EmitGpuScalarFieldTransferCpp(
         usize elemSize = 0u;
         usize elemAlign = 1u;
         if(!TryEvaluateGpuHandleArrayExtent(eff.templateArgs[1], symbols, count)
-            || !GpuPartitionAnalyzer::ComputeGpuTypeLayout(*eff.templateArgs[0].type, symbols, GpuDataLayoutKind::Scalar, elemSize, elemAlign, depth + 1u))
+            || !GpuPartitionAnalyzer::ComputeGpuTypeLayout(elemSize, elemAlign, *eff.templateArgs[0].type, symbols, GpuDataLayoutKind::Scalar, depth + 1u))
             return false;
         const usize stride = ::AlignUp(elemSize, elemAlign);
         MString loopVar(arena);
@@ -1309,7 +1309,7 @@ b8 HeaderEmitter::EmitGpuScalarFieldTransferCpp(
         elemExpr.append(loopVar).push_back(']');
         MString nextIndent(indentStr.data(), indentStr.size(), arena);
         nextIndent.append("    ");
-        if(!EmitGpuScalarFieldTransferCpp(out, symbols, *eff.templateArgs[0].type, constOff, MStringView(nextDyn.data(), nextDyn.size()), MStringView(elemExpr.data(), elemExpr.size()), MStringView(nextIndent.data(), nextIndent.size()), isPack, depth + 1u, arena))
+        if(!EmitGpuScalarFieldTransferCpp(symbols, *eff.templateArgs[0].type, constOff, MStringView(nextDyn.data(), nextDyn.size()), MStringView(elemExpr.data(), elemExpr.size()), MStringView(nextIndent.data(), nextIndent.size()), isPack, depth + 1u, out, arena))
             return false;
         out.append(indentStr.data(), indentStr.size()).append("}\r\n");
         return true;
@@ -1328,14 +1328,14 @@ b8 HeaderEmitter::EmitGpuScalarFieldTransferCpp(
                     return false;
                 usize sfSize = 0u;
                 usize sfAlign = 1u;
-                if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(*resolvedSf, symbols, GpuDataLayoutKind::Scalar, sfSize, sfAlign, depth + 1u))
+                if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(sfSize, sfAlign, *resolvedSf, symbols, GpuDataLayoutKind::Scalar, depth + 1u))
                     return false;
                 subOff = ::AlignUp(subOff, sfAlign);
                 MString subExpr(arena);
                 subExpr.append(fieldExpr.data(), fieldExpr.size());
                 subExpr.push_back('.');
                 subExpr.append(sf->name.data(), sf->name.size());
-                if(!EmitGpuScalarFieldTransferCpp(out, symbols, *resolvedSf, constOff + subOff, dynOffExpr, MStringView(subExpr.data(), subExpr.size()), indentStr, isPack, depth + 1u, arena))
+                if(!EmitGpuScalarFieldTransferCpp(symbols, *resolvedSf, constOff + subOff, dynOffExpr, MStringView(subExpr.data(), subExpr.size()), indentStr, isPack, depth + 1u, out, arena))
                     return false;
                 subOff += sfSize;
             }
@@ -1345,7 +1345,7 @@ b8 HeaderEmitter::EmitGpuScalarFieldTransferCpp(
 
     usize fSize = 0u;
     usize fAlign = 1u;
-    if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(eff, symbols, GpuDataLayoutKind::Scalar, fSize, fAlign, depth + 1u))
+    if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(fSize, fAlign, eff, symbols, GpuDataLayoutKind::Scalar, depth + 1u))
         return false;
     if(fSize == 0u)
         return true;
@@ -1367,7 +1367,7 @@ void HeaderEmitter::emitInterfaceStateHelpersCpp(MString& out, const ClassDecl& 
     selfRef.name = decl.name;
     usize totalStateSize = 0u;
     usize totalStateAlign = 1u;
-    if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(selfRef, m_symbols, GpuDataLayoutKind::Scalar, totalStateSize, totalStateAlign))
+    if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(totalStateSize, totalStateAlign, selfRef, m_symbols, GpuDataLayoutKind::Scalar))
         return;
 
     const auto emitTopLevelFieldsTransfer = [&](const MStringView exprPrefix, const b8 isPack){
@@ -1378,14 +1378,14 @@ void HeaderEmitter::emitInterfaceStateHelpersCpp(MString& out, const ClassDecl& 
                 continue;
             usize fSize = 0u;
             usize fAlign = 1u;
-            const b8 layoutOk = GpuPartitionAnalyzer::ComputeGpuTypeLayout(*field->type, m_symbols, GpuDataLayoutKind::Scalar, fSize, fAlign, 0u);
+            const b8 layoutOk = GpuPartitionAnalyzer::ComputeGpuTypeLayout(fSize, fAlign, *field->type, m_symbols, GpuDataLayoutKind::Scalar, 0u);
             FOUNDATION_ASSERT(layoutOk);
             if(!layoutOk)
                 return;
             off = ::AlignUp(off, fAlign);
             MString fExpr(exprPrefix.data(), exprPrefix.size(), m_arena);
             fExpr.append(field->name.data(), field->name.size());
-            const b8 transferOk = EmitGpuScalarFieldTransferCpp(out, m_symbols, *field->type, off, {}, MStringView(fExpr.data(), fExpr.size()), "        ", isPack, 0u, m_arena);
+            const b8 transferOk = EmitGpuScalarFieldTransferCpp(m_symbols, *field->type, off, {}, MStringView(fExpr.data(), fExpr.size()), "        ", isPack, 0u, out, m_arena);
             FOUNDATION_ASSERT(transferOk);
             if(!transferOk)
                 return;

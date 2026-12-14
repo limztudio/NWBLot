@@ -83,7 +83,7 @@ class RendererGpuTimingScopeReservations{
 
 
 b8 ReserveGpuTimingScope(in Name scope, in u32 queryCount, mut GraphicsRuntime graphics){
-    if(graphics.gpuTiming().prepareScopeQueries(scope, graphics.getDevice(), queryCount))
+    if(graphics.gpuTiming().prepareScopeQueries(scope, queryCount, graphics.getDevice()))
         return true;
 
     warning("RendererSystem: failed to prepare GPU timing scope '{}'", scope.resolvedText());

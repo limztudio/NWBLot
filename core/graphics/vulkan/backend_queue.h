@@ -149,7 +149,7 @@ private:
 
 
 public:
-    Queue(const VulkanContext& context, Device& device, const GpuPhysicalQueueInfo& info, NativeQueueState& nativeQueue);
+    Queue(const VulkanContext& context, const GpuPhysicalQueueInfo& info, Device& device, NativeQueueState& nativeQueue);
     ~Queue()noexcept;
 
 
@@ -168,7 +168,7 @@ public:
         b8 forceNativeSubmission = false,
         u64 maxSameQueueWaitValue = 0u
     );
-    [[nodiscard]] BatchSubmissionResult submitBatch(Span<const BatchSubmitEntry> entries, Span<SubmissionReceipt> outReceipts, b8 callerPreValidated = false);
+    [[nodiscard]] BatchSubmissionResult submitBatch(Span<SubmissionReceipt> outReceipts, Span<const BatchSubmitEntry> entries, b8 callerPreValidated = false);
     [[nodiscard]] VkResult updateLastFinishedID(u64 minimumCompletedValue = 0u);
     void waitForIdle();
     [[nodiscard]] u64 lastObservedFinishedID()const noexcept{ return m_lastObservedFinishedID.load(MemoryOrder::acquire); }

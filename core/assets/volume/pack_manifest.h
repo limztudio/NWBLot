@@ -72,9 +72,9 @@ public:
 
 [[nodiscard]] b8 ReserveAssetVolumePackManifest(u64 plannedFileCount, AssetVolumePackManifest& manifest);
 [[nodiscard]] b8 AppendPayloadBytesToManifest(
+    AssetVolumePackManifest& manifest,
     const Name& virtualPath,
     Span<const u8> payloadBytes,
-    AssetVolumePackManifest& manifest,
     u64 cookKeyHash = 0u,
     Core::Assets::CookEntrySourceLocation location = {},
     NameHash assetTypeHash = {}

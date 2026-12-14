@@ -60,7 +60,7 @@ private:
 
 
 public:
-    DescriptorBufferManager(Device& device, const VulkanContext& context, VulkanAllocator& allocator)noexcept;
+    DescriptorBufferManager(const VulkanContext& context, Device& device, VulkanAllocator& allocator)noexcept;
     ~DescriptorBufferManager()noexcept{
         shutdownForDeviceTeardown();
     }

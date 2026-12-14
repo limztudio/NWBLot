@@ -198,7 +198,6 @@ void MaterialPassDrawRecorder::dispatchComputeMaterialPassDrawItem(mut MaterialP
 }
 
 void MaterialPassDrawRecorder::drawComputeMaterialPassDrawItemPrepared(
-    mut MaterialPassDrawContext context,
     in MaterialPassDrawItem drawItem,
     in MaterialPassMeshResourceSnapshot mesh,
     in MaterialPassPipelineResourceSnapshot pipelineResources,
@@ -206,6 +205,7 @@ void MaterialPassDrawRecorder::drawComputeMaterialPassDrawItemPrepared(
     in b8 usesAvboit,
     in b8 isRefractionCapture,
     in Optional<u32> clipContextHeapSlot,
+    mut MaterialPassDrawContext context,
     mut GraphicsPipelineHandle lastPipeline,
     mut BufferHandle lastBuffer,
     mut u32 lastIndexByteOffset,
@@ -266,7 +266,6 @@ void MaterialPassDrawRecorder::drawComputeMaterialPassDrawItem(mut MaterialPassD
     GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeRaster, this.m_graphics.getDevice(), context.commandList);
 
     this.drawComputeMaterialPassDrawItemPrepared(
-        context,
         drawItem,
         mesh,
         pipelineResources,
@@ -274,6 +273,7 @@ void MaterialPassDrawRecorder::drawComputeMaterialPassDrawItem(mut MaterialPassD
         MaterialPipelinePassUsesRendererAvboit(context.pass),
         context.pass == MaterialPipelinePass::AvboitRefractionCapture,
         clipContextHeapSlot,
+        context,
         lastPipeline,
         lastBuffer,
         lastIndexByteOffset,
@@ -379,7 +379,6 @@ void MaterialPassDrawRecorder::renderComputeMaterialPassDrawItemsRasterOnly(mut 
         assert(pipelineResources.emulationPipeline.valid());
         assert(mesh.emulationVertexBuffer.valid());
         this.drawComputeMaterialPassDrawItemPrepared(
-            context,
             drawItem,
             mesh,
             pipelineResources,
@@ -387,6 +386,7 @@ void MaterialPassDrawRecorder::renderComputeMaterialPassDrawItemsRasterOnly(mut 
             usesAvboit,
             isRefractionCapture,
             clipContextHeapSlot,
+            context,
             lastPipeline,
             lastBuffer,
             lastIndexByteOffset,

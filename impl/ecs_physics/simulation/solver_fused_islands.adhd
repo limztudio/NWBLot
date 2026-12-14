@@ -103,7 +103,7 @@ void SolveSingleComponentFusedCpu(
     ComputeRangeSolverIterations(world, sims, compBodyIndices, cast<usize>(bodyStart), cast<usize>(bodyEnd), velIters, projIters, contactPosIters);
     for(u32 subStep = 0u; subStep < subStepCount; ++subStep){
         for(u32 bi = bodyStart; bi < bodyEnd; ++bi)
-            IntegrateBodyVelocitiesRange(Span<Body>(world.m_bodies), sims, states, gravity, h, maxLinVel, defaultMaxAngSpeed, cast<usize>(compBodyIndices[bi]));
+            IntegrateBodyVelocitiesRange(Span<Body>(world.m_bodies), gravity, h, maxLinVel, defaultMaxAngSpeed, cast<usize>(compBodyIndices[bi]), sims, states);
 
         if(enableWarmStarting){
             for(usize i = 0u; i < conCnt; ++i)
@@ -133,7 +133,7 @@ void SolveSingleComponentFusedCpu(
             for(usize ei = extraStart; ei < extraEnd; ++ei)
                 SolveContactConstraintCachedWithKinematics(states, extraConstraints[ei], extraCaches[ei], invH, true, true, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, movingKinSlots, movingKinStates, kinStride, subStep);
             for(usize i = 0u; i < jntCnt; ++i)
-                SolveJointConstraintCachedWithExtraWithKinematics(states, localJoints[i], localJointCaches[i], h, true, jointExtraData, movingKinSlots, movingKinStates, kinStride, subStep);
+                SolveJointConstraintCachedWithExtraWithKinematics(h, true, movingKinSlots, movingKinStates, kinStride, subStep, states, localJoints[i], localJointCaches[i], jointExtraData);
         }
 
         for(u32 bi = bodyStart; bi < bodyEnd; ++bi)
@@ -147,7 +147,7 @@ void SolveSingleComponentFusedCpu(
             for(usize ei = extraStart; ei < extraEnd; ++ei)
                 SolveContactConstraintCachedWithKinematics(states, extraConstraints[ei], extraCaches[ei], invH, false, postReuseSep, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, movingKinSlots, movingKinStates, kinStride, postStage);
             for(usize i = 0u; i < jntCnt; ++i)
-                SolveJointConstraintCachedWithExtraWithKinematics(states, localJoints[i], localJointCaches[i], h, false, jointExtraData, movingKinSlots, movingKinStates, kinStride, postStage);
+                SolveJointConstraintCachedWithExtraWithKinematics(h, false, movingKinSlots, movingKinStates, kinStride, postStage, states, localJoints[i], localJointCaches[i], jointExtraData);
         }
     }
 
@@ -179,7 +179,7 @@ void SolveSingleComponentFusedCpu(
     }
 
     if(world.m_def.enableShockPropagation){
-        ApplyShockPropagationLinearPass(gravity, invH, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, subStepCount, movingKinSlots, movingKinStates, kinStride, states, localConstraints, localCaches, extraConstraints, extraCaches, cast<u32>(conCnt), extraStart, extraEnd, bucketScratch.shockDynLevels, bucketScratch.shockCandidates, bucketScratch.shockCandidatePairs, bucketScratch.shockGroundedRefs, bucketScratch.shockConstraints, bucketScratch.shockCaches);
+        ApplyShockPropagationLinearPass(gravity, invH, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, subStepCount, movingKinSlots, movingKinStates, kinStride, localCaches, extraCaches, cast<u32>(conCnt), extraStart, extraEnd, states, localConstraints, extraConstraints, bucketScratch.shockDynLevels, bucketScratch.shockCandidates, bucketScratch.shockCandidatePairs, bucketScratch.shockGroundedRefs, bucketScratch.shockConstraints, bucketScratch.shockCaches);
     }
 
     const u32 hitEvtBit = cast<u32>(ContactFlags::EnableHitEvents);
@@ -233,7 +233,7 @@ void SolveSingleComponentFusedCpu(
     for(usize i = 0u; i < jntCnt; ++i){
         mut JointConstraint jc = localJoints[i];
         mut Joint joint = world.m_joints[jc.jointId];
-        StoreJointConstraintImpulsesWithExtraCached(jc, invH, world.m_jointExtraData, localJointCaches[i], joint);
+        StoreJointConstraintImpulsesWithExtraCached(invH, world.m_jointExtraData, localJointCaches[i], jc, joint);
         if(checkBreakJoints)
             CheckAndEmitJointBreakEvent(world.makeJointId(jc.jointId), world.makeBodyId(joint.edges[0u].bodyId), world.makeBodyId(joint.edges[1u].bodyId), jc, invH, joint, bucketScratch.breakEvents, bucketScratch.brokenJointIds);
     }
@@ -717,7 +717,7 @@ b8 TrySolveIslandsFusedCpu(
             const usize freeEnd = (freeCount * (bucketIdx + 1u)) / bucketCount;
             for(usize fi = freeStart; fi < freeEnd; ++fi){
                 const usize bIdx = cast<usize>(freeSpan[fi]);
-                IntegrateFreeBodySubSteps(world, bodiesSpan, simsSpan, statesSpan, gravity, subStepCount, dt, h, defaultMaxAngSpeed, maxLinVel, bIdx);
+                IntegrateFreeBodySubSteps(bodiesSpan, gravity, subStepCount, dt, h, defaultMaxAngSpeed, maxLinVel, bIdx, world, simsSpan, statesSpan);
             }
         }
         usedBuckets = bucketCount;
@@ -727,13 +727,13 @@ b8 TrySolveIslandsFusedCpu(
             const usize grain = ComputePhysicsGrain(freeCount, cast<usize>(64u));
             parallel_for(usize fi = 0u; fi < freeCount; fi += grain){
                 const usize bIdx = cast<usize>(freeSpan[fi]);
-                IntegrateFreeBodySubSteps(world, bodiesSpan, simsSpan, statesSpan, gravity, subStepCount, dt, h, defaultMaxAngSpeed, maxLinVel, bIdx);
+                IntegrateFreeBodySubSteps(bodiesSpan, gravity, subStepCount, dt, h, defaultMaxAngSpeed, maxLinVel, bIdx, world, simsSpan, statesSpan);
             }
         }
         else{
             for(usize fi = 0u; fi < freeCount; ++fi){
                 const usize bIdx = cast<usize>(freeBodyIndices[fi]);
-                IntegrateFreeBodySubSteps(world, bodiesSpan, sims, states, gravity, subStepCount, dt, h, defaultMaxAngSpeed, maxLinVel, bIdx);
+                IntegrateFreeBodySubSteps(bodiesSpan, gravity, subStepCount, dt, h, defaultMaxAngSpeed, maxLinVel, bIdx, world, sims, states);
             }
         }
         if(compCount > 0u){

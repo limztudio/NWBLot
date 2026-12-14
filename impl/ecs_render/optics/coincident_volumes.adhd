@@ -28,7 +28,7 @@ class RendererOpticalVolumeSelection : NoCopy{
 
         this.m_candidates.clear();
         for(in auto row : world.view<RendererComponent>())
-            TryAppendCoincidentOpticalVolumeCandidate(world, meshSystem.value(), materials, Get<0>(row), Get<1>(row), this.m_candidates);
+            TryAppendCoincidentOpticalVolumeCandidate(meshSystem.value(), Get<0>(row), Get<1>(row), world, materials, this.m_candidates);
         if(this.m_candidates.size() < s_MinCoincidentCandidateCount){
             this.reset();
             return;
@@ -55,11 +55,11 @@ class RendererOpticalVolumeSelection : NoCopy{
 
 
 void TryAppendCoincidentOpticalVolumeCandidate(
-    mut World world,
     in MeshSystem meshSystem,
-    mut IPreparedMaterialLookup materials,
     in EntityID entity,
     in RendererComponent renderer,
+    mut World world,
+    mut IPreparedMaterialLookup materials,
     mut Vector<CoincidentOpticalVolumeCandidate> candidates
 ){
     if(!RendererComponentOpticalVolumeMergingEnabled(renderer))

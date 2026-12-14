@@ -363,7 +363,7 @@ class ReflectionSpatialOwnerProbe{
         this.m_radii[3u] = 1u;
     }
 
-    public b8 configure(in StringView selection, mut ReflectionSettings settings, in ReflectionDebugOptions debugOptions){
+    public b8 configure(in StringView selection, in ReflectionDebugOptions debugOptions, mut ReflectionSettings settings){
         if(selection == "fresh1")
             this.m_radii[0u] = 1u;
         else if(selection == "fresh2")
@@ -777,7 +777,7 @@ class ReflectionSmokeProjectImpl : IProjectEntryCallbacks, ISmokeCapturePredicat
             }
             const StringView selectionView = StringView(spatialOwnerSelection.value());
             if(
-                !this.m_spatialOwnerProbe.configure(selectionView, this.m_configuration.settingsData, this.m_configuration.debugOptionsData)
+                !this.m_spatialOwnerProbe.configure(selectionView, this.m_configuration.debugOptionsData, this.m_configuration.settingsData)
                 || !SmokeRendererSystemRef(SmokeWorldRef(this.m_world)).setReflectionSettings(this.m_configuration.settingsData)
             )
                 return false;

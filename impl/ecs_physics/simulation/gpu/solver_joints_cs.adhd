@@ -21,10 +21,10 @@ class SolverJointsPipeline{
         in f32 restitutionThreshold,
         in u32 maxEvents,
         in GpuBuffer<GpuPhysicsBodySim> bodySims,
+        in GpuBuffer<GpuPhysicsJointRefreshMeta> refreshMeta,
         mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
         mut GpuBuffer<GpuPhysicsJointConstraint> joints,
         mut GpuBuffer<GpuPhysicsJointImpulseOut> jointOuts,
-        in GpuBuffer<GpuPhysicsJointRefreshMeta> refreshMeta,
         mut GpuRWRawBuffer jointAux,
         mut GpuBuffer<GpuPhysicsEvent> events,
         mut GpuRWRawBuffer prepCounters
@@ -48,20 +48,20 @@ class SolverJointsPipeline{
         for(u32 k = startIdx; k < endIdx; ++k){
             const u32 idx = itemOffset + k;
             if(mode == s_GpuSolverModeRefreshResident){
-                NwbPhysicsRefreshResidentJoint(idx, bodySims, bodyStates, joints, refreshMeta, jointAux);
+                NwbPhysicsRefreshResidentJoint(idx, bodySims, bodyStates, refreshMeta, joints, jointAux);
             }
             else if(mode == s_GpuSolverModeExportImpulses){
                 jointOuts[idx] = NwbPhysicsBuildJointImpulseOut(idx, joints);
                 if((flags & s_GpuSolverFlagCheckJointBreak) != 0u)
-                    NwbPhysicsCheckResidentJointBreak(idx, joints, jointOuts, refreshMeta, prepCounters, events, maxEvents, invDeltaTime);
+                    NwbPhysicsCheckResidentJointBreak(idx, refreshMeta, maxEvents, invDeltaTime, joints, jointOuts, prepCounters, events);
             }
             else if(mode == s_GpuSolverModeWarmStart)
-                NwbPhysicsWarmStartSingleJoint(idx, bodySims, bodyStates, joints, jointAux, flags);
+                NwbPhysicsWarmStartSingleJoint(idx, bodySims, flags, bodyStates, joints, jointAux);
             else if(mode == s_GpuSolverModeProject){
-                NwbPhysicsProjectSingleJoint(idx, bodySims, bodyStates, joints, jointAux);
+                NwbPhysicsProjectSingleJoint(idx, bodySims, joints, bodyStates, jointAux);
             }
             else
-                NwbPhysicsSolveSingleJoint(idx, mode == s_GpuSolverModeSolveBias, bodySims, bodyStates, joints, jointAux, restitutionThreshold, deltaTime);
+                NwbPhysicsSolveSingleJoint(idx, mode == s_GpuSolverModeSolveBias, bodySims, restitutionThreshold, deltaTime, bodyStates, joints, jointAux);
         }
     }
 }

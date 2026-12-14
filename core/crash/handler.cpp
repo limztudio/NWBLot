@@ -100,7 +100,7 @@ int RunCrashHandlerProcess([[maybe_unused]] const isize argc, [[maybe_unused]] t
 
     for(;;){
         CrashDetail::CrashRequest request;
-        if(!ReadAllWin32Handle(requestReadHandle, &request, sizeof(request)))
+        if(!ReadAllWin32Handle(requestReadHandle, sizeof(request), &request))
             break;
         if(!CrashDetail::CrashProtocol::IsCurrentCrashRequest(request))
             break;
@@ -135,7 +135,7 @@ int RunCrashHandlerProcess([[maybe_unused]] const isize argc, [[maybe_unused]] t
 
     for(;;){
         CrashDetail::CrashRequest request;
-        if(!ReadAllFileDescriptor(requestReadFd, &request, sizeof(request)))
+        if(!ReadAllFileDescriptor(requestReadFd, sizeof(request), &request))
             break;
         if(!CrashDetail::CrashProtocol::IsCurrentCrashRequest(request))
             break;

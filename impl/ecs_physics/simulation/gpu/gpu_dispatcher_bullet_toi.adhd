@@ -150,7 +150,7 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
         ;
         const u32 prevMaxRadCap = this.m_resBodyMaxRadiusSlot.capacity;
         const b8 prevMaxRadUav = this.m_resBodyMaxRadiusSlot.hasValidUav();
-        if(!this.ensureTypedBuffer<f32x4>(graphics, device, heap, Name("physics/gpu/res_body_max_radius"), resCount, false, this.m_resBodyMaxRadiusSlot))
+        if(!this.ensureTypedBuffer<f32x4>(Name("physics/gpu/res_body_max_radius"), resCount, false, graphics, device, heap, this.m_resBodyMaxRadiusSlot))
             return false;
         if(!prevMaxRadUav || this.m_resBodyMaxRadiusSlot.capacity != prevMaxRadCap)
             needUploadMaxRad = true;
@@ -171,26 +171,26 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
             }
         }
 
-        if(!this.ensureTypedBuffer<GpuPhysicsToiBodySweep>(graphics, device, heap, Name("physics/gpu/toi_body_sims"), this.m_resTotalBodyCount, false, this.m_toiBodySimSlot))
+        if(!this.ensureTypedBuffer<GpuPhysicsToiBodySweep>(Name("physics/gpu/toi_body_sims"), this.m_resTotalBodyCount, false, graphics, device, heap, this.m_toiBodySimSlot))
             return false;
-        if(!this.ensureTypedBuffer<GpuPhysicsBroadphasePair>(graphics, device, heap, Name("physics/gpu/toi_pairs"), maxToiPairs, false, this.m_toiPairSlot))
+        if(!this.ensureTypedBuffer<GpuPhysicsBroadphasePair>(Name("physics/gpu/toi_pairs"), maxToiPairs, false, graphics, device, heap, this.m_toiPairSlot))
             return false;
-        if(!this.ensureTypedBuffer<GpuPhysicsNarrowphaseManifold>(graphics, device, heap, Name("physics/gpu/toi_manifolds"), maxToiPairs, false, this.m_toiManifoldSlot))
+        if(!this.ensureTypedBuffer<GpuPhysicsNarrowphaseManifold>(Name("physics/gpu/toi_manifolds"), maxToiPairs, false, graphics, device, heap, this.m_toiManifoldSlot))
             return false;
-        if(!this.ensureTypedBuffer<GpuPhysicsBulletToiMeta>(graphics, device, heap, Name("physics/gpu/res_bullet_meta"), cast<u32>(bulletCount), false, this.m_resBulletMetaSlot))
+        if(!this.ensureTypedBuffer<GpuPhysicsBulletToiMeta>(Name("physics/gpu/res_bullet_meta"), cast<u32>(bulletCount), false, graphics, device, heap, this.m_resBulletMetaSlot))
             return false;
-        if(!this.ensureTypedBuffer<GpuPhysicsBulletToiInput>(graphics, device, heap, Name("physics/gpu/res_bullet_input"), cast<u32>(bulletCount), false, this.m_resBulletInputSlot))
+        if(!this.ensureTypedBuffer<GpuPhysicsBulletToiInput>(Name("physics/gpu/res_bullet_input"), cast<u32>(bulletCount), false, graphics, device, heap, this.m_resBulletInputSlot))
             return false;
-        if(!this.ensureTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/res_bullet_shape_idx"), maxBulletShapeCount, false, this.m_resBulletShapeIdxSlot))
+        if(!this.ensureTypedBuffer<u32>(Name("physics/gpu/res_bullet_shape_idx"), maxBulletShapeCount, false, graphics, device, heap, this.m_resBulletShapeIdxSlot))
             return false;
-        if(!this.ensureAtomicBuffer<GpuPhysicsToiCounters>(graphics, device, heap, Name("physics/gpu/toi_counter"), 1u, this.m_toiCounterSlot))
+        if(!this.ensureAtomicBuffer<GpuPhysicsToiCounters>(Name("physics/gpu/toi_counter"), 1u, graphics, device, heap, this.m_toiCounterSlot))
             return false;
-        if(!this.ensureTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/toi_indirect"), s_GpuToiIndirectUintCount, true, this.m_toiIndirectSlot))
+        if(!this.ensureTypedBuffer<u32>(Name("physics/gpu/toi_indirect"), s_GpuToiIndirectUintCount, true, graphics, device, heap, this.m_toiIndirectSlot))
             return false;
-        if(!this.ensureTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/res_toi_body_claim"), resCount, false, this.m_resToiBodyClaimSlot))
+        if(!this.ensureTypedBuffer<u32>(Name("physics/gpu/res_toi_body_claim"), resCount, false, graphics, device, heap, this.m_resToiBodyClaimSlot))
             return false;
         if(wantSyncBodyOut){
-            if(!this.ensureReadbackHandle<GpuPhysicsBodyOut>(device, Name("physics/gpu/body_outputs_rb"), resCount, this.m_bodyOutReadback))
+            if(!this.ensureReadbackHandle<GpuPhysicsBodyOut>(Name("physics/gpu/body_outputs_rb"), resCount, device, this.m_bodyOutReadback))
                 return false;
         }
 
@@ -426,7 +426,7 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
     b8 needUploadShapeMats = false;
     if(!this.m_resCollisionSetupValid || !this.m_shapeMatSlot.hasValidUav() || cast<usize>(this.m_shapeMatSlot.capacity) < world.m_shapes.size()){
         const usize shapeVecSize = Max(world.m_shapes.size(), cast<usize>(1u));
-        if(!this.ensureTypedBuffer<GpuPhysicsShapeMaterial>(graphics, device, heap, Name("physics/gpu/shape_mats"), cast<u32>(shapeVecSize), false, this.m_shapeMatSlot))
+        if(!this.ensureTypedBuffer<GpuPhysicsShapeMaterial>(Name("physics/gpu/shape_mats"), cast<u32>(shapeVecSize), false, graphics, device, heap, this.m_shapeMatSlot))
             return false;
         FillResidentShapeMaterialsScratch(world, this.m_residentBodyIdToSlotScratch, this.m_resShapeMatsScratch);
         needUploadShapeMats = true;
@@ -444,7 +444,7 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
         const Expected<QueueSubmissionToken> fbReadToken = graphics.standaloneGraph().submitStandaloneTaskGraph(
             lambda[mut this, mut device, in resCount, in readDirtyBody, in hasPrevPoseGpu, in readBatchPrefix](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
                 Vector<GpuExternalCompletionId> extWaits;
-                if(!this.importPhysicsExternalWaits(device, graph, readBatchPrefix, Span<QueueSubmissionToken>(), extWaits))
+                if(!this.importPhysicsExternalWaits(readBatchPrefix, Span<QueueSubmissionToken>(), device, graph, extWaits))
                     return MakeUnexpected(Failure());
 
                 GpuTaskSchedulingHint sched;
@@ -455,7 +455,7 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
 
                 if(readDirtyBody){
                     GpuGraphResourceId boRes;
-                    if(!this.importPhysicsBufferForGraph(graph, this.m_bodyOutSlot.buffer(), "Physics body outputs", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), boRes))
+                    if(!this.importPhysicsBufferForGraph(this.m_bodyOutSlot.buffer(), "Physics body outputs", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), graph, boRes))
                         return MakeUnexpected(Failure());
                     const Expected<Name> boTaskNameRes = DeriveName(readBatchPrefix, ".body_out");
                     if(!boTaskNameRes.has_value())
@@ -477,15 +477,15 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
                         this.m_bodyOutReadback.cancel();
                     });
                     const Expected<GpuTaskId> boTaskRes = this.m_bodyOutReadback.scheduleGraphReadback(
-                        graph,
                         boDesc,
-                        device,
                         boRes,
                         resCount,
                         0u,
                         ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
                         Name("physics/gpu/body_outputs_rb"),
-                        boHooks
+                        boHooks,
+                        graph,
+                        device
                     );
                     if(!boTaskRes.has_value())
                         return MakeUnexpected(Failure());
@@ -494,7 +494,7 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
 
                 if(hasPrevPoseGpu){
                     GpuGraphResourceId prevRes;
-                    if(!this.importPhysicsBufferForGraph(graph, this.m_resPrevPoseSlot.buffer(), "Physics prev poses", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), prevRes)){
+                    if(!this.importPhysicsBufferForGraph(this.m_resPrevPoseSlot.buffer(), "Physics prev poses", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), graph, prevRes)){
                         if(readDirtyBody)
                             this.m_bodyOutReadback.cancel();
                         return MakeUnexpected(Failure());
@@ -524,15 +524,15 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
                         this.m_resPrevPoseReadback.cancel();
                     });
                     const Expected<GpuTaskId> prevTaskRes = this.m_resPrevPoseReadback.scheduleGraphReadback(
-                        graph,
                         prevDesc,
-                        device,
                         prevRes,
                         resCount * 2u,
                         0u,
                         ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
                         Name("physics/gpu/res_prev_pose_rb"),
-                        prevHooks
+                        prevHooks,
+                        graph,
+                        device
                     );
                     if(!prevTaskRes.has_value()){
                         if(readDirtyBody)
@@ -790,14 +790,14 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
     const u32 toiPairCount = cast<u32>(toiPairs.size());
 
     PhysicsBulletToiBufferGroup toiBufs;
-    if(!this.ensureToiDispatchBuffersAndBuildGroup(graphics, device, heap, toiBodyCount, toiShapeCount, toiPairCount, bulletMetaCount, toiBufs))
+    if(!this.ensureToiDispatchBuffersAndBuildGroup(toiBodyCount, toiShapeCount, toiPairCount, bulletMetaCount, graphics, device, heap, toiBufs))
         return false;
-    if(!this.ensureAtomicBuffer<GpuPhysicsToiCounters>(graphics, device, heap, Name("physics/gpu/toi_counter"), 1u, this.m_toiCounterSlot))
+    if(!this.ensureAtomicBuffer<GpuPhysicsToiCounters>(Name("physics/gpu/toi_counter"), 1u, graphics, device, heap, this.m_toiCounterSlot))
         return false;
-    if(!this.ensureTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/res_toi_body_claim"), resCount, false, this.m_resToiBodyClaimSlot))
+    if(!this.ensureTypedBuffer<u32>(Name("physics/gpu/res_toi_body_claim"), resCount, false, graphics, device, heap, this.m_resToiBodyClaimSlot))
         return false;
     if(wantSyncBodyOut){
-        if(!this.ensureReadbackHandle<GpuPhysicsBodyOut>(device, Name("physics/gpu/body_outputs_rb"), resCount, this.m_bodyOutReadback))
+        if(!this.ensureReadbackHandle<GpuPhysicsBodyOut>(Name("physics/gpu/body_outputs_rb"), resCount, device, this.m_bodyOutReadback))
             return false;
     }
 
@@ -904,73 +904,73 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
             mut openedAsyncBodyOutSlot
         ](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
             Vector<GpuExternalCompletionId> extWaits;
-            if(!this.importPhysicsExternalWaits(device, graph, batchPrefix, Span<QueueSubmissionToken>(), extWaits))
+            if(!this.importPhysicsExternalWaits(batchPrefix, Span<QueueSubmissionToken>(), device, graph, extWaits))
                 return MakeUnexpected(Failure());
 
             GpuTaskId chainDep;
             b8 appliedExt = false;
             const Span<GpuExternalCompletionId> extWaitSpan(extWaits);
 
-            if(!this.appendStandaloneGraphClear(graph, this.m_toiCounterSlot.buffer(), 0u, batchPrefix, 0u, "Physics clear TOI counter", extWaitSpan, appliedExt, chainDep))
+            if(!this.appendStandaloneGraphClear(this.m_toiCounterSlot.buffer(), 0u, batchPrefix, 0u, "Physics clear TOI counter", extWaitSpan, graph, appliedExt, chainDep))
                 return MakeUnexpected(Failure());
 
             u64 upIdx = 0u;
-            if(!this.appendStandaloneGraphUpload<GpuPhysicsBulletToiMeta>(graph, this.m_resBulletMetaSlot.buffer(), Span<GpuPhysicsBulletToiMeta>(this.m_resBulletMetaScratch), 0u, ResourceStates::UnorderedAccess, batchPrefix, upIdx++, "Physics upload bullet meta", extWaitSpan, appliedExt, chainDep))
+            if(!this.appendStandaloneGraphUpload<GpuPhysicsBulletToiMeta>(this.m_resBulletMetaSlot.buffer(), Span<GpuPhysicsBulletToiMeta>(this.m_resBulletMetaScratch), 0u, ResourceStates::UnorderedAccess, batchPrefix, upIdx++, "Physics upload bullet meta", extWaitSpan, graph, appliedExt, chainDep))
                 return MakeUnexpected(Failure());
             if(needUploadShapeMats){
-                if(!this.appendStandaloneGraphUpload<GpuPhysicsShapeMaterial>(graph, this.m_shapeMatSlot.buffer(), Span<GpuPhysicsShapeMaterial>(this.m_resShapeMatsScratch), 0u, ResourceStates::UnorderedAccess, batchPrefix, upIdx++, "Physics upload shape materials", extWaitSpan, appliedExt, chainDep))
+                if(!this.appendStandaloneGraphUpload<GpuPhysicsShapeMaterial>(this.m_shapeMatSlot.buffer(), Span<GpuPhysicsShapeMaterial>(this.m_resShapeMatsScratch), 0u, ResourceStates::UnorderedAccess, batchPrefix, upIdx++, "Physics upload shape materials", extWaitSpan, graph, appliedExt, chainDep))
                     return MakeUnexpected(Failure());
             }
             if(uploadHulls){
                 const Span<u8> geomSpan(this.m_cachedGeomArenaBytes.data() + cast<usize>(hullUpOff), this.m_cachedGeomArenaBytes.size() - cast<usize>(hullUpOff));
-                if(!this.appendStandaloneGraphUploadBytes(graph, this.m_geomArenaSlot.buffer(), geomSpan, cast<u64>(hullUpOff), ResourceStates::Common, batchPrefix, upIdx++, "Physics upload geom arena", extWaitSpan, appliedExt, chainDep))
+                if(!this.appendStandaloneGraphUploadBytes(this.m_geomArenaSlot.buffer(), geomSpan, cast<u64>(hullUpOff), ResourceStates::Common, batchPrefix, upIdx++, "Physics upload geom arena", extWaitSpan, graph, appliedExt, chainDep))
                     return MakeUnexpected(Failure());
             }
             if(uploadNodes){
                 const Span<GpuPhysicsMeshBvhNode> nodeSpan(this.m_cachedMeshNodes.data() + cast<usize>(nodeUpOff), this.m_cachedMeshNodes.size() - cast<usize>(nodeUpOff));
-                if(!this.appendStandaloneGraphUpload<GpuPhysicsMeshBvhNode>(graph, this.m_meshNodeSlot.buffer(), nodeSpan, cast<u64>(nodeUpOff) * cast<u64>(size_of<GpuPhysicsMeshBvhNode>()), ResourceStates::UnorderedAccess, batchPrefix, upIdx++, "Physics upload mesh nodes", extWaitSpan, appliedExt, chainDep))
+                if(!this.appendStandaloneGraphUpload<GpuPhysicsMeshBvhNode>(this.m_meshNodeSlot.buffer(), nodeSpan, cast<u64>(nodeUpOff) * cast<u64>(size_of<GpuPhysicsMeshBvhNode>()), ResourceStates::UnorderedAccess, batchPrefix, upIdx++, "Physics upload mesh nodes", extWaitSpan, graph, appliedExt, chainDep))
                     return MakeUnexpected(Failure());
             }
             if(uploadTris){
                 const Span<GpuPhysicsMeshTriangle> triSpan(this.m_cachedMeshTris.data() + cast<usize>(triUpOff), this.m_cachedMeshTris.size() - cast<usize>(triUpOff));
-                if(!this.appendStandaloneGraphUpload<GpuPhysicsMeshTriangle>(graph, this.m_meshTriSlot.buffer(), triSpan, cast<u64>(triUpOff) * cast<u64>(size_of<GpuPhysicsMeshTriangle>()), ResourceStates::UnorderedAccess, batchPrefix, upIdx++, "Physics upload mesh tris", extWaitSpan, appliedExt, chainDep))
+                if(!this.appendStandaloneGraphUpload<GpuPhysicsMeshTriangle>(this.m_meshTriSlot.buffer(), triSpan, cast<u64>(triUpOff) * cast<u64>(size_of<GpuPhysicsMeshTriangle>()), ResourceStates::UnorderedAccess, batchPrefix, upIdx++, "Physics upload mesh tris", extWaitSpan, graph, appliedExt, chainDep))
                     return MakeUnexpected(Failure());
             }
-            if(!this.appendStandaloneGraphUpload<GpuPhysicsToiBodySweep>(graph, toiParams.buffers.bodySweepBuffer, sweepsSpan, 0u, ResourceStates::UnorderedAccess, batchPrefix, upIdx++, "Physics upload TOI sweeps", extWaitSpan, appliedExt, chainDep))
+            if(!this.appendStandaloneGraphUpload<GpuPhysicsToiBodySweep>(toiParams.buffers.bodySweepBuffer, sweepsSpan, 0u, ResourceStates::UnorderedAccess, batchPrefix, upIdx++, "Physics upload TOI sweeps", extWaitSpan, graph, appliedExt, chainDep))
                 return MakeUnexpected(Failure());
-            if(!this.appendStandaloneGraphUpload<GpuPhysicsShapeProxy>(graph, toiParams.buffers.shapeBuffer, toiShapesSpan, 0u, ResourceStates::UnorderedAccess, batchPrefix, upIdx++, "Physics upload TOI shapes", extWaitSpan, appliedExt, chainDep))
+            if(!this.appendStandaloneGraphUpload<GpuPhysicsShapeProxy>(toiParams.buffers.shapeBuffer, toiShapesSpan, 0u, ResourceStates::UnorderedAccess, batchPrefix, upIdx++, "Physics upload TOI shapes", extWaitSpan, graph, appliedExt, chainDep))
                 return MakeUnexpected(Failure());
-            if(!this.appendStandaloneGraphUpload<GpuPhysicsBroadphasePair>(graph, toiParams.buffers.pairBuffer, toiPairsSpan, 0u, ResourceStates::UnorderedAccess, batchPrefix, upIdx++, "Physics upload TOI pairs", extWaitSpan, appliedExt, chainDep))
+            if(!this.appendStandaloneGraphUpload<GpuPhysicsBroadphasePair>(toiParams.buffers.pairBuffer, toiPairsSpan, 0u, ResourceStates::UnorderedAccess, batchPrefix, upIdx++, "Physics upload TOI pairs", extWaitSpan, graph, appliedExt, chainDep))
                 return MakeUnexpected(Failure());
 
             GpuGraphResourceUseCollector<24u> collector(true);
             b8 usesOk =
-                this.addPhysicsBufferUse(graph, toiParams.buffers.bodySweepBuffer, "Physics TOI sweeps", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read, collector)
-                && this.addPhysicsBufferUse(graph, toiParams.buffers.shapeBuffer, "Physics TOI shapes", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read, collector)
-                && this.addPhysicsBufferUse(graph, toiParams.buffers.pairBuffer, "Physics TOI pairs", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read, collector)
-                && this.addPhysicsBufferUse(graph, this.m_toiManifoldSlot.buffer(), "Physics TOI manifolds", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite, collector)
-                && this.addPhysicsBufferUse(graph, this.m_resBulletMetaSlot.buffer(), "Physics bullet meta", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read, collector)
-                && this.addPhysicsBufferUse(graph, this.m_shapeMatSlot.buffer(), "Physics shape mats", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read, collector)
-                && this.addPhysicsBufferUse(graph, this.m_solverBodySimSlot.buffer(), "Physics solver sims", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read, collector)
-                && this.addPhysicsBufferUse(graph, this.m_bodyStateSlot.buffer(), "Physics body states", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite, collector)
-                && this.addPhysicsBufferUse(graph, this.m_bodyOutSlot.buffer(), "Physics body outs", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite, collector)
-                && this.addPhysicsBufferUse(graph, this.m_resToiBodyClaimSlot.buffer(), "Physics TOI claims", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite, collector)
-                && this.addPhysicsBufferUse(graph, this.m_toiCounterSlot.buffer(), "Physics TOI counters", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite, collector);
+                this.addPhysicsBufferUse(toiParams.buffers.bodySweepBuffer, "Physics TOI sweeps", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read, graph, collector)
+                && this.addPhysicsBufferUse(toiParams.buffers.shapeBuffer, "Physics TOI shapes", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read, graph, collector)
+                && this.addPhysicsBufferUse(toiParams.buffers.pairBuffer, "Physics TOI pairs", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read, graph, collector)
+                && this.addPhysicsBufferUse(this.m_toiManifoldSlot.buffer(), "Physics TOI manifolds", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite, graph, collector)
+                && this.addPhysicsBufferUse(this.m_resBulletMetaSlot.buffer(), "Physics bullet meta", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read, graph, collector)
+                && this.addPhysicsBufferUse(this.m_shapeMatSlot.buffer(), "Physics shape mats", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read, graph, collector)
+                && this.addPhysicsBufferUse(this.m_solverBodySimSlot.buffer(), "Physics solver sims", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read, graph, collector)
+                && this.addPhysicsBufferUse(this.m_bodyStateSlot.buffer(), "Physics body states", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite, graph, collector)
+                && this.addPhysicsBufferUse(this.m_bodyOutSlot.buffer(), "Physics body outs", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite, graph, collector)
+                && this.addPhysicsBufferUse(this.m_resToiBodyClaimSlot.buffer(), "Physics TOI claims", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite, graph, collector)
+                && this.addPhysicsBufferUse(this.m_toiCounterSlot.buffer(), "Physics TOI counters", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite, graph, collector);
             if(usesOk && this.m_geomArenaSlot.hasValidView())
-                usesOk = this.addPhysicsBufferUse(graph, this.m_geomArenaSlot.buffer(), "Physics geom arena", ResourceStates::Common, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read, collector);
+                usesOk = this.addPhysicsBufferUse(this.m_geomArenaSlot.buffer(), "Physics geom arena", ResourceStates::Common, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read, graph, collector);
             if(usesOk && this.m_meshNodeSlot.hasValidUav())
-                usesOk = this.addPhysicsBufferUse(graph, this.m_meshNodeSlot.buffer(), "Physics mesh nodes", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read, collector);
+                usesOk = this.addPhysicsBufferUse(this.m_meshNodeSlot.buffer(), "Physics mesh nodes", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read, graph, collector);
             if(usesOk && this.m_meshTriSlot.hasValidUav())
-                usesOk = this.addPhysicsBufferUse(graph, this.m_meshTriSlot.buffer(), "Physics mesh tris", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read, collector);
+                usesOk = this.addPhysicsBufferUse(this.m_meshTriSlot.buffer(), "Physics mesh tris", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Read, graph, collector);
             if(usesOk && fbPrepCounters.valid()){
                 usesOk =
-                    this.addPhysicsBufferUse(graph, this.m_resPrepCountersSlot.buffer(), "Physics prep counters", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite, collector)
-                    && this.addPhysicsBufferUse(graph, this.m_resEventRingSlot.buffer(), "Physics event ring", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite, collector);
+                    this.addPhysicsBufferUse(this.m_resPrepCountersSlot.buffer(), "Physics prep counters", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite, graph, collector)
+                    && this.addPhysicsBufferUse(this.m_resEventRingSlot.buffer(), "Physics event ring", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite, graph, collector);
             }
             if(usesOk && hasPrevPoseGpu)
-                usesOk = this.addPhysicsBufferUse(graph, this.m_resPrevPoseSlot.buffer(), "Physics prev poses", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite, collector);
+                usesOk = this.addPhysicsBufferUse(this.m_resPrevPoseSlot.buffer(), "Physics prev poses", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite, graph, collector);
             if(usesOk && syncFbPosesValid)
-                usesOk = this.addPhysicsBufferUse(graph, this.m_bodyPoseSlot.buffer(), "Physics body poses", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite, collector);
+                usesOk = this.addPhysicsBufferUse(this.m_bodyPoseSlot.buffer(), "Physics body poses", ResourceStates::UnorderedAccess, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite, graph, collector);
             if(!usesOk)
                 return MakeUnexpected(Failure());
 
@@ -1006,7 +1006,7 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
             const GpuRWRawBuffer toiCountersRwH = this.m_toiCounterSlot.rawHandle();
             const GpuBuffer<GpuPhysicsBodyPose> bodyPosesH = this.m_bodyPoseSlot.handle();
 
-            GpuGraphComputePass computePass(graph, compDesc, graphics, this.m_pipelineCache.deref());
+            GpuGraphComputePass computePass(compDesc, graph, graphics, this.m_pipelineCache.deref());
             computePass.setRequiresPrimaryGraphicsQueue(false);
             const Expected<GpuTaskId> compTaskRes = computePass.submitBatch(
                 lambda[
@@ -1066,10 +1066,10 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
                             resCount,
                             bodySimsH,
                             bodyOutsH,
-                            bodyPosesH,
                             0u,
                             awakeBodyOff,
-                            dt
+                            dt,
+                            bodyPosesH
                         );
                     }
                     return !ctx.hasCommandRecordingFailed();
@@ -1082,8 +1082,8 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
                 GpuGraphResourceId counterRes;
                 GpuGraphResourceId eventRes;
                 if(
-                    !this.importPhysicsBufferForGraph(graph, this.m_resPrepCountersSlot.buffer(), "Physics prep counters", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), counterRes)
-                    || !this.importPhysicsBufferForGraph(graph, this.m_resEventRingSlot.buffer(), "Physics event ring", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), eventRes)
+                    !this.importPhysicsBufferForGraph(this.m_resPrepCountersSlot.buffer(), "Physics prep counters", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), graph, counterRes)
+                    || !this.importPhysicsBufferForGraph(this.m_resEventRingSlot.buffer(), "Physics event ring", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), graph, eventRes)
                 )
                     return MakeUnexpected(Failure());
                 const Optional<u32> slotOpt = this.m_resEventReadbackRing.acquireWritableSlot(device);
@@ -1108,8 +1108,6 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
                 GpuTaskId rbLast;
                 if(!this.m_resEventReadbackRing.scheduleGraphReadbackSlot(
                     slotIdx,
-                    device,
-                    graph,
                     counterRes,
                     eventRes,
                     this.m_resMaxEvents,
@@ -1119,6 +1117,8 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
                     this.nextUniqueBufferDebugName(Name("physics/gpu/res_events_rb")),
                     counterHooks,
                     eventHooks,
+                    device,
+                    graph,
                     rbLast
                 ))
                     return MakeUnexpected(Failure());
@@ -1129,7 +1129,7 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
 
             if(wantSyncBodyOut){
                 GpuGraphResourceId boRes;
-                if(!this.importPhysicsBufferForGraph(graph, this.m_bodyOutSlot.buffer(), "Physics body outputs", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), boRes)){
+                if(!this.importPhysicsBufferForGraph(this.m_bodyOutSlot.buffer(), "Physics body outputs", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), graph, boRes)){
                     if(copiedFbEvents){
                         this.m_resEventReadbackRing.discardSlot(openedEventSlot);
                         copiedFbEvents = false;
@@ -1161,15 +1161,15 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
                     this.m_bodyOutReadback.cancel();
                 });
                 const Expected<GpuTaskId> boTaskRes = this.m_bodyOutReadback.scheduleGraphReadback(
-                    graph,
                     boDesc,
-                    device,
                     boRes,
                     resCount,
                     0u,
                     ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
                     this.nextUniqueBufferDebugName(Name("physics/gpu/body_outputs_rb")),
-                    boHooks
+                    boHooks,
+                    graph,
+                    device
                 );
                 if(!boTaskRes.has_value()){
                     if(copiedFbEvents){
@@ -1184,7 +1184,7 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
 
             if(wantAsyncBodyOut){
                 GpuGraphResourceId asyncBoRes;
-                if(!this.importPhysicsBufferForGraph(graph, this.m_bodyOutSlot.buffer(), "Physics async body outputs", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), asyncBoRes)){
+                if(!this.importPhysicsBufferForGraph(this.m_bodyOutSlot.buffer(), "Physics async body outputs", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), graph, asyncBoRes)){
                     if(copiedFbEvents){
                         this.m_resEventReadbackRing.discardSlot(openedEventSlot);
                         copiedFbEvents = false;
@@ -1211,8 +1211,6 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
                 GpuTaskId asyncBoTask;
                 if(!this.m_resAsyncBodyOutReadbackRing.scheduleGraphReadbackSlot(
                     slotIdx,
-                    device,
-                    graph,
                     asyncBoRes,
                     resCount,
                     Span<u32>(this.m_residentSlotToBodyIdScratch),
@@ -1220,6 +1218,8 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
                     chainDep,
                     this.nextUniqueBufferDebugName(Name("physics/gpu/async_body_outputs_rb")),
                     asyncBoHooks,
+                    device,
+                    graph,
                     asyncBoTask
                 )){
                     if(copiedFbEvents){

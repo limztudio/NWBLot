@@ -76,7 +76,7 @@ b8 RendererFramePipeline::declareFrameTimingBeginTask(mut GpuTimingFrameTransact
     scheduling.allowPacketMerge = false;
     GpuTaskDesc desc;
     desc.setIdentity(Name(s_FrameGraphNameRenderFrameTimingBegin)).setMarkerLabel("Frame Timing Begin").setScheduling(scheduling);
-    const auto task = AddFrameTimingBeginTask(this.m_deferredLightingTaskGraph, desc, frameTimingTransaction, this.m_graphics.getDevice(), s_TimingScopeFrame);
+    const auto task = AddFrameTimingBeginTask(desc, s_TimingScopeFrame, this.m_deferredLightingTaskGraph, frameTimingTransaction, this.m_graphics.getDevice());
     if(!task.has_value()){
         this.m_deferredFrameTimingBeginTask = GpuTaskId();
         warning("RendererSystem: could not declare frame timing prelude");

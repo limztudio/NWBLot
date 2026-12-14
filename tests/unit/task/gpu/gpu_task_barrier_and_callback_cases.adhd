@@ -97,13 +97,13 @@ void CheckReorderedCallbackBindings<TCallback>(
 }
 
 void ExpectBindingRejectionAndReset<TCallback>(
-    mut GpuTaskCallbackBindings<TCallback> bindings,
     in GpuTaskGraphDeclarationReadView declarations,
     in GpuCompiledGraphReadView plan,
     in GpuSubmissionPacketRange range,
     in TestArrayData<TCallback> entries,
-    mut ScratchStorageVector<TCallback> callbacks,
-    in TCallback saved
+    in TCallback saved,
+    mut GpuTaskCallbackBindings<TCallback> bindings,
+    mut ScratchStorageVector<TCallback> callbacks
 ){
     EXPECT_FALSE(bindings.resolve(declarations, plan, range, entries, callbacks.size()));
     EXPECT_FALSE(bindings.findCallback(callbacks[0u].task).has_value());
@@ -136,15 +136,15 @@ void CheckInvalidCallbackBindings<TCallback>(
     const TestArrayData<TCallback> entries(Span<TCallback>(callbacks));
     ASSERT_TRUE(bindings.resolve(declarations, plan, range, entries, callbacks.size()));
     callbacks.back().task = callbacks[0u].task;
-    ExpectBindingRejectionAndReset<TCallback>(bindings, declarations, plan, range, entries, callbacks, saved);
+    ExpectBindingRejectionAndReset<TCallback>(declarations, plan, range, entries, saved, bindings, callbacks);
     ++callbacks.back().task.generation;
-    ExpectBindingRejectionAndReset<TCallback>(bindings, declarations, plan, range, entries, callbacks, saved);
+    ExpectBindingRejectionAndReset<TCallback>(declarations, plan, range, entries, saved, bindings, callbacks);
     ClearCallbackInvocation(callbacks.back());
-    ExpectBindingRejectionAndReset<TCallback>(bindings, declarations, plan, range, entries, callbacks, saved);
+    ExpectBindingRejectionAndReset<TCallback>(declarations, plan, range, entries, saved, bindings, callbacks);
     callbacks.back().task = tasks[tasks.size() - 1u];
-    ExpectBindingRejectionAndReset<TCallback>(bindings, declarations, plan, range, entries, callbacks, saved);
+    ExpectBindingRejectionAndReset<TCallback>(declarations, plan, range, entries, saved, bindings, callbacks);
     callbacks.back().task.index = cast<u32>(tasks.size());
-    ExpectBindingRejectionAndReset<TCallback>(bindings, declarations, plan, range, entries, callbacks, saved);
+    ExpectBindingRejectionAndReset<TCallback>(declarations, plan, range, entries, saved, bindings, callbacks);
     EXPECT_FALSE(bindings.findCallback(tasks[tasks.size() - 1u]).has_value());
     const TestArrayData<TCallback> empty = TestArrayData<TCallback>();
     EXPECT_FALSE(bindings.resolve(declarations, plan, range, empty, callbackCount));

@@ -72,10 +72,10 @@ private:
         const GpuTaskGraphAnalysis& analysis,
         const GpuPhysicalQueueTopology& topology,
         const GpuTaskGraphQueueAssignmentOptions& options,
+        b8 hasNonHazardDomainResource,
         Alloc::ScratchArena& scratchArena,
         GpuTaskGraphQueueAssignments& outAssignments,
-        GpuTaskGraphCompilerDetail::DenseDescendantBitMatrix* denseDesc,
-        b8 hasNonHazardDomainResource
+        GpuTaskGraphCompilerDetail::DenseDescendantBitMatrix* denseDesc
     )const;
 
 
@@ -539,11 +539,11 @@ struct GpuTaskQueueScoringData{
 
 public:
     GpuTaskQueueScoringData(
+        Alloc::ScratchArena& scratchArena,
         const GpuTaskGraph::DeclarationReadView& graph,
         const GpuTaskGraphAnalysis& analysis,
         const GpuTaskSchedulingReachability& reachability,
         const GpuTaskGraphQueueAssignmentOptions& options,
-        Alloc::ScratchArena& scratchArena,
         const GpuPhysicalQueueTopology* topology = nullptr,
         b8 hasNonHazardDomainResource = true
     );
@@ -610,9 +610,9 @@ void BuildSingleTaskQueueCandidateScores(
     GpuTaskId taskId,
     const GpuTaskSchedulingHint& taskScheduling,
     const GpuPhysicalQueueInfo* const* candidates,
-    GpuQueueAssignmentScore* outScores,
     usize candidateCount,
-    b8 computeOverlap
+    b8 computeOverlap,
+    GpuQueueAssignmentScore* outScores
 )noexcept;
 
 struct GpuTaskQueuePlacementGroup{
@@ -842,9 +842,9 @@ struct GpuTaskQueuePlacementGroup{
     Span<const TrackedCompiledResourceState> trackedStates,
     const TrackedResourceStateHistory& history,
     const GpuTaskGraphResourceView& resource,
+    const GpuTaskResourceRange* fullResolvedRange,
     ResourceRangeScratch& rangeScratch,
-    Vector<TrackedResourceStateFragment, Alloc::ScratchArena>& outFragments,
-    const GpuTaskResourceRange* fullResolvedRange = nullptr
+    Vector<TrackedResourceStateFragment, Alloc::ScratchArena>& outFragments
 );
 
 [[nodiscard]] b8 CollectTerminalResourceStateFragments(

@@ -63,11 +63,11 @@ void ExportRenderTransformsBodyOutPatchKernel(
     in GpuSpan<GpuPhysicsBodyOut> bodyOuts,
     in GpuSpan<GpuPhysicsBodySim> bodySims,
     in GpuBuffer<f32x4> prevPoses,
-    mut GpuBuffer<f32x4> outFloat4,
     in u32 exportMode,
     in u32 strideFloat4,
     in u32 baseFloat4Offset,
-    in f32 interpAlpha
+    in f32 interpAlpha,
+    mut GpuBuffer<f32x4> outFloat4
 ){
     const u32 tid = GpuIndex();
     const GpuPhysicsRenderTransformBinding b = bindings[tid];
@@ -115,10 +115,10 @@ void ExportRenderTransformsBodyOutPatchKernel(
 void ExportRenderTransformsBodyPosePatchKernel(
     in GpuSpan<GpuPhysicsRenderTransformBinding> bindings,
     in GpuSpan<GpuPhysicsExportPose> exportPoses,
-    mut GpuBuffer<f32x4> outFloat4,
     in u32 exportMode,
     in u32 strideFloat4,
-    in u32 baseFloat4Offset
+    in u32 baseFloat4Offset,
+    mut GpuBuffer<f32x4> outFloat4
 ){
     const u32 tid = GpuIndex();
     const GpuPhysicsRenderTransformBinding b = bindings[tid];

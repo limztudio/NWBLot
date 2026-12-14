@@ -51,12 +51,12 @@ NwbGiGeometryHit NwbGiCsgGeometryHit(
 #endif
     in u32 contextSlot,
     in u32 materialSlot,
-    mut GpuBuffer<u32> counterBuffer,
     in u32 instanceIndex,
     in VectorSingle origin,
     in VectorSingle direction,
     in f32 minimum,
-    in f32 maximum
+    in f32 maximum,
+    mut GpuBuffer<u32> counterBuffer
 ){
 #if NWB_CSG_RAY_HARDWARE
     const NwbCsgRayBoundary boundary = NwbCsgRayResolveBoundary(tlas, contextSlot, materialSlot, instanceIndex, origin, direction, minimum, maximum).boundary;
@@ -102,12 +102,12 @@ b8 NwbGiCsgOccluded(
 #endif
     in u32 contextSlot,
     in u32 materialSlot,
-    mut GpuBuffer<u32> counterBuffer,
     in u32 instanceIndex,
     in VectorSingle origin,
     in VectorSingle direction,
     in f32 minimum,
-    in f32 maximum
+    in f32 maximum,
+    mut GpuBuffer<u32> counterBuffer
 ){
 #if NWB_CSG_RAY_HARDWARE
     const NwbCsgRayBoundary boundary = NwbCsgRayResolveBoundary(tlas, contextSlot, materialSlot, instanceIndex, origin, direction, minimum, maximum).boundary;

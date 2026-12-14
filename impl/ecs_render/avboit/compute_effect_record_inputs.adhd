@@ -22,15 +22,15 @@ class AvboitDepthWarpStageInputs{
     public b8 hasTransparentRenderers;
 
     public AvboitDepthWarpStageInputs(
-        mut AvboitFrameTargets targets,
         in GpuGraphResourceId coverage,
         in GpuGraphResourceId depthWarp,
         in GpuGraphResourceId control,
         in GpuGraphResourceId currentBindlessSlots,
         in GpuTaskId occupancyTask,
+        in b8 hasTransparentRenderers,
+        mut AvboitFrameTargets targets,
         mut GpuTimingSubmissionTicket depthWarpTimingTicket,
-        mut RendererTaskTimingFeedback timingFeedback,
-        in b8 hasTransparentRenderers
+        mut RendererTaskTimingFeedback timingFeedback
     ){
         this.targets = targets;
         this.coverage = coverage;
@@ -56,13 +56,13 @@ class AvboitIntegrationStageInputs{
     public mut RendererTaskTimingFeedback timingFeedback;
 
     public AvboitIntegrationStageInputs(
-        mut AvboitFrameTargets targets,
         in GpuGraphResourceId extinction,
         in GpuGraphResourceId control,
         in GpuGraphResourceId extinctionOverflow,
         in GpuGraphResourceId transmittance,
         in GpuGraphResourceId currentBindlessSlots,
         in GpuTaskId extinctionTask,
+        mut AvboitFrameTargets targets,
         mut GpuTimingSubmissionTicket integrationTimingTicket,
         mut RendererTaskTimingFeedback timingFeedback
     ){

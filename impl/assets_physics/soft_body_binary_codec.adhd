@@ -663,7 +663,7 @@ class SoftBodyBinaryCodec{
         return true;
     }
 
-    public b8 readSoftBodyPayloadInto(in Span<u8> binary, mut usize cursor, in b8 allowEmpty, mut SoftBody sb)const{
+    public b8 readSoftBodyPayloadInto(in Span<u8> binary, in b8 allowEmpty, mut usize cursor, mut SoftBody sb)const{
         const Expected<SoftBodyPayloadHeaderBinary> hdrRes = ReadPOD<SoftBodyPayloadHeaderBinary>(binary, cursor);
         if(!hdrRes.has_value())
             return false;

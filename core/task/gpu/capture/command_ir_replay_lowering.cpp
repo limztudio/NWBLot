@@ -32,17 +32,17 @@ inline constexpr u8 s_TextureResourceKind = 2u;
 template<u8 ResourceKind, typename ResourceT>
 [[nodiscard]] static GpuCommandIrReplayError::Enum ValidateCachedBuiltinResource(
     const GpuGraphResourceId resourceID,
-    ResourceT& resource,
     const ResourceStates::Mask requiredState,
     const GpuPhysicalQueueInfo& commandQueue,
+    ResourceT& resource,
     CommandList& commandList,
     GpuCommandIrDetail::BuiltinBackendResourceCache& resourceCache
 )noexcept{
     const auto isResourceReady = [&]()noexcept{
         if constexpr(ResourceKind == s_BufferResourceKind)
-            return GraphicsBackend::IsBufferReadyForState(commandList.getDevice(), &resource, requiredState);
+            return GraphicsBackend::IsBufferReadyForState(commandList.getDevice(), requiredState, &resource);
         else
-            return GraphicsBackend::IsTextureReadyForState(commandList.getDevice(), &resource, requiredState);
+            return GraphicsBackend::IsTextureReadyForState(commandList.getDevice(), requiredState, &resource);
     };
 
     const usize slotIndex = resourceID.index & (GpuCommandIrDetail::BuiltinBackendResourceCache::s_SlotCount - 1u);
@@ -132,12 +132,12 @@ GpuCommandIrReplayError::Enum ValidateBuiltinWireBackendOperand(
         auto& source = *MakeNotNull(graph.bufferForResource(sourceId));
         auto& destination = *MakeNotNull(graph.bufferForResource(destinationId));
         if(&source == &destination)
-            return ValidateCachedBuiltinResource<s_BufferResourceKind>(sourceId, source, ResourceStates::CopySource | ResourceStates::CopyDest, commandQueue, commandList, resourceCache);
+            return ValidateCachedBuiltinResource<s_BufferResourceKind>(sourceId, ResourceStates::CopySource | ResourceStates::CopyDest, commandQueue, source, commandList, resourceCache);
 
-        const GpuCommandIrReplayError::Enum sourceError = ValidateCachedBuiltinResource<s_BufferResourceKind>(sourceId, source, ResourceStates::CopySource, commandQueue, commandList, resourceCache);
+        const GpuCommandIrReplayError::Enum sourceError = ValidateCachedBuiltinResource<s_BufferResourceKind>(sourceId, ResourceStates::CopySource, commandQueue, source, commandList, resourceCache);
         if(sourceError != GpuCommandIrReplayError::None)
             return sourceError;
-        return ValidateCachedBuiltinResource<s_BufferResourceKind>(destinationId, destination, ResourceStates::CopyDest, commandQueue, commandList, resourceCache);
+        return ValidateCachedBuiltinResource<s_BufferResourceKind>(destinationId, ResourceStates::CopyDest, commandQueue, destination, commandList, resourceCache);
     }
     case GpuCommandIrWireOpcode::CopyTexture:{
         const auto wire = ReadWirePod<GpuCommandIrCopyTextureRecord>(recordPtr);
@@ -145,28 +145,28 @@ GpuCommandIrReplayError::Enum ValidateBuiltinWireBackendOperand(
         const GpuGraphResourceId destinationId{ .generation = graphGeneration, .index = wire.destinationResourceIndex };
         auto& source = *MakeNotNull(graph.textureForResource(sourceId));
         auto& destination = *MakeNotNull(graph.textureForResource(destinationId));
-        const GpuCommandIrReplayError::Enum sourceError = ValidateCachedBuiltinResource<s_TextureResourceKind>(sourceId, source, ResourceStates::CopySource, commandQueue, commandList, resourceCache);
+        const GpuCommandIrReplayError::Enum sourceError = ValidateCachedBuiltinResource<s_TextureResourceKind>(sourceId, ResourceStates::CopySource, commandQueue, source, commandList, resourceCache);
         if(sourceError != GpuCommandIrReplayError::None)
             return sourceError;
-        return ValidateCachedBuiltinResource<s_TextureResourceKind>(destinationId, destination, ResourceStates::CopyDest, commandQueue, commandList, resourceCache);
+        return ValidateCachedBuiltinResource<s_TextureResourceKind>(destinationId, ResourceStates::CopyDest, commandQueue, destination, commandList, resourceCache);
     }
     case GpuCommandIrWireOpcode::ClearBuffer:{
         const auto wire = ReadWirePod<GpuCommandIrClearBufferRecord>(recordPtr);
         const GpuGraphResourceId destinationId{ .generation = graphGeneration, .index = wire.destinationResourceIndex };
         auto& destination = *MakeNotNull(graph.bufferForResource(destinationId));
-        return ValidateCachedBuiltinResource<s_BufferResourceKind>(destinationId, destination, ResourceStates::CopyDest, commandQueue, commandList, resourceCache);
+        return ValidateCachedBuiltinResource<s_BufferResourceKind>(destinationId, ResourceStates::CopyDest, commandQueue, destination, commandList, resourceCache);
     }
     case GpuCommandIrWireOpcode::ClearTexture:{
         const auto wire = ReadWirePod<GpuCommandIrClearTextureRecord>(recordPtr);
         const GpuGraphResourceId destinationId{ .generation = graphGeneration, .index = wire.destinationResourceIndex };
         auto& destination = *MakeNotNull(graph.textureForResource(destinationId));
-        return ValidateCachedBuiltinResource<s_TextureResourceKind>(destinationId, destination, ResourceStates::CopyDest, commandQueue, commandList, resourceCache);
+        return ValidateCachedBuiltinResource<s_TextureResourceKind>(destinationId, ResourceStates::CopyDest, commandQueue, destination, commandList, resourceCache);
     }
     case GpuCommandIrWireOpcode::ClearTextureRectUInt:{
         const auto wire = ReadWirePod<GpuCommandIrClearTextureRectUIntRecord>(recordPtr);
         const GpuGraphResourceId destinationId{ .generation = graphGeneration, .index = wire.destinationResourceIndex };
         auto& destination = *MakeNotNull(graph.textureForResource(destinationId));
-        return ValidateCachedBuiltinResource<s_TextureResourceKind>(destinationId, destination, ResourceStates::CopyDest, commandQueue, commandList, resourceCache);
+        return ValidateCachedBuiltinResource<s_TextureResourceKind>(destinationId, ResourceStates::CopyDest, commandQueue, destination, commandList, resourceCache);
     }
     case GpuCommandIrWireOpcode::UploadBuffer:
     case GpuCommandIrWireOpcode::UploadTexture:
@@ -206,7 +206,7 @@ static b8 LowerBuiltinWireOperation(
         const GpuGraphResourceId sourceId{ .generation = graphGeneration, .index = wire.sourceResourceIndex };
         const GpuGraphResourceId destinationId{ .generation = graphGeneration, .index = wire.destinationResourceIndex };
         FOUNDATION_ASSERT(graph.validResource(destinationId) && graph.validResource(sourceId));
-        commandList.copyBuffer(*graph.bufferForResource(destinationId), wire.destinationOffsetBytes, *graph.bufferForResource(sourceId), wire.sourceOffsetBytes, wire.dataSizeBytes);
+        commandList.copyBuffer(*graph.bufferForResource(destinationId), *graph.bufferForResource(sourceId), wire.destinationOffsetBytes, wire.sourceOffsetBytes, wire.dataSizeBytes);
         return true;
     }
     case GpuCommandIrWireOpcode::CopyTexture:{
@@ -216,7 +216,7 @@ static b8 LowerBuiltinWireOperation(
         FOUNDATION_ASSERT(graph.validResource(destinationId) && graph.validResource(sourceId));
         const TextureSlice sourceSlice{ .x = wire.sourceSlice.x, .y = wire.sourceSlice.y, .z = wire.sourceSlice.z, .width = wire.sourceSlice.width, .height = wire.sourceSlice.height, .depth = wire.sourceSlice.depth, .mipLevel = wire.sourceSlice.mipLevel, .arraySlice = wire.sourceSlice.arraySlice };
         const TextureSlice destinationSlice{ .x = wire.destinationSlice.x, .y = wire.destinationSlice.y, .z = wire.destinationSlice.z, .width = wire.destinationSlice.width, .height = wire.destinationSlice.height, .depth = wire.destinationSlice.depth, .mipLevel = wire.destinationSlice.mipLevel, .arraySlice = wire.destinationSlice.arraySlice };
-        commandList.copyTexture(*graph.textureForResource(destinationId), destinationSlice, *graph.textureForResource(sourceId), sourceSlice);
+        commandList.copyTexture(*graph.textureForResource(destinationId), *graph.textureForResource(sourceId), destinationSlice, sourceSlice);
         return true;
     }
     case GpuCommandIrWireOpcode::ClearBuffer:{

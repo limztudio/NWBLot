@@ -21,8 +21,8 @@ class ShadowGeometryDownsamplePipeline{
         in GpuTexture2D<f32x4> worldPositionTex,
         in GpuTexture2D<f32x4> normalTex,
         in GpuConstant<NwbSceneShadingBuffer> sceneShading,
-        mut GpuRWTexture2D<f32x4> outputStorage,
-        in NwbShadowGeometryDownsampleParams params
+        in NwbShadowGeometryDownsampleParams params,
+        mut GpuRWTexture2D<f32x4> outputStorage
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32x2u halfTexel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);

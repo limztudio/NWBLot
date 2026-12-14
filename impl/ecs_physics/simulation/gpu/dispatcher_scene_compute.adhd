@@ -43,12 +43,8 @@ b8 RecordGpuApplyEnvironmentCompute(mut GpuKernelCommandContext ctx, in PhysicsA
             ctx,
             EnvApplyForceFieldsKernel,
             params.awakeCount,
-            params.bodySims,
-            params.bodyStates,
             params.fields,
             params.bodyFilters,
-            params.envEvents,
-            params.envCounters,
             params.bodyVolumes,
             params.vecGrids,
             params.fieldCount,
@@ -57,7 +53,11 @@ b8 RecordGpuApplyEnvironmentCompute(mut GpuKernelCommandContext ctx, in PhysicsA
             params.invDt,
             params.gravity.x,
             params.gravity.y,
-            params.gravity.z
+            params.gravity.z,
+            params.bodySims,
+            params.bodyStates,
+            params.envEvents,
+            params.envCounters
         );
         if(!lastOk)
             return false;
@@ -68,21 +68,21 @@ b8 RecordGpuApplyEnvironmentCompute(mut GpuKernelCommandContext ctx, in PhysicsA
             ctx,
             EnvApplyFluidBuoyancyKernel,
             params.awakeCount,
-            params.bodySims,
-            params.bodyStates,
             params.fluids,
             params.bodyVolumes,
             params.gerstnerWaves,
             params.bodyFilters,
-            params.envEvents,
-            params.envCounters,
             params.fluidCount,
             params.envMaxEvents,
             params.timeSec,
             params.invDt,
             params.gravity.x,
             params.gravity.y,
-            params.gravity.z
+            params.gravity.z,
+            params.bodySims,
+            params.bodyStates,
+            params.envEvents,
+            params.envCounters
         );
     }
 
@@ -191,13 +191,13 @@ b8 DispatchSpatialQueryProfile<const PhysicsSpatialQueryProfile Profile>(
         params.shapes,
         params.lbvhNodes,
         params.queriesHandle,
-        resultsHandle,
         params.geomArena,
         params.meshNodesHandle,
         params.meshTrisHandle,
         params.auxHandle,
-        multiHitHandle,
-        params.queryShapeHandle
+        params.queryShapeHandle,
+        resultsHandle,
+        multiHitHandle
     );
 }
 
@@ -213,10 +213,10 @@ b8 RecordGpuBatchSpatialQueryCompute(mut GpuKernelCommandContext ctx, in Physics
             params.residentSyncCount,
             params.residentBodySims,
             params.residentBodyOuts,
-            params.bodyPoses,
             0u,
             params.residentPoseOffset,
-            0.0f
+            0.0f,
+            params.bodyPoses
         ))
             return false;
     }
@@ -305,11 +305,11 @@ b8 RecordExportRenderTransformsDispatchesBody(
             bodyOutSpan,
             bodySimSpan,
             resPrevPoses,
-            outFloat4,
             exportMode,
             strideFloat4,
             baseFloat4Offset,
-            interpAlpha
+            interpAlpha,
+            outFloat4
         );
         if(!lastOk)
             return false;
@@ -323,10 +323,10 @@ b8 RecordExportRenderTransformsDispatchesBody(
             poseBindCount,
             poseBindSpan,
             bodyPoseSpan,
-            outFloat4,
             exportMode,
             strideFloat4,
-            baseFloat4Offset
+            baseFloat4Offset,
+            outFloat4
         );
     }
     return lastOk;

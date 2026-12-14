@@ -51,7 +51,7 @@ void VerifyPhysicsEdgeCases_Wave2B2ASoftBodyFixesAndFeatures(){
 
         SoftBodyAnisotropicClothConstraint directAc = clothSb.anisotropicConstraints[0u];
         Vector<SoftBodyParticle> directPts = clothSb.particles;
-        SolveSoftBodyAnisotropicClothConstraint(directAc, 1.0f / 60.0f, directPts);
+        SolveSoftBodyAnisotropicClothConstraint(1.0f / 60.0f, directAc, directPts);
         EXPECT_TRUE(Abs(directAc.lambdaWeft) > 1.0e-4f || Abs(directAc.lambdaWarp) > 1.0e-4f);
 
         PhysicsWorld clothWorld;
@@ -509,7 +509,7 @@ void VerifyPhysicsEdgeCases_Wave2B2ASoftBodyFixesAndFeatures(){
             splashSb.particles.push_back(sp);
         }
         splashSb.particleRadius = 0.15f;
-        splashSb.applyEnvironment(envWorld, env, VectorSingle(0.0f, -9.81f, 0.0f, 0.0f), 1.0f / 60.0f);
+        splashSb.applyEnvironment(envWorld, VectorSingle(0.0f, -9.81f, 0.0f, 0.0f), 1.0f / 60.0f, env);
         EXPECT_FALSE(env.stepSplashEvents.empty());
         f32 maxWaveActivity = 0.0f;
         for(usize wi = 0u; wi < env.fluids[0u].waveHeights.size(); ++wi)
@@ -701,7 +701,7 @@ void VerifyPhysicsEdgeCases_Wave2B2BArticulationFixesAndFeatures(){
             return false;
         };
         const Optional<ArticulationMeshGeomResolverCallback> resOpt(meshRes);
-        const u32 attached = AttachImportedArticulationProxyShapesWithMeshResolver(pw, mr, resOpt, art);
+        const u32 attached = AttachImportedArticulationProxyShapesWithMeshResolver(mr, resOpt, pw, art);
         EXPECT_TRUE(sawMesh);
         EXPECT_EQ(attached, cast<u32>(mr.collisionGeoms.size()));
     }

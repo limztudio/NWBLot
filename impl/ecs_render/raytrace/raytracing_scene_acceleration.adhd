@@ -150,7 +150,7 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
         return false;
 
     const usize candidateCount = this.m_world.view<RendererComponent>().candidateCount();
-    LightSpaceShadowSceneGather lightSpaceGather(this.m_lightSpaceShadow, this.m_csgShapeRegistry, this.m_world);
+    LightSpaceShadowSceneGather lightSpaceGather(this.m_csgShapeRegistry, this.m_lightSpaceShadow, this.m_world);
     lightSpaceGather.begin(candidateCount, true);
     mut Vector<RayTracingInstanceDesc> instances = this.m_sceneGatherScratch.tlasInstances;
     mut Vector<RayTracingAccelStructHandle> instanceBlases = this.m_sceneGatherScratch.tlasInstanceBlases;
@@ -295,7 +295,7 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
         const u32 meshInstanceIndex = cast<u32>(instances.size());
         NwbRtInstanceMaterial instanceMaterial;
         NwbMeshInstanceData shadowInstance;
-        if(!occluderMaterials.resolve(entity, Get<1>(row).material, transform, meshInstanceIndex, instanceMaterial, shadowInstance, Optional<mut b8>(this.m_rayTracingState.sceneBvh.m_sceneHasTransparentOccluder))){
+        if(!occluderMaterials.resolve(entity, Get<1>(row).material, transform, meshInstanceIndex, Optional<mut b8>(this.m_rayTracingState.sceneBvh.m_sceneHasTransparentOccluder), instanceMaterial, shadowInstance)){
             this.m_sceneGatherScratch.clearHandles();
             return false;
         }
@@ -352,7 +352,7 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
         tlasEntityIds.push_back(entity.id);
     }
 
-    if(!lightSpaceGather.finishHardware(instances, instanceMaterials, contentComplete, this.m_rayTracingState.sceneBvh.m_sceneHasTransparentOccluder)){
+    if(!lightSpaceGather.finishHardware(contentComplete, instances, instanceMaterials, this.m_rayTracingState.sceneBvh.m_sceneHasTransparentOccluder)){
         this.m_sceneGatherScratch.clearHandles();
         return false;
     }
@@ -520,7 +520,7 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
         return false;
 
     const usize candidateCount = this.m_world.view<RendererComponent>().candidateCount();
-    LightSpaceShadowSceneGather lightSpaceGather(this.m_lightSpaceShadow, this.m_csgShapeRegistry, this.m_world);
+    LightSpaceShadowSceneGather lightSpaceGather(this.m_csgShapeRegistry, this.m_lightSpaceShadow, this.m_world);
     lightSpaceGather.begin(candidateCount, false);
 
     mut Vector<NwbSwBvhInstance> instances = this.m_sceneGatherScratch.swInstances;
@@ -715,7 +715,7 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
         const u32 meshInstanceIndex = cast<u32>(instances.size());
         NwbRtInstanceMaterial instanceMaterial;
         NwbMeshInstanceData shadowInstance;
-        if(!occluderMaterials.resolve(entity, Get<1>(row).material, transform, meshInstanceIndex, instanceMaterial, shadowInstance, Optional<mut b8>())){
+        if(!occluderMaterials.resolve(entity, Get<1>(row).material, transform, meshInstanceIndex, Optional<mut b8>(), instanceMaterial, shadowInstance)){
             this.m_sceneGatherScratch.clearHandles();
             return false;
         }
@@ -764,7 +764,7 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
     RayTracingDiagnostics().shadowMeshHeapHighWater(false, this.m_rayTracingState.shadow.m_swShadowMeshCount, this.m_rayTracingState.shadow.m_swShadowMeshHeapHighWater);
     meshHeapHandles.sweep();
 
-    if(!lightSpaceGather.finishSoftware(Span<NwbSwBvhInstance>(instances), instanceMaterials, contentComplete)){
+    if(!lightSpaceGather.finishSoftware(Span<NwbSwBvhInstance>(instances), contentComplete, instanceMaterials)){
         this.m_sceneGatherScratch.clearHandles();
         return false;
     }

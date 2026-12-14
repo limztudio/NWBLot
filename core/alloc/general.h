@@ -52,7 +52,7 @@ public:
         if(!p && size == 0u)
             return nullptr;
 
-        return (align <= 1) ? CoreRealloc(p, size, &m_memoryStats) : CoreReallocAligned(p, size, align, &m_memoryStats);
+        return (align <= 1) ? CoreRealloc(size, p, &m_memoryStats) : CoreReallocAligned(size, align, p, &m_memoryStats);
     }
 
     virtual FOUNDATION_INLINE void deallocate(void* p, usize align, [[maybe_unused]] usize size)noexcept override{
@@ -67,9 +67,9 @@ public:
         constexpr usize s_AllocationSize = Alignment(alignof(T), sizeof(T));
 
         if constexpr(alignof(T) <= 1u)
-            CoreFreeSize(p, s_AllocationSize, &m_memoryStats);
+            CoreFreeSize(s_AllocationSize, p, &m_memoryStats);
         else
-            CoreFreeSizeAligned(p, s_AllocationSize, &m_memoryStats);
+            CoreFreeSizeAligned(s_AllocationSize, p, &m_memoryStats);
     }
 };
 

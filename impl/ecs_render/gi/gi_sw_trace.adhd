@@ -46,11 +46,11 @@ NwbRayTriangleHit NwbGiSwTriangleHit(
 
 void NwbGiSwInstanceClosest(
     in NwbRayTraceMaterialContextSlots slots,
-    mut GpuBuffer<u32> counterBuffer,
     in u32 instanceIndex,
     in VectorSingle worldOrigin,
     in VectorSingle worldDirection,
     in f32 minimum,
+    mut GpuBuffer<u32> counterBuffer,
     mut NwbGiGeometryHit closest
 ){
     if(s_ShaderGiSwMeshStackSize == 0u)
@@ -58,7 +58,7 @@ void NwbGiSwInstanceClosest(
     const NwbRtInstanceMaterial material = slots.instanceMaterial[instanceIndex];
 #if NWB_GI_CSG_ENABLED
     if((material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
-        const NwbGiGeometryHit geometry = NwbGiCsgGeometryHit(slots.csgContext.slot, slots.instanceMaterial.slot, counterBuffer, instanceIndex, worldOrigin, worldDirection, minimum, closest.distance);
+        const NwbGiGeometryHit geometry = NwbGiCsgGeometryHit(slots.csgContext.slot, slots.instanceMaterial.slot, instanceIndex, worldOrigin, worldDirection, minimum, closest.distance, counterBuffer);
         if(geometry.hit)
             closest = geometry;
         return;
@@ -100,11 +100,11 @@ void NwbGiSwInstanceClosest(
 
 NwbGiTraceHit NwbGiSwTraceClosest(
     in NwbRayTraceMaterialContextSlots slots,
-    mut GpuBuffer<u32> counterBuffer,
     in VectorSingle origin,
     in VectorSingle direction,
     in f32 tMin,
-    in f32 tMax
+    in f32 tMax,
+    mut GpuBuffer<u32> counterBuffer
 ){
     if(s_ShaderGiSwSceneStackSize == 0u)
         return NwbGiTraceHit();
@@ -113,7 +113,7 @@ NwbGiTraceHit NwbGiSwTraceClosest(
     NwbBvhRayBeginWalk<s_ShaderGiSwSceneStackSize>(slots.sceneBvhNodes, origin, direction, tMin, tMax, iterator);
     u32 instanceIndex = 0u;
     while(NwbBvhRayNextLeaf<s_ShaderGiSwSceneStackSize, false, false>(iterator, instanceIndex)){
-        NwbGiSwInstanceClosest(slots, counterBuffer, instanceIndex, origin, direction, tMin, closest);
+        NwbGiSwInstanceClosest(slots, instanceIndex, origin, direction, tMin, counterBuffer, closest);
         iterator.maximum = closest.distance;
     }
 #if NWB_GI_CSG_ENABLED
@@ -138,19 +138,19 @@ NwbGiTraceHit NwbGiSwTraceClosest(
 
 b8 NwbGiSwInstanceOccluded(
     in NwbRayTraceMaterialContextSlots slots,
-    mut GpuBuffer<u32> counterBuffer,
     in u32 instanceIndex,
     in VectorSingle worldOrigin,
     in VectorSingle worldDirection,
     in f32 minimum,
-    in f32 maximum
+    in f32 maximum,
+    mut GpuBuffer<u32> counterBuffer
 ){
     if(s_ShaderGiSwMeshStackSize == 0u)
         return false;
     const NwbRtInstanceMaterial material = slots.instanceMaterial[instanceIndex];
 #if NWB_GI_CSG_ENABLED
     if((material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u)
-        return NwbGiCsgOccluded(slots.csgContext.slot, slots.instanceMaterial.slot, counterBuffer, instanceIndex, worldOrigin, worldDirection, minimum, maximum);
+        return NwbGiCsgOccluded(slots.csgContext.slot, slots.instanceMaterial.slot, instanceIndex, worldOrigin, worldDirection, minimum, maximum, counterBuffer);
 #endif
     const NwbSwBvhInstance instance = slots.sceneInstances[instanceIndex];
     NwbBvhRayIterator<s_ShaderGiSwMeshStackSize> iterator;
@@ -169,17 +169,17 @@ b8 NwbGiSwInstanceOccluded(
 
 b8 NwbGiSwTraceOccluded(
     in NwbRayTraceMaterialContextSlots slots,
-    mut GpuBuffer<u32> counterBuffer,
     in VectorSingle origin,
     in VectorSingle direction,
     in f32 tMin,
-    in f32 tMax
+    in f32 tMax,
+    mut GpuBuffer<u32> counterBuffer
 ){
     NwbBvhRayIterator<s_ShaderGiSwSceneStackSize> iterator;
     NwbBvhRayBeginWalk<s_ShaderGiSwSceneStackSize>(slots.sceneBvhNodes, origin, direction, tMin, tMax, iterator);
     u32 instanceIndex = 0u;
     while(NwbBvhRayNextLeaf<s_ShaderGiSwSceneStackSize, false, true>(iterator, instanceIndex)){
-        if(NwbGiSwInstanceOccluded(slots, counterBuffer, instanceIndex, origin, direction, tMin, tMax))
+        if(NwbGiSwInstanceOccluded(slots, instanceIndex, origin, direction, tMin, tMax, counterBuffer))
             return true;
     }
 #if NWB_GI_CSG_ENABLED
@@ -190,12 +190,12 @@ b8 NwbGiSwTraceOccluded(
 }
 
 class NwbGiSwTraceBackend : INwbGiTraceBackend{
-    public NwbGiTraceHit traceClosest(in NwbRayTraceMaterialContextSlots materialSlots, mut GpuBuffer<u32> counter, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax)const override{
-        return NwbGiSwTraceClosest(materialSlots, counter, origin, direction, tMin, tMax);
+    public NwbGiTraceHit traceClosest(in NwbRayTraceMaterialContextSlots materialSlots, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax, mut GpuBuffer<u32> counter)const override{
+        return NwbGiSwTraceClosest(materialSlots, origin, direction, tMin, tMax, counter);
     }
 
-    public b8 traceOccluded(in NwbRayTraceMaterialContextSlots materialSlots, mut GpuBuffer<u32> counter, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax)const override{
-        return NwbGiSwTraceOccluded(materialSlots, counter, origin, direction, tMin, tMax);
+    public b8 traceOccluded(in NwbRayTraceMaterialContextSlots materialSlots, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax, mut GpuBuffer<u32> counter)const override{
+        return NwbGiSwTraceOccluded(materialSlots, origin, direction, tMin, tMax, counter);
     }
 }
 

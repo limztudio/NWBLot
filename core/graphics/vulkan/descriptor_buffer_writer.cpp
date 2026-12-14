@@ -95,7 +95,7 @@ b8 GpuDescriptorHeap::DescriptorBufferWriter::initialize(const u32 offsetAlignme
             return false;
         m_heap.m_accelStructBufferBlock = *accelStructBlock;
         const u32 tableOffset = m_heap.m_classBufferOffset[GpuDescriptorClass::AccelStruct];
-        const DescriptorWriteItem table = DescriptorWriteItem::StructuredBufferSrv(m_heap.getRegisterSlot(GpuDescriptorClass::AccelStruct), m_heap.m_accelStructAddressTable.get());
+        const DescriptorWriteItem table = DescriptorWriteItem::StructuredBufferSrv(m_heap.m_accelStructAddressTable.get(), m_heap.getRegisterSlot(GpuDescriptorClass::AccelStruct));
         if(!m_heap.m_context.descriptorBufferManager->writeDescriptor(table, *accelStructBlock, accelStructBlock->offsetBytes + tableOffset, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER))
             return false;
     }

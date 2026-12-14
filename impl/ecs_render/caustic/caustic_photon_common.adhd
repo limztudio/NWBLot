@@ -110,9 +110,9 @@ void NwbCausticSplatPhoton(
     in GpuConstant<NwbMeshViewBuffer> view,
     in GpuTexture2D<f32x4> depthTex,
     in GpuTexture2D<f32x4> worldPositionTex,
-    mut GpuRWTexture2DArray<u32> accumulator,
     in VectorSingle worldPos,
-    in VectorHalf flux
+    in VectorHalf flux,
+    mut GpuRWTexture2DArray<u32> accumulator
 ){
     NwbCausticSplatWrite(
         MatrixSingle(view.loadUniform().worldToClip),
@@ -120,9 +120,9 @@ void NwbCausticSplatPhoton(
         params.height,
         depthTex,
         worldPositionTex,
-        accumulator,
         worldPos,
-        flux
+        flux,
+        accumulator
     );
 }
 

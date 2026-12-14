@@ -257,8 +257,8 @@ void Device::unmapStagingTexture(StagingTexture& staging){
 
 b8 Device::readStagingTextureBytes(
     StagingTexture& staging,
-    const TextureSlice& slice,
     void* const outBytes,
+    const TextureSlice& slice,
     const usize byteSize,
     const usize dstRowPitch,
     const usize dstRowCount

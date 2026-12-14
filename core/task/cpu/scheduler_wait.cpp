@@ -58,7 +58,7 @@ void CpuTaskScheduler::runWaitTaskLoop(const TaskHandle handle){
             TaskMeta* awaited = resolveLocked(handle);
             if(!awaited)
                 return;
-            if(!claimNextLocked(affinity, mainThread, executing, executing, nullptr, workerIndex, claims[active])){
+            if(!claimNextLocked(nullptr, claims[active], affinity, mainThread, executing, executing, workerIndex)){
                 do{
                     const u32 epoch = m_joinEpoch.load(MemoryOrder::relaxed);
                     awaited->hasHandleWaiter = true;
@@ -73,12 +73,12 @@ void CpuTaskScheduler::runWaitTaskLoop(const TaskHandle handle){
                     awaited = resolveLocked(handle);
                     if(!awaited)
                         return;
-                }while(!claimNextLocked(affinity, mainThread, executing, executing, nullptr, workerIndex, claims[active]));
+                }while(!claimNextLocked(nullptr, claims[active], affinity, mainThread, executing, executing, workerIndex));
             }
         }
         const u32 next = active ^ 1u;
         claims[next].resetFast();
-        executeClaimed(claims[active], workerIndex, affinity, &claims[next], &pipeline);
+        executeClaimed(claims[active], &claims[next], workerIndex, affinity, &pipeline);
         claims[active].resetFast();
         active = next;
     }
@@ -103,7 +103,7 @@ void CpuTaskScheduler::runWaitSchedulerLoop(){
             UniqueLock lock(m_mutex);
             if(m_outstanding == 0u && m_activeFastRanges.load(MemoryOrder::acquire) == 0u)
                 return;
-            if(!claimNextLocked(CpuAffinity::Any, mainThread, false, false, nullptr, 0u, claims[active])){
+            if(!claimNextLocked(nullptr, claims[active], CpuAffinity::Any, mainThread, false, false, 0u)){
                 do{
                     const u32 epoch = m_joinEpoch.load(MemoryOrder::relaxed);
                     ++m_joinWaiters;
@@ -118,12 +118,12 @@ void CpuTaskScheduler::runWaitSchedulerLoop(){
                     lock.lock();
                     if(m_outstanding == 0u && m_activeFastRanges.load(MemoryOrder::acquire) == 0u)
                         return;
-                }while(!claimNextLocked(CpuAffinity::Any, mainThread, false, false, nullptr, 0u, claims[active]));
+                }while(!claimNextLocked(nullptr, claims[active], CpuAffinity::Any, mainThread, false, false, 0u));
             }
         }
         const u32 next = active ^ 1u;
         claims[next].resetFast();
-        executeClaimed(claims[active], 0u, CpuAffinity::Any, &claims[next], &pipeline);
+        executeClaimed(claims[active], &claims[next], 0u, CpuAffinity::Any, &pipeline);
         claims[active].resetFast();
         active = next;
     }
@@ -161,7 +161,7 @@ void CpuTaskScheduler::runWaitScopeLoop(CpuTaskScope& scope)noexcept(!Validate){
             }
             if(scope.m_pending.load(MemoryOrder::acquire) == 0u)
                 return;
-            if(!claimNextLocked(affinity, mainThread, executing, cooperative, &wait, workerIndex, claims[active])){
+            if(!claimNextLocked(&wait, claims[active], affinity, mainThread, executing, cooperative, workerIndex)){
                 do{
                     if constexpr(Validate){
                         if(m_scopePublicationGeneration != lastValidatedPublicationGeneration){
@@ -188,7 +188,7 @@ void CpuTaskScheduler::runWaitScopeLoop(CpuTaskScope& scope)noexcept(!Validate){
                     }
                     if(scope.m_pending.load(MemoryOrder::acquire) == 0u)
                         return;
-                }while(!claimNextLocked(affinity, mainThread, executing, cooperative, &wait, workerIndex, claims[active]));
+                }while(!claimNextLocked(&wait, claims[active], affinity, mainThread, executing, cooperative, workerIndex));
             }
         }
         const ClaimPipeline pipeline{
@@ -203,7 +203,7 @@ void CpuTaskScheduler::runWaitScopeLoop(CpuTaskScope& scope)noexcept(!Validate){
         };
         const u32 next = active ^ 1u;
         claims[next].resetFast();
-        executeClaimed(claims[active], workerIndex, affinity, &claims[next], &pipeline);
+        executeClaimed(claims[active], &claims[next], workerIndex, affinity, &pipeline);
         claims[active].resetFast();
         active = next;
     }

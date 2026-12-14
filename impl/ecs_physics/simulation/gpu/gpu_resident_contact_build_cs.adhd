@@ -188,9 +188,9 @@ class ResidentContactBuildPipeline{
                         const b8 cpuSleepingB = !hasB && ((matFB & s_GpuMatFlagCpuSleeping) != 0u);
                         const b8 anyAwakeTouching = (hasA && !sleepingA) || (hasB && !sleepingB);
                         if(cpuSleepingA && hasB && !sleepingB)
-                            NwbPhysicsEmitSleepWakeEvent(shapeMats, manifolds, prepCounters, events, maxEvents, tid, shapeA, shapeB, slotB);
+                            NwbPhysicsEmitSleepWakeEvent(shapeMats, manifolds, maxEvents, tid, shapeA, shapeB, slotB, prepCounters, events);
                         if(cpuSleepingB && hasA && !sleepingA)
-                            NwbPhysicsEmitSleepWakeEvent(shapeMats, manifolds, prepCounters, events, maxEvents, tid, shapeB, shapeA, slotA);
+                            NwbPhysicsEmitSleepWakeEvent(shapeMats, manifolds, maxEvents, tid, shapeB, shapeA, slotA, prepCounters, events);
                         if((dynA || dynB) && anyAwakeTouching){
                             b8 markWake = false;
                             const u32 bodyMaskWakeStride = cast<u32>(size_of<GpuPhysicsBodyMaskWake>());

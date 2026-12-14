@@ -48,11 +48,11 @@ inline void TestReplaceWithMovedPayload(Core::Telemetry::TelemetryBytes& destina
     ConstructAt(&destination, Move(source));
 }
 
-inline b8 AppendMovedTelemetryPayload(Core::Telemetry::Recorder& recorder, const Core::Telemetry::EventHeader& header, Core::Telemetry::TelemetryBytes& bytes){
+inline b8 AppendMovedTelemetryPayload(const Core::Telemetry::EventHeader& header, Core::Telemetry::Recorder& recorder, Core::Telemetry::TelemetryBytes& bytes){
     return recorder.append(header, Move(bytes));
 }
 
-inline b8 RecordMovedPayloadImpl(Core::Telemetry::Recorder& recorder, Core::Telemetry::EventKind::Enum kind, u64 frame, Core::Telemetry::TelemetryBytes& bytes, u32 stream){
+inline b8 RecordMovedPayloadImpl(Core::Telemetry::EventKind::Enum kind, u64 frame, u32 stream, Core::Telemetry::Recorder& recorder, Core::Telemetry::TelemetryBytes& bytes){
     return recorder.recordPayload(kind, frame, Move(bytes), stream);
 }
 

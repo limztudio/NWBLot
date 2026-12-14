@@ -39,9 +39,9 @@ void NwbPhysicsTestPathSegment(
 }
 
 void NwbPhysicsEvaluatePathClosestPoint(
-    mut GpuRWRawBuffer jointAux,
     in u32 auxOff,
     in VectorSingle localPt,
+    mut GpuRWRawBuffer jointAux,
     mut VectorSingle outClosest,
     mut VectorSingle outTangent,
     mut f32 outArcPos,
@@ -155,8 +155,8 @@ void NwbPhysicsRefreshResidentJoint(
     in u32 jointIdx,
     in GpuBuffer<GpuPhysicsBodySim> bodySims,
     in GpuBuffer<GpuPhysicsBodyState> bodyStates,
-    mut GpuBuffer<GpuPhysicsJointConstraint> joints,
     in GpuBuffer<GpuPhysicsJointRefreshMeta> refreshMeta,
+    mut GpuBuffer<GpuPhysicsJointConstraint> joints,
     mut GpuRWRawBuffer jointAux
 ){
     if(!refreshMeta.valid())
@@ -252,13 +252,13 @@ void NwbPhysicsRefreshResidentJoint(
 
 void NwbPhysicsCheckResidentJointBreak(
     in u32 jointIdx,
+    in GpuBuffer<GpuPhysicsJointRefreshMeta> refreshMeta,
+    in u32 maxEvents,
+    in f32 invH,
     mut GpuBuffer<GpuPhysicsJointConstraint> joints,
     mut GpuBuffer<GpuPhysicsJointImpulseOut> jointOuts,
-    in GpuBuffer<GpuPhysicsJointRefreshMeta> refreshMeta,
     mut GpuRWRawBuffer prepCounters,
-    mut GpuBuffer<GpuPhysicsEvent> events,
-    in u32 maxEvents,
-    in f32 invH
+    mut GpuBuffer<GpuPhysicsEvent> events
 ){
     if(!refreshMeta.valid() || !prepCounters.valid() || !events.valid() || maxEvents == 0u)
         return;
@@ -315,10 +315,10 @@ void NwbPhysicsCheckResidentJointBreak(
 void NwbPhysicsWarmStartSingleJoint(
     in u32 jointIdx,
     in GpuBuffer<GpuPhysicsBodySim> bodySims,
+    in u32 flags,
     mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
     mut GpuBuffer<GpuPhysicsJointConstraint> joints,
-    mut GpuRWRawBuffer jointAux,
-    in u32 flags
+    mut GpuRWRawBuffer jointAux
 ){
     GpuPhysicsJointConstraint jc = joints[jointIdx];
     const u32x4 indicesTypeFlags = jc.indicesTypeFlags;
@@ -530,7 +530,7 @@ void NwbPhysicsWarmStartSingleJoint(
             VectorSingle tanLocal0 = VectorSingle(0.0f);
             f32 arcPos0 = 0.0f;
             f32 totalLen0 = 0.0f;
-            NwbPhysicsEvaluatePathClosestPoint(jointAux, auxOff, NwbPhysicsQuatInvRotate(d0, qA0), cpLocal0, tanLocal0, arcPos0, totalLen0);
+            NwbPhysicsEvaluatePathClosestPoint(auxOff, NwbPhysicsQuatInvRotate(d0, qA0), jointAux, cpLocal0, tanLocal0, arcPos0, totalLen0);
             const VectorSingle cpWorld0 = NwbPhysicsQuatRotate(cpLocal0, qA0);
             const VectorSingle tanWorld0 = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(tanLocal0, qA0), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
             rLinA = rA0 + cpWorld0;
@@ -666,11 +666,11 @@ void NwbPhysicsSolveSingleJoint(
     in u32 jointIdx,
     in b8 useBias,
     in GpuBuffer<GpuPhysicsBodySim> bodySims,
+    in f32 restitutionThreshold,
+    in f32 h,
     mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
     mut GpuBuffer<GpuPhysicsJointConstraint> joints,
-    mut GpuRWRawBuffer jointAux,
-    in f32 restitutionThreshold,
-    in f32 h
+    mut GpuRWRawBuffer jointAux
 ){
     const f32 maxBias = 10.0f;
 
@@ -1402,7 +1402,7 @@ void NwbPhysicsSolveSingleJoint(
             VectorSingle tanLocal = VectorSingle(0.0f);
             f32 arcPos = 0.0f;
             f32 totalLen = 0.0f;
-            NwbPhysicsEvaluatePathClosestPoint(jointAux, auxOff, NwbPhysicsQuatInvRotate(d, qA), cpLocal, tanLocal, arcPos, totalLen);
+            NwbPhysicsEvaluatePathClosestPoint(auxOff, NwbPhysicsQuatInvRotate(d, qA), jointAux, cpLocal, tanLocal, arcPos, totalLen);
             const VectorSingle cpWorldOff = NwbPhysicsQuatRotate(cpLocal, qA);
             const VectorSingle tanWorld = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(tanLocal, qA), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
             cachedPathTan = !hasDeltaRotA
@@ -1609,7 +1609,7 @@ void NwbPhysicsSolveSingleJoint(
                     VectorSingle tanL = VectorSingle(0.0f);
                     f32 arcP = 0.0f;
                     f32 totL = 0.0f;
-                    NwbPhysicsEvaluatePathClosestPoint(jointAux, auxOff, NwbPhysicsQuatInvRotate(d0, qA0n), cpL, tanL, arcP, totL);
+                    NwbPhysicsEvaluatePathClosestPoint(auxOff, NwbPhysicsQuatInvRotate(d0, qA0n), jointAux, cpL, tanL, arcP, totL);
                     tanW = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(tanL, qA0n), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
                 }
                 linNorm = Length((VectorSingle(linearImpulse.xyz, 0.0f) + tanW * axialLin).xyz);
@@ -1724,8 +1724,8 @@ void NwbPhysicsLoadScaledJointInvInertias(
 b8 NwbPhysicsProjectSingleJoint(
     in u32 jointIdx,
     in GpuBuffer<GpuPhysicsBodySim> bodySims,
-    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
     in GpuBuffer<GpuPhysicsJointConstraint> joints,
+    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
     mut GpuRWRawBuffer jointAux
 ){
     const GpuPhysicsJointConstraint jc = joints[jointIdx];
@@ -1830,7 +1830,7 @@ b8 NwbPhysicsProjectSingleJoint(
             VectorSingle tanLocal = VectorSingle(0.0f);
             f32 arcPos = 0.0f;
             f32 totalLen = 0.0f;
-            NwbPhysicsEvaluatePathClosestPoint(jointAux, auxOff, NwbPhysicsQuatInvRotate(d, qA), cpLocal, tanLocal, arcPos, totalLen);
+            NwbPhysicsEvaluatePathClosestPoint(auxOff, NwbPhysicsQuatInvRotate(d, qA), jointAux, cpLocal, tanLocal, arcPos, totalLen);
             const VectorSingle cpWorldOff = NwbPhysicsQuatRotate(cpLocal, qA);
             const VectorSingle tanWorld = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(tanLocal, qA), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
             cachedProjPathTan = true;
@@ -2094,7 +2094,7 @@ b8 NwbPhysicsProjectSingleJoint(
                         VectorSingle tanLocal = VectorSingle(0.0f);
                         f32 arcPos = 0.0f;
                         f32 totalLen = 0.0f;
-                        NwbPhysicsEvaluatePathClosestPoint(jointAux, auxOff, NwbPhysicsQuatInvRotate(d, qA), cpLocal, tanLocal, arcPos, totalLen);
+                        NwbPhysicsEvaluatePathClosestPoint(auxOff, NwbPhysicsQuatInvRotate(d, qA), jointAux, cpLocal, tanLocal, arcPos, totalLen);
                         tanWorld = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(tanLocal, qA), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
                     }
                     const VectorSingle axisB = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxisUpper.xyz, 0.0f), qB), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));

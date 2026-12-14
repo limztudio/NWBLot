@@ -51,12 +51,12 @@ class DeferredGraphSuffixBuilder : NoCopy{
     private mut Vector<RendererFeatureEntry> m_renderFeatures;
 
     public DeferredGraphSuffixBuilder(
-        mut GpuTaskGraph graph,
-        mut RendererDeferredSystem deferredSystem,
-        mut GraphicsRuntime graphics,
         in Optional<mut IGpuTaskGraphPresentationContributor> presentationContributor,
         in Optional<mut IGpuTaskGraphOutputLayerContributor> outputLayerContributor,
         in Optional<mut IDebugLineProvider> debugLineProvider,
+        mut GpuTaskGraph graph,
+        mut RendererDeferredSystem deferredSystem,
+        mut GraphicsRuntime graphics,
         mut Vector<RendererFeatureEntry> renderFeatures
     ){
         this.m_graph = graph;
@@ -69,8 +69,8 @@ class DeferredGraphSuffixBuilder : NoCopy{
     }
 
     public Expected<DeferredGraphSuffixResult> declare(
-        mut DeferredGraphSuffixInputs inputs,
         in borrow GpuTaskId shadowVisibilityTask,
+        mut DeferredGraphSuffixInputs inputs,
         mut GpuTimingSubmissionTicket compositeTimingTicket,
         mut GpuTimingSubmissionTicket presentTimingTicket,
         mut Optional<GpuTimingMeasure> asyncFinalTiming,

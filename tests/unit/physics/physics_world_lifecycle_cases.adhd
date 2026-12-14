@@ -544,7 +544,7 @@ void VerifyPhysicsEdgeCases_AuditV4ParityAndLifecycle(){
         newM.setNormal(newN);
         SetManifoldPoint(newM, 0u, VectorSingle(0.0f), VectorSingle(0.0f, -0.5f, 0.0f, 0.0f), VectorSingle(0.0f, 0.5f, 0.0f, 0.0f), -0.01f, 7u);
 
-        MatchManifoldImpulses(oldM, newM, true);
+        MatchManifoldImpulses(oldM, true, newM);
 
         VectorSingle oldT1(0.0f);
         VectorSingle oldT2(0.0f);

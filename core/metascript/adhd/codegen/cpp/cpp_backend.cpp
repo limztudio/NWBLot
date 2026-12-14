@@ -17,14 +17,14 @@ NWB_ADHD_BEGIN
 
 
 b8 CppBackend::Emit(
-    const TranslationUnit& unit,
-    const SymbolTable& symbols,
-    const MStringView namespacePath,
-    const MStringView headerFilename,
     MetaArena& arena,
     MString& outHeader,
     MString& outSource,
     MVector<ParseError>& errors,
+    const TranslationUnit& unit,
+    const SymbolTable& symbols,
+    const MStringView namespacePath,
+    const MStringView headerFilename,
     const Span<const NamespacePreambleConfig> namespacePreambles,
     const SubsystemCodegenConfig& subsystemConfig
 ){

@@ -52,7 +52,7 @@ void CommandListResourceStateHandoff::reset()noexcept{
     m_valid = false;
 }
 
-b8 CommandListResourceStateHandoff::buildResourceSubset(const CommandListResourceStateHandoff& source, Texture* const* textures, const usize textureCount, Buffer* const* buffers, const usize bufferCount, Alloc::ScratchArena& scratchArena){
+b8 CommandListResourceStateHandoff::buildResourceSubset(Alloc::ScratchArena& scratchArena, Texture* const* textures, Buffer* const* buffers, const CommandListResourceStateHandoff& source, const usize textureCount, const usize bufferCount){
     if(!source.valid() || source.m_deviceGeneration == 0u || (textureCount != 0u && !textures) || (bufferCount != 0u && !buffers))
         return false;
 
@@ -133,7 +133,7 @@ b8 CommandListResourceStateHandoff::buildResourceSubset(const CommandListResourc
     return true;
 }
 
-b8 CommandListResourceStateHandoff::buildTextureRangeSubset(const CommandListResourceStateHandoff& source, Texture* const texture, const TextureSubresourceSet subresources){
+b8 CommandListResourceStateHandoff::buildTextureRangeSubset(const CommandListResourceStateHandoff& source, const TextureSubresourceSet subresources, Texture* const texture){
     if(!source.valid() || source.m_deviceGeneration == 0u || !texture)
         return false;
 
@@ -191,7 +191,7 @@ b8 CommandListResourceStateHandoff::buildTextureRangeSubset(const CommandListRes
     return true;
 }
 
-b8 CommandListResourceStateHandoff::buildBufferRangeSubset(const CommandListResourceStateHandoff& source, Buffer* const buffer, const BufferRange range){
+b8 CommandListResourceStateHandoff::buildBufferRangeSubset(const CommandListResourceStateHandoff& source, const BufferRange range, Buffer* const buffer){
     if(!source.valid() || source.m_deviceGeneration == 0u || !buffer)
         return false;
 

@@ -73,7 +73,6 @@ Expected<ControlAction> NextScrollActionStream(mut Context context, in WidgetSta
 }
 
 b8 ConsumeScrollInputStreams(
-    mut Context context,
     in WidgetState owner,
     in WidgetId horizontalThumb,
     in WidgetId verticalThumb,
@@ -81,6 +80,7 @@ b8 ConsumeScrollInputStreams(
     in b8 enabled,
     in b8 inPopup,
     in PopupToken popup,
+    mut Context context,
     mut IScrollInputSink sink
 ){
     Expected<PointerGesture> horizontal = NextScrollGestureStream(context, owner, horizontalThumb, enabled, inPopup);
@@ -145,7 +145,7 @@ b8 ConsumeScrollInputStreams(
     in ScrollActionApplyFn applyAction
 ){
     FuncScrollInputSink sink(applyHorizontal, applyVertical, applyAction);
-    return ConsumeScrollInputStreams(context, owner, horizontalThumb, verticalThumb, token, enabled, inPopup, popup, sink);
+    return ConsumeScrollInputStreams(owner, horizontalThumb, verticalThumb, token, enabled, inPopup, popup, context, sink);
 }
 
 
@@ -264,7 +264,7 @@ class ListInput{
         if(!vThumb.has_value() || !hThumb.has_value() || !vBefore.has_value() || !vAfter.has_value() || !hBefore.has_value() || !hAfter.has_value())
             return false;
         ListScrollInputSink sink(vBefore.value(), vAfter.value(), hBefore.value(), hAfter.value(), state, handler);
-        return ConsumeScrollInputStreams(this.m_context, rows, hThumb.value(), vThumb.value(), token, enabled, inPopup, popup, sink);
+        return ConsumeScrollInputStreams(rows, hThumb.value(), vThumb.value(), token, enabled, inPopup, popup, this.m_context, sink);
     }
 
     public b8 consume(in WidgetState rows, in ControlToken token, in b8 enabled, mut ListState state, mut IListActionHandler handler){
@@ -275,12 +275,12 @@ class ListInput{
         return this.consumeQueued(rows, token, enabled, true, popup, state, handler);
     }
 
-    public b8 consume(in WidgetState rows, in ControlToken token, in b8 enabled, mut ListState state, in ListInputMatches matches, in ListInputApplyAction applyAction){
+    public b8 consume(in WidgetState rows, in ControlToken token, in b8 enabled, in ListInputMatches matches, in ListInputApplyAction applyAction, mut ListState state){
         FuncListActionHandler handler(matches, applyAction);
         return this.consumeQueued(rows, token, enabled, false, PopupToken(), state, handler);
     }
 
-    public b8 consume(in WidgetState rows, in ControlToken token, in b8 enabled, in PopupToken popup, mut ListState state, in ListInputMatches matches, in ListInputApplyAction applyAction){
+    public b8 consume(in WidgetState rows, in ControlToken token, in b8 enabled, in PopupToken popup, in ListInputMatches matches, in ListInputApplyAction applyAction, mut ListState state){
         FuncListActionHandler handler(matches, applyAction);
         return this.consumeQueued(rows, token, enabled, true, popup, state, handler);
     }

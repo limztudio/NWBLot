@@ -53,7 +53,7 @@ public:
 
 
 public:
-    ParserCursor(MStringView source, MetaArena& arena, Alloc::ScratchArena& scratchArena, MVector<ParseError>& errors, const Preprocessor* preprocessor = nullptr);
+    ParserCursor(MetaArena& arena, Alloc::ScratchArena& scratchArena, MVector<ParseError>& errors, MStringView source, const Preprocessor* preprocessor = nullptr);
 
 
 public:

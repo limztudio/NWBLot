@@ -196,7 +196,7 @@ b8 RendererReflectionPostprocess::prepareResources(in u32 width, in u32 height, 
         if(
             !this.m_temporalPipelineReady
             || !this.prepareImage(this.m_history, s_ReflectionOpaqueHistoryName)
-            || !this.m_graphics.gpuTiming().prepareScopeQueries(s_TimingScopeReflectionTemporal.identity, device, s_ReflectionGpuTimingQueriesPerRange)
+            || !this.m_graphics.gpuTiming().prepareScopeQueries(s_TimingScopeReflectionTemporal.identity, s_ReflectionGpuTimingQueriesPerRange, device)
         )
             return false;
     }
@@ -218,7 +218,7 @@ b8 RendererReflectionPostprocess::prepareResources(in u32 width, in u32 height, 
         if(
             !this.m_spatialPipelinesReady[radiusIndex]
             || !this.prepareImage(this.m_spatial, s_ReflectionOpaqueSpatialName)
-            || !this.m_graphics.gpuTiming().prepareScopeQueries(s_TimingScopeReflectionSpatial.identity, device, s_ReflectionGpuTimingQueriesPerRange)
+            || !this.m_graphics.gpuTiming().prepareScopeQueries(s_TimingScopeReflectionSpatial.identity, s_ReflectionGpuTimingQueriesPerRange, device)
         )
             return false;
     }

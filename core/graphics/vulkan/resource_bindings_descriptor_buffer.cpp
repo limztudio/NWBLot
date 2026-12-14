@@ -38,7 +38,7 @@ static constexpr AStringView s_SamplerSegmentDebugName = "vk_sampler_descriptor_
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-DescriptorBufferManager::DescriptorBufferManager(Device& device, const VulkanContext& context, VulkanAllocator& allocator)noexcept
+DescriptorBufferManager::DescriptorBufferManager(const VulkanContext& context, Device& device, VulkanAllocator& allocator)noexcept
     : m_device(device)
     , m_context(context)
     , m_allocator(allocator)

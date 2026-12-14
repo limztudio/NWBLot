@@ -42,7 +42,7 @@ class GatherBenchmarkTimingPass : IRenderPass{
             if(scope == "render.reflection_depth_pyramid")
                 continue;
             const auto name = ParseName(scope);
-            if(!name.has_value() || !graphics.gpuTiming().prepareScopeQueries(name.value(), graphics.getDevice(), s_GatherBenchmarkInFlightRanges))
+            if(!name.has_value() || !graphics.gpuTiming().prepareScopeQueries(name.value(), s_GatherBenchmarkInFlightRanges, graphics.getDevice()))
                 return false;
         }
         return true;

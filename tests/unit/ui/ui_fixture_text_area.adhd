@@ -262,7 +262,7 @@ class TextAreaLoanFixture : TextAreaFixture{
 
     public b8 acceptBaseline(){ return AcceptTextAreaLoanBaseline(this); }
     public b8 beginParent(in u64 generation){
-        return this.begin(generation) && this.m_builder.beginPopup(s_ParentPopupKey, this.m_parent, MakeLargeLoanParentPopupOptions());
+        return this.begin(generation) && this.m_builder.beginPopup(s_ParentPopupKey, MakeLargeLoanParentPopupOptions(), this.m_parent);
     }
     public UiFixtureAcceptedInputState<16u> accepted()const{ return CaptureAcceptedInput<16u>(this.m_context.input()); }
     public void expectRejected(in UiFixtureAcceptedInputState<16u> frame){
@@ -296,7 +296,7 @@ void ApplyTextAreaHostActionFlags(in EditAction action, mut EditNavigationState 
 b8 FrameTextAreaFixture(mut TextAreaFixture self, in u64 generation, in TextAreaOptions options, in Rect bounds){
     if(!self.beginArea(generation, bounds))
         return false;
-    self.m_result = self.m_builder.textArea(s_TextAreaKey, self.m_model, self.m_state, options);
+    self.m_result = self.m_builder.textArea(s_TextAreaKey, options, self.m_model, self.m_state);
     return self.m_result.valid && self.acceptArea();
 }
 

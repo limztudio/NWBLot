@@ -82,8 +82,8 @@ class PaintImageFixture{
         ConfigurePaintFixtureSkin(this.m_skin, AssetRef<Texture>("tests/ui/skin_texture"));
         this.beginPaint(this.m_builder);
     }
-    public void beginPaint(mut PaintBuilder builder){ this.beginPaint(builder, 1u); }
-    public void beginPaint(mut PaintBuilder builder, in u64 generation){ BeginPaintImageFixture(this, builder, generation); }
+    public void beginPaint(mut PaintBuilder builder){ this.beginPaint(1u, builder); }
+    public void beginPaint(in u64 generation, mut PaintBuilder builder){ BeginPaintImageFixture(this, generation, builder); }
     public Expected<SharedGlyphPage> makeGlyph(in u64 identity, in u64 generation){ return MakeTestGlyphPage(this.pool, identity, generation, 0u); }
     public Expected<SharedSdfAtlasPage> makeSdf(in u64 identity){ return MakeTestSdfAtlasPage(this.pool, identity, 1u, 0u, 255u); }
     public Expected<SharedImageSource> makeImage(in StringView path, in u8 seed, in u32 width, in u32 height){
@@ -258,7 +258,7 @@ void ExpectUiSameImagePaintSnapshots(in DrawSnapshot actual, in DrawSnapshot exp
     ExpectUiSamePaintSnapshots(actual, expected);
 }
 
-void BeginPaintImageFixture(in PaintImageFixture self, mut PaintBuilder builder, in u64 generation){
+void BeginPaintImageFixture(in PaintImageFixture self, in u64 generation, mut PaintBuilder builder){
     builder.begin(DisplayMetrics(200.0f, 100.0f, 1.25f, 1.5f), generation, 3u, MakeUiFixtureAssetRef<UiSkin>(s_TestSkinPath), self.m_skin);
     builder.reserve(16u);
 }

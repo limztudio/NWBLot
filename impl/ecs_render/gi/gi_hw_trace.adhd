@@ -25,11 +25,11 @@
 b8 NwbGiHwWalkCsgReceivers<const b8 occlusionOnly>(
     in GpuAccelStruct tlas,
     in NwbRayTraceMaterialContextSlots slots,
-    mut GpuBuffer<u32> counterBuffer,
     in VectorSingle origin,
     in VectorSingle direction,
     in f32 minimum,
     in f32 maximum,
+    mut GpuBuffer<u32> counterBuffer,
     mut NwbGiGeometryHit closest
 ){
     const u32 contextSlot = slots.csgContext.slot;
@@ -44,11 +44,11 @@ b8 NwbGiHwWalkCsgReceivers<const b8 occlusionOnly>(
         if(!NwbCsgRayNextReceiver(contextSlot, csgHeader, origin, direction, minimum, maxDistance, cursor, instanceIndex))
             break;
         if(occlusionOnly){
-            if(NwbGiCsgOccluded(tlas, contextSlot, materialSlot, counterBuffer, instanceIndex, origin, direction, minimum, maximum))
+            if(NwbGiCsgOccluded(tlas, contextSlot, materialSlot, instanceIndex, origin, direction, minimum, maximum, counterBuffer))
                 return true;
         }
         else{
-            const NwbGiGeometryHit geometry = NwbGiCsgGeometryHit(tlas, contextSlot, materialSlot, counterBuffer, instanceIndex, origin, direction, minimum, closest.distance);
+            const NwbGiGeometryHit geometry = NwbGiCsgGeometryHit(tlas, contextSlot, materialSlot, instanceIndex, origin, direction, minimum, closest.distance, counterBuffer);
             if(geometry.hit)
                 closest = geometry;
             if(closest.failure != 0u)
@@ -62,11 +62,11 @@ b8 NwbGiHwWalkCsgReceivers<const b8 occlusionOnly>(
 NwbGiTraceHit NwbGiHwTraceClosest(
     in GpuAccelStruct tlas,
     in NwbRayTraceMaterialContextSlots slots,
-    mut GpuBuffer<u32> counterBuffer,
     in VectorSingle origin,
     in VectorSingle direction,
     in f32 tMin,
-    in f32 tMax
+    in f32 tMax,
+    mut GpuBuffer<u32> counterBuffer
 ){
     NwbGiGeometryHit geometry = NwbGiEmptyGeometryHit(tMax);
     RayDesc ray;
@@ -94,7 +94,7 @@ NwbGiTraceHit NwbGiHwTraceClosest(
 #endif
     }
 #if NWB_GI_CSG_ENABLED
-    NwbGiHwWalkCsgReceivers<false>(tlas, slots, counterBuffer, origin, direction, tMin, tMax, geometry);
+    NwbGiHwWalkCsgReceivers<false>(tlas, slots, origin, direction, tMin, tMax, counterBuffer, geometry);
     if(geometry.hit && geometry.failure == 0u){
         const NwbRtInstanceMaterial material = slots.instanceMaterial[geometry.instance];
         if((material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u)
@@ -131,11 +131,11 @@ NwbGiTraceHit NwbGiHwTraceClosest(
 b8 NwbGiHwTraceOccluded(
     in GpuAccelStruct tlas,
     in NwbRayTraceMaterialContextSlots slots,
-    mut GpuBuffer<u32> counterBuffer,
     in VectorSingle origin,
     in VectorSingle direction,
     in f32 tMin,
-    in f32 tMax
+    in f32 tMax,
+    mut GpuBuffer<u32> counterBuffer
 ){
     RayDesc ray;
     ray.Origin = VectorSingle(origin.xyz, 0.0f).xyz;
@@ -153,7 +153,7 @@ b8 NwbGiHwTraceOccluded(
         return true;
 #if NWB_GI_CSG_ENABLED
     NwbGiGeometryHit unusedHit = NwbGiEmptyGeometryHit(tMax);
-    return NwbGiHwWalkCsgReceivers<true>(tlas, slots, counterBuffer, origin, direction, tMin, tMax, unusedHit);
+    return NwbGiHwWalkCsgReceivers<true>(tlas, slots, origin, direction, tMin, tMax, counterBuffer, unusedHit);
 #else
     return false;
 #endif
@@ -162,12 +162,12 @@ b8 NwbGiHwTraceOccluded(
 class NwbGiHwTraceBackend : INwbGiTraceBackend{
     public GpuAccelStruct tlas;
 
-    public NwbGiTraceHit traceClosest(in NwbRayTraceMaterialContextSlots materialSlots, mut GpuBuffer<u32> counter, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax)const override{
-        return NwbGiHwTraceClosest(this.tlas, materialSlots, counter, origin, direction, tMin, tMax);
+    public NwbGiTraceHit traceClosest(in NwbRayTraceMaterialContextSlots materialSlots, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax, mut GpuBuffer<u32> counter)const override{
+        return NwbGiHwTraceClosest(this.tlas, materialSlots, origin, direction, tMin, tMax, counter);
     }
 
-    public b8 traceOccluded(in NwbRayTraceMaterialContextSlots materialSlots, mut GpuBuffer<u32> counter, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax)const override{
-        return NwbGiHwTraceOccluded(this.tlas, materialSlots, counter, origin, direction, tMin, tMax);
+    public b8 traceOccluded(in NwbRayTraceMaterialContextSlots materialSlots, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax, mut GpuBuffer<u32> counter)const override{
+        return NwbGiHwTraceOccluded(this.tlas, materialSlots, origin, direction, tMin, tMax, counter);
     }
 }
 

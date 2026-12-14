@@ -35,7 +35,7 @@ namespace __hidden_adhd_type_checker_decl{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void NormalizeAdhdCppTypeName(MetaArena& arena, const MStringView raw, MString& out){
+void NormalizeAdhdCppTypeName(const MStringView raw, MetaArena& arena, MString& out){
     out.clear();
     out.reserve(raw.size() + 2u);
     b8 hasScope = false;
@@ -209,7 +209,7 @@ void NormalizeAdhdCppTypeName(MetaArena& arena, const MStringView raw, MString& 
 
     MString candidateName(arena);
     const auto matchesNormalizedCppName = [&](const MStringView rawCpp) -> b8{
-        NormalizeAdhdCppTypeName(arena, rawCpp, candidateName);
+        NormalizeAdhdCppTypeName(rawCpp, arena, candidateName);
         return MStringView(candidateName.data(), candidateName.size()) == target.canonicalType;
     };
 
@@ -238,9 +238,9 @@ void NormalizeAdhdCppTypeName(MetaArena& arena, const MStringView raw, MString& 
 }
 
 [[nodiscard]] b8 DeduceExternalBaseConstructorInits(
-    MetaArena& arena,
     const SymbolTable& symbols,
     const ClassDecl& ownerClass,
+    MetaArena& arena,
     MethodDecl& ctor,
     MVector<ParseError>& errors
 ){
@@ -321,8 +321,8 @@ void NormalizeAdhdCppTypeName(MetaArena& arena, const MStringView raw, MString& 
 
 void MatchPolymorphicSdkOverride(
     const ClassDecl& sdk,
-    MethodDecl& method,
     const SymbolTable& symbols,
+    MethodDecl& method,
     b8& outMatched
 ){
     for(const MethodDecl* candidate : sdk.methods){
@@ -451,11 +451,11 @@ void CollectAssignedThisMembers(const Span<const Stmt* const> stmts, MVector<MSt
 [[nodiscard]] b8 ValidateNoPerPrimitiveSemanticsInVertexStruct(
     const TypeRef& typeRef,
     const SymbolTable& symbols,
+    const SourceSpan errorSpan,
+    const u32 depth,
     MetaArena& arena,
     HashSet<const ClassDecl*, MetaArena>& visited,
-    MVector<ParseError>& errors,
-    const SourceSpan errorSpan,
-    const u32 depth = 0u
+    MVector<ParseError>& errors
 ){
     if(depth > 16u)
         return true;
@@ -463,7 +463,7 @@ void CollectAssignedThisMembers(const Span<const Stmt* const> stmts, MVector<MSt
     const TypeRef& eff = unwrapped ? *unwrapped : typeRef;
     const MStringView baseName = symbols.resolveBaseTypeName(eff.name);
     if(baseName == "Array" && !eff.templateArgs.empty() && eff.templateArgs[0].type)
-        return ValidateNoPerPrimitiveSemanticsInVertexStruct(*eff.templateArgs[0].type, symbols, arena, visited, errors, errorSpan, depth + 1u);
+        return ValidateNoPerPrimitiveSemanticsInVertexStruct(*eff.templateArgs[0].type, symbols, errorSpan, depth + 1u, arena, visited, errors);
     const ClassDecl* cls = symbols.findClass(baseName);
     if(!cls || cls->isExtern || cls->isGpuPipeline)
         return true;
@@ -477,7 +477,7 @@ void CollectAssignedThisMembers(const Span<const Stmt* const> stmts, MVector<MSt
             ReportAdhdDiagnostic(arena, errors, errorSpan, "per-primitive system value semantic cannot be placed in 'OutputVertices'; move it to 'OutputPrimitives'");
             ok = false;
         }
-        if(field->type && !ValidateNoPerPrimitiveSemanticsInVertexStruct(*field->type, symbols, arena, visited, errors, errorSpan, depth + 1u))
+        if(field->type && !ValidateNoPerPrimitiveSemanticsInVertexStruct(*field->type, symbols, errorSpan, depth + 1u, arena, visited, errors))
             ok = false;
     }
     return ok;
@@ -532,9 +532,9 @@ void CollectAssignedThisMembers(const Span<const Stmt* const> stmts, MVector<MSt
 }
 
 [[nodiscard]] b8 DeduceGeometryStageInputPrimitive(
-    MethodDecl& gsMethod,
     const ClassDecl* const pipeline,
     const SymbolTable& symbols,
+    MethodDecl& gsMethod,
     MetaArena& arena,
     MVector<ParseError>* const errors
 ){
@@ -580,9 +580,9 @@ void CollectAssignedThisMembers(const Span<const Stmt* const> stmts, MVector<MSt
 }
 
 [[nodiscard]] b8 DeduceMeshOutputTopology(
-    MethodDecl& meshMethod,
     const ClassDecl* const pipeline,
     const SymbolTable& symbols,
+    MethodDecl& meshMethod,
     MetaArena& arena,
     MVector<ParseError>& errors
 ){
@@ -630,9 +630,9 @@ namespace TessDomainDeduceStatus{
 [[nodiscard]] TessDomainDeduceStatus::Enum TryDeduceTessDomainFromType(
     const TypeRef& typeRef,
     const SymbolTable& symbols,
+    const u32 depth,
     MStringView& outDomain,
-    MStringView& outError,
-    const u32 depth = 0u
+    MStringView& outError
 ){
     if(depth > 16u)
         return TessDomainDeduceStatus::NotFound;
@@ -662,7 +662,7 @@ namespace TessDomainDeduceStatus{
         }
         MStringView nestedDomain;
         MStringView nestedErr;
-        const TessDomainDeduceStatus::Enum nestedStatus = TryDeduceTessDomainFromType(*f->type, symbols, nestedDomain, nestedErr, depth + 1u);
+        const TessDomainDeduceStatus::Enum nestedStatus = TryDeduceTessDomainFromType(*f->type, symbols, depth + 1u, nestedDomain, nestedErr);
         if(nestedStatus != TessDomainDeduceStatus::NotFound){
             outDomain = nestedDomain;
             outError = nestedErr;
@@ -673,9 +673,9 @@ namespace TessDomainDeduceStatus{
 }
 
 [[nodiscard]] MethodDecl* FindAutoPipelinePatchConstantMethod(
-    ClassDecl& pipeline,
     const MethodDecl* const dsMethod,
     const SymbolTable& symbols,
+    ClassDecl& pipeline,
     u32& outMatchCount
 ){
     outMatchCount = 0u;
@@ -685,7 +685,7 @@ namespace TessDomainDeduceStatus{
     for(MethodDecl* pm : pipeline.methods){
         if(!pm || pm->access != AccessSpecifier::Private || pm->isConstructor || pm->isDestructor || pm->isOperator || !pm->hasBody || !pm->returnType)
             continue;
-        b8 isCandidate = (TryDeduceTessDomainFromType(*pm->returnType, symbols, dummyDomain, dummyErr) != TessDomainDeduceStatus::NotFound);
+        b8 isCandidate = (TryDeduceTessDomainFromType(*pm->returnType, symbols, 0u, dummyDomain, dummyErr) != TessDomainDeduceStatus::NotFound);
         if(!isCandidate && !pipeline.templateParams.empty() && dsMethod && FindEnclosingTemplateParam(&pipeline, pm, pm->returnType->name, false) != nullptr){
             for(const ParamDecl& dp : dsMethod->params){
                 if(dp.mode == ParamPassingMode::In && dp.type && TypeComparator(symbols).areEquivalent(pm->returnType, dp.type)){
@@ -710,9 +710,9 @@ namespace TessDomainDeduceStatus{
     const ClassDecl* const enclosingClass,
     const MethodDecl* const enclosingMethod,
     const SymbolTable& symbols,
+    const SourceSpan errSpan,
     MetaArena& arena,
-    MVector<ParseError>& errors,
-    const SourceSpan errSpan
+    MVector<ParseError>& errors
 ){
     b8 ok = true;
     const Span<const TemplateParamDecl> clsTmpl = enclosingClass
@@ -782,11 +782,11 @@ namespace TessDomainDeduceStatus{
 [[nodiscard]] b8 DeduceIntegerInterpolation(
     const TypeRef& type,
     const MStringView semantic,
-    u8& interpolationMask,
     const SymbolTable& symbols,
+    const SourceSpan span,
+    u8& interpolationMask,
     MetaArena& arena,
-    MVector<ParseError>& errors,
-    const SourceSpan span
+    MVector<ParseError>& errors
 ){
     if(KeywordSemantics::IsSystemValueSemantic(semantic) || interpolationMask == ShaderInterpolationFlags::DeducedNoInterpolation)
         return true;
@@ -811,15 +811,15 @@ namespace TessDomainDeduceStatus{
 }
 
 [[nodiscard]] b8 DeduceRasterInterpolation(
-    ClassDecl& cls,
     const SymbolTable& symbols,
+    ClassDecl& cls,
     MetaArena& arena,
     MVector<ParseError>& errors
 ){
     b8 ok = true;
     for(FieldDecl* field : cls.fields){
         if(field && !field->isStatic && field->type
-            && !DeduceIntegerInterpolation(*field->type, field->shaderSemantic, field->shaderInterpolationMask, symbols, arena, errors, field->span))
+            && !DeduceIntegerInterpolation(*field->type, field->shaderSemantic, symbols, field->span, field->shaderInterpolationMask, arena, errors))
         {
             ok = false;
         }
@@ -976,7 +976,7 @@ b8 TypeChecker::checkInterfaceDecl(InterfaceDecl& iface, MVector<ParseError>& er
             reportError(errors, iface.span, "unknown base interface name");
             ok = false;
         }
-        if(!checkTypeRef(*baseType, nullptr, &ifaceScope, errors))
+        if(!checkTypeRef(*baseType, errors, nullptr, &ifaceScope))
             ok = false;
     }
     for(usize i = 0u; i < iface.methods.size(); ++i){
@@ -1012,9 +1012,9 @@ b8 TypeChecker::checkInterfaceDecl(InterfaceDecl& iface, MVector<ParseError>& er
 b8 TypeChecker::validateThreadgroupDimensions(
     const Array<Expr*, 3u>& dimExprs,
     const SourceSpan span,
-    MVector<ParseError>& errors,
     const ClassDecl* const enclosingClass,
     const MethodDecl* const enclosingMethod,
+    MVector<ParseError>& errors,
     Array<u32, 3u>* const outResolvedDims,
     b8* const outAllKnown
 )const{
@@ -1062,10 +1062,10 @@ b8 TypeChecker::validateThreadgroupDimensions(
 }
 
 b8 TypeChecker::validateWaveSizeAttribute(
-    const Expr* const waveSizeExpr,
-    const SourceSpan span,
     u32& outWaveSize,
     MVector<ParseError>& errors,
+    const Expr* const waveSizeExpr,
+    const SourceSpan span,
     const ClassDecl* const enclosingClass,
     const MethodDecl* const enclosingMethod
 )const{
@@ -1093,9 +1093,9 @@ b8 TypeChecker::validateWaveSizeAttribute(
 
 b8 TypeChecker::checkCallableSignature(const ClassDecl* enclosingClass, MethodDecl& method, MVector<ParseError>& errors){
     b8 ok = checkTemplateParamBounds(method.templateParams, enclosingClass, &method, errors);
-    if(method.returnType && !checkReturnTypeRef(*method.returnType, enclosingClass, &method, method.span, errors))
+    if(method.returnType && !checkReturnTypeRef(*method.returnType, errors, enclosingClass, &method, method.span))
         ok = false;
-    if(enclosingClass && method.isConstructor && !__hidden_adhd_type_checker_decl::DeduceExternalBaseConstructorInits(m_arena, m_symbols, *enclosingClass, method, errors))
+    if(enclosingClass && method.isConstructor && !__hidden_adhd_type_checker_decl::DeduceExternalBaseConstructorInits(m_symbols, *enclosingClass, m_arena, method, errors))
         return false;
     if(method.returnsFromOwnerArena){
         TypeRef ownerType(m_arena);
@@ -1159,7 +1159,7 @@ b8 TypeChecker::checkCallableSignature(const ClassDecl* enclosingClass, MethodDe
             }
         }
         if(p.type){
-            if(!checkTypeRef(*p.type, enclosingClass, &method, errors))
+            if(!checkTypeRef(*p.type, errors, enclosingClass, &method))
                 ok = false;
             if(!method.isExtern){
                 const MStringView paramBase = m_symbols.resolveBaseTypeName(p.type->name);
@@ -1216,7 +1216,7 @@ b8 TypeChecker::checkCallableSignature(const ClassDecl* enclosingClass, MethodDe
             }
         }
     }
-    if(method.hasNumThreads && !validateThreadgroupDimensions(method.numThreadExprs, method.span, errors, enclosingClass, &method, &method.resolvedNumThreads, &method.hasResolvedNumThreads))
+    if(method.hasNumThreads && !validateThreadgroupDimensions(method.numThreadExprs, method.span, enclosingClass, &method, errors, &method.resolvedNumThreads, &method.hasResolvedNumThreads))
         ok = false;
     if(method.hasWaveSize){
         const b8 isEntry = method.isGpuKernel
@@ -1225,7 +1225,7 @@ b8 TypeChecker::checkCallableSignature(const ClassDecl* enclosingClass, MethodDe
             reportError(errors, method.span, "'[wavesize(N)]' is only permitted on '[gpu_kernel]' functions or '[gpu_pipeline]' stage methods");
             ok = false;
         }
-        else if(!validateWaveSizeAttribute(method.waveSizeExpr, method.span, method.waveSize, errors, enclosingClass, &method)){
+        else if(!validateWaveSizeAttribute(method.waveSize, errors, method.waveSizeExpr, method.span, enclosingClass, &method)){
             ok = false;
         }
     }
@@ -1235,7 +1235,7 @@ b8 TypeChecker::checkCallableSignature(const ClassDecl* enclosingClass, MethodDe
                 reportError(errors, p.span, "'[perprimitive]' is only valid on 'fragment' shader input parameters");
                 ok = false;
             }
-            if(!__hidden_adhd_type_checker_decl::ValidateTessGeomStageIoParam(p, MStringView{}, false, nullptr, &method, m_symbols, m_arena, errors, p.span))
+            if(!__hidden_adhd_type_checker_decl::ValidateTessGeomStageIoParam(p, MStringView{}, false, nullptr, &method, m_symbols, p.span, m_arena, errors))
                 ok = false;
         }
     }
@@ -1348,17 +1348,17 @@ b8 TypeChecker::checkClassFieldInitializers(ClassDecl& classDecl, MVector<ParseE
             if(field->defaultExpr){
                 if(!LambdaCaptureAnalyzer(m_arena, emptyScope, m_symbols).bindFuncTarget(field->type, field->defaultExpr, errors))
                     ok = false;
-                if(!checkExpr(&classDecl, emptyScope, fieldRefMode == ParamPassingMode::Mut, fieldInitDummy, *field->defaultExpr, errors))
+                if(!checkExpr(fieldRefMode == ParamPassingMode::Mut, &classDecl, emptyScope, fieldInitDummy, *field->defaultExpr, errors))
                     ok = false;
                 if(fieldRefMode == ParamPassingMode::In && isRvalueTemporaryExpr(&classDecl, &fieldInitDummy, *field->defaultExpr, emptyScope)){
                     reportError(errors, field->span, "cannot bind 'in' reference member default initializer to a literal or rvalue temporary");
                     ok = false;
                 }
             }
-            if(ctorType && !ctorChecker.check(&classDecl, ctorType, emptyScope, field->span, fieldInitDummy, field->ctorArgs, errors, &field->resolvedConstructor))
+            if(ctorType && !ctorChecker.check(ctorType, field->span, &classDecl, emptyScope, fieldInitDummy, field->ctorArgs, errors, &field->resolvedConstructor))
                 ok = false;
             else
-                adaptSimdStorageInitializer(field->type, field->defaultExpr, field->hasCtorInit, field->ctorArgs, field->span);
+                adaptSimdStorageInitializer(field->type, field->span, field->defaultExpr, field->hasCtorInit, field->ctorArgs);
             m_inClassArenaContext = savedClassArenaCtx;
         }
     }
@@ -1619,12 +1619,12 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                 reportError(errors, ifaceType->span, "unknown interface in class implementation list; classes may only implement declared 'interface' types");
                 ok = false;
             }
-            else if(!checkTypeRef(*ifaceType, &classDecl, nullptr, errors)){
+            else if(!checkTypeRef(*ifaceType, errors, &classDecl, nullptr)){
                 ok = false;
             }
             continue;
         }
-        if(!checkTypeRef(*ifaceType, &classDecl, nullptr, errors))
+        if(!checkTypeRef(*ifaceType, errors, &classDecl, nullptr))
             ok = false;
         if(classDecl.isExtern)
             continue;
@@ -1671,7 +1671,7 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                     continue;
                 const MStringView baseName = m_symbols.resolveBaseTypeName(baseType->name);
                 if(const ClassDecl* sdk = m_symbols.findPolymorphicSdkInterface(baseName)){
-                    __hidden_adhd_type_checker_decl::MatchPolymorphicSdkOverride(*sdk, *m, m_symbols, matchesInterface);
+                    __hidden_adhd_type_checker_decl::MatchPolymorphicSdkOverride(*sdk, m_symbols, *m, matchesInterface);
                     continue;
                 }
                 const auto* signature = FindBuiltinReceiverSignature(baseName, m->name);
@@ -1684,7 +1684,7 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                 const ClassRoleContractInfo* sysContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::System);
                 if(sysContract){
                     if(const ClassDecl* sdk = m_symbols.findPolymorphicSdkInterface(sysContract->implicitInterfaceAdhdName)){
-                        __hidden_adhd_type_checker_decl::MatchPolymorphicSdkOverride(*sdk, *m, m_symbols, matchesInterface);
+                        __hidden_adhd_type_checker_decl::MatchPolymorphicSdkOverride(*sdk, m_symbols, *m, matchesInterface);
                     }
                     else if(FindBuiltinReceiverMethod(sysContract->implicitInterfaceAdhdName, m->name)){
                         matchesInterface = true;
@@ -1730,7 +1730,7 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
             }
         }
         if(field->type){
-            if(!checkTypeRef(*field->type, &classDecl, nullptr, errors))
+            if(!checkTypeRef(*field->type, errors, &classDecl, nullptr))
                 ok = false;
             if(!classDecl.isExtern && !classDecl.isImported){
                 const MStringView baseFieldType = m_symbols.resolveBaseTypeName(field->type->name);
@@ -1902,7 +1902,7 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                     m->hasResolvedNumThreads = true;
                     m->hasNumThreads = true;
                 }
-                if(!validateGpuPipelineStageAttrs(&classDecl, *m, effStage, m->span, errors))
+                if(!validateGpuPipelineStageAttrs(&classDecl, effStage, m->span, *m, errors))
                     ok = false;
             }
 
@@ -1910,7 +1910,7 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
             u32 shaderRecordCount = 0u;
             for(usize pi = 0u; pi < m->params.size(); ++pi){
                 ParamDecl& p = m->params[pi];
-                if(!validateGpuPipelineStageParamAttribute(classDecl, *m, p, p.span, errors))
+                if(!validateGpuPipelineStageParamAttribute(classDecl, *m, p.span, p, errors))
                     ok = false;
                 if(p.isShaderRecord){
                     ++shaderRecordCount;
@@ -2132,13 +2132,13 @@ void TypeChecker::prepareGpuPipelineStageIoParams(ClassDecl& pipeline)const{
     }
     if(hsMethod && dsMethod){
         u32 pcMatchCount = 0u;
-        const MethodDecl* const autoPatchConstMethod = __hidden_adhd_type_checker_decl::FindAutoPipelinePatchConstantMethod(pipeline, dsMethod, m_symbols, pcMatchCount);
+        const MethodDecl* const autoPatchConstMethod = __hidden_adhd_type_checker_decl::FindAutoPipelinePatchConstantMethod(dsMethod, m_symbols, pipeline, pcMatchCount);
         if(pcMatchCount == 1u && autoPatchConstMethod){
             hsMethod->patchConstantFunc = autoPatchConstMethod->name;
             if(autoPatchConstMethod->returnType){
                 MStringView deducedDomain;
                 MStringView domainErr;
-                if(__hidden_adhd_type_checker_decl::TryDeduceTessDomainFromType(*autoPatchConstMethod->returnType, m_symbols, deducedDomain, domainErr)
+                if(__hidden_adhd_type_checker_decl::TryDeduceTessDomainFromType(*autoPatchConstMethod->returnType, m_symbols, 0u, deducedDomain, domainErr)
                     == __hidden_adhd_type_checker_decl::TessDomainDeduceStatus::FoundValid)
                 {
                     hsMethod->tessDomain = deducedDomain;
@@ -2202,7 +2202,7 @@ void TypeChecker::prepareGpuPipelineStageIoParams(ClassDecl& pipeline)const{
         }
     }
     if(gsMethod){
-        if(!__hidden_adhd_type_checker_decl::DeduceGeometryStageInputPrimitive(*gsMethod, &pipeline, m_symbols, m_arena, nullptr))
+        if(!__hidden_adhd_type_checker_decl::DeduceGeometryStageInputPrimitive(&pipeline, m_symbols, *gsMethod, m_arena, nullptr))
             return;
     }
     if(msMethod && fsMethod){
@@ -2232,16 +2232,16 @@ void TypeChecker::prepareGpuPipelineStageIoParams(ClassDecl& pipeline)const{
 
 b8 TypeChecker::validateGpuPipelineStageAttrs(
     const ClassDecl* const pipeline,
-    MethodDecl& method,
     const MStringView stageName,
     const SourceSpan errorSpan,
+    MethodDecl& method,
     MVector<ParseError>& errors
 )const{
     b8 ok = true;
     const ClassDecl* const tmplClass = (pipeline && !pipeline->templateParams.empty()) ? pipeline : nullptr;
     const MethodDecl* const tmplMethod = !method.templateParams.empty() ? &method : nullptr;
 
-    if(stageName == "mesh" && !__hidden_adhd_type_checker_decl::DeduceMeshOutputTopology(method, pipeline, m_symbols, m_arena, errors))
+    if(stageName == "mesh" && !__hidden_adhd_type_checker_decl::DeduceMeshOutputTopology(pipeline, m_symbols, method, m_arena, errors))
         ok = false;
 
     if(!method.outputTopology.empty()){
@@ -2344,15 +2344,15 @@ b8 TypeChecker::validateGpuPipelineStageAttrs(
 b8 TypeChecker::validateGpuPipelineStageParamAttribute(
     const ClassDecl& pipeline,
     const MethodDecl& stageMethod,
-    ParamDecl& param,
     const SourceSpan errorSpan,
+    ParamDecl& param,
     MVector<ParseError>& errors
 )const{
     b8 ok = true;
     const b8 isPatchConstFn = (GpuPartitionAnalyzer::FindGpuPipelinePatchConstantMethod(pipeline) == &stageMethod);
     const MStringView stageName = isPatchConstFn ? MStringView{} : GpuPartitionAnalyzer::EffectivePipelineStageName(stageMethod);
     if(stageName == "fragment" && param.mode == ParamPassingMode::In && param.type && !param.shaderSemantic.empty()
-        && !__hidden_adhd_type_checker_decl::DeduceIntegerInterpolation(*param.type, param.shaderSemantic, param.shaderInterpolationMask, m_symbols, m_arena, errors, errorSpan))
+        && !__hidden_adhd_type_checker_decl::DeduceIntegerInterpolation(*param.type, param.shaderSemantic, m_symbols, errorSpan, param.shaderInterpolationMask, m_arena, errors))
     {
         ok = false;
     }
@@ -2422,7 +2422,7 @@ b8 TypeChecker::validateGpuPipelineStageParamAttribute(
             ok = false;
         }
     }
-    if(!__hidden_adhd_type_checker_decl::ValidateTessGeomStageIoParam(param, stageName, isPatchConstFn, &pipeline, &stageMethod, m_symbols, m_arena, errors, errorSpan))
+    if(!__hidden_adhd_type_checker_decl::ValidateTessGeomStageIoParam(param, stageName, isPatchConstFn, &pipeline, &stageMethod, m_symbols, errorSpan, m_arena, errors))
         ok = false;
     return ok;
 }
@@ -2623,7 +2623,7 @@ b8 TypeChecker::validateGpuPipelineGraphicsChain(ClassDecl& pipeline, MVector<Pa
             cls && !cls->isExtern && !cls->isGpuPipeline && !BuiltinTypeSemantics::IsGpuHandleType(baseName))
         {
             cls->isGpuStageIo = true;
-            if(rasterVarying && !__hidden_adhd_type_checker_decl::DeduceRasterInterpolation(*cls, m_symbols, m_arena, errors))
+            if(rasterVarying && !__hidden_adhd_type_checker_decl::DeduceRasterInterpolation(m_symbols, *cls, m_arena, errors))
                 ok = false;
         }
     };
@@ -2676,7 +2676,7 @@ b8 TypeChecker::validateGpuPipelineGraphicsChain(ClassDecl& pipeline, MVector<Pa
 
     if(hsMethod && dsMethod){
         u32 pcMatchCount = 0u;
-        const MethodDecl* patchConstMethod = __hidden_adhd_type_checker_decl::FindAutoPipelinePatchConstantMethod(pipeline, dsMethod, m_symbols, pcMatchCount);
+        const MethodDecl* patchConstMethod = __hidden_adhd_type_checker_decl::FindAutoPipelinePatchConstantMethod(dsMethod, m_symbols, pipeline, pcMatchCount);
         if(pcMatchCount == 0u){
             reportError(errors, hsMethod->span, "tessellated '[gpu_pipeline]' requires a 'private' patch-constant method returning a class with '[semantic(\"SV_TessFactor\")]'");
             ok = false;
@@ -2689,7 +2689,7 @@ b8 TypeChecker::validateGpuPipelineGraphicsChain(ClassDecl& pipeline, MVector<Pa
         else if(patchConstMethod && patchConstMethod->returnType && pipeline.templateParams.empty()){
             MStringView deducedDomain;
             MStringView domainErr;
-            const auto domStatus = __hidden_adhd_type_checker_decl::TryDeduceTessDomainFromType(*patchConstMethod->returnType, m_symbols, deducedDomain, domainErr);
+            const auto domStatus = __hidden_adhd_type_checker_decl::TryDeduceTessDomainFromType(*patchConstMethod->returnType, m_symbols, 0u, deducedDomain, domainErr);
             if(domStatus == __hidden_adhd_type_checker_decl::TessDomainDeduceStatus::FoundInvalid){
                 reportError(errors, patchConstMethod->span, domainErr);
                 ok = false;
@@ -2833,7 +2833,7 @@ b8 TypeChecker::validateGpuPipelineGraphicsChain(ClassDecl& pipeline, MVector<Pa
             }
         }
         b8 geomArrayValid = true;
-        if(mutGsMethod && !__hidden_adhd_type_checker_decl::DeduceGeometryStageInputPrimitive(*mutGsMethod, &pipeline, m_symbols, m_arena, &errors)){
+        if(mutGsMethod && !__hidden_adhd_type_checker_decl::DeduceGeometryStageInputPrimitive(&pipeline, m_symbols, *mutGsMethod, m_arena, &errors)){
             geomArrayValid = false;
             ok = false;
         }
@@ -2957,7 +2957,7 @@ b8 TypeChecker::validateGpuPipelineMeshAndFragment(ClassDecl& pipeline, MVector<
         const b8 meshVertDependent = meshVertType && __hidden_adhd_type_checker_decl::TypeRefDependsOnTemplateParams(*meshVertType, pipeTmplParams);
         if(meshVertType && !meshVertDependent){
             HashSet<const ClassDecl*, MetaArena> visitedVerts(m_arena);
-            if(!__hidden_adhd_type_checker_decl::ValidateNoPerPrimitiveSemanticsInVertexStruct(*meshVertType, m_symbols, m_arena, visitedVerts, errors, msMethod->span))
+            if(!__hidden_adhd_type_checker_decl::ValidateNoPerPrimitiveSemanticsInVertexStruct(*meshVertType, m_symbols, msMethod->span, 0u, m_arena, visitedVerts, errors))
                 ok = false;
         }
         if(meshVertDependent){
@@ -2973,7 +2973,7 @@ b8 TypeChecker::validateGpuPipelineMeshAndFragment(ClassDecl& pipeline, MVector<
             ClassDecl* meshVertCls = meshVertType ? m_symbols.findClass(m_symbols.resolveBaseTypeName(meshVertType->name)) : nullptr;
             if(meshVertCls && !meshVertCls->isExtern && !meshVertCls->isGpuPipeline){
                 meshVertCls->isGpuStageIo = true;
-                if(!__hidden_adhd_type_checker_decl::DeduceRasterInterpolation(*meshVertCls, m_symbols, m_arena, errors))
+                if(!__hidden_adhd_type_checker_decl::DeduceRasterInterpolation(m_symbols, *meshVertCls, m_arena, errors))
                     ok = false;
                 if(fsMethod){
                     const TypeRef* fsInUnwrapped = (!fsMethod->params.empty() && fsMethod->params[0].type) ? m_symbols.unwrapTypeAlias(fsMethod->params[0].type) : nullptr;
@@ -3112,7 +3112,7 @@ b8 TypeChecker::finalizeGpuPipelineAmplificationPayloads(TranslationUnit& unit, 
 b8 TypeChecker::validateGpuPipelineState(ClassDecl& pipeline, MVector<ParseError>& errors)const{
     b8 ok = true;
     const b8 isTemplatedPipeline = !pipeline.templateParams.empty();
-    if(!evaluatePipelineStateExprs(pipeline.pipelineState, &pipeline, {}, {}, pipeline.span, isTemplatedPipeline, errors))
+    if(!evaluatePipelineStateExprs(&pipeline, {}, {}, pipeline.span, isTemplatedPipeline, pipeline.pipelineState, errors))
         ok = false;
     const GpuPipelineStateDesc& ps = pipeline.pipelineState;
 
@@ -3252,7 +3252,7 @@ b8 TypeChecker::finalizeGpuPipelineRayTracingSizes(TranslationUnit& unit, MVecto
             const TypeRef& eff = unw ? *unw : *rawType;
             usize pSize = 0u;
             usize pAlign = 1u;
-            if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(eff, m_symbols, GpuDataLayoutKind::Scalar, pSize, pAlign))
+            if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(pSize, pAlign, eff, m_symbols, GpuDataLayoutKind::Scalar))
                 m_layoutOptimizer.resolveTypeSizeAndAlign(eff, 0u, pSize, pAlign);
             return pSize;
         };

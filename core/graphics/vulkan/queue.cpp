@@ -34,7 +34,7 @@ namespace __hidden_vulkan_queue{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Queue::Queue(const VulkanContext& context, Device& device, const GpuPhysicalQueueInfo& info, NativeQueueState& nativeQueue)
+Queue::Queue(const VulkanContext& context, const GpuPhysicalQueueInfo& info, Device& device, NativeQueueState& nativeQueue)
     : m_context(context)
     , m_device(device)
     , m_nativeQueue(nativeQueue)

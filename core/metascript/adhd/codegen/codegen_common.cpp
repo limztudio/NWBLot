@@ -142,6 +142,22 @@ void LineDirectiveTracker::advancePhysicalLineCounter(const MString& out)const n
     m_countedOffset = size;
 }
 
+GlobalInitializerAnalysis::Kind GlobalInitializerAnalysis::classify(const Stmt& decl){
+    if(const auto it = m_kinds.find(&decl); it != m_kinds.end())
+        return it->second;
+    m_kinds.emplace(&decl, Runtime);
+    Kind kind = classifyInitializer(decl.expr, decl.arguments);
+    if(kind == Constant){
+        const TypeRef* type = decl.varType && !decl.varType->isAuto ? decl.varType : decl.inferredAutoType;
+        const TypeRef* element = UnwrapArrayElementType(m_symbols, type);
+        const ClassDecl* cls = element ? m_symbols.findClassForTypeRef(*element) : nullptr;
+        if(cls && classNeedsRuntime(*cls, element))
+            kind = Runtime;
+    }
+    m_kinds[&decl] = kind;
+    return kind;
+}
+
 b8 GlobalInitializerAnalysis::classNeedsRuntime(const ClassDecl& cls, const TypeRef* instance){
     if(cls.isExtern)
         return false;
@@ -223,22 +239,6 @@ GlobalInitializerAnalysis::Kind GlobalInitializerAnalysis::classifyInitializer(c
     Kind kind = classifyExpr(expr);
     for(const Expr* arg : args)
         kind = Max(kind, classifyExpr(arg));
-    return kind;
-}
-
-GlobalInitializerAnalysis::Kind GlobalInitializerAnalysis::classify(const Stmt& decl){
-    if(const auto it = m_kinds.find(&decl); it != m_kinds.end())
-        return it->second;
-    m_kinds.emplace(&decl, Runtime);
-    Kind kind = classifyInitializer(decl.expr, decl.arguments);
-    if(kind == Constant){
-        const TypeRef* type = decl.varType && !decl.varType->isAuto ? decl.varType : decl.inferredAutoType;
-        const TypeRef* element = UnwrapArrayElementType(m_symbols, type);
-        const ClassDecl* cls = element ? m_symbols.findClassForTypeRef(*element) : nullptr;
-        if(cls && classNeedsRuntime(*cls, element))
-            kind = Runtime;
-    }
-    m_kinds[&decl] = kind;
     return kind;
 }
 

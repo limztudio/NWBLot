@@ -126,12 +126,12 @@ b8 DeclareSkinningRuntimeInitialUploads(
     mut Vector<GpuTaskId> outTasks
 ){
     const GpuTaskLifecycleHooks emptyHooks = GpuTaskLifecycleHooks();
-    b8 ok = DeclareRuntimeMeshBatchTypedUpload<f32x3u>(graph, instance.restPositionBuffer, s_RuntimeCacheRestPositionLabel, instance.restPositions, ResourceStates::Common, emptyHooks, outTasks);
-    ok = ok && DeclareRuntimeMeshBatchTypedUpload<f16x4u>(graph, instance.restNormalBuffer, s_RuntimeCacheRestNormalLabel, instance.restNormals, ResourceStates::Common, emptyHooks, outTasks);
-    ok = ok && DeclareRuntimeMeshBatchTypedUpload<f16x4u>(graph, instance.restTangentBuffer, s_RuntimeCacheRestTangentLabel, instance.restTangents, ResourceStates::Common, emptyHooks, outTasks);
-    ok = ok && DeclareRuntimeMeshBatchTypedUpload<f32x3u>(graph, instance.skinnedPositionBuffer, s_RuntimeCacheSkinnedPositionLabel, instance.restPositions, ResourceStates::ShaderResource, emptyHooks, outTasks);
-    ok = ok && DeclareRuntimeMeshBatchTypedUpload<f16x4u>(graph, instance.skinnedNormalBuffer, s_RuntimeCacheSkinnedNormalLabel, instance.restNormals, ResourceStates::ShaderResource, emptyHooks, outTasks);
-    ok = ok && DeclareRuntimeMeshBatchTypedUpload<f16x4u>(graph, instance.skinnedTangentBuffer, s_RuntimeCacheSkinnedTangentLabel, instance.restTangents, ResourceStates::ShaderResource, emptyHooks, outTasks);
+    b8 ok = DeclareRuntimeMeshBatchTypedUpload<f32x3u>(instance.restPositionBuffer, s_RuntimeCacheRestPositionLabel, instance.restPositions, ResourceStates::Common, emptyHooks, graph, outTasks);
+    ok = ok && DeclareRuntimeMeshBatchTypedUpload<f16x4u>(instance.restNormalBuffer, s_RuntimeCacheRestNormalLabel, instance.restNormals, ResourceStates::Common, emptyHooks, graph, outTasks);
+    ok = ok && DeclareRuntimeMeshBatchTypedUpload<f16x4u>(instance.restTangentBuffer, s_RuntimeCacheRestTangentLabel, instance.restTangents, ResourceStates::Common, emptyHooks, graph, outTasks);
+    ok = ok && DeclareRuntimeMeshBatchTypedUpload<f32x3u>(instance.skinnedPositionBuffer, s_RuntimeCacheSkinnedPositionLabel, instance.restPositions, ResourceStates::ShaderResource, emptyHooks, graph, outTasks);
+    ok = ok && DeclareRuntimeMeshBatchTypedUpload<f16x4u>(instance.skinnedNormalBuffer, s_RuntimeCacheSkinnedNormalLabel, instance.restNormals, ResourceStates::ShaderResource, emptyHooks, graph, outTasks);
+    ok = ok && DeclareRuntimeMeshBatchTypedUpload<f16x4u>(instance.skinnedTangentBuffer, s_RuntimeCacheSkinnedTangentLabel, instance.restTangents, ResourceStates::ShaderResource, emptyHooks, graph, outTasks);
     RuntimeMeshBuffers topologyBuffers;
     topologyBuffers.uv0Buffer = instance.uv0Buffer;
     topologyBuffers.colorBuffer = instance.colorBuffer;
@@ -141,7 +141,6 @@ b8 DeclareSkinningRuntimeInitialUploads(
     topologyBuffers.meshletLocalVertexRefBuffer = instance.meshletLocalVertexRefBuffer;
     topologyBuffers.meshletPrimitiveIndexBuffer = instance.meshletPrimitiveIndexBuffer;
     ok = ok && DeclareRuntimeMeshTopologyStreamUploads(
-        graph,
         topologyBuffers,
         instance.triangleIndexBuffer,
         instance.uv0,
@@ -153,10 +152,11 @@ b8 DeclareSkinningRuntimeInitialUploads(
         instance.meshletPrimitiveIndices,
         Span<u32>(instance.pendingTraceIndices),
         ResourceStates::Common,
+        graph,
         outTasks
     );
-    ok = ok && DeclareRuntimeMeshBatchTypedUpload<u32>(graph, instance.attributeSkinBuffer, s_RuntimeCacheAttributeSkinLabel, instance.attributeSkins, ResourceStates::Common, emptyHooks, outTasks);
-    ok = ok && DeclareRuntimeMeshBatchTypedUpload<AttribGpu>(graph, instance.attributeBuffer, s_RuntimeCacheRtTriangleAttributeLabel, Span<AttribGpu>(instance.pendingTraceAttributes), ResourceStates::ShaderResource, finalHooks, outTasks);
+    ok = ok && DeclareRuntimeMeshBatchTypedUpload<u32>(instance.attributeSkinBuffer, s_RuntimeCacheAttributeSkinLabel, instance.attributeSkins, ResourceStates::Common, emptyHooks, graph, outTasks);
+    ok = ok && DeclareRuntimeMeshBatchTypedUpload<AttribGpu>(instance.attributeBuffer, s_RuntimeCacheRtTriangleAttributeLabel, Span<AttribGpu>(instance.pendingTraceAttributes), ResourceStates::ShaderResource, finalHooks, graph, outTasks);
     return ok;
 }
 
@@ -222,12 +222,12 @@ Expected<Optional<GpuTaskId>> MeshSkinningSystem::declareFrameGraphTasks(mut Gpu
                     this.confirmSkinBufferUpload(handleValue, editRevision);
             });
         if(!DeclareRuntimeMeshBatchTypedUpload<MeshSkinningInfluenceGpu>(
-            graph,
             it.value().skinBuffer.buffer,
             s_SkinningInfluencesLabel,
             Span<MeshSkinningInfluenceGpu>(it.value().pendingSkinInfluences),
             ResourceStates::ShaderResource,
             hooks,
+            graph,
             uploadTasks
         )){
             error("MeshSkinningSystem: failed to declare skinning influence upload for runtime mesh '{}'", handleValue);
@@ -292,7 +292,7 @@ Expected<Optional<GpuTaskId>> MeshSkinningSystem::declareFrameGraphTasks(mut Gpu
         ;
         if(hasUploads)
             deformationDesc.setDependency(uploadTasks.back());
-        GpuGraphComputePass deformPass(graph, deformationDesc, this.m_graphics, this.m_kernelPipelineCache);
+        GpuGraphComputePass deformPass(deformationDesc, graph, this.m_graphics, this.m_kernelPipelineCache);
         deformPass.setTimingScope(s_TimingScopeMeshSkinning);
         const auto deformationTaskResult = deformPass.submitBatch(
             lambda[mut this](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext recordCtx) -> b8{
@@ -318,7 +318,7 @@ Expected<Optional<GpuTaskId>> MeshSkinningSystem::declareFrameGraphTasks(mut Gpu
         postDispatchDesc.setDependency(postDispatchDependency);
     else if(hasUploads)
         postDispatchDesc.setDependency(uploadTasks.back());
-    GpuGraphComputePass postPass(graph, postDispatchDesc, this.m_graphics, this.m_kernelPipelineCache);
+    GpuGraphComputePass postPass(postDispatchDesc, graph, this.m_graphics, this.m_kernelPipelineCache);
     const auto postDispatchTaskResult = postPass.submitBatch(
         lambda[mut this](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext recordCtx) -> b8{
             return this.recordGraphOwnedSkinningPostDispatchBatch(Span<MeshSkinningGraphDispatchPlan>(this.m_frameDispatchPlans), recordCtx, cmdCtx);
@@ -338,7 +338,7 @@ Expected<Optional<GpuTaskId>> MeshSkinningSystem::declareFrameGraphTasks(mut Gpu
         .setResourceUses(resourceUses.localBounds)
         .setTiming(packetTimingMeta)
     ;
-    GpuGraphComputePass localBoundsPass(graph, localBoundsDesc, this.m_graphics, this.m_kernelPipelineCache);
+    GpuGraphComputePass localBoundsPass(localBoundsDesc, graph, this.m_graphics, this.m_kernelPipelineCache);
     localBoundsPass.setTimingScope(s_TimingScopeMeshSkinningLocalBounds);
     localBoundsPass.setAccepted(
         lambda[mut this](in QueueSubmissionToken token) -> void{

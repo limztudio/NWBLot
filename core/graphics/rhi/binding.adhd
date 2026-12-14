@@ -127,19 +127,19 @@ extern BindingLayoutItem BindingLayoutItemTypedBufferUav(in isize a0, in isize a
 extern DescriptorWriteItem DescriptorWriteItemNone(in auto a0 = {});
 
 [cpp_name("::NWB::Core::DescriptorWriteItem::TextureSrv")]
-extern DescriptorWriteItem DescriptorWriteItemTextureSrv(in isize a0, mut auto a1, in auto a2 = {}, in auto a3 = {}, in auto a4 = {});
+extern DescriptorWriteItem DescriptorWriteItemTextureSrv(mut auto a0, in isize a1, in auto a2 = {}, in auto a3 = {}, in auto a4 = {});
 
 [cpp_name("::NWB::Core::DescriptorWriteItem::TextureUav")]
-extern DescriptorWriteItem DescriptorWriteItemTextureUav(in isize a0, mut auto a1, in auto a2 = {}, in auto a3 = {}, in auto a4 = {});
+extern DescriptorWriteItem DescriptorWriteItemTextureUav(mut auto a0, in isize a1, in auto a2 = {}, in auto a3 = {}, in auto a4 = {});
 
 [cpp_name("::NWB::Core::DescriptorWriteItem::TypedBufferSrv")]
-extern DescriptorWriteItem DescriptorWriteItemTypedBufferSrv(in isize a0, mut auto a1, in auto a2 = {}, in auto a3 = {});
+extern DescriptorWriteItem DescriptorWriteItemTypedBufferSrv(mut auto a0, in isize a1, in auto a2 = {}, in auto a3 = {});
 
 [cpp_name("::NWB::Core::DescriptorWriteItem::TypedBufferUav")]
-extern DescriptorWriteItem DescriptorWriteItemTypedBufferUav(in isize a0, mut auto a1, in auto a2 = {}, in auto a3 = {});
+extern DescriptorWriteItem DescriptorWriteItemTypedBufferUav(mut auto a0, in isize a1, in auto a2 = {}, in auto a3 = {});
 
 [cpp_name("::NWB::Core::DescriptorWriteItem::ConstantBuffer")]
-extern DescriptorWriteItem DescriptorWriteItemConstantBuffer(in isize a0, mut auto a1, in auto a2 = {});
+extern DescriptorWriteItem DescriptorWriteItemConstantBuffer(mut auto a0, in isize a1, in auto a2 = {});
 
 [cpp_name("::NWB::Core::DescriptorWriteItem::Sampler")]
 extern DescriptorWriteItem DescriptorWriteItemSampler(in isize a0, mut auto a1);
@@ -148,16 +148,16 @@ extern DescriptorWriteItem DescriptorWriteItemSampler(in isize a0, mut auto a1);
 extern DescriptorWriteItem DescriptorWriteItemRayTracingAccelStruct(in isize a0, mut auto a1);
 
 [cpp_name("::NWB::Core::DescriptorWriteItem::StructuredBufferSrv")]
-extern DescriptorWriteItem DescriptorWriteItemStructuredBufferSrv(in isize a0, mut auto a1, in auto a2 = {}, in auto a3 = {});
+extern DescriptorWriteItem DescriptorWriteItemStructuredBufferSrv(mut auto a0, in isize a1, in auto a2 = {}, in auto a3 = {});
 
 [cpp_name("::NWB::Core::DescriptorWriteItem::StructuredBufferUav")]
-extern DescriptorWriteItem DescriptorWriteItemStructuredBufferUav(in isize a0, mut auto a1, in auto a2 = {}, in auto a3 = {});
+extern DescriptorWriteItem DescriptorWriteItemStructuredBufferUav(mut auto a0, in isize a1, in auto a2 = {}, in auto a3 = {});
 
 [cpp_name("::NWB::Core::DescriptorWriteItem::RawBufferSrv")]
-extern DescriptorWriteItem DescriptorWriteItemRawBufferSrv(in isize a0, mut auto a1, in auto a2 = {});
+extern DescriptorWriteItem DescriptorWriteItemRawBufferSrv(mut auto a0, in isize a1, in auto a2 = {});
 
 [cpp_name("::NWB::Core::DescriptorWriteItem::RawBufferUav")]
-extern DescriptorWriteItem DescriptorWriteItemRawBufferUav(in isize a0, mut auto a1, in auto a2 = {});
+extern DescriptorWriteItem DescriptorWriteItemRawBufferUav(mut auto a0, in isize a1, in auto a2 = {});
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

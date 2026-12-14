@@ -486,9 +486,9 @@ void AppendEcsForceFieldDebugLineItem<TSink : IPhysicsDebugLineSink>(
 void WithDebugResolvedFluidVolume<Callback>(
     in EntityID ent,
     in FluidVolumeComponent fvc,
+    in Callback callback,
     mut World ecsWorld,
-    mut PhysicsDebugDrawScratch scratch,
-    in Callback callback
+    mut PhysicsDebugDrawScratch scratch
 ){
     EcsWorldPose pose;
     if(ResolveEcsSubsystemWorldPoseCached(ent, true, ecsWorld, scratch.worldPoseCache, pose)){
@@ -505,9 +505,9 @@ void WithDebugResolvedFluidVolume<Callback>(
 void WithDebugResolvedForceField<Callback>(
     in EntityID ent,
     in ForceFieldComponent ffc,
+    in Callback callback,
     mut World ecsWorld,
-    mut PhysicsDebugDrawScratch scratch,
-    in Callback callback
+    mut PhysicsDebugDrawScratch scratch
 ){
     EcsWorldPose pose;
     if(ResolveEcsSubsystemWorldPoseCached(ent, true, ecsWorld, scratch.worldPoseCache, pose)){
@@ -537,11 +537,12 @@ void AppendEcsFluidComponentDebugLineItem<TSink : IPhysicsDebugLineSink>(
     WithDebugResolvedFluidVolume(
         ent,
         fvc,
-        ecsWorld,
-        scratch,
         lambda[in projector, in useProjector, in fluidCol, mut scratch, mut sink, mut budget](in FluidVolume resolvedVol) -> void{
             AppendEcsFluidDebugLineItem(resolvedVol, projector, useProjector, fluidCol, scratch, sink, budget);
-        });
+        },
+        ecsWorld,
+        scratch
+    );
 }
 
 void AppendEcsForceFieldComponentDebugLineItem<TSink : IPhysicsDebugLineSink>(
@@ -560,11 +561,12 @@ void AppendEcsForceFieldComponentDebugLineItem<TSink : IPhysicsDebugLineSink>(
     WithDebugResolvedForceField(
         ent,
         ffc,
-        ecsWorld,
-        scratch,
         lambda[in projector, in useProjector, in fieldCol, mut sink, mut budget](in ForceField resolvedField) -> void{
             AppendEcsForceFieldDebugLineItem(resolvedField, projector, useProjector, fieldCol, sink, budget);
-        });
+        },
+        ecsWorld,
+        scratch
+    );
 }
 
 

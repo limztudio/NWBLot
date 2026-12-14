@@ -63,10 +63,10 @@ void SourceEmitter::emitLoopBodyStatements(MString& out, const Span<const Stmt* 
 
 void SourceEmitter::emitWaveLoopBegin(
     MString& out,
-    const Stmt& loopStmt,
-    const u32 indent,
     u32& outLoopSiteId,
     u32& outLoopIndent,
+    const Stmt& loopStmt,
+    const u32 indent,
     const b8 extraInitOne
 )const{
     outLoopSiteId = 0u;
@@ -380,7 +380,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
     case StmtKind::ForRange:{
         u32 loopSiteId = 0u;
         u32 loopIndent = indent;
-        emitWaveLoopBegin(out, stmt, indent, loopSiteId, loopIndent);
+        emitWaveLoopBegin(out, loopSiteId, loopIndent, stmt, indent);
         const b8 wrapWaveLoop = loopSiteId != 0u;
         emitIndent(out, loopIndent);
         out.append("for(");
@@ -421,7 +421,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
     case StmtKind::ForIndex:{
         u32 loopSiteId = 0u;
         u32 loopIndent = indent;
-        emitWaveLoopBegin(out, stmt, indent, loopSiteId, loopIndent);
+        emitWaveLoopBegin(out, loopSiteId, loopIndent, stmt, indent);
         const b8 wrapWaveLoop = loopSiteId != 0u;
         emitIndent(out, loopIndent);
         out.append("for(");
@@ -473,7 +473,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
     case StmtKind::While:{
         u32 loopSiteId = 0u;
         u32 loopIndent = indent;
-        emitWaveLoopBegin(out, stmt, indent, loopSiteId, loopIndent);
+        emitWaveLoopBegin(out, loopSiteId, loopIndent, stmt, indent);
         const b8 wrapWaveLoop = loopSiteId != 0u;
         emitIndent(out, loopIndent);
         out.append("while(");
@@ -488,7 +488,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
     case StmtKind::DoWhile:{
         u32 loopSiteId = 0u;
         u32 loopIndent = indent;
-        emitWaveLoopBegin(out, stmt, indent, loopSiteId, loopIndent, true);
+        emitWaveLoopBegin(out, loopSiteId, loopIndent, stmt, indent, true);
         const b8 wrapWaveLoop = loopSiteId != 0u;
         emitIndent(out, loopIndent);
         out.append("do{\r\n");
@@ -528,7 +528,8 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                     out.append("::u32");
             };
             const auto isDualResource = [](const u8 adaptKind)noexcept -> b8{
-                return adaptKind == GpuForArgAdaptKind::DualSpan
+                return
+                    adaptKind == GpuForArgAdaptKind::DualSpan
                     || adaptKind == GpuForArgAdaptKind::DualBuffer
                     || adaptKind == GpuForArgAdaptKind::DualTextureCube
                     || adaptKind == GpuForArgAdaptKind::DualAccelStruct
@@ -539,12 +540,15 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                     || adaptKind == GpuForArgAdaptKind::OwnedDualRawRead
                     || adaptKind == GpuForArgAdaptKind::OwnedDualRawWrite
                     || adaptKind == GpuForArgAdaptKind::OwnedDualTextureRead
-                    || adaptKind == GpuForArgAdaptKind::OwnedDualTextureWrite;
+                    || adaptKind == GpuForArgAdaptKind::OwnedDualTextureWrite
+                ;
             };
             const auto isCmdAdaptedKind = [&](const u8 adaptKind)noexcept -> b8{
-                return isDualResource(adaptKind)
+                return
+                    isDualResource(adaptKind)
                     || adaptKind == GpuForArgAdaptKind::AutoStageSpan
-                    || GpuForArgAdaptKind::IsWriteBack(adaptKind);
+                    || GpuForArgAdaptKind::IsWriteBack(adaptKind)
+                ;
             };
             const auto argWriteOnlyKind = [&](const usize ai)noexcept -> u8{
                 return ai < stmt.gpuForArgWriteOnly.size()

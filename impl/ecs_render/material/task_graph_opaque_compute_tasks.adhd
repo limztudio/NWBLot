@@ -44,11 +44,9 @@ class OpaqueRegularComputeEmulationGraphTaskPayload{
 
 class OpaqueRegularSharedComputeEmulation{
     public b8 record(
-        mut RendererMaterialSystem materialSystem,
         in DeferredFrameTargets targets,
         in b8 meshViewSetupReady,
         in b8 sceneShadingSetupReady,
-        mut Optional<GpuTimingMeasure> opaqueRegularTiming,
         in MeshFrameBindingSnapshot frameBindings,
         in RegularSharedComputeEmulationGraphPlan plan,
         in usize drawIndex,
@@ -57,6 +55,8 @@ class OpaqueRegularSharedComputeEmulation{
         in b8 materialDrawBuffersUploaded,
         in b8 finishTiming,
         in SharedComputeEmulationPhase phase,
+        mut RendererMaterialSystem materialSystem,
+        mut Optional<GpuTimingMeasure> opaqueRegularTiming,
         mut CommandList commands
     )const;
 }

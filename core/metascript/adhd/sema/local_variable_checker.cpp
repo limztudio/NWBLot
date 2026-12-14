@@ -60,7 +60,7 @@ b8 LocalVariableChecker::check(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         }
     }
     if(stmt.varType){
-        if(!m_checker.checkTypeRef(*stmt.varType, ownerClass, &method, errors))
+        if(!m_checker.checkTypeRef(*stmt.varType, errors, ownerClass, &method))
             ok = false;
         const MStringView baseVarTypeName = m_checker.m_symbols.resolveBaseTypeName(stmt.varType->name);
         if(m_checker.m_symbols.isInterfaceOrAbstractType(baseVarTypeName)){
@@ -149,7 +149,7 @@ b8 LocalVariableChecker::check(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
 
     if(stmt.expr){
         const b8 isMutRefBinding = (varRefMode == ParamPassingMode::Mut);
-        if(!m_checker.checkExpr(ownerClass, scope, isMutRefBinding, method, *stmt.expr, errors))
+        if(!m_checker.checkExpr(isMutRefBinding, ownerClass, scope, method, *stmt.expr, errors))
             ok = false;
         if(stmt.expr->returnsFromThisArena)
             stmt.usesScratchArena = false;
@@ -179,10 +179,10 @@ b8 LocalVariableChecker::check(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
     if(!stmt.isCtorInit && !stmt.expr && !stmt.isGroupShared)
         ctorType = ctorChecker.defaultClassType(stmt.varType, ownerClass);
     if(!ctorChecker.check(
-        ownerClass,
         ctorType,
-        scope,
         stmt.span,
+        ownerClass,
+        scope,
         method,
         stmt.arguments,
         errors,
@@ -191,7 +191,7 @@ b8 LocalVariableChecker::check(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         ok = false;
     }
     if(m_checker.m_symbols.isMutableGenericBorrowView(stmt.varType) && stmt.isCtorInit && stmt.arguments.size() == 1u && stmt.arguments[0]){
-        if(!m_checker.checkExpr(ownerClass, scope, true, method, *stmt.arguments[0], errors))
+        if(!m_checker.checkExpr(true, ownerClass, scope, method, *stmt.arguments[0], errors))
             ok = false;
     }
     if(stmt.isCtorInit && stmt.varType && varRefMode == ParamPassingMode::None && stmt.arguments.size() == 1u && stmt.arguments[0])
@@ -251,7 +251,7 @@ b8 LocalVariableChecker::check(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         const TypeRef* view = m_checker.m_symbols.unwrapTypeAlias(stmt.varType);
         if(view && BuiltinTypeSemantics::IsGpuHandleType(view->name)){
             const TypeRef* element = view->templateArgs.empty() ? nullptr : view->templateArgs[0].type;
-            if(!m_checker.checkGpuTypedView(ownerClass, method, view->name, element, stmt.arguments, scope, stmt.isConst, errors))
+            if(!m_checker.checkGpuTypedView(ownerClass, method, view->name, element, scope, stmt.arguments, stmt.isConst, errors))
                 ok = false;
         }
     }

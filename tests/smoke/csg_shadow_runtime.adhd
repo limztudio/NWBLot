@@ -104,7 +104,7 @@ class CsgShadowSmokeProjectImpl : IProjectEntryCallbacks{
             , cast<f64>(cameraX)
         );
 
-        if(!ConfigureSmokeFramebufferCapture(this.m_context, "CsgShadowSmokeProject", s_ShadowSmokeDefaultCaptureFrameCount, this.m_capture))
+        if(!ConfigureSmokeFramebufferCapture("CsgShadowSmokeProject", s_ShadowSmokeDefaultCaptureFrameCount, this.m_context, this.m_capture))
             return false;
 
         if(s_CsgCausticSmokeEnabled && !this.configureTiming())

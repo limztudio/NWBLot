@@ -19,8 +19,8 @@ NWB_ADHD_BEGIN
 
 
 [[nodiscard]] TypeRef* MapSlangTypeToAdhd(
-    slang::TypeReflection* slangType,
     b8 preferRegisterVectorOrMatrix,
+    slang::TypeReflection* slangType,
     MetaArena& arena
 );
 
@@ -28,8 +28,8 @@ NWB_ADHD_BEGIN
 
 [[nodiscard]] b8 AreAdhdAndSlangTypesCompatible(
     const TypeRef& adhdType,
-    slang::TypeReflection* slangType,
-    const SymbolTable& symbols
+    const SymbolTable& symbols,
+    slang::TypeReflection* slangType
 )noexcept;
 
 

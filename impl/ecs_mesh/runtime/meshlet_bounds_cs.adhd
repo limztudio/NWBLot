@@ -83,9 +83,9 @@ class RuntimeMeshMeshletBoundsPipeline{
         in GpuRawBuffer positionRefDeltas,
         in GpuBuffer<u32> localVertexRefs,
         in GpuRawBuffer primitiveIndices,
+        in u32 meshletCount,
         out GpuBuffer<MeshletBounds> outMeshletBounds,
-        out GpuBuffer<NwbRuntimeMeshBounds> outMeshletLocalBounds,
-        in u32 meshletCount
+        out GpuBuffer<NwbRuntimeMeshBounds> outMeshletLocalBounds
     ){
         const u32x3u groupThreadID = GpuLocalIndex3();
         const u32x3u groupID = GpuGroupId3();

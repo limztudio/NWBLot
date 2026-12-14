@@ -24,14 +24,14 @@ namespace CppBackend{
 
 
 [[nodiscard]] b8 Emit(
-    const TranslationUnit& unit,
-    const SymbolTable& symbols,
-    MStringView namespacePath,
-    MStringView headerFilename,
     MetaArena& arena,
     MString& outHeader,
     MString& outSource,
     MVector<ParseError>& errors,
+    const TranslationUnit& unit,
+    const SymbolTable& symbols,
+    MStringView namespacePath,
+    MStringView headerFilename,
     Span<const NamespacePreambleConfig> namespacePreambles = {},
     const SubsystemCodegenConfig& subsystemConfig = {}
 );

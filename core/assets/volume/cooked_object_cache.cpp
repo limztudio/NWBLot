@@ -91,7 +91,7 @@ public:
         }
 
         const u64 cookKeyHash = BuildCookedAssetKeyHash(codec, m_payloadBinary, m_configurationSafeName);
-        return AssetsVolumeCookDetail::AppendPayloadBytesToManifest(virtualPath, m_payloadBinary, m_manifest, cookKeyHash, location, codec.assetType().hash());
+        return AssetsVolumeCookDetail::AppendPayloadBytesToManifest(m_manifest, virtualPath, m_payloadBinary, cookKeyHash, location, codec.assetType().hash());
     }
 
 

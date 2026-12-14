@@ -30,7 +30,7 @@ b8 ExecuteSmokeSingleTrsPatchNoSync(
     PhysicsGpuTypedSlot<f32x4> slot;
     GpuReadbackHandle<f32x4> readback;
     b8 ok =
-        AllocatePhysicsGpuTypedBuffer<f32x4>(graphics, heap, slotName, totalVec4s, false, slot)
+        AllocatePhysicsGpuTypedBuffer<f32x4>(slotName, totalVec4s, false, graphics, heap, slot)
         && readback.ensureStagingCapacity(device, totalVec4s, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("physics/smoke/f3_patch_rb"))
         && physSys.prepareInstanceTransformPatches();
     if(ok){
@@ -43,7 +43,7 @@ b8 ExecuteSmokeSingleTrsPatchNoSync(
                 GpuGraphResourceId res;
                 GpuTaskId upTask;
                 const GpuTaskId noDep = GpuTaskId();
-                if(!AddSmokeBufferUploadTask(graph, buf, initWordSpan, slotName, "F3 smoke patch", Name("physics/smoke/f3_up"), "F3 smoke upload", noDep, false, res, upTask))
+                if(!AddSmokeBufferUploadTask(buf, initWordSpan, slotName, "F3 smoke patch", Name("physics/smoke/f3_up"), "F3 smoke upload", noDep, false, graph, res, upTask))
                     return MakeUnexpected(Failure());
 
                 Array<GpuTaskGraphInstanceTransformPatchRequest, 1u> reqs;

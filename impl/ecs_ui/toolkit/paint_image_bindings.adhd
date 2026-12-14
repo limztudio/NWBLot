@@ -51,13 +51,13 @@ class PaintImageBindings : MoveOnly{
     private usize count()const{ return this.m_glyphPages.size() + this.m_sdfPages.size() + this.m_textureImages.size(); }
 
     public Expected<u32> resolveGlyph(in SharedGlyphPage page){
-        return ResolvePaintBinding<GlyphPage, CoverageBindingPolicy>(page, this.m_glyphPages, this.count(), CoverageBindingPolicy());
+        return ResolvePaintBinding<GlyphPage, CoverageBindingPolicy>(page, this.count(), CoverageBindingPolicy(), this.m_glyphPages);
     }
     public Expected<u32> resolveSdf(in SharedSdfAtlasPage page){
-        return ResolvePaintBinding<SdfAtlasPage, SdfBindingPolicy>(page, this.m_sdfPages, this.count(), SdfBindingPolicy());
+        return ResolvePaintBinding<SdfAtlasPage, SdfBindingPolicy>(page, this.count(), SdfBindingPolicy(), this.m_sdfPages);
     }
     public Expected<u32> resolveTexture(in SharedImageSource image){
-        return ResolvePaintBinding<ImageSource, TextureBindingPolicy>(image, this.m_textureImages, this.count(), TextureBindingPolicy());
+        return ResolvePaintBinding<ImageSource, TextureBindingPolicy>(image, this.count(), TextureBindingPolicy(), this.m_textureImages);
     }
 
     public b8 prepare(in Span<SharedGlyphPage> glyphs, in Span<SharedSdfAtlasPage> sdf, in Span<SharedImageSource> textures){
@@ -75,9 +75,9 @@ class PaintImageBindings : MoveOnly{
         this.m_glyphPages.reserve(this.m_glyphPages.size() + addedGlyphs.value());
         this.m_sdfPages.reserve(this.m_sdfPages.size() + addedSdf.value());
         this.m_textureImages.reserve(this.m_textureImages.size() + addedTextures.value());
-        PublishPaintBindings<GlyphPage, CoverageBindingPolicy>(glyphs, this.m_glyphPages, CoverageBindingPolicy());
-        PublishPaintBindings<SdfAtlasPage, SdfBindingPolicy>(sdf, this.m_sdfPages, SdfBindingPolicy());
-        PublishPaintBindings<ImageSource, TextureBindingPolicy>(textures, this.m_textureImages, TextureBindingPolicy());
+        PublishPaintBindings<GlyphPage, CoverageBindingPolicy>(glyphs, CoverageBindingPolicy(), this.m_glyphPages);
+        PublishPaintBindings<SdfAtlasPage, SdfBindingPolicy>(sdf, SdfBindingPolicy(), this.m_sdfPages);
+        PublishPaintBindings<ImageSource, TextureBindingPolicy>(textures, TextureBindingPolicy(), this.m_textureImages);
         return true;
     }
 
@@ -97,8 +97,8 @@ class PaintImageBindings : MoveOnly{
             return false;
         this.m_glyphPages.reserve(this.m_glyphPages.size() + addedGlyphs.value());
         this.m_sdfPages.reserve(this.m_sdfPages.size() + addedSdf.value());
-        PublishAndResolvePaintBindings<GlyphPage, CoverageBindingPolicy>(glyphs, this.m_glyphPages, CoverageBindingPolicy(), outGlyphIndices);
-        PublishAndResolvePaintBindings<SdfAtlasPage, SdfBindingPolicy>(sdf, this.m_sdfPages, SdfBindingPolicy(), outSdfIndices);
+        PublishAndResolvePaintBindings<GlyphPage, CoverageBindingPolicy>(glyphs, CoverageBindingPolicy(), this.m_glyphPages, outGlyphIndices);
+        PublishAndResolvePaintBindings<SdfAtlasPage, SdfBindingPolicy>(sdf, SdfBindingPolicy(), this.m_sdfPages, outSdfIndices);
         return true;
     }
 }
@@ -156,7 +156,7 @@ Expected<usize> CountNewPaintBindings<T, TPolicy : IPaintBindingPolicy<T>>(in Sp
     return added;
 }
 
-void PublishPaintBindings<T, TPolicy : IPaintBindingPolicy<T>>(in Span<Shared<T>> batch, mut Vector<Shared<T>> bound, in TPolicy policy){
+void PublishPaintBindings<T, TPolicy : IPaintBindingPolicy<T>>(in Span<Shared<T>> batch, in TPolicy policy, mut Vector<Shared<T>> bound){
     for(in Shared<T> candidate : batch){
         b8 found = false;
         for(mut Shared<T> existing : bound){
@@ -174,8 +174,8 @@ void PublishPaintBindings<T, TPolicy : IPaintBindingPolicy<T>>(in Span<Shared<T>
 
 void PublishAndResolvePaintBindings<T, TPolicy : IPaintBindingPolicy<T>>(
     in Span<Shared<T>> batch,
-    mut Vector<Shared<T>> bound,
     in TPolicy policy,
+    mut Vector<Shared<T>> bound,
     mut Vector<u32> outIndices
 ){
     outIndices.clear();
@@ -200,7 +200,7 @@ void PublishAndResolvePaintBindings<T, TPolicy : IPaintBindingPolicy<T>>(
     }
 }
 
-Expected<u32> ResolvePaintBinding<T, TPolicy : IPaintBindingPolicy<T>>(in Shared<T> candidate, mut Vector<Shared<T>> bound, in usize bindingCount, in TPolicy policy){
+Expected<u32> ResolvePaintBinding<T, TPolicy : IPaintBindingPolicy<T>>(in Shared<T> candidate, in usize bindingCount, in TPolicy policy, mut Vector<Shared<T>> bound){
     if(!candidate.valid())
         return MakeUnexpected(Failure());
     for(usize index = 0u; index < bound.size(); ++index){

@@ -72,7 +72,7 @@ namespace __hidden_adhd_exception_spec_analyzer{
     return false;
 }
 
-[[nodiscard]] b8 IsNothrowOverrideContract(const ClassDecl& cls, const MethodDecl& method, const SymbolTable& symbols, MetaArena& arena, const u32 depth = 0u){
+[[nodiscard]] b8 IsNothrowOverrideContract(MetaArena& arena, const ClassDecl& cls, const MethodDecl& method, const SymbolTable& symbols, const u32 depth = 0u){
     if(depth > 32u || !method.isOverride)
         return false;
 
@@ -124,7 +124,7 @@ namespace __hidden_adhd_exception_spec_analyzer{
             if(baseMethod->isOverride
                 && comparator.areEquivalent(method.returnType, baseMethod->returnType)
                 && comparator.doParamListsMatch(method.params, baseMethod->params)){
-                if(IsNothrowOverrideContract(*cls.concreteBase, *baseMethod, symbols, arena, depth + 1u))
+                if(IsNothrowOverrideContract(arena, *cls.concreteBase, *baseMethod, symbols, depth + 1u))
                     return true;
             }
         }
@@ -419,7 +419,7 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                     m->forceNothrowContract = true;
             }
             else if(m->isOverride){
-                if(__hidden_adhd_exception_spec_analyzer::IsNothrowOverrideContract(*cls, *m, m_symbols, m_arena))
+                if(__hidden_adhd_exception_spec_analyzer::IsNothrowOverrideContract(m_arena, *cls, *m, m_symbols))
                     m->forceNothrowContract = true;
                 else if(cls->isExtensible)
                     m->isOpenVirtualContract = true;
@@ -497,7 +497,7 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
             const u32 mNode = graph.findMethodNode(m);
             if(skipImportedDefaultLambdas && (graph.unwinds[mNode] || !graph.canUnwind[mNode]))
                 continue;
-            recordMethodPass(cls, *m, mNode, graph);
+            recordMethodPass(cls, mNode, *m, graph);
         }
     }
     for(MethodDecl* fn : unit.freeFunctions){
@@ -508,7 +508,7 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
         const u32 fnNode = graph.findMethodNode(fn);
         if(fn->isImported && fn->templateParams.empty() && (graph.unwinds[fnNode] || !graph.canUnwind[fnNode]))
             continue;
-        recordMethodPass(nullptr, *fn, fnNode, graph);
+        recordMethodPass(nullptr, fnNode, *fn, graph);
     }
 
     graph.propagate();
@@ -1502,7 +1502,7 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
 
     for(ClassDecl* cls : nonExternClasses){
         for(MethodDecl* m : cls->methods){
-            if(m && m->isDestructor && !m->forceNothrowContract && __hidden_adhd_exception_spec_analyzer::IsNothrowOverrideContract(*cls, *m, m_symbols, m_arena))
+            if(m && m->isDestructor && !m->forceNothrowContract && __hidden_adhd_exception_spec_analyzer::IsNothrowOverrideContract(m_arena, *cls, *m, m_symbols))
                 m->allowsCppUnwind = false;
         }
     }
@@ -1563,7 +1563,7 @@ void ExceptionSpecAnalyzer::recordClassCallCtorDep(
         recordClassDefaultCtorDep(cls, requirePublic, dependentNode, graph);
 }
 
-void ExceptionSpecAnalyzer::recordMethodPass(const ClassDecl* ownerClass, MethodDecl& method, const u32 methodNode, UnwindGraph& graph)const{
+void ExceptionSpecAnalyzer::recordMethodPass(const ClassDecl* ownerClass, const u32 methodNode, MethodDecl& method, UnwindGraph& graph)const{
     MVector<ScopedVarInfo> scope(m_arena);
     scope.reserve(method.params.size() + 8u);
     for(const ParamDecl& p : method.params){
@@ -1578,11 +1578,11 @@ void ExceptionSpecAnalyzer::recordMethodPass(const ClassDecl* ownerClass, Method
     }
 
     if(ownerClass && method.isConstructor)
-        recordConstructorImplicitDeps(*ownerClass, method, scope, methodNode, graph);
+        recordConstructorImplicitDeps(*ownerClass, method, methodNode, scope, graph);
     if(ownerClass && method.isDestructor)
         recordDestructorImplicitDeps(*ownerClass, methodNode, graph);
 
-    analyzeStatementList(ownerClass, &method, method.body, scope, methodNode, graph);
+    analyzeStatementList(ownerClass, &method, methodNode, method.body, scope, graph);
 }
 
 void ExceptionSpecAnalyzer::recordFieldDefaultsPass(const ClassDecl& cls, UnwindGraph& graph)const{
@@ -1591,10 +1591,10 @@ void ExceptionSpecAnalyzer::recordFieldDefaultsPass(const ClassDecl& cls, Unwind
         if(!field)
             continue;
         if(field->defaultExpr)
-            analyzeExpr(&cls, nullptr, *field->defaultExpr, emptyScope, UnwindGraph::s_InvalidNode, graph);
+            analyzeExpr(&cls, nullptr, UnwindGraph::s_InvalidNode, *field->defaultExpr, emptyScope, graph);
         for(Expr* arg : field->ctorArgs){
             if(arg)
-                analyzeExpr(&cls, nullptr, *arg, emptyScope, UnwindGraph::s_InvalidNode, graph);
+                analyzeExpr(&cls, nullptr, UnwindGraph::s_InvalidNode, *arg, emptyScope, graph);
         }
     }
 }
@@ -1609,7 +1609,7 @@ b8 ExceptionSpecAnalyzer::exprCopiesArenaValue(const Expr& valueExpr, const Type
     return !__hidden_adhd_exception_spec_analyzer::IsLocalVariableIdentifier(valueExpr, scope);
 }
 
-void ExceptionSpecAnalyzer::recordConstructorImplicitDeps(const ClassDecl& ownerClass, const MethodDecl& ctor, MVector<ScopedVarInfo>& scope, const u32 ctorNode, UnwindGraph& graph)const{
+void ExceptionSpecAnalyzer::recordConstructorImplicitDeps(const ClassDecl& ownerClass, const MethodDecl& ctor, const u32 ctorNode, MVector<ScopedVarInfo>& scope, UnwindGraph& graph)const{
     for(const MethodDecl::DeducedCppBaseInit& baseInit : ctor.deducedCppBaseInits){
         if(!baseInit.isNothrow)
             graph.markUnwinds(ctorNode);
@@ -1627,7 +1627,7 @@ void ExceptionSpecAnalyzer::recordConstructorImplicitDeps(const ClassDecl& owner
         const MStringView fieldBase = m_symbols.resolveBaseTypeName(fieldType->name);
 
         if(field->defaultExpr){
-            analyzeExpr(&ownerClass, &ctor, *field->defaultExpr, scope, ctorNode, graph);
+            analyzeExpr(&ownerClass, &ctor, ctorNode, *field->defaultExpr, scope, graph);
             if(field->defaultExpr->kind == ExprKind::StringLiteral && m_layoutAnalyzer.requiresMotherArena(*fieldType))
                 graph.markUnwinds(ctorNode);
             else if(m_layoutAnalyzer.requiresMotherArena(*fieldType) && !m_checker.isRvalueTemporaryExpr(&ownerClass, &ctor, *field->defaultExpr, scope))
@@ -1636,7 +1636,7 @@ void ExceptionSpecAnalyzer::recordConstructorImplicitDeps(const ClassDecl& owner
         else if(field->hasCtorInit){
             for(Expr* arg : field->ctorArgs){
                 if(arg)
-                    analyzeExpr(&ownerClass, &ctor, *arg, scope, ctorNode, graph);
+                    analyzeExpr(&ownerClass, &ctor, ctorNode, *arg, scope, graph);
             }
             if(!field->ctorArgs.empty() && m_layoutAnalyzer.requiresMotherArena(*fieldType))
                 graph.markUnwinds(ctorNode);
@@ -1699,27 +1699,27 @@ void ExceptionSpecAnalyzer::pushVarDeclToScope(const ClassDecl* ownerClass, cons
     scope.push_back(info);
 }
 
-void ExceptionSpecAnalyzer::analyzeStatementList(const ClassDecl* ownerClass, const MethodDecl* method, const Span<Stmt* const> statements, MVector<ScopedVarInfo>& scope, const u32 currentNode, UnwindGraph& graph)const{
+void ExceptionSpecAnalyzer::analyzeStatementList(const ClassDecl* ownerClass, const MethodDecl* method, const u32 currentNode, const Span<Stmt* const> statements, MVector<ScopedVarInfo>& scope, UnwindGraph& graph)const{
     const usize savedScopeSize = scope.size();
     for(Stmt* stmt : statements){
         if(stmt)
-            analyzeStatement(ownerClass, method, *stmt, scope, currentNode, graph);
+            analyzeStatement(ownerClass, method, currentNode, *stmt, scope, graph);
     }
     while(scope.size() > savedScopeSize)
         scope.pop_back();
 }
 
-void ExceptionSpecAnalyzer::analyzeStatement(const ClassDecl* ownerClass, const MethodDecl* method, Stmt& stmt, MVector<ScopedVarInfo>& scope, const u32 currentNode, UnwindGraph& graph)const{
+void ExceptionSpecAnalyzer::analyzeStatement(const ClassDecl* ownerClass, const MethodDecl* method, const u32 currentNode, Stmt& stmt, MVector<ScopedVarInfo>& scope, UnwindGraph& graph)const{
     switch(stmt.kind){
     case StmtKind::Block:
-        analyzeStatementList(ownerClass, method, stmt.statements, scope, currentNode, graph);
+        analyzeStatementList(ownerClass, method, currentNode, stmt.statements, scope, graph);
         break;
     case StmtKind::VarDecl:{
         if(stmt.expr)
-            analyzeExpr(ownerClass, method, *stmt.expr, scope, currentNode, graph);
+            analyzeExpr(ownerClass, method, currentNode, *stmt.expr, scope, graph);
         for(Expr* arg : stmt.arguments){
             if(arg)
-                analyzeExpr(ownerClass, method, *arg, scope, currentNode, graph);
+                analyzeExpr(ownerClass, method, currentNode, *arg, scope, graph);
         }
 
         const ParamPassingMode::Enum refMode = stmt.varType ? m_symbols.resolveRefMode(stmt.varType) : ParamPassingMode::None;
@@ -1761,11 +1761,11 @@ void ExceptionSpecAnalyzer::analyzeStatement(const ClassDecl* ownerClass, const 
     }
     case StmtKind::ExprStmt:
         if(stmt.expr)
-            analyzeExpr(ownerClass, method, *stmt.expr, scope, currentNode, graph);
+            analyzeExpr(ownerClass, method, currentNode, *stmt.expr, scope, graph);
         break;
     case StmtKind::Return:
         if(stmt.expr){
-            analyzeExpr(ownerClass, method, *stmt.expr, scope, currentNode, graph);
+            analyzeExpr(ownerClass, method, currentNode, *stmt.expr, scope, graph);
             if(method && method->returnType && m_symbols.resolveRefMode(method->returnType) == ParamPassingMode::None){
                 const TypeRef* retType = m_symbols.unwrapTypeAlias(method->returnType);
                 if(exprCopiesArenaValue(*stmt.expr, retType, scope))
@@ -1775,22 +1775,22 @@ void ExceptionSpecAnalyzer::analyzeStatement(const ClassDecl* ownerClass, const 
         break;
     case StmtKind::If:
         if(stmt.condition)
-            analyzeExpr(ownerClass, method, *stmt.condition, scope, currentNode, graph);
-        analyzeStatementList(ownerClass, method, stmt.statements, scope, currentNode, graph);
-        analyzeStatementList(ownerClass, method, stmt.elseStatements, scope, currentNode, graph);
+            analyzeExpr(ownerClass, method, currentNode, *stmt.condition, scope, graph);
+        analyzeStatementList(ownerClass, method, currentNode, stmt.statements, scope, graph);
+        analyzeStatementList(ownerClass, method, currentNode, stmt.elseStatements, scope, graph);
         break;
     case StmtKind::Switch:
         if(stmt.expr)
-            analyzeExpr(ownerClass, method, *stmt.expr, scope, currentNode, graph);
+            analyzeExpr(ownerClass, method, currentNode, *stmt.expr, scope, graph);
         for(const SwitchCase& sc : stmt.switchCases){
             if(sc.matchExpr)
-                analyzeExpr(ownerClass, method, *sc.matchExpr, scope, currentNode, graph);
-            analyzeStatementList(ownerClass, method, sc.statements, scope, currentNode, graph);
+                analyzeExpr(ownerClass, method, currentNode, *sc.matchExpr, scope, graph);
+            analyzeStatementList(ownerClass, method, currentNode, sc.statements, scope, graph);
         }
         break;
     case StmtKind::ForRange:{
         if(stmt.expr)
-            analyzeExpr(ownerClass, method, *stmt.expr, scope, currentNode, graph);
+            analyzeExpr(ownerClass, method, currentNode, *stmt.expr, scope, graph);
         const usize savedScopeSize = scope.size();
         ScopedVarInfo loopVar;
         loopVar.name = stmt.name;
@@ -1807,7 +1807,7 @@ void ExceptionSpecAnalyzer::analyzeStatement(const ClassDecl* ownerClass, const 
         if(stmt.rangeMode == ParamPassingMode::None && elemTypeRef && m_layoutAnalyzer.requiresMotherArena(*elemTypeRef))
             graph.markUnwinds(currentNode);
         scope.push_back(loopVar);
-        analyzeStatementList(ownerClass, method, stmt.statements, scope, currentNode, graph);
+        analyzeStatementList(ownerClass, method, currentNode, stmt.statements, scope, graph);
         while(scope.size() > savedScopeSize)
             scope.pop_back();
         break;
@@ -1815,12 +1815,12 @@ void ExceptionSpecAnalyzer::analyzeStatement(const ClassDecl* ownerClass, const 
     case StmtKind::ForIndex:{
         const usize savedScopeSize = scope.size();
         if(stmt.initStmt)
-            analyzeStatement(ownerClass, method, *stmt.initStmt, scope, currentNode, graph);
+            analyzeStatement(ownerClass, method, currentNode, *stmt.initStmt, scope, graph);
         if(stmt.condition)
-            analyzeExpr(ownerClass, method, *stmt.condition, scope, currentNode, graph);
+            analyzeExpr(ownerClass, method, currentNode, *stmt.condition, scope, graph);
         if(stmt.stepExpr)
-            analyzeExpr(ownerClass, method, *stmt.stepExpr, scope, currentNode, graph);
-        analyzeStatementList(ownerClass, method, stmt.statements, scope, currentNode, graph);
+            analyzeExpr(ownerClass, method, currentNode, *stmt.stepExpr, scope, graph);
+        analyzeStatementList(ownerClass, method, currentNode, stmt.statements, scope, graph);
         while(scope.size() > savedScopeSize)
             scope.pop_back();
         break;
@@ -1828,8 +1828,8 @@ void ExceptionSpecAnalyzer::analyzeStatement(const ClassDecl* ownerClass, const 
     case StmtKind::While:
     case StmtKind::DoWhile:
         if(stmt.condition)
-            analyzeExpr(ownerClass, method, *stmt.condition, scope, currentNode, graph);
-        analyzeStatementList(ownerClass, method, stmt.statements, scope, currentNode, graph);
+            analyzeExpr(ownerClass, method, currentNode, *stmt.condition, scope, graph);
+        analyzeStatementList(ownerClass, method, currentNode, stmt.statements, scope, graph);
         break;
     case StmtKind::ParallelForRange:
     case StmtKind::ParallelForIndex:
@@ -1837,42 +1837,42 @@ void ExceptionSpecAnalyzer::analyzeStatement(const ClassDecl* ownerClass, const 
     case StmtKind::ParallelCall:
         graph.markUnwinds(currentNode);
         if(stmt.initStmt)
-            analyzeStatement(ownerClass, method, *stmt.initStmt, scope, currentNode, graph);
+            analyzeStatement(ownerClass, method, currentNode, *stmt.initStmt, scope, graph);
         if(stmt.condition)
-            analyzeExpr(ownerClass, method, *stmt.condition, scope, currentNode, graph);
+            analyzeExpr(ownerClass, method, currentNode, *stmt.condition, scope, graph);
         if(stmt.stepExpr)
-            analyzeExpr(ownerClass, method, *stmt.stepExpr, scope, currentNode, graph);
+            analyzeExpr(ownerClass, method, currentNode, *stmt.stepExpr, scope, graph);
         if(stmt.expr)
-            analyzeExpr(ownerClass, method, *stmt.expr, scope, currentNode, graph);
+            analyzeExpr(ownerClass, method, currentNode, *stmt.expr, scope, graph);
         for(Expr* arg : stmt.arguments){
             if(arg)
-                analyzeExpr(ownerClass, method, *arg, scope, currentNode, graph);
+                analyzeExpr(ownerClass, method, currentNode, *arg, scope, graph);
         }
-        analyzeStatementList(ownerClass, method, stmt.statements, scope, currentNode, graph);
+        analyzeStatementList(ownerClass, method, currentNode, stmt.statements, scope, graph);
         break;
     case StmtKind::GpuFor:
         graph.markUnwinds(currentNode);
         if(stmt.gpuCommandExpr)
-            analyzeExpr(ownerClass, method, *stmt.gpuCommandExpr, scope, currentNode, graph);
+            analyzeExpr(ownerClass, method, currentNode, *stmt.gpuCommandExpr, scope, graph);
         for(u8 axis = 0u; axis < stmt.effectiveGpuForDim(); ++axis){
             if(stmt.gpuForStarts[axis])
-                analyzeExpr(ownerClass, method, *stmt.gpuForStarts[axis], scope, currentNode, graph);
+                analyzeExpr(ownerClass, method, currentNode, *stmt.gpuForStarts[axis], scope, graph);
             if(stmt.gpuForSteps[axis])
-                analyzeExpr(ownerClass, method, *stmt.gpuForSteps[axis], scope, currentNode, graph);
+                analyzeExpr(ownerClass, method, currentNode, *stmt.gpuForSteps[axis], scope, graph);
             if(stmt.gpuForCounts[axis])
-                analyzeExpr(ownerClass, method, *stmt.gpuForCounts[axis], scope, currentNode, graph);
+                analyzeExpr(ownerClass, method, currentNode, *stmt.gpuForCounts[axis], scope, graph);
         }
         if(stmt.gpuCpuThresholdExpr)
-            analyzeExpr(ownerClass, method, *stmt.gpuCpuThresholdExpr, scope, currentNode, graph);
+            analyzeExpr(ownerClass, method, currentNode, *stmt.gpuCpuThresholdExpr, scope, graph);
         if(stmt.gpuForIndirectBuf)
-            analyzeExpr(ownerClass, method, *stmt.gpuForIndirectBuf, scope, currentNode, graph);
+            analyzeExpr(ownerClass, method, currentNode, *stmt.gpuForIndirectBuf, scope, graph);
         if(stmt.gpuForIndirectOffset)
-            analyzeExpr(ownerClass, method, *stmt.gpuForIndirectOffset, scope, currentNode, graph);
+            analyzeExpr(ownerClass, method, currentNode, *stmt.gpuForIndirectOffset, scope, graph);
         if(stmt.gpuForRangeExpr)
-            analyzeExpr(ownerClass, method, *stmt.gpuForRangeExpr, scope, currentNode, graph);
+            analyzeExpr(ownerClass, method, currentNode, *stmt.gpuForRangeExpr, scope, graph);
         for(Expr* arg : stmt.arguments){
             if(arg)
-                analyzeExpr(ownerClass, method, *arg, scope, currentNode, graph);
+                analyzeExpr(ownerClass, method, currentNode, *arg, scope, graph);
         }
         break;
     case StmtKind::Diagnostic:
@@ -1880,7 +1880,7 @@ void ExceptionSpecAnalyzer::analyzeStatement(const ClassDecl* ownerClass, const 
             graph.markUnwinds(currentNode);
         for(Expr* arg : stmt.arguments){
             if(arg)
-                analyzeExpr(ownerClass, method, *arg, scope, currentNode, graph);
+                analyzeExpr(ownerClass, method, currentNode, *arg, scope, graph);
         }
         break;
     case StmtKind::Break:
@@ -1890,7 +1890,7 @@ void ExceptionSpecAnalyzer::analyzeStatement(const ClassDecl* ownerClass, const 
     }
 }
 
-void ExceptionSpecAnalyzer::analyzeExpr(const ClassDecl* ownerClass, const MethodDecl* method, Expr& expr, MVector<ScopedVarInfo>& scope, const u32 currentNode, UnwindGraph& graph)const{
+void ExceptionSpecAnalyzer::analyzeExpr(const ClassDecl* ownerClass, const MethodDecl* method, const u32 currentNode, Expr& expr, MVector<ScopedVarInfo>& scope, UnwindGraph& graph)const{
     switch(expr.kind){
     case ExprKind::IntegerLiteral:
     case ExprKind::FloatLiteral:
@@ -1904,16 +1904,16 @@ void ExceptionSpecAnalyzer::analyzeExpr(const ClassDecl* ownerClass, const Metho
         break;
     case ExprKind::ScopeAccess:
         if(expr.lhs)
-            analyzeExpr(ownerClass, method, *expr.lhs, scope, currentNode, graph);
+            analyzeExpr(ownerClass, method, currentNode, *expr.lhs, scope, graph);
         break;
     case ExprKind::MemberAccess:
         if(expr.lhs)
-            analyzeExpr(ownerClass, method, *expr.lhs, scope, currentNode, graph);
+            analyzeExpr(ownerClass, method, currentNode, *expr.lhs, scope, graph);
         break;
     case ExprKind::Cast:
     case ExprKind::BitCast:
         if(expr.lhs)
-            analyzeExpr(ownerClass, method, *expr.lhs, scope, currentNode, graph);
+            analyzeExpr(ownerClass, method, currentNode, *expr.lhs, scope, graph);
         if(expr.lhs && expr.targetType && m_symbols.resolveRefMode(expr.targetType) == ParamPassingMode::None){
             const TypeRef* targetUnwrapped = m_symbols.unwrapTypeAlias(expr.targetType);
             if(exprCopiesArenaValue(*expr.lhs, targetUnwrapped, scope))
@@ -1922,9 +1922,9 @@ void ExceptionSpecAnalyzer::analyzeExpr(const ClassDecl* ownerClass, const Metho
         break;
     case ExprKind::Index:{
         if(expr.lhs)
-            analyzeExpr(ownerClass, method, *expr.lhs, scope, currentNode, graph);
+            analyzeExpr(ownerClass, method, currentNode, *expr.lhs, scope, graph);
         if(expr.rhs)
-            analyzeExpr(ownerClass, method, *expr.rhs, scope, currentNode, graph);
+            analyzeExpr(ownerClass, method, currentNode, *expr.rhs, scope, graph);
         if(expr.lhs){
             const TypeRef* lhsTypeRef = nullptr;
             const MStringView lhsBase = m_checker.inferExprBaseType(ownerClass, method, *expr.lhs, scope, &lhsTypeRef);
@@ -1944,7 +1944,7 @@ void ExceptionSpecAnalyzer::analyzeExpr(const ClassDecl* ownerClass, const Metho
     }
     case ExprKind::Unary:{
         if(expr.lhs){
-            analyzeExpr(ownerClass, method, *expr.lhs, scope, currentNode, graph);
+            analyzeExpr(ownerClass, method, currentNode, *expr.lhs, scope, graph);
             if(expr.lhs->kind != ExprKind::IntegerLiteral && expr.lhs->kind != ExprKind::FloatLiteral && expr.lhs->kind != ExprKind::DoubleLiteral && expr.lhs->kind != ExprKind::HalfLiteral && expr.lhs->kind != ExprKind::BoolLiteral){
                 const TypeRef* lhsTypeRef = nullptr;
                 const MStringView lhsBase = m_checker.inferExprBaseType(ownerClass, method, *expr.lhs, scope, &lhsTypeRef);
@@ -1960,9 +1960,9 @@ void ExceptionSpecAnalyzer::analyzeExpr(const ClassDecl* ownerClass, const Metho
     }
     case ExprKind::Binary:{
         if(expr.lhs)
-            analyzeExpr(ownerClass, method, *expr.lhs, scope, currentNode, graph);
+            analyzeExpr(ownerClass, method, currentNode, *expr.lhs, scope, graph);
         if(expr.rhs)
-            analyzeExpr(ownerClass, method, *expr.rhs, scope, currentNode, graph);
+            analyzeExpr(ownerClass, method, currentNode, *expr.rhs, scope, graph);
         if(!expr.lhs)
             break;
         const b8 isAssign = OperatorSemantics::IsCompoundOrSimpleAssignment(expr.op);
@@ -2033,25 +2033,25 @@ void ExceptionSpecAnalyzer::analyzeExpr(const ClassDecl* ownerClass, const Metho
             pInfo.retainsBorrow = p.retainsBorrow;
             lambdaScope.push_back(pInfo);
         }
-        analyzeStatementList(ownerClass, method, expr.lambdaBody, lambdaScope, lambdaNodeId, graph);
+        analyzeStatementList(ownerClass, method, lambdaNodeId, expr.lambdaBody, lambdaScope, graph);
         break;
     }
     case ExprKind::Call:
-        analyzeCallExpr(ownerClass, method, expr, scope, currentNode, graph);
+        analyzeCallExpr(ownerClass, method, currentNode, expr, scope, graph);
         break;
     }
 }
 
-void ExceptionSpecAnalyzer::analyzeCallExpr(const ClassDecl* ownerClass, const MethodDecl* method, Expr& expr, MVector<ScopedVarInfo>& scope, const u32 currentNode, UnwindGraph& graph)const{
+void ExceptionSpecAnalyzer::analyzeCallExpr(const ClassDecl* ownerClass, const MethodDecl* method, const u32 currentNode, Expr& expr, MVector<ScopedVarInfo>& scope, UnwindGraph& graph)const{
     if(expr.lhs && expr.lhs->kind != ExprKind::Identifier && expr.lhs->kind != ExprKind::ThisMember && expr.lhs->kind != ExprKind::ScopeAccess){
         if(expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs)
-            analyzeExpr(ownerClass, method, *expr.lhs->lhs, scope, currentNode, graph);
+            analyzeExpr(ownerClass, method, currentNode, *expr.lhs->lhs, scope, graph);
         else
-            analyzeExpr(ownerClass, method, *expr.lhs, scope, currentNode, graph);
+            analyzeExpr(ownerClass, method, currentNode, *expr.lhs, scope, graph);
     }
     for(Expr* arg : expr.arguments){
         if(arg)
-            analyzeExpr(ownerClass, method, *arg, scope, currentNode, graph);
+            analyzeExpr(ownerClass, method, currentNode, *arg, scope, graph);
     }
     if(!expr.lhs)
         return;

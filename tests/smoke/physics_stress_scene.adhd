@@ -13,13 +13,13 @@ u32 NextStressRandU32(mut u32 state){
     return state;
 }
 
-f32 NextStressRandRange(mut u32 state, in f32 minVal, in f32 maxVal){
+f32 NextStressRandRange(in f32 minVal, in f32 maxVal, mut u32 state){
     const u32 r = NextStressRandU32(state);
     const f32 t = cast<f32>(r >> 8u) / 16777216.0f;
     return minVal + (maxVal - minVal) * t;
 }
 
-b8 BuildPhysicsStressScene(mut PhysicsWorld world, in u32 targetDynamicBodies, in u32 seed, mut Vector<BodyId> outDynamicBodies){
+b8 BuildPhysicsStressScene(in u32 targetDynamicBodies, in u32 seed, mut PhysicsWorld world, mut Vector<BodyId> outDynamicBodies){
     world.clear();
     outDynamicBodies.clear();
 
@@ -183,12 +183,12 @@ b8 BuildPhysicsStressScene(mut PhysicsWorld world, in u32 targetDynamicBodies, i
     const VectorSingle calcSpan(cast<f32>(gridCols) * towerPitch * 0.45f);
     const f32 scatterSpan = VectorSelect(calcSpan, minSpan, VectorGreater(minSpan, calcSpan)).x;
     for(u32 si = 0u; si < sphereCount; ++si){
-        const f32 sx = NextStressRandRange(rng, -scatterSpan, scatterSpan);
-        const f32 sy = NextStressRandRange(rng, 4.0f, 11.5f);
-        const f32 sz = NextStressRandRange(rng, -scatterSpan, scatterSpan);
-        const f32 vx = NextStressRandRange(rng, -1.5f, 1.5f);
-        const f32 vy = NextStressRandRange(rng, -3.0f, -0.5f);
-        const f32 vz = NextStressRandRange(rng, -1.5f, 1.5f);
+        const f32 sx = NextStressRandRange(-scatterSpan, scatterSpan, rng);
+        const f32 sy = NextStressRandRange(4.0f, 11.5f, rng);
+        const f32 sz = NextStressRandRange(-scatterSpan, scatterSpan, rng);
+        const f32 vx = NextStressRandRange(-1.5f, 1.5f, rng);
+        const f32 vy = NextStressRandRange(-3.0f, -0.5f, rng);
+        const f32 vz = NextStressRandRange(-1.5f, 1.5f, rng);
 
         BodyDef bd = BodyDef();
         bd.type = BodyType::Dynamic;

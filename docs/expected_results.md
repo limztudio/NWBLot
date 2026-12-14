@@ -34,7 +34,7 @@ Use `.error()` only after a failure. Log diagnostics at the failure boundary. Fo
 | `FileExists(path)` and host-file type queries | `Expected<b8, ErrorCode>` | A missing path answers false; a filesystem error is unexpected. |
 | `FileSize(path)` | `Expected<u64, ErrorCode>` | An empty file has size zero. |
 | `ReadPOD<T>(binary, cursor)` | `Expected<T>` | The cursor remains caller-owned parsing state. |
-| `IFilesystem::readFile(path, offset, buffer, capacity)` | `Expected<usize>` | A read at EOF succeeds with zero copied bytes. |
+| `IFilesystem::readFile(path, offset, capacity, buffer)` | `Expected<usize>` | A read at EOF succeeds with zero copied bytes. |
 | `AssetManager::loadSync(type, path)` | `Expected<UniquePtr<IAsset>>` | The admitted value owns the constructed asset. |
 | `Telemetry::DecodeEvent(arena, bytes, count)` | `Expected<DecodedEvent, DecodeResult>` | The aggregate contains the event and consumed byte count. |
 | `IGpuTaskGraphOutputLayerContributor::declareTaskGraphOutputLayer(graph)` | `Expected<GpuTaskGraphOutputLayer>` | An admitted empty layer may represent no work. |

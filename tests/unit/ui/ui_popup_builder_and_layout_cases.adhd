@@ -366,7 +366,7 @@ void VerifyUiPopupBuilderTests_ClosingAfterTheFirstQueuedButtonPreventsLaterQueu
     PopupState state = PopupState();
     state.open();
     ASSERT_TRUE(self.begin(1u));
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, state, MakeUiPopupAnchoredOptions()));
+    ASSERT_TRUE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, MakeUiPopupAnchoredOptions(), state));
     EXPECT_FALSE(self.m_builder.button(s_UiPopupBuilderCloseKey, "Close", MakeUiPopupControlOptions()));
     EXPECT_FALSE(self.m_builder.button(s_UiPopupBuilderLaterKey, "Later", MakeUiPopupControlOptions()));
     ASSERT_TRUE(self.finishPopup());
@@ -382,7 +382,7 @@ void VerifyUiPopupBuilderTests_ClosingAfterTheFirstQueuedButtonPreventsLaterQueu
     self.click(Point(clickPts.z, clickPts.w));
     ASSERT_EQ(self.m_context.input().actions().size(), 2u);
     ASSERT_TRUE(self.begin(2u));
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, state, MakeUiPopupAnchoredOptions()));
+    ASSERT_TRUE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, MakeUiPopupAnchoredOptions(), state));
     ASSERT_TRUE(self.m_builder.button(s_UiPopupBuilderCloseKey, "Close", MakeUiPopupControlOptions()));
     state.close();
     EXPECT_FALSE(self.m_builder.button(s_UiPopupBuilderLaterKey, "Later", MakeUiPopupControlOptions()));
@@ -400,7 +400,7 @@ void VerifyUiPopupBuilderTests_EditBoxAfterBodyCloseDoesNotLendItsModelOrChangeH
     PopupState state = PopupState();
     state.open();
     ASSERT_TRUE(self.begin(1u));
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, state, MakeUiPopupAnchoredOptions()));
+    ASSERT_TRUE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, MakeUiPopupAnchoredOptions(), state));
     EXPECT_FALSE(self.m_builder.button(s_UiPopupBuilderCloseKey, "Close", MakeUiPopupControlOptions()));
     ASSERT_TRUE(self.finishPopup());
     const DrawSnapshot first = self.m_paint.freeze();
@@ -420,7 +420,7 @@ void VerifyUiPopupBuilderTests_EditBoxAfterBodyCloseDoesNotLendItsModelOrChangeH
     CountingEditHost host = CountingEditHost();
     self.useEditHost(host);
     ASSERT_TRUE(self.begin(2u));
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, state, MakeUiPopupAnchoredOptions()));
+    ASSERT_TRUE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, MakeUiPopupAnchoredOptions(), state));
     ASSERT_TRUE(self.m_builder.button(s_UiPopupBuilderCloseKey, "Close", MakeUiPopupControlOptions()));
     state.close();
     const EditBoxResult result = self.m_builder.editBox("edit", model, editState);
@@ -453,7 +453,7 @@ void VerifyUiPopupBuilderTests_CloseAndReopenInTheBodySkipsOldEpochPaintAndActio
     PopupState state = PopupState();
     state.open();
     ASSERT_TRUE(self.begin(1u));
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, state, MakeUiPopupAnchoredOptions()));
+    ASSERT_TRUE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, MakeUiPopupAnchoredOptions(), state));
     EXPECT_FALSE(self.m_builder.button(s_UiPopupBuilderCloseKey, "Close", MakeUiPopupControlOptions()));
     EXPECT_FALSE(self.m_builder.button(s_UiPopupBuilderLaterKey, "Later", MakeUiPopupControlOptions()));
     ASSERT_TRUE(self.finishPopup());
@@ -472,7 +472,7 @@ void VerifyUiPopupBuilderTests_CloseAndReopenInTheBodySkipsOldEpochPaintAndActio
     self.click(Point(clickPts.z, clickPts.w));
     ASSERT_EQ(self.m_context.input().actions().size(), 2u);
     ASSERT_TRUE(self.begin(2u));
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, state, MakeUiPopupAnchoredOptions()));
+    ASSERT_TRUE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, MakeUiPopupAnchoredOptions(), state));
     ASSERT_TRUE(self.m_builder.button(s_UiPopupBuilderCloseKey, "Close", MakeUiPopupControlOptions()));
     state.close();
     state.open();
@@ -488,7 +488,7 @@ void VerifyUiPopupBuilderTests_CloseAndReopenInTheBodySkipsOldEpochPaintAndActio
     EXPECT_FALSE(self.m_context.input().hasPopup());
     EXPECT_TRUE(self.m_context.input().targets().empty());
     ASSERT_TRUE(self.begin(3u));
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, state, MakeUiPopupAnchoredOptions()));
+    ASSERT_TRUE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, MakeUiPopupAnchoredOptions(), state));
     EXPECT_FALSE(self.m_builder.button(s_UiPopupBuilderCloseKey, "Close", MakeUiPopupControlOptions()));
     EXPECT_FALSE(self.m_builder.button(s_UiPopupBuilderLaterKey, "Later", MakeUiPopupControlOptions()));
     ASSERT_TRUE(self.finishPopup());
@@ -504,7 +504,7 @@ void VerifyUiPopupBuilderTests_CloseAndReopenInTheBodySkipsOldEpochPaintAndActio
     ASSERT_TRUE(reopenedLater.has_value());
     self.click(Point(reopenedLater.value().rectangle.x + 4.0f, reopenedLater.value().rectangle.y + 4.0f));
     ASSERT_TRUE(self.begin(4u));
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, state, MakeUiPopupAnchoredOptions()));
+    ASSERT_TRUE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, MakeUiPopupAnchoredOptions(), state));
     EXPECT_FALSE(self.m_builder.button(s_UiPopupBuilderCloseKey, "Close", MakeUiPopupControlOptions()));
     EXPECT_TRUE(self.m_builder.button(s_UiPopupBuilderLaterKey, "Later", MakeUiPopupControlOptions()));
     ASSERT_TRUE(self.finishPopup());
@@ -518,7 +518,7 @@ void VerifyUiPopupBuilderTests_OpenBodyContainerPreventsEndPopupAndRootPublicati
     PopupState state = PopupState();
     state.open();
     ASSERT_TRUE(self.begin(1u));
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, state, MakeUiPopupAnchoredOptions()));
+    ASSERT_TRUE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, MakeUiPopupAnchoredOptions(), state));
     ASSERT_TRUE(self.m_builder.beginColumn("body"));
     EXPECT_FALSE(self.m_builder.endPopup());
     EXPECT_TRUE(self.m_context.failed());
@@ -533,7 +533,7 @@ void VerifyUiPopupBuilderTests_WrongPanelEndCannotCloseAPopupLoanOrPublishIt(mut
     PopupState state = PopupState();
     state.open();
     ASSERT_TRUE(self.begin(1u));
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, state, MakeUiPopupAnchoredOptions()));
+    ASSERT_TRUE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, MakeUiPopupAnchoredOptions(), state));
     EXPECT_FALSE(self.m_builder.endPanel());
     EXPECT_TRUE(self.m_context.failed());
     EXPECT_FALSE(self.m_builder.balanced());
@@ -548,7 +548,7 @@ void VerifyUiPopupBuilderTests_ReplacementClosedStateImmediatelyFencesPreviousAc
     PopupState original = PopupState();
     original.open();
     ASSERT_TRUE(self.begin(1u));
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, original, MakeUiPopupAnchoredOptions()));
+    ASSERT_TRUE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, MakeUiPopupAnchoredOptions(), original));
     EXPECT_FALSE(self.m_builder.button(s_UiPopupBuilderApplyKey, "Apply", MakeUiPopupControlOptions()));
     ASSERT_TRUE(self.finishPopup());
     const DrawSnapshot accepted = self.m_paint.freeze();
@@ -562,7 +562,7 @@ void VerifyUiPopupBuilderTests_ReplacementClosedStateImmediatelyFencesPreviousAc
     PopupState replacement = PopupState();
     ASSERT_NE(replacement.instanceGeneration(), original.instanceGeneration());
     ASSERT_TRUE(self.begin(2u));
-    EXPECT_FALSE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, replacement, MakeUiPopupAnchoredOptions()));
+    EXPECT_FALSE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, MakeUiPopupAnchoredOptions(), replacement));
     EXPECT_FALSE(self.m_context.failed());
     EXPECT_TRUE(self.m_builder.balanced());
     EXPECT_FALSE(self.m_context.input().focus().valid());
@@ -582,7 +582,7 @@ void VerifyUiPopupBuilderTests_MissingPopupAndPanelSkinRejectsAdmissionWithoutCh
     PopupState state = PopupState();
     state.open();
     ASSERT_TRUE(self.begin(1u));
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, state, MakeUiPopupAnchoredOptions()));
+    ASSERT_TRUE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, MakeUiPopupAnchoredOptions(), state));
     EXPECT_FALSE(self.m_builder.button(s_UiPopupBuilderApplyKey, "Apply", MakeUiPopupControlOptions()));
     ASSERT_TRUE(self.finishPopup());
     const DrawSnapshot accepted = self.m_paint.freeze();
@@ -593,7 +593,7 @@ void VerifyUiPopupBuilderTests_MissingPopupAndPanelSkinRejectsAdmissionWithoutCh
     PopupOptions moved = MakeUiPopupAnchoredOptions();
     moved.anchor = Rect(300.0f, 300.0f, 80.0f, 24.0f);
     ASSERT_TRUE(self.begin(2u));
-    EXPECT_FALSE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, state, moved));
+    EXPECT_FALSE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, moved, state));
     EXPECT_TRUE(self.m_context.failed());
     EXPECT_TRUE(self.m_builder.balanced());
     ExpectUiRect(state.placement().bounds, previous);

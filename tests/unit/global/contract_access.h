@@ -95,7 +95,7 @@ template<typename T>
 using ContractOwner = RefCountPtr<T, StatefulValueDeleter<T>>;
 
 template<typename T>
-[[nodiscard]] ContractOwner<T> AdoptProbe(u32& destroyed, u32 tag, u32& deleted){
+[[nodiscard]] ContractOwner<T> AdoptProbe(u32 tag, u32& destroyed, u32& deleted){
     return ContractOwner<T>(new T(destroyed), StatefulValueDeleter<T>(tag, deleted), s_AdoptRef);
 }
 

@@ -23,11 +23,11 @@ namespace GpuTaskGraphCompilerDetail{
 
 
 GpuTaskQueueScoringData::GpuTaskQueueScoringData(
+    Alloc::ScratchArena& scratchArena,
     const GpuTaskGraph::DeclarationReadView& graph,
     const GpuTaskGraphAnalysis& analysis,
     const GpuTaskSchedulingReachability& reachability,
     const GpuTaskGraphQueueAssignmentOptions& options,
-    Alloc::ScratchArena& scratchArena,
     const GpuPhysicalQueueTopology* const topology,
     const b8 hasNonHazardDomainResource
 )

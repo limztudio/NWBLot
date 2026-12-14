@@ -19,11 +19,11 @@ NWB_CORE_BEGIN
 
 b8 GpuBufferStateFanIn::Merge(
     CommandListResourceStateHandoff& result,
+    Alloc::ScratchArena& scratchArena,
     const CommandListResourceStateHandoff& base,
     const CommandListResourceStateHandoff* const* branches,
     const usize branchCount,
-    const usize bufferStateCapacity,
-    Alloc::ScratchArena& scratchArena
+    const usize bufferStateCapacity
 ){
     using BufferState = CommandListResourceStateHandoff::BufferState;
     using BufferStateIndexMap = FixedIndexMap<Buffer*, Alloc::ScratchArena, Hasher<Buffer*>, EqualTo<Buffer*>>;
@@ -142,11 +142,11 @@ b8 GpuBufferStateFanIn::Merge(
 
 b8 GpuBufferStateFanIn::MergePermanent(
     CommandListResourceStateHandoff& result,
+    Alloc::ScratchArena& scratchArena,
     const CommandListResourceStateHandoff& base,
     const CommandListResourceStateHandoff* const* branches,
     const usize branchCount,
-    const usize permanentBufferStateCapacity,
-    Alloc::ScratchArena& scratchArena
+    const usize permanentBufferStateCapacity
 ){
     using BufferState = CommandListResourceStateHandoff::BufferState;
     using BufferStateIndexMap = FixedIndexMap<Buffer*, Alloc::ScratchArena, Hasher<Buffer*>, EqualTo<Buffer*>>;

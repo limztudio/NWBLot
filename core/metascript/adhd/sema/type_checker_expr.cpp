@@ -24,7 +24,15 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope, const b8 isMutationTarget, MethodDecl& method, Expr& expr, MVector<ParseError>& errors, const b8 isCallTarget){
+b8 TypeChecker::checkExpr(const b8 isMutationTarget, ClassDecl* ownerClass, const Span<ScopedVarInfo> scope, MethodDecl& method, Expr& expr, MVector<ParseError>& errors){
+    return checkExprImpl(isMutationTarget, false, ownerClass, scope, method, expr, errors);
+}
+
+b8 TypeChecker::checkCallTargetExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope, MethodDecl& method, Expr& expr, MVector<ParseError>& errors){
+    return checkExprImpl(false, true, ownerClass, scope, method, expr, errors);
+}
+
+b8 TypeChecker::checkExprImpl(const b8 isMutationTarget, const b8 isCallTarget, ClassDecl* ownerClass, const Span<ScopedVarInfo> scope, MethodDecl& method, Expr& expr, MVector<ParseError>& errors){
     expr.semanticChecked = false;
     expr.hasCachedTypeRef = false;
     b8 ok = true;
@@ -178,7 +186,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
                 if(!validateThisAccess(ownerClass, expr.span, scope, errors))
                     ok = false;
             }
-            else if(expr.lhs && !checkExpr(ownerClass, scope, false, method, *expr.lhs, errors)){
+            else if(expr.lhs && !checkExpr(false, ownerClass, scope, method, *expr.lhs, errors)){
                 ok = false;
             }
             const b8 hadVarOrMemberLhs = KeywordSemantics::IsThisKeyword(expr.text) || (expr.lhs != nullptr);
@@ -457,7 +465,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
             reportError(errors, expr.span, "'GpuDispatchInterface<IInterface>(dispatchId, fallback).method' must be invoked as a method call");
             return false;
         }
-        if(expr.lhs && !checkExpr(ownerClass, scope, isMutationTarget && !writesThroughBorrow, method, *expr.lhs, errors))
+        if(expr.lhs && !checkExpr(isMutationTarget && !writesThroughBorrow, ownerClass, scope, method, *expr.lhs, errors))
             ok = false;
 
         if(expr.lhs){
@@ -657,7 +665,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
             if(!customOpIdx->params.empty() && customOpIdx->params[0].mode == ParamPassingMode::Mut)
                 rhsNeedsMut = true;
         }
-        if(expr.lhs && !checkExpr(ownerClass, scope, lhsNeedsMut, method, *expr.lhs, errors))
+        if(expr.lhs && !checkExpr(lhsNeedsMut, ownerClass, scope, method, *expr.lhs, errors))
             ok = false;
         m_parallelDepth = savedParallelDepth;
         if(ok && expr.lhs && expr.lhs->isSwizzle && expr.rhs){
@@ -694,7 +702,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
             }
             expr.lhs = expr.lhs->lhs;
         }
-        if(expr.rhs && !checkExpr(ownerClass, scope, rhsNeedsMut, method, *expr.rhs, errors))
+        if(expr.rhs && !checkExpr(rhsNeedsMut, ownerClass, scope, method, *expr.rhs, errors))
             ok = false;
 
         if(!customOpIdx && elemRefMode != ParamPassingMode::None)
@@ -737,7 +745,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
         break;
     }
     case ExprKind::Call:
-        if(!checkCallExpr(ownerClass, scope, isMutationTarget, method, expr, errors))
+        if(!checkCallExpr(isMutationTarget, ownerClass, scope, method, expr, errors))
             ok = false;
         break;
     case ExprKind::Unary:{
@@ -809,7 +817,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
                 if(!opMethod->isConst)
                     mutates = true;
             }
-            if(!checkExpr(ownerClass, scope, mutates, method, *expr.lhs, errors))
+            if(!checkExpr(mutates, ownerClass, scope, method, *expr.lhs, errors))
                 ok = false;
         }
         const TypeRef* unaryRetType = inferExprTypeRef(ownerClass, &method, expr, scope);
@@ -833,10 +841,10 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
             reportError(errors, expr.span, "a layout query cannot be a mutable target");
             ok = false;
         }
-        if(expr.targetType && !checkTypeRef(*expr.targetType, ownerClass, &method, errors))
+        if(expr.targetType && !checkTypeRef(*expr.targetType, errors, ownerClass, &method))
             ok = false;
         for(usize index = 0u; index < expr.callTemplateArgs.size(); ++index){
-            if(!checkTypeRef(*expr.callTemplateArgs[index].type, ownerClass, &method, false, errors))
+            if(!checkTypeRef(*expr.callTemplateArgs[index].type, errors, ownerClass, &method, false))
                 ok = false;
         }
         if(expr.layoutQuery == LayoutQueryKind::NothrowCall){
@@ -872,7 +880,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
             ok = false;
         }
         if(expr.targetType){
-            if(!checkTypeRef(*expr.targetType, ownerClass, &method, errors))
+            if(!checkTypeRef(*expr.targetType, errors, ownerClass, &method))
                 ok = false;
             if(m_symbols.findInterface(m_symbols.resolveBaseTypeName(expr.targetType->name))){
                 reportError(errors, expr.span, "casting to an 'interface' type is prohibited in adhd");
@@ -880,7 +888,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
             }
         }
         if(expr.lhs){
-            if(!checkExpr(ownerClass, scope, false, method, *expr.lhs, errors))
+            if(!checkExpr(false, ownerClass, scope, method, *expr.lhs, errors))
                 ok = false;
             const MStringView srcType = inferExprTypeName(ownerClass, &method, *expr.lhs, scope);
             if(!srcType.empty() && m_symbols.findInterface(srcType)){

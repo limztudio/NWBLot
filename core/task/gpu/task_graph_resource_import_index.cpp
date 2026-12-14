@@ -308,7 +308,7 @@ void GpuGraphResourceImportIndex::prepareResourceSetIndex(const Span<const Resou
 }
 
 
-b8 GpuGraphResourceImportIndex::publishResource(const NameHash& identity, const ResourcePointerKey& pointer, const u32 index, Publication& publication, const ResourceLookupHint* const hint){
+b8 GpuGraphResourceImportIndex::publishResource(Publication& publication, const NameHash& identity, const ResourcePointerKey& pointer, const u32 index, const ResourceLookupHint* const hint){
     if(!m_resourceIdentityIndex.active())
         return true;
     publication.identity = hint
@@ -335,7 +335,7 @@ void GpuGraphResourceImportIndex::rollbackResource(const NameHash& identity, con
         m_resourceIdentityIndex.erase(identity);
 }
 
-b8 GpuGraphResourceImportIndex::publishResourceSet(const NameHash& identity, const u32 index, b8& inserted, const ResourceSetLookupHint* const hint){
+b8 GpuGraphResourceImportIndex::publishResourceSet(b8& inserted, const NameHash& identity, const u32 index, const ResourceSetLookupHint* const hint){
     if(!m_resourceSetIdentityIndex.active())
         return true;
     inserted = hint

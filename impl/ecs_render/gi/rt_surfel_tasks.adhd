@@ -40,18 +40,18 @@ Expected<GpuTaskId> DeclareSurfelInitializationTask(mut RendererRayTracingSystem
 }
 
 Expected<GpuTaskId> DeclareSurfelPhaseTask(
-    mut GpuTaskGraph graph,
-    mut RendererRayTracingSystem system,
     in GpuTaskDesc desc,
     in DeferredLightingGraphResources lighting,
-    mut DeferredFrameTargets targets,
-    mut GpuTimingSubmissionTicket timingTicket,
     in SurfelGraphPhase phase,
-    in Optional<mut Optional<GpuTimingMeasure>> timingOpt
+    in Optional<mut Optional<GpuTimingMeasure>> timingOpt,
+    mut GpuTaskGraph graph,
+    mut RendererRayTracingSystem system,
+    mut DeferredFrameTargets targets,
+    mut GpuTimingSubmissionTicket timingTicket
 ){
     mut RendererRayTracingSystem systemRef = system;
     mut DeferredFrameTargets targetsRef = targets;
-    GpuGraphComputePass phasePass(graph, desc, system.graphics(), system.kernelPipelineCache());
+    GpuGraphComputePass phasePass(desc, graph, system.graphics(), system.kernelPipelineCache());
     phasePass.setTimingTicket(timingTicket);
     if(phase == SurfelGraphPhase::Trace){
         phasePass.setAccepted(
@@ -105,22 +105,22 @@ Expected<GpuTaskId> DeclareSurfelPhaseTask(
 Expected<GpuTaskId> SurfelGiTaskBuilder::declarePhaseTask(
     in GpuTaskDesc desc,
     in DeferredLightingGraphResources deferredLightingResources,
+    in SurfelGraphPhase phase,
     mut DeferredFrameTargets targets,
-    mut GpuTimingSubmissionTicket timingTicket,
-    in SurfelGraphPhase phase
+    mut GpuTimingSubmissionTicket timingTicket
 ){
-    return DeclareSurfelPhaseTask(this.m_graph, this.m_system, desc, deferredLightingResources, targets, timingTicket, phase, Optional<mut Optional<GpuTimingMeasure>>());
+    return DeclareSurfelPhaseTask(desc, deferredLightingResources, phase, Optional<mut Optional<GpuTimingMeasure>>(), this.m_graph, this.m_system, targets, timingTicket);
 }
 
 Expected<GpuTaskId> SurfelGiTaskBuilder::declarePhaseTask(
     in GpuTaskDesc desc,
     in DeferredLightingGraphResources deferredLightingResources,
+    in SurfelGraphPhase phase,
     mut DeferredFrameTargets targets,
     mut GpuTimingSubmissionTicket timingTicket,
-    in SurfelGraphPhase phase,
     mut Optional<GpuTimingMeasure> asyncTiming
 ){
-    return DeclareSurfelPhaseTask(this.m_graph, this.m_system, desc, deferredLightingResources, targets, timingTicket, phase, Optional<mut Optional<GpuTimingMeasure>>(asyncTiming));
+    return DeclareSurfelPhaseTask(desc, deferredLightingResources, phase, Optional<mut Optional<GpuTimingMeasure>>(asyncTiming), this.m_graph, this.m_system, targets, timingTicket);
 }
 
 

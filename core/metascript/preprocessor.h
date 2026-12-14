@@ -27,6 +27,7 @@ struct PreprocessorMacro{
     MString name;
     MVector<MString> parameters;
     MString body;
+    u64 defineSeq = 0u;
     b8 isFunctionLike = false;
     b8 isVariadic = false;
 
@@ -57,6 +58,11 @@ private:
         b8 branchTaken = false;
         b8 currentActive = true;
         b8 seenElse = false;
+    };
+
+    struct ActiveFileFrame{
+        MStringView fileKey;
+        u64 minOwnMacroSeq = 0u;
     };
 
 
@@ -118,6 +124,7 @@ public:
 
     [[nodiscard]] b8 process(MStringView source, MString& outProcessed);
     [[nodiscard]] b8 includeAdditionalModule(MStringView modulePath, MString& outProcessed, MString& outResolvedKey, b8& outFreshlyLoaded);
+    void notifyMacroReferenced(const PreprocessorMacro& macro);
 
     [[nodiscard]] Span<const MString> includedFiles()const noexcept{ return m_includes.includedFiles(); }
     [[nodiscard]] Span<const MString> includedFileResolvedKeys()const noexcept{ return m_includes.includedFileResolvedKeys(); }
@@ -125,11 +132,13 @@ public:
     [[nodiscard]] Span<const MString> resolvedIncludedFiles()const noexcept{ return m_includes.resolvedIncludedFiles(); }
     [[nodiscard]] Span<const MString> includeParents(MStringView resolvedKey)const noexcept{ return m_includes.includeParents(resolvedKey); }
     [[nodiscard]] Span<const MString> macroDefiningFiles()const noexcept{ return {m_macroDefiningFiles.data(), m_macroDefiningFiles.size()}; }
+    [[nodiscard]] Span<const MString> macroCustomizedFiles()const noexcept{ return {m_macroCustomizedFiles.data(), m_macroCustomizedFiles.size()}; }
 
 
 private:
     void rebuildMacroFilter()noexcept;
     void recordMacroDefiningFile(MStringView currentFileKey);
+    void recordMacroCustomizedFile(MStringView fileKey);
     [[nodiscard]] b8 processInternal(MStringView source, u32 depth, MStringView currentFileKey, MString& outProcessed);
     [[nodiscard]] b8 handleDirective(MStringView directiveLine, u32 line, u32 depth, MStringView currentFileKey, Vector<ConditionalFrame, Alloc::ScratchArena>& condStack, MString& outProcessed);
     [[nodiscard]] b8 handleDefine(MStringView rest, u32 line);
@@ -146,6 +155,10 @@ private:
     PreprocessorIncludes m_includes;
     MStringMap<u8> m_macroDefiningFileSet;
     MVector<MString> m_macroDefiningFiles;
+    MStringMap<u8> m_macroCustomizedFileSet;
+    MVector<MString> m_macroCustomizedFiles;
+    MVector<ActiveFileFrame> m_activeFileStack;
+    u64 m_macroSeq = 0u;
     u32 m_functionMacroCount = 0u;
     b8 m_metadataScanMode = false;
     b8 m_includeScanMode = false;

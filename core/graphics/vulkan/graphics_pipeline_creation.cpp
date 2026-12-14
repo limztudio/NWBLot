@@ -142,15 +142,15 @@ Expected<GraphicsPipelineHandle> Device::createGraphicsPipeline(const GraphicsPi
     specInfos.reserve(VulkanDetail::s_MaxGraphicsPipelineShaderStageCount);
     subgroupSizeInfos.reserve(VulkanDetail::s_MaxGraphicsPipelineShaderStageCount);
 
-    if(desc.vertexShader && !appendPipelineShaderStage(*desc.vertexShader, VK_SHADER_STAGE_VERTEX_BIT, specInfos, subgroupSizeInfos, shaderStages, s_OperationName))
+    if(desc.vertexShader && !appendPipelineShaderStage(*desc.vertexShader, VK_SHADER_STAGE_VERTEX_BIT, s_OperationName, specInfos, subgroupSizeInfos, shaderStages))
         return MakeUnexpected(Failure{});
-    if(desc.hullShader && !appendPipelineShaderStage(*desc.hullShader, VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT, specInfos, subgroupSizeInfos, shaderStages, s_OperationName))
+    if(desc.hullShader && !appendPipelineShaderStage(*desc.hullShader, VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT, s_OperationName, specInfos, subgroupSizeInfos, shaderStages))
         return MakeUnexpected(Failure{});
-    if(desc.domainShader && !appendPipelineShaderStage(*desc.domainShader, VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT, specInfos, subgroupSizeInfos, shaderStages, s_OperationName))
+    if(desc.domainShader && !appendPipelineShaderStage(*desc.domainShader, VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT, s_OperationName, specInfos, subgroupSizeInfos, shaderStages))
         return MakeUnexpected(Failure{});
-    if(desc.geometryShader && !appendPipelineShaderStage(*desc.geometryShader, VK_SHADER_STAGE_GEOMETRY_BIT, specInfos, subgroupSizeInfos, shaderStages, s_OperationName))
+    if(desc.geometryShader && !appendPipelineShaderStage(*desc.geometryShader, VK_SHADER_STAGE_GEOMETRY_BIT, s_OperationName, specInfos, subgroupSizeInfos, shaderStages))
         return MakeUnexpected(Failure{});
-    if(desc.pixelShader && !appendPipelineShaderStage(*desc.pixelShader, VK_SHADER_STAGE_FRAGMENT_BIT, specInfos, subgroupSizeInfos, shaderStages, s_OperationName))
+    if(desc.pixelShader && !appendPipelineShaderStage(*desc.pixelShader, VK_SHADER_STAGE_FRAGMENT_BIT, s_OperationName, specInfos, subgroupSizeInfos, shaderStages))
         return MakeUnexpected(Failure{});
 
     if(shaderStages.empty()){

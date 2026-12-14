@@ -83,34 +83,34 @@ class GpuGraphGraphicsPass : IGpuGraphPass, IGpuGraphicsSpecializationTarget, No
     private GpuGraphicsPassStateConfig m_stateConfig;
 
     public GpuGraphGraphicsPass(
-        mut GpuTaskGraph graph,
         in GpuTaskDesc desc,
+        mut GpuTaskGraph graph,
         mut GraphicsRuntime graphics,
         mut GpuGraphicsPipelineCache pipelineCache
     ){
         this.m_pass = GpuGraphDirectPass<GpuGraphicsPipelineCache, GpuGraphicsCommandContext>(
             graph,
-            desc,
             graphics,
             pipelineCache,
+            desc,
             GpuQueueCapability::Graphics,
             MakeGpuGraphicsGraphContextRunner()
         );
     }
 
     public GpuGraphGraphicsPass(
-        mut GpuTaskGraph graph,
         in GpuTaskDesc desc,
         in Span<GpuTaskResourceUse> extraUses,
+        mut GpuTaskGraph graph,
         mut GraphicsRuntime graphics,
         mut GpuGraphicsPipelineCache pipelineCache
     ){
         this.m_pass = GpuGraphDirectPass<GpuGraphicsPipelineCache, GpuGraphicsCommandContext>(
             graph,
-            desc,
-            extraUses,
             graphics,
             pipelineCache,
+            desc,
+            extraUses,
             GpuQueueCapability::Graphics,
             MakeGpuGraphicsGraphContextRunner()
         );
@@ -497,34 +497,34 @@ class GpuGraphRayTracingPass : IGpuGraphPass, IGpuRayTracingSpecializationTarget
     private Optional<GpuRayTracingShaderLoadOptions> m_rayTracingLoadOptions;
 
     public GpuGraphRayTracingPass(
-        mut GpuTaskGraph graph,
         in GpuTaskDesc desc,
+        mut GpuTaskGraph graph,
         mut GraphicsRuntime graphics,
         mut GpuRayTracingPipelineCache pipelineCache
     ){
         this.m_pass = GpuGraphDirectPass<GpuRayTracingPipelineCache, GpuRayTracingCommandContext>(
             graph,
-            desc,
             graphics,
             pipelineCache,
+            desc,
             GpuQueueCapability::Compute,
             MakeGpuRayTracingGraphContextRunner()
         );
     }
 
     public GpuGraphRayTracingPass(
-        mut GpuTaskGraph graph,
         in GpuTaskDesc desc,
         in Span<GpuTaskResourceUse> extraUses,
+        mut GpuTaskGraph graph,
         mut GraphicsRuntime graphics,
         mut GpuRayTracingPipelineCache pipelineCache
     ){
         this.m_pass = GpuGraphDirectPass<GpuRayTracingPipelineCache, GpuRayTracingCommandContext>(
             graph,
-            desc,
-            extraUses,
             graphics,
             pipelineCache,
+            desc,
+            extraUses,
             GpuQueueCapability::Compute,
             MakeGpuRayTracingGraphContextRunner()
         );

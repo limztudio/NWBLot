@@ -584,8 +584,8 @@ void VerifySkinningDeformation_MissingResourceRejectsWithoutCandidateOrArenaPubl
 }
 
 
-Expected<TangentFrameRebuildResult> RebuildTestTangentFrames(in Span<u32> indices, mut Span<TangentFrameRebuildVertex> vertices, in f64 threshold){
-    return RebuildTangentFrames(indices, vertices, threshold);
+Expected<TangentFrameRebuildResult> RebuildTestTangentFrames(in Span<u32> indices, in f64 threshold, mut Span<TangentFrameRebuildVertex> vertices){
+    return RebuildTangentFrames(vertices, indices, threshold);
 }
 
 void VerifyMesh_DegenerateUvsUseStableTangentFallback(){
@@ -596,7 +596,7 @@ void VerifyMesh_DegenerateUvsUseStableTangentFallback(){
     vertices.push_back(MakeTangentVertex(1.0f, 1.0f, 0.0f, 0.0f, 0.0f));
     vertices.push_back(MakeTangentVertex(-1.0f, 1.0f, 0.0f, 0.0f, 0.0f));
 
-    const Expected<TangentFrameRebuildResult> result = RebuildTestTangentFrames(s_QuadTriangleIndices, vertices, cast<f64>(s_FrameDirectionEpsilon));
+    const Expected<TangentFrameRebuildResult> result = RebuildTestTangentFrames(s_QuadTriangleIndices, cast<f64>(s_FrameDirectionEpsilon), vertices);
     ASSERT_TRUE(result.has_value());
     const TangentFrameRebuildResult stats = result.value();
 
@@ -620,7 +620,7 @@ void VerifyMesh_RejectsDegenerateTangentFrameTriangle(){
     vertices.push_back(MakeTangentVertex(0.0f, 0.0f, 0.0f, 1.0f, 0.0f));
     vertices.push_back(MakeTangentVertex(0.0f, 0.0f, 0.0f, 0.0f, 1.0f));
 
-    EXPECT_FALSE(RebuildTestTangentFrames(s_TriangleIndices, vertices, cast<f64>(s_FrameDirectionEpsilon)).has_value());
+    EXPECT_FALSE(RebuildTestTangentFrames(s_TriangleIndices, cast<f64>(s_FrameDirectionEpsilon), vertices).has_value());
 }
 
 void VerifyMesh_RebuildTangentFramesPreservesSmallScaleAndLeftHandedFrame(){
@@ -629,14 +629,14 @@ void VerifyMesh_RebuildTangentFramesPreservesSmallScaleAndLeftHandedFrame(){
     cmTriangle.push_back(MakeTangentVertex(0.0f, 0.0f, 0.0f, 0.0f, 0.0f));
     cmTriangle.push_back(MakeTangentVertex(0.01f, 0.0f, 0.0f, 1.0f, 0.0f));
     cmTriangle.push_back(MakeTangentVertex(0.0f, 0.01f, 0.0f, 0.0f, 1.0f));
-    EXPECT_FALSE(RebuildTestTangentFrames(s_TriangleIndices, cmTriangle, cast<f64>(s_FrameDirectionEpsilon)).has_value());
+    EXPECT_FALSE(RebuildTestTangentFrames(s_TriangleIndices, cast<f64>(s_FrameDirectionEpsilon), cmTriangle).has_value());
 
     Vector<TangentFrameRebuildVertex> rightHanded = Vector<TangentFrameRebuildVertex>();
     rightHanded.reserve(3u);
     rightHanded.push_back(MakeTangentVertex(0.0f, 0.0f, 0.0f, 0.0f, 0.0f));
     rightHanded.push_back(MakeTangentVertex(0.0001f, 0.0f, 0.0f, 1.0f, 0.0f));
     rightHanded.push_back(MakeTangentVertex(0.0f, 0.0001f, 0.0f, 0.0f, 1.0f));
-    const Expected<TangentFrameRebuildResult> rightResult = RebuildTestTangentFrames(s_TriangleIndices, rightHanded, 0.0);
+    const Expected<TangentFrameRebuildResult> rightResult = RebuildTestTangentFrames(s_TriangleIndices, 0.0, rightHanded);
     ASSERT_TRUE(rightResult.has_value());
     EXPECT_EQ(rightResult.value().degenerateUvTriangleCount, 0u);
     EXPECT_EQ(rightResult.value().fallbackTangentVertexCount, 0u);
@@ -653,7 +653,7 @@ void VerifyMesh_RebuildTangentFramesPreservesSmallScaleAndLeftHandedFrame(){
     leftHanded.push_back(MakeTangentVertex(0.0f, 0.0f, 0.0f, 0.0f, 0.0f));
     leftHanded.push_back(MakeTangentVertex(0.0001f, 0.0f, 0.0f, 0.0f, 1.0f));
     leftHanded.push_back(MakeTangentVertex(0.0f, 0.0001f, 0.0f, 1.0f, 0.0f));
-    const Expected<TangentFrameRebuildResult> leftResult = RebuildTestTangentFrames(s_TriangleIndices, leftHanded, 0.0);
+    const Expected<TangentFrameRebuildResult> leftResult = RebuildTestTangentFrames(s_TriangleIndices, 0.0, leftHanded);
     ASSERT_TRUE(leftResult.has_value());
     EXPECT_EQ(leftResult.value().degenerateUvTriangleCount, 0u);
     EXPECT_EQ(leftResult.value().fallbackTangentVertexCount, 0u);
@@ -671,7 +671,7 @@ void VerifyMesh_RebuildTangentFramesPreservesSmallScaleAndLeftHandedFrame(){
     smallFallback.push_back(MakeTangentVertex(0.0001f, -0.0001f, 0.0f, 0.0f, 0.0f));
     smallFallback.push_back(MakeTangentVertex(0.0001f, 0.0001f, 0.0f, 0.0f, 0.0f));
     smallFallback.push_back(MakeTangentVertex(-0.0001f, 0.0001f, 0.0f, 0.0f, 0.0f));
-    const Expected<TangentFrameRebuildResult> fallbackResult = RebuildTestTangentFrames(s_QuadTriangleIndices, smallFallback, 0.0);
+    const Expected<TangentFrameRebuildResult> fallbackResult = RebuildTestTangentFrames(s_QuadTriangleIndices, 0.0, smallFallback);
     ASSERT_TRUE(fallbackResult.has_value());
     EXPECT_EQ(fallbackResult.value().degenerateUvTriangleCount, 2u);
     EXPECT_EQ(fallbackResult.value().fallbackTangentVertexCount, smallFallback.size());
@@ -685,16 +685,16 @@ void VerifyMesh_RebuildTangentFramesRejectsInvalidEpsilonAndSubThresholdTriangle
     vertices.push_back(MakeTangentVertex(0.0f, 0.0001f, 0.0f, 0.0f, 1.0f));
 
     const f64 nanEpsilon = bit_cast<f64>(cast<u64>(0x7ff8000000000000u));
-    EXPECT_FALSE(RebuildTestTangentFrames(s_TriangleIndices, vertices, -1e-12).has_value());
-    EXPECT_FALSE(RebuildTestTangentFrames(s_TriangleIndices, vertices, nanEpsilon).has_value());
-    EXPECT_FALSE(RebuildTestTangentFrames(s_TriangleIndices, vertices, 1e-12).has_value());
+    EXPECT_FALSE(RebuildTestTangentFrames(s_TriangleIndices, -1e-12, vertices).has_value());
+    EXPECT_FALSE(RebuildTestTangentFrames(s_TriangleIndices, nanEpsilon, vertices).has_value());
+    EXPECT_FALSE(RebuildTestTangentFrames(s_TriangleIndices, 1e-12, vertices).has_value());
 
     Vector<TangentFrameRebuildVertex> zeroArea = Vector<TangentFrameRebuildVertex>();
     zeroArea.reserve(3u);
     zeroArea.push_back(MakeTangentVertex(0.0f, 0.0f, 0.0f, 0.0f, 0.0f));
     zeroArea.push_back(MakeTangentVertex(0.0f, 0.0f, 0.0f, 1.0f, 0.0f));
     zeroArea.push_back(MakeTangentVertex(0.0f, 0.0f, 0.0f, 0.0f, 1.0f));
-    EXPECT_FALSE(RebuildTestTangentFrames(s_TriangleIndices, zeroArea, 0.0).has_value());
+    EXPECT_FALSE(RebuildTestTangentFrames(s_TriangleIndices, 0.0, zeroArea).has_value());
 }
 
 void VerifySkinningPayload_AttributeSkinConflictsAndUnreferencedEntriesReportExactFailure(){

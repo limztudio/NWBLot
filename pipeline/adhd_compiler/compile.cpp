@@ -1393,18 +1393,15 @@ inline constexpr Name s_CompileWorkerArena("pipeline/adhd_compiler/worker");
     MVector<Adhd::ExtractedShaderEntry> preEntries(fileArena);
     MVector<ParseError> preErrors(fileArena);
     const b8 preOk = Adhd::ShaderMetadataExtractor::ExtractFromSource(
-        MStringView(sourceContent.data(), sourceContent.size()),
-        MStringView(shaderVirtualPath.data(), shaderVirtualPath.size()),
         fileArena,
         preEntries,
         preErrors,
+        MStringView(sourceContent.data(), sourceContent.size()),
+        MStringView(shaderVirtualPath.data(), shaderVirtualPath.size()),
         preMetaOpts
     );
 
-    MVector<MString> effectiveMacros(fileArena);
-    effectiveMacros.reserve(options.macroDefinitions.size() + 8u);
-    for(const MString& m : options.macroDefinitions)
-        effectiveMacros.emplace_back(m.data(), m.size(), fileArena);
+    MVector<MString> baseShaderVariantDefines(fileArena);
 
     struct VariantDefineAxis{
         MStringView name;
@@ -1471,15 +1468,15 @@ inline constexpr Name s_CompileWorkerArena("pipeline/adhd_compiler/worker");
                     MString defEntry(axis.name.data(), axis.name.size(), fileArena);
                     defEntry.push_back('=');
                     defEntry.append(axis.values[0].data(), axis.values[0].size());
-                    effectiveMacros.push_back(Move(defEntry));
+                    baseShaderVariantDefines.push_back(Move(defEntry));
                 }
                 thisEntryAxes.push_back(axisIdx);
             }
             if(!thisEntryAxes.empty())
                 entryAxisIndicesList.push_back(Move(thisEntryAxes));
         }
-        if(hasMacroNameInList(Span<const MString>(effectiveMacros.data(), effectiveMacros.size()), options.meshEmulationDefine)){
-            for(const MString& existing : effectiveMacros){
+        if(hasMacroNameInList(Span<const MString>(baseShaderVariantDefines.data(), baseShaderVariantDefines.size()), options.meshEmulationDefine)){
+            for(const MString& existing : baseShaderVariantDefines){
                 const MStringView existingView(existing.data(), existing.size());
                 const usize eqPos = existingView.find('=');
                 const MStringView existingName = (eqPos == MStringView::npos) ? existingView : existingView.substr(0u, eqPos);
@@ -1499,7 +1496,8 @@ inline constexpr Name s_CompileWorkerArena("pipeline/adhd_compiler/worker");
     compileOpts.customNamespace = options.customNamespace;
     compileOpts.cppHeaders = options.cppHeaders;
     compileOpts.cppIncludeDirectories = cppIncludeDirs;
-    compileOpts.macroDefinitions = effectiveMacros;
+    compileOpts.macroDefinitions = options.macroDefinitions;
+    compileOpts.shaderVariantDefines = baseShaderVariantDefines;
     compileOpts.cppDefines = options.cppDefines;
     compileOpts.cppCompilerArgs = options.cppCompilerArgs;
     compileOpts.slangHeaders = options.slangHeaders;
@@ -1553,15 +1551,7 @@ inline constexpr Name s_CompileWorkerArena("pipeline/adhd_compiler/worker");
         MVector<VariantMacroSet> extraVariants(fileArena);
 
         const auto buildVariantMacros = [&](const Span<const usize> axisChoices, const MStringView extraOverrideName, const MStringView extraOverrideValue, VariantMacroSet& outSet){
-            outSet.macros.reserve(options.macroDefinitions.size() + nonCliVariantAxes.size() + 1u);
-            for(const MString& m : options.macroDefinitions){
-                const MStringView mv(m.data(), m.size());
-                const usize eqPos = mv.find('=');
-                const MStringView mName = (eqPos == MStringView::npos) ? mv : mv.substr(0u, eqPos);
-                if(!extraOverrideName.empty() && mName == extraOverrideName)
-                    continue;
-                outSet.macros.emplace_back(m.data(), m.size(), fileArena);
-            }
+            outSet.macros.reserve(nonCliVariantAxes.size() + 1u);
             for(usize ai = 0u; ai < nonCliVariantAxes.size(); ++ai){
                 const VariantDefineAxis& axis = nonCliVariantAxes[ai];
                 const usize choiceIdx = (ai < axisChoices.size()) ? axisChoices[ai] : 0u;
@@ -1786,7 +1776,8 @@ inline constexpr Name s_CompileWorkerArena("pipeline/adhd_compiler/worker");
                     variantMacroCopies.emplace_back(m.data(), m.size(), variantArena);
 
                 Adhd::Compiler::CompileOptions variantOpts = compileOpts;
-                variantOpts.macroDefinitions = variantMacroCopies;
+                variantOpts.macroDefinitions = options.macroDefinitions;
+                variantOpts.shaderVariantDefines = variantMacroCopies;
                 variantOpts.includeResolver = &variantResolver;
                 variantOpts.emitCpp = false;
                 variantOpts.emitSlang = false;
@@ -1834,7 +1825,7 @@ inline constexpr Name s_CompileWorkerArena("pipeline/adhd_compiler/worker");
 }
 
 template<typename WorkerFn>
-inline void RunParallelWorkers(const usize workCount, Core::Metascript::MetaArena& arena, WorkerFn&& workerFn){
+inline void RunParallelWorkers(const usize workCount, WorkerFn&& workerFn, Core::Metascript::MetaArena& arena){
     const usize hwThreads = static_cast<usize>(Thread::hardware_concurrency());
     const usize workerCount = Min(workCount, Max<usize>(1u, hwThreads > 0u ? hwThreads : 4u));
     Core::Metascript::MVector<JoiningThread> threads(arena);
@@ -2049,11 +2040,11 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
                     MVector<Adhd::ExtractedShaderEntry> fileEntries(fileArena);
                     MVector<ParseError> extractErrors(fileArena);
                     b8 ok = Adhd::ShaderMetadataExtractor::ExtractFromSource(
-                        MStringView(sourceContent.data(), sourceContent.size()),
-                        MStringView(virtualPath.data(), virtualPath.size()),
                         fileArena,
                         fileEntries,
                         extractErrors,
+                        MStringView(sourceContent.data(), sourceContent.size()),
+                        MStringView(virtualPath.data(), virtualPath.size()),
                         workerMetaOpts
                     );
 
@@ -2104,7 +2095,7 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
                 }
             };
 
-            __hidden_compile::RunParallelWorkers(inputCount, arena, runShaderListWorker);
+            __hidden_compile::RunParallelWorkers(inputCount, runShaderListWorker, arena);
 
             for(usize inputIndex = 0u; inputIndex < inputCount; ++inputIndex){
                 const MStringView inputView(options.inputs[inputIndex].data(), options.inputs[inputIndex].size());
@@ -2471,7 +2462,7 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
             }
         };
 
-        __hidden_compile::RunParallelWorkers(inputCount, arena, runWorker);
+        __hidden_compile::RunParallelWorkers(inputCount, runWorker, arena);
 
         for(usize inputIndex = 0u; inputIndex < inputCount; ++inputIndex){
             const MString& inputPathText = options.inputs[inputIndex];

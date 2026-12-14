@@ -80,7 +80,7 @@ struct ClearBufferPayload{
 };
 
 struct ClearBufferTask : public GpuTaskGraphBuiltinDetail::SingletonTokenTaskBase<ClearBufferPayload>{
-    [[nodiscard]] static b8 Record(const Payload& payload, CommandList& commandList, const GpuTaskRecordContext& context){
+    [[nodiscard]] static b8 Record(const Payload& payload, const GpuTaskRecordContext& context, CommandList& commandList){
         FOUNDATION_ASSERT(payload.destination);
         if(context.commandIrCapture && !context.commandIrCapture->captureClearBuffer(context.task, context.packet, context.queue, payload.destinationResource, payload.clearValue))
             return false;
@@ -99,7 +99,7 @@ struct HookedTextureClearTaskBase{
     };
 
     template<typename CaptureFn, typename IssueClearFn>
-    [[nodiscard]] static b8 RecordHookedClear(const Payload& payload, CommandList& commandList, const GpuTaskRecordContext& context, CaptureFn&& captureClear, IssueClearFn&& issueClear){
+    [[nodiscard]] static b8 RecordHookedClear(const Payload& payload, const GpuTaskRecordContext& context, CaptureFn&& captureClear, IssueClearFn&& issueClear, CommandList& commandList){
         if(!captureClear())
             return false;
         if(payload.clearDesc.recordHooks.beforeClear && !payload.clearDesc.recordHooks.beforeClear(payload.clearDesc.recordHooks.context, commandList, context))
@@ -128,11 +128,10 @@ struct HookedTextureClearTaskBase{
 };
 
 struct ClearTextureTask : HookedTextureClearTaskBase<GpuClearTextureTaskDesc>{
-    [[nodiscard]] static b8 Record(const Payload& payload, CommandList& commandList, const GpuTaskRecordContext& context){
+    [[nodiscard]] static b8 Record(const Payload& payload, const GpuTaskRecordContext& context, CommandList& commandList){
         FOUNDATION_ASSERT(payload.destination && payload.clearDesc.valueType < GpuClearTextureTaskValueType::kCount);
         return RecordHookedClear(
             payload,
-            commandList,
             context,
             [&](){
                 return !context.commandIrCapture || context.commandIrCapture->captureClearTexture(context.task, context.packet, context.queue, payload.destinationResource, payload.clearDesc);
@@ -155,23 +154,24 @@ struct ClearTextureTask : HookedTextureClearTaskBase<GpuClearTextureTaskDesc>{
                     FOUNDATION_ASSERT(false);
                     break;
                 }
-            });
+            },
+            commandList);
     }
 };
 
 struct ClearTextureRectUIntTask : HookedTextureClearTaskBase<GpuClearTextureRectUIntTaskDesc>{
-    [[nodiscard]] static b8 Record(const Payload& payload, CommandList& commandList, const GpuTaskRecordContext& context){
+    [[nodiscard]] static b8 Record(const Payload& payload, const GpuTaskRecordContext& context, CommandList& commandList){
         FOUNDATION_ASSERT(payload.destination);
         return RecordHookedClear(
             payload,
-            commandList,
             context,
             [&](){
                 return !context.commandIrCapture || context.commandIrCapture->captureClearTextureRectUInt(context.task, context.packet, context.queue, payload.destinationResource, payload.clearDesc);
             },
             [&](){
                 commandList.clearTextureRectUInt(*payload.destination, payload.clearDesc.subresources, payload.clearDesc.rect, payload.clearDesc.uintValue);
-            });
+            },
+            commandList);
     }
 };
 

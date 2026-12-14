@@ -136,10 +136,10 @@ void RetireSoftBodyEntryGpuResources(
 }
 
 b8 CreateSoftBodyEntryGpuResources(
-    mut GraphicsRuntime graphics,
     in EntityID entity,
     in Name baseName,
     in SoftBodyRuntimeMeshCpuState cpu,
+    mut GraphicsRuntime graphics,
     mut RuntimeMeshDynamicGpuBuffers outGpu,
     mut SoftBodyDeformGpuResources outDeform
 ){
@@ -148,18 +148,18 @@ b8 CreateSoftBodyEntryGpuResources(
         return false;
 
     if(!CreateRuntimeMeshDynamicGpuBuffers(
-        graphics,
         entity.id,
         baseName,
         "soft_body_mesh",
         true,
         ResourceQueueSharing::GraphicsAndAsyncCompute,
         cpu.asUploadView(),
+        graphics,
         outGpu
     ))
         return false;
 
-    if(!CreateSoftBodyDeformResources(graphics, entity, baseName, cpu, outGpu, outDeform)){
+    if(!CreateSoftBodyDeformResources(entity, baseName, cpu, outGpu, graphics, outDeform)){
         outGpu.reset();
         return false;
     }
@@ -167,15 +167,15 @@ b8 CreateSoftBodyEntryGpuResources(
 }
 
 void RecreateSoftBodyEntryGpuResources(
-    mut GraphicsRuntime graphics,
-    mut RuntimeMeshRetirementQueue retiredQueue,
     in EntityID entity,
     in Name baseName,
+    mut GraphicsRuntime graphics,
+    mut RuntimeMeshRetirementQueue retiredQueue,
     mut SoftBodyRuntimeMeshEntry entry
 ){
     RetireSoftBodyEntryGpuResources(graphics, retiredQueue, entry.gpu, entry.deform);
 
-    if(CreateSoftBodyEntryGpuResources(graphics, entity, baseName, entry.cpu, entry.gpu, entry.deform)){
+    if(CreateSoftBodyEntryGpuResources(entity, baseName, entry.cpu, graphics, entry.gpu, entry.deform)){
         entry.pendingTopologyUpload = true;
         entry.pendingDeformUpload = false;
         entry.pendingGpuDeform = false;
@@ -460,10 +460,10 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
             return true;
         }
         RecreateSoftBodyEntryGpuResources(
-            this.m_graphics,
-            this.m_retiredGpuBuffers,
             entity,
             baseName,
+            this.m_graphics,
+            this.m_retiredGpuBuffers,
             entry
         );
         return entry.gpu.valid();
@@ -865,22 +865,22 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
 
             if(it.value().pendingTopologyUpload){
                 if(!DeclareRuntimeMeshDynamicTopologyUploads(
-                    graph,
                     it.value().gpu,
                     it.value().cpu.asUploadView(),
+                    graph,
                     this.m_uploadTasksScratch
                 ))
                     return MakeUnexpected(Failure());
 
-                if(!DeclareSoftBodyDeformTopologyUploads(graph, it.value().cpu, it.value().deform, entityHooks, this.m_uploadTasksScratch))
+                if(!DeclareSoftBodyDeformTopologyUploads(it.value().cpu, it.value().deform, entityHooks, graph, this.m_uploadTasksScratch))
                     return MakeUnexpected(Failure());
             }
             else if(it.value().pendingDeformUpload){
                 if(!DeclareRuntimeMeshDynamicDataUploads(
-                    graph,
                     it.value().gpu,
                     it.value().cpu.asUploadView(),
                     entityHooks,
+                    graph,
                     this.m_uploadTasksScratch
                 ))
                     return MakeUnexpected(Failure());
@@ -900,7 +900,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
         Vector<GpuExternalCompletionId> importedCompletions;
         for(usize di = 0u; di < this.m_pendingDeformItems.size(); ++di){
             in SoftBodyGpuDeformDispatchItem item = this.m_pendingDeformItems[di];
-            if(!ImportSoftBodyDeformBuffers(graph, item))
+            if(!ImportSoftBodyDeformBuffers(item, graph))
                 return MakeUnexpected(Failure());
             if(!item.usesExternalParticles)
                 continue;
@@ -956,19 +956,19 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
 
         GpuTaskDesc posDesc;
         posDesc.setIdentity(s_SoftBodyDeformPositionsTaskName).setMarkerLabel("SoftBody Deform Positions");
-        GpuGraphComputePass posPass(graph, posDesc, this.m_graphics, this.m_kernelPipelineCache);
+        GpuGraphComputePass posPass(posDesc, graph, this.m_graphics, this.m_kernelPipelineCache);
         GpuGraphComputeBatch positions(posPass);
         Vector<SoftBodyParticleUploadRange> uploads;
         for(in SoftBodyGpuDeformDispatchItem item : this.m_pendingDeformItems){
             const auto entry = this.m_entries.find(item.entity);
             if(entry == this.m_entries.end())
                 return MakeUnexpected(Failure());
-            if(!DispatchSoftBodyDeformPositions(positions, item, entry.value().cpu, this.m_frameParticlesScratch))
+            if(!DispatchSoftBodyDeformPositions(item, positions, entry.value().cpu, this.m_frameParticlesScratch))
                 return MakeUnexpected(Failure());
             if(!AppendSoftBodyParticleUpload(item, positions.lastOutcome(), this.m_frameParticlesScratch.size(), uploads))
                 return MakeUnexpected(Failure());
             if(positions.lastOutcome() == GpuDispatchOutcome::CpuCompleted){
-                if(!DeclareRuntimeMeshBatchTypedUpload<f32x3u>(graph, item.meshGpu.buffers.positionBuffer, "SoftBody Positions", Span<f32x3u>(entry.value().cpu.buffers.positions), ResourceStates::ShaderResource, GpuTaskLifecycleHooks(), this.m_uploadTasksScratch))
+                if(!DeclareRuntimeMeshBatchTypedUpload<f32x3u>(item.meshGpu.buffers.positionBuffer, "SoftBody Positions", Span<f32x3u>(entry.value().cpu.buffers.positions), ResourceStates::ShaderResource, GpuTaskLifecycleHooks(), graph, this.m_uploadTasksScratch))
                     return MakeUnexpected(Failure());
             }
         }
@@ -1024,9 +1024,9 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
             .setScheduling(MakeSoftBodyDeformScheduling(true))
             .setDependency(posTask.value())
         ;
-        GpuGraphComputePass midPass(graph, midDesc, this.m_graphics, this.m_kernelPipelineCache);
+        GpuGraphComputePass midPass(midDesc, graph, this.m_graphics, this.m_kernelPipelineCache);
         GpuGraphComputeBatch midBatch(midPass);
-        if(!RecordSoftBodyDeformNormalsAndMeshletBoundsBatch(midBatch, Span<SoftBodyGpuDeformDispatchItem>(this.m_pendingDeformItems)))
+        if(!RecordSoftBodyDeformNormalsAndMeshletBoundsBatch(Span<SoftBodyGpuDeformDispatchItem>(this.m_pendingDeformItems), midBatch))
             return MakeUnexpected(Failure());
         const Expected<GpuTaskId> midTask = midBatch.finish();
         if(!midTask.has_value())
@@ -1039,7 +1039,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
             .setScheduling(MakeSoftBodyDeformScheduling(true))
             .setDependency(midTask.value())
         ;
-        GpuGraphComputePass latePass(graph, lateDesc, this.m_graphics, this.m_kernelPipelineCache);
+        GpuGraphComputePass latePass(lateDesc, graph, this.m_graphics, this.m_kernelPipelineCache);
         latePass.setAccepted(
             lambda[mut this](in QueueSubmissionToken token) -> void{
                 this.completePendingGpuDeformBatch(token.valid());
@@ -1049,7 +1049,7 @@ class SoftBodyMeshSystem : IRenderPass, IRuntimeMeshProvider{
                 this.completePendingGpuDeformBatch(false);
             });
         GpuGraphComputeBatch lateBatch(latePass);
-        if(!RecordSoftBodyDeformRepackAndLocalBoundsBatch(lateBatch, Span<SoftBodyGpuDeformDispatchItem>(this.m_pendingDeformItems)))
+        if(!RecordSoftBodyDeformRepackAndLocalBoundsBatch(Span<SoftBodyGpuDeformDispatchItem>(this.m_pendingDeformItems), lateBatch))
             return MakeUnexpected(Failure());
         const Expected<GpuTaskId> lateTask = lateBatch.finish();
         if(!lateTask.has_value())

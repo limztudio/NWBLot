@@ -47,7 +47,7 @@ static_assert(static_cast<u8>(Core::Common::LogType::Assert) == 6u);
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void LogRowPainter::Measure(const HWND hwnd, const HWND listHwnd, MEASUREITEMSTRUCT& mis, const MessageItem& curStr){
+void LogRowPainter::Measure(const HWND hwnd, const HWND listHwnd, const MessageItem& curStr, MEASUREITEMSTRUCT& mis){
     mis.itemHeight = static_cast<UINT>(s_FontHeight);
     RECT rect = {};
     if(!GetClientRect(hwnd, &rect)){

@@ -20,9 +20,9 @@ class CausticResolvePipeline{
         in GpuTexture2D<f32x4> geometryTex,
         in GpuTexture2DArray<u32> accumulatorTex,
         in GpuBuffer<u32> activityInput,
-        out GpuRWTexture2D<f32x4> resolveOutput,
+        in NwbCausticResolveParams params,
         mut GpuBuffer<u32> activityOutput,
-        in NwbCausticResolveParams params
+        out GpuRWTexture2D<f32x4> resolveOutput
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32x3u groupThreadID = GpuLocalIndex3();
@@ -38,16 +38,16 @@ class CausticResolvePipeline{
 #endif
 
         if(stage == s_ShaderCausticResolveStageUpsample){
-            NwbCausticResolveUpsampleRun(params, worldPositionTex, depthTex, inputColorTex, geometryTex, activityInput, resolveOutput, dispatchThreadID);
+            NwbCausticResolveUpsampleRun(params, worldPositionTex, depthTex, inputColorTex, geometryTex, activityInput, dispatchThreadID, resolveOutput);
             return;
         }
         if(stage == s_ShaderCausticResolveStagePrepareDownsample){
-            NwbCausticResolvePrepareRun(params, geometryTex, accumulatorTex, resolveOutput, activityOutput, dispatchThreadID, groupThreadID, groupID);
+            NwbCausticResolvePrepareRun(params, geometryTex, accumulatorTex, dispatchThreadID, groupThreadID, groupID, activityOutput, resolveOutput);
             return;
         }
         if(stage != s_ShaderCausticResolveStageWavelet)
             return;
-        NwbCausticResolveWaveletRun(params, inputColorTex, geometryTex, activityInput, resolveOutput, activityOutput, dispatchThreadID, groupThreadID, groupID);
+        NwbCausticResolveWaveletRun(params, inputColorTex, geometryTex, activityInput, dispatchThreadID, groupThreadID, groupID, resolveOutput, activityOutput);
     }
 }
 

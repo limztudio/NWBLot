@@ -549,9 +549,9 @@ Expected<QueueSubmissionToken> SubmitOwnedDualReadbackCommandList(
 }
 
 b8 SyncOwnedDualBufferFromGpu<T>(
+    in usize elementCount,
     mut Device device,
     mut Buffer srcBuffer,
-    in usize elementCount,
     mut GpuDualBufferSyncState<T> sync,
     mut Vector<T> outCpuData
 ){
@@ -613,9 +613,9 @@ b8 SyncOwnedDualBufferFromGpu<T>(
 }
 
 b8 ReadOwnedDualTextureTexels<T>(
+    in usize expectedTexelCount,
     mut Device device,
     mut RhiTexture srcTexture,
-    in usize expectedTexelCount,
     mut GpuDualTextureSyncState<T> sync,
     mut Vector<T> outCpuTexels
 ){
@@ -717,7 +717,7 @@ b8 SyncOwnedDualCpuFromGpuImpl<T>(
     if(!devOpt.has_value())
         return false;
     mut Device device = devOpt.value();
-    if(!SyncOwnedDualBufferFromGpu<T>(device, gpuBuf.deref(), cpuData.size(), sync, cpuData))
+    if(!SyncOwnedDualBufferFromGpu<T>(cpuData.size(), device, gpuBuf.deref(), sync, cpuData))
         return false;
     {
         const FutexGuard lock = AcquireFutex(sync.mutex);
@@ -751,7 +751,7 @@ in Vector<T> AcquireOwnedDualCpuReadConstImpl<T>(
     if(!devOpt.has_value())
         TerminateInvariant();
     mut Device device = devOpt.value();
-    if(!SyncOwnedDualBufferFromGpu<T>(device, gpuBuf.deref(), cpuData.size(), sync, sync.constReadCache))
+    if(!SyncOwnedDualBufferFromGpu<T>(cpuData.size(), device, gpuBuf.deref(), sync, sync.constReadCache))
         TerminateInvariant();
     {
         const FutexGuard lock = AcquireFutex(sync.mutex);
@@ -763,12 +763,12 @@ in Vector<T> AcquireOwnedDualCpuReadConstImpl<T>(
 Expected<GpuTaskId> ScheduleOwnedDualGraphReadbackImpl<T>(
     in b8 isValid,
     in BufferHandle gpuBuf,
-    mut Device device,
     in Vector<T> cpuData,
-    mut Shared<GpuDualBufferSyncState<T>> syncState,
-    mut GpuTaskGraph graph,
     in GpuTaskDesc desc,
     in GpuGraphResourceId sourceBuffer,
+    mut Device device,
+    mut Shared<GpuDualBufferSyncState<T>> syncState,
+    mut GpuTaskGraph graph,
     mut GpuReadbackHandle<T> readbackHandle
 ){
     if(!isValid || cpuData.empty())
@@ -793,15 +793,15 @@ Expected<GpuTaskId> ScheduleOwnedDualGraphReadbackImpl<T>(
         revision = sync.graphAccess.revision;
     }
     const Expected<GpuTaskId> result = readbackHandle.scheduleGraphReadback(
-        graph,
         desc,
-        device,
         sourceBuffer,
         cast<u32>(cpuData.size()),
         0u,
         ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
         s_GpuKernelDualReadbackDebugName,
-        GpuTaskLifecycleHooks()
+        GpuTaskLifecycleHooks(),
+        graph,
+        device
     );
     if(result.has_value())
         readbackHandle.bindSource(gpuBuf.identity(), revision);
@@ -842,12 +842,12 @@ b8 ApplyCompletedOwnedDualReadbackImpl<T>(
 
 void PrepareOwnedDualBufferGpuAccess<T>(
     in b8 isValid,
-    mut CommandList cmd,
     in BufferHandle gpuBuf,
     in Vector<T> cpuData,
     in Shared<GpuDualBufferSyncState<T>> syncState,
     in b8 isWrite,
-    in b8 overwriteAll
+    in b8 overwriteAll,
+    mut CommandList cmd
 ){
     if(!isValid || !syncState.valid() || !cmd.isRecording() || cmd.commandRecordingFailed()){
         cmd.markResourcePreparationFailed();
@@ -983,9 +983,9 @@ void PrepareOwnedDualBufferGraphImpl<T, PassT : IGpuGraphPass>(
     in BufferHandle gpuBuf,
     in Vector<T> cpuData,
     in Shared<GpuDualBufferSyncState<T>> syncState,
-    mut PassT pass,
     in b8 isWrite,
-    in b8 overwriteAll
+    in b8 overwriteAll,
+    mut PassT pass
 ){
     if(!isValid || !syncState.valid()){
         pass.markResourcePreparationFailed();
@@ -1095,13 +1095,13 @@ void PrepareOwnedDualTextureGraphImpl<T, SyncStateT : IGpuDualTextureSyncState, 
     in TextureHandle gpuTex,
     in Vector<T> cpuData,
     in Shared<SyncStateT> syncState,
-    mut PassT pass,
     in b8 isWrite,
     in b8 overwriteAll,
     in u32 width,
     in u32 height,
     in u32 depth,
-    in u32 slices
+    in u32 slices,
+    mut PassT pass
 ){
     if(!isValid || !syncState.valid() || slices == 0u){
         pass.markResourcePreparationFailed();
@@ -1163,10 +1163,10 @@ void PrepareOwnedDualTextureGraphImpl<T, SyncStateT : IGpuDualTextureSyncState, 
 
 b8 ScheduleOwnedDualRingReadbackImpl<T>(
     in b8 isValid,
-    mut Device device,
-    mut CommandList cmd,
     in BufferHandle gpuBuf,
     in Vector<T> cpuData,
+    mut Device device,
+    mut CommandList cmd,
     mut Shared<GpuDualBufferSyncState<T>> syncState
 ){
     if(!isValid || cpuData.empty() || !cmd.isRecording() || cmd.commandRecordingFailed())
@@ -1210,10 +1210,10 @@ b8 ScheduleOwnedDualRingReadbackImpl<T>(
 
 b8 FinishOwnedDualRingReadbackImpl<T>(
     in b8 isValid,
+    in b8 blocking,
     mut Device device,
     mut Vector<T> cpuData,
-    mut Shared<GpuDualBufferSyncState<T>> syncState,
-    in b8 blocking
+    mut Shared<GpuDualBufferSyncState<T>> syncState
 ){
     if(!isValid || cpuData.empty() || !syncState.valid())
         return false;

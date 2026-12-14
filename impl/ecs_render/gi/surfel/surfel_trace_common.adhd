@@ -140,11 +140,11 @@ void NwbSurfelTraceDispatch<T : INwbGiTraceBackend>(
 
         const VectorSingle origin = VectorSingle(g_NwbSurfelPosition, 0.0f) + n * normalBias;
         const NwbRayTraceMaterialContextSlots materialSlots = materialContextSlots.loadUniform();
-        const NwbGiTraceHit hit = backend.traceClosest(materialSlots, counter, origin, rayDir, s_ShaderGiTraceRayMinDistance, s_ShaderGiTraceRayMaxDistance);
+        const NwbGiTraceHit hit = backend.traceClosest(materialSlots, origin, rayDir, s_ShaderGiTraceRayMinDistance, s_ShaderGiTraceRayMaxDistance, counter);
         VectorHalf radiance = VectorHalf(0.0h);
         const VectorHalf hitAlbedo = VectorHalf(hit.albedo.x, hit.albedo.y, hit.albedo.z, 0.0h);
         if(hit.hit && Any(VectorHalf(hitAlbedo.xyz, 0.0h) != VectorHalf(0.0h))){
-            radiance = NwbGiShadeHit<T>(backend, sceneShading, lightList, materialSlots, counter, hit, rayDir);
+            radiance = NwbGiShadeHit<T>(backend, sceneShading, lightList, materialSlots, hit, rayDir, counter);
             const VectorSingle hitNormal = VectorSingle(hit.normal, 0.0f);
             VectorSingle facingNormal = hitNormal;
             if(Dot(hitNormal.xyz, rayDir.xyz) >= 0.0f)

@@ -41,10 +41,10 @@ namespace __hidden_adhd_source_emitter{
 }
 
 inline void AppendCpuStructMangledName(
-    MString& out,
     const ClassDecl& cls,
     const Span<const TypeArg> concreteArgs,
     const CppTypeEmitter& typeEmitter,
+    MString& out,
     MetaArena& arena
 ){
     out.append("__AdhdCpuStruct_");
@@ -292,9 +292,9 @@ void CollectCtorFieldAssignments(
 void MarkUsedParamNamesInStmts(
     const Span<const Stmt* const> stmts,
     const Span<const ParamDecl> params,
+    const HashMap<MStringView, usize, MetaArena, MStringViewHash>* const overflowIndex,
     u64& usedMask,
     MVector<u8>* const overflowUsed,
-    const HashMap<MStringView, usize, MetaArena, MStringViewHash>* const overflowIndex,
     usize& remainingCount
 )noexcept{
     const auto markName = [&](const MStringView name)noexcept{
@@ -328,7 +328,7 @@ void MarkUsedParamNamesInStmts(
         else if(expr->kind == ExprKind::Lambda){
             for(const LambdaCapture& cap : expr->lambdaCaptures)
                 markName(cap.name);
-            MarkUsedParamNamesInStmts(expr->lambdaBody, params, usedMask, overflowUsed, overflowIndex, remainingCount);
+            MarkUsedParamNamesInStmts(expr->lambdaBody, params, overflowIndex, usedMask, overflowUsed, remainingCount);
         }
         selfExpr(selfExpr, expr->lhs);
         selfExpr(selfExpr, expr->rhs);
@@ -344,15 +344,15 @@ void MarkUsedParamNamesInStmts(
         scanExpr(scanExpr, stmt->stepExpr);
         if(stmt->initStmt){
             const Stmt* const initPtr = stmt->initStmt;
-            MarkUsedParamNamesInStmts(Span<const Stmt* const>(&initPtr, 1u), params, usedMask, overflowUsed, overflowIndex, remainingCount);
+            MarkUsedParamNamesInStmts(Span<const Stmt* const>(&initPtr, 1u), params, overflowIndex, usedMask, overflowUsed, remainingCount);
         }
         for(const Expr* arg : stmt->arguments)
             scanExpr(scanExpr, arg);
-        MarkUsedParamNamesInStmts(stmt->statements, params, usedMask, overflowUsed, overflowIndex, remainingCount);
-        MarkUsedParamNamesInStmts(stmt->elseStatements, params, usedMask, overflowUsed, overflowIndex, remainingCount);
+        MarkUsedParamNamesInStmts(stmt->statements, params, overflowIndex, usedMask, overflowUsed, remainingCount);
+        MarkUsedParamNamesInStmts(stmt->elseStatements, params, overflowIndex, usedMask, overflowUsed, remainingCount);
         for(const SwitchCase& sc : stmt->switchCases){
             scanExpr(scanExpr, sc.matchExpr);
-            MarkUsedParamNamesInStmts(sc.statements, params, usedMask, overflowUsed, overflowIndex, remainingCount);
+            MarkUsedParamNamesInStmts(sc.statements, params, overflowIndex, usedMask, overflowUsed, remainingCount);
         }
     }
 }
@@ -368,7 +368,8 @@ void MarkUsedParamNamesInStmts(
 
 
 [[nodiscard]] static b8 HasOnlyGlobalConstants(const TranslationUnit& unit)noexcept{
-    return !unit.globalConstants.empty()
+    return
+        !unit.globalConstants.empty()
         && unit.staticAssertions.empty()
         && unit.assetRegistrations.empty()
         && unit.registrationCalls.empty()
@@ -382,7 +383,8 @@ void MarkUsedParamNamesInStmts(
         && unit.templateInstantiations.empty()
         && unit.gpuTemplateInstantiations.empty()
         && unit.freeFunctions.empty()
-        && unit.outOfLineMethods.empty();
+        && unit.outOfLineMethods.empty()
+    ;
 }
 
 b8 IsNameLiteralOnlyUnit(const TranslationUnit& unit)noexcept{
@@ -412,8 +414,10 @@ b8 IsNameLiteralOnlyUnit(const TranslationUnit& unit)noexcept{
         return allowNegative && !value.isPostfix && value.op == TokenType::Minus && value.lhs && IsSimpleScalarExpression(*value.lhs, unit, precedingCount, allowNegative, allowFloating);
     if(value.kind != ExprKind::Binary || value.isNotNullRebind || !value.lhs || !value.rhs || (value.op != TokenType::Plus && value.op != TokenType::Minus && value.op != TokenType::Star))
         return false;
-    return IsSimpleScalarExpression(*value.lhs, unit, precedingCount, allowNegative, allowFloating)
-        && IsSimpleScalarExpression(*value.rhs, unit, precedingCount, allowNegative, allowFloating);
+    return
+        IsSimpleScalarExpression(*value.lhs, unit, precedingCount, allowNegative, allowFloating)
+        && IsSimpleScalarExpression(*value.rhs, unit, precedingCount, allowNegative, allowFloating)
+    ;
 }
 
 b8 IsScalarLiteralOnlyUnit(const TranslationUnit& unit)noexcept{
@@ -832,11 +836,13 @@ b8 SourceEmitter::isDualIndirectBuffer(const Expr* const ibArg)const noexcept{
         return false;
     const TypeRef* unw = m_symbols.unwrapTypeAlias(ibArg->cachedTypeRef);
     const MStringView baseName = m_symbols.resolveBaseTypeName(unw ? unw->name : ibArg->cachedTypeRef->name);
-    return BuiltinTypeSemantics::IsGpuOwnedDualBufferTypeName(baseName)
+    return
+        BuiltinTypeSemantics::IsGpuOwnedDualBufferTypeName(baseName)
         || BuiltinTypeSemantics::IsGpuOwnedDualRawBufferTypeName(baseName)
         || BuiltinTypeSemantics::IsGpuDualSpanTypeName(baseName)
         || BuiltinTypeSemantics::IsGpuDualBufferTypeName(baseName)
-        || BuiltinTypeSemantics::IsGpuDualRawBufferTypeName(baseName);
+        || BuiltinTypeSemantics::IsGpuDualRawBufferTypeName(baseName)
+    ;
 }
 
 void SourceEmitter::emitCpuQualifiedElementCpp(MString& out, const TypeRef& elemType, const MStringView allowMutCond)const{
@@ -1085,7 +1091,7 @@ void SourceEmitter::emitCpuHandleValueCpp(
     if(hk == GpuHandleKind::None && GpuPartitionAnalyzer::ContainsGpuHandleField(eff, m_symbols, false)){
         if(const ClassDecl* subCls = m_symbols.findClass(baseName)){
             MString subMangled(m_arena);
-            __hidden_adhd_source_emitter::AppendCpuStructMangledName(subMangled, *subCls, eff.templateArgs, m_typeEmitter, m_arena);
+            __hidden_adhd_source_emitter::AppendCpuStructMangledName(*subCls, eff.templateArgs, m_typeEmitter, subMangled, m_arena);
             out.append(subMangled).append("<").append(allowMutCond);
             out.append(source == CpuHandleSource::Slot ? ">::FromSlotStruct(" : ">::FromAny(");
             out.append(srcExpr).append(", ").append(isParallelExpr).append(")");
@@ -1361,7 +1367,7 @@ void SourceEmitter::emitCpuRunnerTypeCpp(MString& out, const TypeRef& type, cons
     }
     if(hk == GpuHandleKind::None && GpuPartitionAnalyzer::NeedsCpuRunnerStruct(eff, m_symbols)){
         if(const ClassDecl* cls = m_symbols.findClass(baseName); cls && !cls->isExtern && !cls->isGpuPipeline){
-            __hidden_adhd_source_emitter::AppendCpuStructMangledName(out, *cls, Span<const TypeArg>(eff.templateArgs.data(), eff.templateArgs.size()), m_typeEmitter, m_arena);
+            __hidden_adhd_source_emitter::AppendCpuStructMangledName(*cls, Span<const TypeArg>(eff.templateArgs.data(), eff.templateArgs.size()), m_typeEmitter, out, m_arena);
             out.append(isMut ? "<true>" : "<false>");
             return;
         }
@@ -1488,7 +1494,7 @@ void SourceEmitter::emitCpuRunnerHandleStructDefs(
                 concreteArgs.push_back(ta);
             {
                 MString activeMangled(m_arena);
-                __hidden_adhd_source_emitter::AppendCpuStructMangledName(activeMangled, *cls, concreteArgs, m_typeEmitter, m_arena);
+                __hidden_adhd_source_emitter::AppendCpuStructMangledName(*cls, concreteArgs, m_typeEmitter, activeMangled, m_arena);
                 MVector<TypeArg> activeArgs(m_arena);
                 activeArgs.reserve(concreteArgs.size());
                 for(const TypeArg& ta : concreteArgs)
@@ -1527,7 +1533,7 @@ void SourceEmitter::emitCpuRunnerHandleStructDefs(
             activeStructs.pop_back();
             if(!findOrderedStruct(cls, concreteArgs)){
                 MString mangled(m_arena);
-                __hidden_adhd_source_emitter::AppendCpuStructMangledName(mangled, *cls, concreteArgs, m_typeEmitter, m_arena);
+                __hidden_adhd_source_emitter::AppendCpuStructMangledName(*cls, concreteArgs, m_typeEmitter, mangled, m_arena);
                 orderedStructs.push_back(OrderedCpuStructEntry{ cls, Move(concreteArgs), Move(mangled) });
             }
         }
@@ -1671,9 +1677,11 @@ void SourceEmitter::emitCpuRunnerHandleStructDefs(
                 return selfDual(selfDual, *eff.templateArgs[0].type, depth + 1u);
             const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(bn);
             if(hk != GpuHandleKind::None){
-                return BuiltinTypeSemantics::IsGpuBufferSpanOrPtr(hk)
+                return
+                    BuiltinTypeSemantics::IsGpuBufferSpanOrPtr(hk)
                     && !(eff.templateArgs.size() == 1u && eff.templateArgs[0].type
-                        && GpuPartitionAnalyzer::ContainsGpuHandleField(*eff.templateArgs[0].type, m_symbols, false));
+                        && GpuPartitionAnalyzer::ContainsGpuHandleField(*eff.templateArgs[0].type, m_symbols, false))
+                ;
             }
             if(const ClassDecl* sub = m_symbols.findClass(bn); sub && !sub->isExtern && !sub->isGpuPipeline){
                 const Span<const FieldDecl* const> sFields = classFieldsSpan(*sub);
@@ -2257,7 +2265,7 @@ void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& k
                 out.push_back(' ');
                 out.append(p.name).append(" = ");
                 MString subMangled(m_arena);
-                __hidden_adhd_source_emitter::AppendCpuStructMangledName(subMangled, *pCls, pEff.templateArgs, m_typeEmitter, m_arena);
+                __hidden_adhd_source_emitter::AppendCpuStructMangledName(*pCls, pEff.templateArgs, m_typeEmitter, subMangled, m_arena);
                 out.append(subMangled).append(pIsMut ? "<true>" : "<false>").append("::FromAny(__adhd_arg_").append(p.name).append(", __adhd_IsParallel);\r\n");
             }
             else if(isTopHandleArray){
@@ -2379,8 +2387,8 @@ void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& k
             out.append("                    __adhd_lanes[__adhd_li] = __adhd_make_lane(__adhd_grp_x, __adhd_grp_y, __adhd_grp_z, __adhd_lx, __adhd_ly, __adhd_lz, __adhd_tx, __adhd_ty, __adhd_tz, __adhd_li);\r\n");
             out.append("                }\r\n            }\r\n        }\r\n");
             out.append(usesWaveSync
-                ? "        ::GpuSpanDetail::RunCpuCoroutineWorkgroup<__adhd_WaveSize, __AdhdWaveMask>(__adhd_group_lanes, __adhd_lanes.data(), true, __adhd_waves);\r\n"
-                : "        ::GpuSpanDetail::RunCpuCoroutineWorkgroup<__adhd_WaveSize, __AdhdWaveMask>(__adhd_group_lanes, __adhd_lanes.data(), false, nullptr);\r\n");
+                ? "        ::GpuSpanDetail::RunCpuCoroutineWorkgroup<__adhd_WaveSize, __AdhdWaveMask>(__adhd_group_lanes, true, __adhd_lanes.data(), __adhd_waves);\r\n"
+                : "        ::GpuSpanDetail::RunCpuCoroutineWorkgroup<__adhd_WaveSize, __AdhdWaveMask>(__adhd_group_lanes, false, __adhd_lanes.data(), nullptr);\r\n");
             out.append("    });\r\n}\r\n\r\n");
         }
         else{
@@ -2734,9 +2742,9 @@ void SourceEmitter::emitUnusedParamSuppressions(MString& out, const Span<const P
     __hidden_adhd_source_emitter::MarkUsedParamNamesInStmts(
         statements,
         params,
+        params.size() > 64u ? &overflowIndex : nullptr,
         usedMask,
         params.size() > 64u ? &overflowUsed : nullptr,
-        params.size() > 64u ? &overflowIndex : nullptr,
         remainingCount
     );
 
@@ -2862,8 +2870,8 @@ void SourceEmitter::EmitCpuAtomicBody(
 
 b8 SourceEmitter::collectCpuRunnerHelpers(const MethodDecl& kernel, const ClassDecl* const ownerPipeline, MVector<CpuRunnerHelperSpec>& outHelpers)const noexcept{
     if(ownerPipeline)
-        return GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(*ownerPipeline, m_symbols, &outHelpers, m_activeTemplateParams, m_activeTemplateArgs);
-    return GpuPartitionAnalyzer::SupportsCpuKernelRun(kernel, m_symbols, &outHelpers, m_activeTemplateParams, m_activeTemplateArgs);
+        return GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(*ownerPipeline, m_symbols, m_activeTemplateParams, m_activeTemplateArgs, &outHelpers);
+    return GpuPartitionAnalyzer::SupportsCpuKernelRun(kernel, m_symbols, m_activeTemplateParams, m_activeTemplateArgs, &outHelpers);
 }
 
 b8 SourceEmitter::instantiatedStatementsNeedScratchArena(const Span<const Stmt* const> statements)const{

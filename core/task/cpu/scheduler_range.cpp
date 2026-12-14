@@ -173,7 +173,7 @@ Expected<void, CpuTaskAdmissionError::Enum> CpuTaskScheduler::parallelRange(cons
             group.next = m_activeRangeHead;
             m_activeRangeHead = &group;
             group.linked.store(true, MemoryOrder::relaxed);
-            takeRangeWakePlanLocked(group, 2u, wakePlan);
+            takeRangeWakePlanLocked(2u, group, wakePlan);
             wakeJoiners = publishJoinWakeLocked(!fastUnscoped);
         }
 
@@ -238,7 +238,7 @@ Expected<void, CpuTaskAdmissionError::Enum> CpuTaskScheduler::parallelRange(cons
 
         b8 spawnedChildren = false;
         {
-            Execution execution(*this, anchorHandle, workerIndex, affinity, &spawnedChildren, &group);
+            Execution execution(anchorHandle, workerIndex, affinity, *this, &spawnedChildren, &group);
             if(!isRangeCanceled(group.scope)){
                 const BalancedPartitionRange firstRange = ComputeBalancedPartitionRange(begin, static_cast<usize>(0u), chunkSize, remainder);
                 invoke.get()(context, firstRange.first, firstRange.last);
@@ -413,13 +413,13 @@ Expected<void, CpuTaskAdmissionError::Enum> CpuTaskScheduler::parallelRange(cons
         m_outstanding = outstanding;
         m_statistics.peakOutstandingTasks = Max(m_statistics.peakOutstandingTasks, m_outstanding);
         if(inlineIndex != TaskHandle::s_InvalidIndex)
-            beginClaimedLocked(inlineIndex, m_slabs.meta(inlineIndex), workerIndex, affinity, true, false, inlineClaimed);
+            beginClaimedLocked(m_slabs.meta(inlineIndex), inlineClaimed, inlineIndex, workerIndex, affinity, true, false);
         takeWorkerWakePlanLocked(wakePlan);
         wakeJoiners = publishJoinWakeLocked(true);
     }
     notifyProgress(wakePlan, wakeJoiners);
     if(inlineClaimed.hasWork())
-        executeClaimed(inlineClaimed, workerIndex, affinity);
+        executeClaimed(inlineClaimed, nullptr, workerIndex, affinity);
     chunks.wait();
     return {};
 }

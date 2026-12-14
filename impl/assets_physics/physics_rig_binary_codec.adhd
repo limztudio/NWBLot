@@ -351,7 +351,7 @@ class PhysicsRigBinaryCodec{
         usize cursor = 0u;
         if(!this.readRigAssetHeader(binary, s_SoftBodyAssetMagic, s_SoftBodyAssetVersion, "SoftBodyAsset::loadBinary", cursor))
             return false;
-        if(!SoftBodyBinaryCodec().readSoftBodyPayloadInto(binary, cursor, false, outSb) || cursor != binary.size()){
+        if(!SoftBodyBinaryCodec().readSoftBodyPayloadInto(binary, false, cursor, outSb) || cursor != binary.size()){
             outSb = SoftBody();
             error("SoftBodyAsset::loadBinary failed: invalid payload");
             return false;
@@ -397,12 +397,12 @@ class PhysicsRigBinaryCodec{
         );
     }
 
-    private b8 readRagdollPayloadInto(in Span<u8> binary, mut usize cursor, in b8 allowEmptyBones, mut RagdollAssetData outData)const{
+    private b8 readRagdollPayloadInto(in Span<u8> binary, in b8 allowEmptyBones, mut usize cursor, mut RagdollAssetData outData)const{
         outData = RagdollAssetData();
         return RagdollBinaryCodec().readRagdollFieldsInto(
             binary,
-            cursor,
             allowEmptyBones,
+            cursor,
             outData.bones,
             outData.mode,
             outData.enableSelfCollision,
@@ -440,7 +440,7 @@ class PhysicsRigBinaryCodec{
         usize cursor = 0u;
         if(!this.readRigAssetHeader(binary, s_RagdollAssetMagic, s_RagdollAssetVersion, "RagdollAsset::loadBinary", cursor))
             return false;
-        if(!this.readRagdollPayloadInto(binary, cursor, false, outData) || cursor != binary.size()){
+        if(!this.readRagdollPayloadInto(binary, false, cursor, outData) || cursor != binary.size()){
             outData = RagdollAssetData();
             error("RagdollAsset::loadBinary failed: invalid payload");
             return false;
@@ -515,12 +515,12 @@ class PhysicsRigBinaryCodec{
         );
     }
 
-    private b8 readArticulationPayloadInto(in Span<u8> binary, mut usize cursor, in b8 allowEmptyLinks, mut ArticulationAssetData outData)const{
+    private b8 readArticulationPayloadInto(in Span<u8> binary, in b8 allowEmptyLinks, mut usize cursor, mut ArticulationAssetData outData)const{
         outData = ArticulationAssetData();
         return ArticulationBinaryCodec().readArticulationFieldsInto(
             binary,
-            cursor,
             allowEmptyLinks,
+            cursor,
             outData.links,
             outData.isFixedBase,
             outData.subSteps,
@@ -584,7 +584,7 @@ class PhysicsRigBinaryCodec{
         usize cursor = 0u;
         if(!this.readRigAssetHeader(binary, s_ArticulationAssetMagic, s_ArticulationAssetVersion, "ArticulationAsset::loadBinary", cursor))
             return false;
-        if(!this.readArticulationPayloadInto(binary, cursor, false, outData) || cursor != binary.size()){
+        if(!this.readArticulationPayloadInto(binary, false, cursor, outData) || cursor != binary.size()){
             outData = ArticulationAssetData();
             error("ArticulationAsset::loadBinary failed: invalid payload");
             return false;
@@ -625,14 +625,14 @@ class PhysicsRigBinaryCodec{
         );
     }
 
-    private b8 readVehiclePayloadInto(in Span<u8> binary, mut usize cursor, in b8 allowEmptyWheels, mut VehicleAssetData outData)const{
+    private b8 readVehiclePayloadInto(in Span<u8> binary, in b8 allowEmptyWheels, mut usize cursor, mut VehicleAssetData outData)const{
         outData = VehicleAssetData();
         VectorSingle hitchChassis(0.0f);
         VectorSingle hitchTrailer(0.0f);
         if(!VehicleBinaryCodec().readVehicleFieldsInto(
             binary,
-            cursor,
             allowEmptyWheels,
+            cursor,
             outData.engine,
             outData.wheels,
             outData.queryFilter,
@@ -670,7 +670,7 @@ class PhysicsRigBinaryCodec{
         usize cursor = 0u;
         if(!this.readRigAssetHeader(binary, s_VehicleAssetMagic, s_VehicleAssetVersion, "VehicleAsset::loadBinary", cursor))
             return false;
-        if(!this.readVehiclePayloadInto(binary, cursor, false, outData) || cursor != binary.size()){
+        if(!this.readVehiclePayloadInto(binary, false, cursor, outData) || cursor != binary.size()){
             outData = VehicleAssetData();
             error("VehicleAsset::loadBinary failed: invalid payload");
             return false;

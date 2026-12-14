@@ -204,7 +204,7 @@ class GpuSpillParamAllocator : NoCopy{
         return this.m_activeSlotIndex;
     }
 
-    private b8 prepareSlotForFrameWithinLock(mut Device device, in u64 frameIndex, mut Vector<QueueSubmissionToken> outWaitTokens){
+    private b8 prepareSlotForFrameWithinLock(in u64 frameIndex, mut Device device, mut Vector<QueueSubmissionToken> outWaitTokens){
         outWaitTokens.clear();
         if(this.m_ringSlots.size() < cast<usize>(this.m_ringCount))
             this.m_ringSlots.resize(cast<usize>(this.m_ringCount));
@@ -287,7 +287,7 @@ class GpuSpillParamAllocator : NoCopy{
         return true;
     }
 
-    private b8 allocateChunkLocked(mut Device device, in usize minBytes, in usize previousCapacity, mut GpuSpillChunk outChunk){
+    private b8 allocateChunkLocked(in usize minBytes, in usize previousCapacity, mut Device device, mut GpuSpillChunk outChunk){
         mut GpuDescriptorHeap heap = device.getDescriptorHeap();
         if(!heap.isInitialized())
             return false;
@@ -312,7 +312,7 @@ class GpuSpillParamAllocator : NoCopy{
         const Expected<GpuDescriptorHandle> descRes = AllocateAndWriteGpuDescriptor(
             heap,
             GpuDescriptorClass::StorageBuffer,
-            DescriptorWriteItemRawBufferSrv(0u, newBuffer.deref())
+            DescriptorWriteItemRawBufferSrv(newBuffer.deref(), 0u)
         );
         if(!descRes.has_value())
             return false;
@@ -341,7 +341,7 @@ class GpuSpillParamAllocator : NoCopy{
                     this.markCompletedWaitTokensLocked(Span<QueueSubmissionToken>(completedWaitTokens));
                     completedWaitTokens.clear();
                 }
-                if(this.prepareSlotForFrameWithinLock(device, frameIndex, waitTokens))
+                if(this.prepareSlotForFrameWithinLock(frameIndex, device, waitTokens))
                     return true;
             }
             if(waitTokens.empty())
@@ -416,9 +416,9 @@ class GpuSpillParamAllocator : NoCopy{
     }
 
     private b8 ensureAlignedChunkSpaceLocked(
-        mut Device device,
         in usize alignedBytes,
         in usize alignment,
+        mut Device device,
         out usize outSlotIdx,
         out usize outChunkIdx,
         out usize outOffsetBytes
@@ -445,7 +445,7 @@ class GpuSpillParamAllocator : NoCopy{
             if(!slot.chunks.empty())
                 prevCap = slot.chunks[slot.chunks.size() - 1u].capacityBytes;
             GpuSpillChunk added;
-            if(!this.allocateChunkLocked(device, minBytes, prevCap, added))
+            if(!this.allocateChunkLocked(minBytes, prevCap, device, added))
                 return false;
             slot.chunks.push_back(added);
             candidateOffset = 0u;
@@ -458,11 +458,11 @@ class GpuSpillParamAllocator : NoCopy{
     }
 
     private b8 stageInlineDataWithBuffer<PayloadT>(
-        mut Device device,
         in u64 frameIndex,
         in PayloadT payload,
         in usize rawBytes,
         in usize alignment,
+        mut Device device,
         out u32 outSlot,
         out u32 outByteOffset,
         out BufferHandle outBuffer
@@ -477,11 +477,11 @@ class GpuSpillParamAllocator : NoCopy{
                     this.markCompletedWaitTokensLocked(Span<QueueSubmissionToken>(completedWaitTokens));
                     completedWaitTokens.clear();
                 }
-                if(this.prepareSlotForFrameWithinLock(device, frameIndex, waitTokens)){
+                if(this.prepareSlotForFrameWithinLock(frameIndex, device, waitTokens)){
                     usize slotIdx = 0u;
                     usize chunkIdx = 0u;
                     usize offsetBytes = 0u;
-                    if(!this.ensureAlignedChunkSpaceLocked(device, aligned, Max<usize>(16u, alignment), slotIdx, chunkIdx, offsetBytes))
+                    if(!this.ensureAlignedChunkSpaceLocked(aligned, Max<usize>(16u, alignment), device, slotIdx, chunkIdx, offsetBytes))
                         return false;
 
                     mut GpuSpillFrameSlot slot = this.m_ringSlots[slotIdx];
@@ -511,21 +511,21 @@ class GpuSpillParamAllocator : NoCopy{
     }
 
     private b8 stageInlineData<PayloadT>(
-        mut Device device,
         in u64 frameIndex,
         in PayloadT payload,
         in usize rawBytes,
         in usize alignment,
+        mut Device device,
         out u32 outSlot,
         out u32 outByteOffset
     ){
         BufferHandle unusedBuffer;
         return this.stageInlineDataWithBuffer<PayloadT>(
-            device,
             frameIndex,
             payload,
             rawBytes,
             alignment,
+            device,
             outSlot,
             outByteOffset,
             unusedBuffer
@@ -536,7 +536,7 @@ class GpuSpillParamAllocator : NoCopy{
         GpuParamsSpillHandle handle;
         u32 slot = 0u;
         u32 byteOffset = 0u;
-        if(this.stageInlineData<T>(device, frameIndex, params, size_of<T>(), align_of<T>(), slot, byteOffset)){
+        if(this.stageInlineData<T>(frameIndex, params, size_of<T>(), align_of<T>(), device, slot, byteOffset)){
             handle.slot = slot;
             handle.byteOffset = byteOffset;
         }
@@ -553,7 +553,7 @@ class GpuSpillParamAllocator : NoCopy{
             return handle;
         u32 slot = 0u;
         u32 byteOffset = 0u;
-        if(this.stageInlineData<Span<T>>(graphics.getDevice(), graphics.getFrameIndex(), values, values.size() * size_of<T>(), align_of<T>(), slot, byteOffset)){
+        if(this.stageInlineData<Span<T>>(graphics.getFrameIndex(), values, values.size() * size_of<T>(), align_of<T>(), graphics.getDevice(), slot, byteOffset)){
             handle.slot = slot;
             handle.count = cast<u32>(values.size());
             handle.byteOffset = byteOffset;
@@ -561,14 +561,14 @@ class GpuSpillParamAllocator : NoCopy{
         return handle;
     }
 
-    public BufferHandle uploadReadOnlySpanWithBuffer<T>(mut GraphicsRuntime graphics, in Span<T> values, out GpuSpan<T> outSpan){
+    public BufferHandle uploadReadOnlySpanWithBuffer<T>(in Span<T> values, mut GraphicsRuntime graphics, out GpuSpan<T> outSpan){
         BufferHandle stagedBuffer;
         outSpan = GpuSpan<T>();
         if(values.empty())
             return stagedBuffer;
         u32 slot = 0u;
         u32 byteOffset = 0u;
-        if(this.stageInlineDataWithBuffer<Span<T>>(graphics.getDevice(), graphics.getFrameIndex(), values, values.size() * size_of<T>(), align_of<T>(), slot, byteOffset, stagedBuffer)){
+        if(this.stageInlineDataWithBuffer<Span<T>>(graphics.getFrameIndex(), values, values.size() * size_of<T>(), align_of<T>(), graphics.getDevice(), slot, byteOffset, stagedBuffer)){
             outSpan.slot = slot;
             outSpan.count = cast<u32>(values.size());
             outSpan.byteOffset = byteOffset;
@@ -577,12 +577,12 @@ class GpuSpillParamAllocator : NoCopy{
     }
 
     private Expected<GpuDescriptorHandle> stageTransientRangedDescriptorWithBuffer<ContainerT>(
-        mut Device device,
         in u64 frameIndex,
         in ContainerT values,
         in usize rawBytes,
         in GpuDescriptorClass descriptorClass,
         in b8 isConstantBuffer,
+        mut Device device,
         out BufferHandle outBuffer
     ){
         outBuffer = BufferHandle();
@@ -596,11 +596,11 @@ class GpuSpillParamAllocator : NoCopy{
                     this.markCompletedWaitTokensLocked(Span<QueueSubmissionToken>(completedWaitTokens));
                     completedWaitTokens.clear();
                 }
-                if(this.prepareSlotForFrameWithinLock(device, frameIndex, waitTokens)){
+                if(this.prepareSlotForFrameWithinLock(frameIndex, device, waitTokens)){
                     usize slotIdx = 0u;
                     usize chunkIdx = 0u;
                     usize offsetBytes = 0u;
-                    if(!this.ensureAlignedChunkSpaceLocked(device, aligned, s_GpuSpillDescriptorAlignmentBytes, slotIdx, chunkIdx, offsetBytes))
+                    if(!this.ensureAlignedChunkSpaceLocked(aligned, s_GpuSpillDescriptorAlignmentBytes, device, slotIdx, chunkIdx, offsetBytes))
                         return MakeUnexpected(Failure());
 
                     mut GpuSpillFrameSlot slot = this.m_ringSlots[slotIdx];
@@ -612,9 +612,9 @@ class GpuSpillParamAllocator : NoCopy{
                     const BufferRange viewRange(cast<u64>(offsetBytes), cast<u64>(rawBytes));
                     DescriptorWriteItem writeItem;
                     if(isConstantBuffer)
-                        writeItem = DescriptorWriteItemConstantBuffer(0u, activeChunk.buffer.deref(), viewRange);
+                        writeItem = DescriptorWriteItemConstantBuffer(activeChunk.buffer.deref(), 0u, viewRange);
                     else
-                        writeItem = DescriptorWriteItemRawBufferSrv(0u, activeChunk.buffer.deref(), viewRange);
+                        writeItem = DescriptorWriteItemRawBufferSrv(activeChunk.buffer.deref(), 0u, viewRange);
                     const Expected<GpuDescriptorHandle> descRes = AllocateAndWriteGpuDescriptor(heap, descriptorClass, writeItem);
                     if(!descRes.has_value())
                         return MakeUnexpected(Failure());
@@ -649,12 +649,12 @@ class GpuSpillParamAllocator : NoCopy{
     ){
         BufferHandle unusedBuffer;
         return this.stageTransientRangedDescriptorWithBuffer<ContainerT>(
-            device,
             frameIndex,
             values,
             rawBytes,
             descriptorClass,
             isConstantBuffer,
+            device,
             unusedBuffer
         );
     }
@@ -677,18 +677,18 @@ class GpuSpillParamAllocator : NoCopy{
         return handle;
     }
 
-    public BufferHandle uploadReadOnlyBufferWithBuffer<T>(mut GraphicsRuntime graphics, in Span<T> values, out GpuBuffer<T> outHandle){
+    public BufferHandle uploadReadOnlyBufferWithBuffer<T>(in Span<T> values, mut GraphicsRuntime graphics, out GpuBuffer<T> outHandle){
         BufferHandle stagedBuffer;
         outHandle = GpuBuffer<T>();
         if(values.empty())
             return stagedBuffer;
         const Expected<GpuDescriptorHandle> descRes = this.stageTransientRangedDescriptorWithBuffer<Span<T>>(
-            graphics.getDevice(),
             graphics.getFrameIndex(),
             values,
             values.size() * size_of<T>(),
             GpuDescriptorClass::StorageBuffer,
             false,
+            graphics.getDevice(),
             stagedBuffer
         );
         if(!descRes.has_value())
@@ -715,18 +715,18 @@ class GpuSpillParamAllocator : NoCopy{
         return handle;
     }
 
-    public BufferHandle uploadReadOnlyRawWithBuffer(mut GraphicsRuntime graphics, in Span<u8> bytes, out GpuRawBuffer outHandle){
+    public BufferHandle uploadReadOnlyRawWithBuffer(in Span<u8> bytes, mut GraphicsRuntime graphics, out GpuRawBuffer outHandle){
         BufferHandle stagedBuffer;
         outHandle = GpuRawBuffer();
         if(bytes.empty())
             return stagedBuffer;
         const Expected<GpuDescriptorHandle> descRes = this.stageTransientRangedDescriptorWithBuffer<Span<u8>>(
-            graphics.getDevice(),
             graphics.getFrameIndex(),
             bytes,
             bytes.size(),
             GpuDescriptorClass::StorageBuffer,
             false,
+            graphics.getDevice(),
             stagedBuffer
         );
         if(!descRes.has_value())
@@ -751,16 +751,16 @@ class GpuSpillParamAllocator : NoCopy{
         return handle;
     }
 
-    public BufferHandle uploadConstantWithBuffer<T>(mut GraphicsRuntime graphics, in T value, out GpuConstant<T> outHandle){
+    public BufferHandle uploadConstantWithBuffer<T>(in T value, mut GraphicsRuntime graphics, out GpuConstant<T> outHandle){
         BufferHandle stagedBuffer;
         outHandle = GpuConstant<T>();
         const Expected<GpuDescriptorHandle> descRes = this.stageTransientRangedDescriptorWithBuffer<T>(
-            graphics.getDevice(),
             graphics.getFrameIndex(),
             value,
             size_of<T>(),
             GpuDescriptorClass::UniformBuffer,
             true,
+            graphics.getDevice(),
             stagedBuffer
         );
         if(!descRes.has_value())

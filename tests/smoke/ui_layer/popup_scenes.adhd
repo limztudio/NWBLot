@@ -193,11 +193,11 @@ b8 IsCoherentNumericSmokeEdit(in EditModel model, in EditBoxState state){
 }
 
 void CaptureNumericSmokeFieldGeometry(
-    mut EditBoxView view,
-    mut TextService text,
     in EditModel model,
     in EditBoxPlacement placement,
     in usize baseIndex,
+    mut EditBoxView view,
+    mut TextService text,
     mut Array<SnapshotRect, 12u> rectangles
 ){
     rectangles[baseIndex] = placement.bounds;
@@ -266,7 +266,7 @@ b8 UiNestedPopupSmokeScene::paint(mut UiPaintContext context){
     PopupOptions options();
     options.anchor = Rect(72.0f, 54.0f, 120.0f, 24.0f);
     options.size = MakeSmokePoint(300.0f, 420.0f);
-    if(context.ui.beginPopup("parent", this.m_parent, options)){
+    if(context.ui.beginPopup("parent", options, this.m_parent)){
         if(!this.paintParent(context.ui) || !context.ui.endPopup())
             return false;
     }
@@ -323,8 +323,8 @@ b8 UiNestedPopupSmokeScene::paintParent(mut Builder ui){
         return false;
     if(ui.button(s_UiNestedPopupActionKey, "Before", button))
         ++this.m_beforeClicks;
-    const EditBoxResult before = ui.editBox(s_UiNestedPopupEditKey, this.m_beforeText, this.m_beforeEdit, edit);
-    if(!before.valid || !ui.endContainer() || !ui.virtualList("before_list", this.m_source, this.m_beforeList, list).valid)
+    const EditBoxResult before = ui.editBox(s_UiNestedPopupEditKey, edit, this.m_beforeText, this.m_beforeEdit);
+    if(!before.valid || !ui.endContainer() || !ui.virtualList("before_list", this.m_source, list, this.m_beforeList).valid)
         return false;
     if(ui.button("child_open", "Open right child", wide))
         this.m_child.open();
@@ -332,25 +332,25 @@ b8 UiNestedPopupSmokeScene::paintParent(mut Builder ui){
         return false;
     if(ui.button(s_UiNestedPopupActionKey, "After", button))
         ++this.m_afterClicks;
-    const EditBoxResult after = ui.editBox(s_UiNestedPopupEditKey, this.m_afterText, this.m_afterEdit, edit);
-    if(!after.valid || !ui.endContainer() || !ui.virtualList("after_list", this.m_source, this.m_afterList, list).valid)
+    const EditBoxResult after = ui.editBox(s_UiNestedPopupEditKey, edit, this.m_afterText, this.m_afterEdit);
+    if(!after.valid || !ui.endContainer() || !ui.virtualList("after_list", this.m_source, list, this.m_afterList).valid)
         return false;
     ComboOptions combo();
     combo.height.policy = LayoutSizePolicy::Fixed;
     combo.height.value = 32.0f;
     combo.popupHeight = 172.0f;
-    if(!ui.comboBox("combo", this.m_source, this.m_combo, combo).valid)
+    if(!ui.comboBox("combo", this.m_source, combo, this.m_combo).valid)
         return false;
     SearchComboOptions search();
     search.combo = combo;
     search.combo.popupHeight = 196.0f;
-    if(!ui.searchComboBox("search", this.m_source, this.m_search, search).combo.valid)
+    if(!ui.searchComboBox("search", search, this.m_source, this.m_search).combo.valid)
         return false;
     if(ui.button(s_UiNestedPopupMenuAnchorKey, "Right-click for context commands", wide))
         this.m_command = 0u;
     ContextMenuOptions menu();
     menu.size = MakeSmokePoint(200.0f, 172.0f);
-    const ContextMenuResult command = ui.contextMenu("commands", s_UiNestedPopupMenuAnchorKey, this.m_source, this.m_menu, menu);
+    const ContextMenuResult command = ui.contextMenu("commands", s_UiNestedPopupMenuAnchorKey, this.m_source, menu, this.m_menu);
     if(command.activated)
         this.m_command = command.key;
     return command.valid;
@@ -362,7 +362,7 @@ b8 UiNestedPopupSmokeScene::paintChild(mut Builder ui){
     options.anchor = StoreRect((VectorSingle(parent.x, parent.y, 8.0f, 32.0f) + VectorSingle(parent.width, 124.0f, 0.0f, 0.0f)) - VectorSingle(8.0f, 0.0f, 0.0f, 0.0f));
     options.side = PopupPlacementSide::Right;
     options.size = MakeSmokePoint(220.0f, 178.0f);
-    if(!ui.beginPopup("child", this.m_child, options))
+    if(!ui.beginPopup("child", options, this.m_child))
         return !ui.failed();
     this.m_childDeclared = true;
     const WidgetOptions caption = MakeFixedHeightSmokeWidget(16.0f);
@@ -374,7 +374,7 @@ b8 UiNestedPopupSmokeScene::paintChild(mut Builder ui){
     EditBoxOptions edit();
     edit.height.policy = LayoutSizePolicy::Fixed;
     edit.height.value = 32.0f;
-    const EditBoxResult text = ui.editBox(s_UiNestedPopupEditKey, this.m_childText, this.m_childEdit, edit);
+    const EditBoxResult text = ui.editBox(s_UiNestedPopupEditKey, edit, this.m_childText, this.m_childEdit);
     if(ui.button("close_branch", "Close whole ancestor branch", button))
         this.m_parent.close();
     return text.valid && ui.endPopup();
@@ -520,7 +520,7 @@ b8 UiNumericEditSmokeScene::paint(mut UiPaintContext context){
     edit.readOnly = this.m_readOnly;
     IntegerEditOptions integer();
     integer.edit = edit;
-    const NumericEditBoxResult first = context.ui.integerEdit("integer", this.m_integer, this.m_states[0u], integer);
+    const NumericEditBoxResult first = context.ui.integerEdit("integer", integer, this.m_integer, this.m_states[0u]);
     if(!first.edit.valid)
         return false;
     this.count(first.numeric);
@@ -529,7 +529,7 @@ b8 UiNumericEditSmokeScene::paint(mut UiPaintContext context){
     FloatEditOptions floating();
     floating.edit = edit;
     floating.bounds = this.floatBounds();
-    const NumericEditBoxResult second = context.ui.floatEdit("float", this.m_float, this.m_states[1u], floating);
+    const NumericEditBoxResult second = context.ui.floatEdit("float", floating, this.m_float, this.m_states[1u]);
     if(!second.edit.valid)
         return false;
     this.count(second.numeric);
@@ -537,7 +537,7 @@ b8 UiNumericEditSmokeScene::paint(mut UiPaintContext context){
         return false;
     edit.enabled = true;
     edit.readOnly = false;
-    if(!context.ui.editBox("clipboard", this.m_clipboard, this.m_states[2u], edit).valid)
+    if(!context.ui.editBox("clipboard", edit, this.m_clipboard, this.m_states[2u]).valid)
         return false;
     StringView policyText = "Range policy: reject";
     if(this.m_clamp)
@@ -647,9 +647,9 @@ void UiNumericEditSmokeScene::observeState(in DisplayMetrics display, mut TextSe
     UiNumericEditSnapshot current();
     current.values = this.values();
     current.display = display;
-    CaptureNumericSmokeFieldGeometry(this.m_selectionView, text, this.m_integer.draft(), this.m_states[0u].placement, 0u, current.rectangles);
-    CaptureNumericSmokeFieldGeometry(this.m_selectionView, text, this.m_float.draft(), this.m_states[1u].placement, 4u, current.rectangles);
-    CaptureNumericSmokeFieldGeometry(this.m_selectionView, text, this.m_clipboard, this.m_states[2u].placement, 8u, current.rectangles);
+    CaptureNumericSmokeFieldGeometry(this.m_integer.draft(), this.m_states[0u].placement, 0u, this.m_selectionView, text, current.rectangles);
+    CaptureNumericSmokeFieldGeometry(this.m_float.draft(), this.m_states[1u].placement, 4u, this.m_selectionView, text, current.rectangles);
+    CaptureNumericSmokeFieldGeometry(this.m_clipboard, this.m_states[2u].placement, 8u, this.m_selectionView, text, current.rectangles);
     const b8 changed = current.values != this.m_snapshot.values
         || !SameSmokeRectSpan(current.rectangles, this.m_snapshot.rectangles);
     const DisplayMetrics previous = this.m_snapshot.display;
@@ -728,7 +728,7 @@ b8 UiPopupSmokeScene::paint(mut UiPaintContext context){
     edit.width.value = 260.0f;
     edit.height.policy = LayoutSizePolicy::Fixed;
     edit.height.value = 32.0f;
-    const EditBoxResult outside = context.ui.editBox(s_UiPopupSmokeOutsideKey, this.m_outsideText, this.m_outsideEdit, edit);
+    const EditBoxResult outside = context.ui.editBox(s_UiPopupSmokeOutsideKey, edit, this.m_outsideText, this.m_outsideEdit);
     this.m_outsideFocused = outside.focused;
     if(!outside.valid || !context.ui.endPanel())
         return false;
@@ -745,7 +745,7 @@ b8 UiPopupSmokeScene::paint(mut UiPaintContext context){
     else
         options.side = PopupPlacementSide::Below;
     this.m_popupFocused = false;
-    if(this.m_visible && context.ui.beginPopup(s_UiPopupSmokePopupKey, this.m_popup, options)){
+    if(this.m_visible && context.ui.beginPopup(s_UiPopupSmokePopupKey, options, this.m_popup)){
         const WidgetOptions caption = MakeFixedHeightSmokeWidget(20.0f);
         const WidgetOptions choice = MakeStretchWidthSmokeWidget(32.0f);
         if(!context.ui.label("caption", "Choose, edit, or dismiss", caption))
@@ -758,12 +758,12 @@ b8 UiPopupSmokeScene::paint(mut UiPaintContext context){
             this.m_selected = 2u;
             this.m_popup.close();
         }
-        if(context.ui.checkbox("checked", "Popup checkbox", this.m_checked, choice))
+        if(context.ui.checkbox("checked", "Popup checkbox", choice, this.m_checked))
             [essential] info("UiPopupSmoke: checked={}", cast<u32>(this.m_checked));
         EditBoxOptions popupEditOptions();
         popupEditOptions.height.policy = LayoutSizePolicy::Fixed;
         popupEditOptions.height.value = 32.0f;
-        const EditBoxResult popupEdit = context.ui.editBox("text", this.m_popupText, this.m_popupEdit, popupEditOptions);
+        const EditBoxResult popupEdit = context.ui.editBox("text", popupEditOptions, this.m_popupText, this.m_popupEdit);
         this.m_popupFocused = popupEdit.focused;
         if(!popupEdit.valid || !context.ui.endPopup())
             return false;
@@ -879,11 +879,11 @@ b8 UiPopupToolsSmokeScene::paint(mut UiPaintContext context){
         ++this.m_anchorClicks;
     TooltipOptions tooltip();
     tooltip.delaySeconds = 8.0f;
-    if(!context.ui.tooltip("hint", s_UiPopupToolsAnchorKey, "Open commands here; Delete is disabled.", this.m_tooltip, tooltip))
+    if(!context.ui.tooltip("hint", s_UiPopupToolsAnchorKey, "Open commands here; Delete is disabled.", tooltip, this.m_tooltip))
         return false;
     ContextMenuOptions menu();
     menu.size = MakeSmokePoint(220.0f, 180.0f);
-    const ContextMenuResult result = context.ui.contextMenu("commands", s_UiPopupToolsAnchorKey, this.m_source, this.m_menu, menu);
+    const ContextMenuResult result = context.ui.contextMenu("commands", s_UiPopupToolsAnchorKey, this.m_source, menu, this.m_menu);
     if(!result.valid)
         return false;
     if(result.activated){
@@ -897,7 +897,7 @@ b8 UiPopupToolsSmokeScene::paint(mut UiPaintContext context){
     edit.width.value = 260.0f;
     edit.height.policy = LayoutSizePolicy::Fixed;
     edit.height.value = 36.0f;
-    const EditBoxResult sentinel = context.ui.editBox(s_UiPopupToolsSentinelKey, this.m_sentinel, this.m_sentinelState, edit);
+    const EditBoxResult sentinel = context.ui.editBox(s_UiPopupToolsSentinelKey, edit, this.m_sentinel, this.m_sentinelState);
     this.m_sentinelFocused = sentinel.focused;
     if(!sentinel.valid || !context.ui.endPanel())
         return false;

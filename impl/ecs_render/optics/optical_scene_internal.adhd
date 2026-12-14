@@ -57,7 +57,7 @@ Expected<RayTracingOpticalSceneGraphBuffer> DeclareOpticalBoundsFinalize(in RayT
     const GpuRWRawBuffer outputHandle = finalize.outputDescriptor;
     Vector<GpuTaskResourceUse> uses;
     uses.reserve(finalize.boundsBuffers.size() + s_OpticalBoundsUseCapacity + 3u);
-    if(!graph.collectBindlessResourceUses(finalize.graphics.getDevice().getDescriptorHeap(), GpuCollectResources(OpticalBoundsFinalizePipeline, sourceHandle, inputsHandle, outputHandle), uses))
+    if(!graph.collectBindlessResourceUses(uses, finalize.graphics.getDevice().getDescriptorHeap(), GpuCollectResources(OpticalBoundsFinalizePipeline, sourceHandle, inputsHandle, outputHandle)))
         return MakeUnexpected(Failure());
     uses.push_back(ReadUse(source, ResourceStates::Common));
     uses.push_back(ReadUse(inputs, ResourceStates::Common));
@@ -137,7 +137,7 @@ Expected<RayTracingOpticalSceneGraphBuffer> DeclareOpticalBoundsFinalize(in RayT
         .setDependency(inputsUploadResult.value())
         .setResourceUses(Span<GpuTaskResourceUse>(uses))
     ;
-    GpuGraphComputePass computePass(graph, desc, finalize.graphics, finalize.pipelineCache);
+    GpuGraphComputePass computePass(desc, graph, finalize.graphics, finalize.pipelineCache);
     computePass.setRequiresPrimaryGraphicsQueue(true);
     computePass.endRenderPassBeforeLaunch();
     computePass.setTimingScope(s_TimingScopeOpticalBoundsFinalize);
@@ -172,10 +172,10 @@ Expected<RayTracingOpticalSceneGraphBuffer> DeclareOpticalBoundsFinalize(in RayT
                 1u,
                 snapshot.sourceDescriptor,
                 snapshot.inputDescriptor,
-                snapshot.outputDescriptor,
                 snapshot.instanceCount,
                 cast<u32>(snapshot.inputs.size()),
-                staticComplete
+                staticComplete,
+                snapshot.outputDescriptor
             );
         });
     if(!computeTaskResult.has_value())

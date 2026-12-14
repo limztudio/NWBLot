@@ -175,8 +175,8 @@ b8 ParseRigArticulationDataFromMapWithExtra(
     in Path file,
     in MetascriptValue mapVal,
     in StringView prefix,
-    mut ArticulationAssetData outData,
-    in Func<64u, b8(in StringView, in MetascriptValue, mut b8)> onExtraField
+    in Func<64u, b8(in StringView, in MetascriptValue, mut b8)> onExtraField,
+    mut ArticulationAssetData outData
 ){
     b8 hasSourceSkeleton = false;
     StringView sourceSkeleton = "";
@@ -591,11 +591,11 @@ Expected<ArticulationCookEntry> ParseArticulationCookMetadata(in Name virtualPat
         file,
         value,
         s_ArticulationDiagnosticPrefix,
-        entry.articulation,
         lambda[](in StringView key, in MetascriptValue fieldVal, mut b8 outHandled) -> b8{
             outHandled = false;
             return true;
-        }
+        },
+        entry.articulation
     ))
         return MakeUnexpected(Failure());
 

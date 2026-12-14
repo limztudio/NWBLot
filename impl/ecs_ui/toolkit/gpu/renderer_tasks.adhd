@@ -441,7 +441,7 @@ b8 UiEffectBufferMatches<T>(
     return version.valid() && GpuBufferMatches(declarations, id, version.deref().m_buffer.buffer);
 }
 
-b8 RecordGpuRaster(in UiRasterPassParams payload, mut GpuGraphicsCommandContext ctx, in GpuTaskRecordContext context){
+b8 RecordGpuRaster(in UiRasterPassParams payload, in GpuTaskRecordContext context, mut GpuGraphicsCommandContext ctx){
     in GpuFrame frame = payload.frame;
     if(!frame.valid() || !frame.deref().m_prepared || !frame.deref().m_target.valid() || !frame.deref().m_resources.valid())
         return false;
@@ -581,7 +581,7 @@ b8 RecordGpuRaster(in UiRasterPassParams payload, mut GpuGraphicsCommandContext 
     return !ctx.hasCommandRecordingFailed();
 }
 
-b8 RecordGpuOutput(in UiOutputPassParams payload, mut GpuGraphicsCommandContext ctx, in GpuTaskRecordContext context){
+b8 RecordGpuOutput(in UiOutputPassParams payload, in GpuTaskRecordContext context, mut GpuGraphicsCommandContext ctx){
     in GpuFrame frame = payload.frame;
     if(
         !frame.valid() || !frame.deref().m_resources.valid() || !payload.pipeline.valid() || !payload.acquired.valid()

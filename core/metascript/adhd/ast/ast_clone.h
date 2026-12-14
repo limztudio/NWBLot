@@ -25,19 +25,19 @@ namespace AstCloneDetail{
 
 template<typename SubTypeFn, typename SubConstIdentFn>
 [[nodiscard]] Stmt* CloneStmtImpl(
-    MetaArena& arena,
     const Stmt& src,
     SubTypeFn&& subType,
     SubConstIdentFn&& subConstIdent,
+    MetaArena& arena,
     MVector<MStringView>& shadowedLocals
 );
 
 template<typename SubTypeFn, typename SubConstIdentFn>
 [[nodiscard]] Expr* CloneExprImpl(
-    MetaArena& arena,
     const Expr& src,
     SubTypeFn&& subType,
     SubConstIdentFn&& subConstIdent,
+    MetaArena& arena,
     MVector<MStringView>& shadowedLocals
 ){
     if(src.kind == ExprKind::Identifier){
@@ -51,9 +51,9 @@ template<typename SubTypeFn, typename SubConstIdentFn>
     dst->span = src.span;
     dst->text = src.text;
     if(src.lhs)
-        dst->lhs = CloneExprImpl(arena, *src.lhs, subType, subConstIdent, shadowedLocals);
+        dst->lhs = CloneExprImpl(*src.lhs, subType, subConstIdent, arena, shadowedLocals);
     if(src.rhs)
-        dst->rhs = CloneExprImpl(arena, *src.rhs, subType, subConstIdent, shadowedLocals);
+        dst->rhs = CloneExprImpl(*src.rhs, subType, subConstIdent, arena, shadowedLocals);
     dst->targetType = subType(src.targetType);
     if(src.kind == ExprKind::Call && src.callTemplateArgs.empty() && dst->lhs && dst->lhs->kind == ExprKind::Identifier && !dst->lhs->callTemplateArgs.empty())
         dst->callTemplateArgs = Move(dst->lhs->callTemplateArgs);
@@ -61,9 +61,9 @@ template<typename SubTypeFn, typename SubConstIdentFn>
     for(const TypeArg& ta : src.callTemplateArgs){
         TypeArg copyTa;
         if(ta.constantExpr)
-            copyTa.constantExpr = CloneExprImpl(arena, *ta.constantExpr, subType, subConstIdent, shadowedLocals);
+            copyTa.constantExpr = CloneExprImpl(*ta.constantExpr, subType, subConstIdent, arena, shadowedLocals);
         else if(ta.type){
-            if(ta.type->refMode == ParamPassingMode::None && ta.type->templateArgs.empty() && !ta.type->isFuncType){
+            if(ta.type->refMode == ParamPassingMode::None && ta.type->templateArgs.empty() && !ta.type->isFuncType && ta.type->nestedMemberName.empty()){
                 Expr* replacement = subConstIdent(ta.type->name, shadowedLocals);
                 if(replacement && replacement->kind != ExprKind::Identifier)
                     copyTa.constantExpr = replacement;
@@ -75,7 +75,7 @@ template<typename SubTypeFn, typename SubConstIdentFn>
     }
     dst->arguments.reserve(src.arguments.size());
     for(const Expr* a : src.arguments)
-        dst->arguments.push_back(a ? CloneExprImpl(arena, *a, subType, subConstIdent, shadowedLocals) : nullptr);
+        dst->arguments.push_back(a ? CloneExprImpl(*a, subType, subConstIdent, arena, shadowedLocals) : nullptr);
     dst->scopeChain.reserve(src.scopeChain.size());
     for(const MStringView sc : src.scopeChain)
         dst->scopeChain.push_back(sc);
@@ -94,7 +94,7 @@ template<typename SubTypeFn, typename SubConstIdentFn>
     dst->lambdaReturnType = subType(src.lambdaReturnType);
     dst->lambdaBody.reserve(src.lambdaBody.size());
     for(const Stmt* ls : src.lambdaBody)
-        dst->lambdaBody.push_back(ls ? CloneStmtImpl(arena, *ls, subType, subConstIdent, shadowedLocals) : nullptr);
+        dst->lambdaBody.push_back(ls ? CloneStmtImpl(*ls, subType, subConstIdent, arena, shadowedLocals) : nullptr);
     while(shadowedLocals.size() > savedLambdaShadow)
         shadowedLocals.pop_back();
     dst->op = src.op;
@@ -108,10 +108,10 @@ template<typename SubTypeFn, typename SubConstIdentFn>
 
 template<typename SubTypeFn, typename SubConstIdentFn>
 [[nodiscard]] Stmt* CloneStmtImpl(
-    MetaArena& arena,
     const Stmt& src,
     SubTypeFn&& subType,
     SubConstIdentFn&& subConstIdent,
+    MetaArena& arena,
     MVector<MStringView>& shadowedLocals
 ){
     Stmt* dst = AllocateAstNode<Stmt>(arena);
@@ -122,34 +122,34 @@ template<typename SubTypeFn, typename SubConstIdentFn>
     dst->rangeMode = src.rangeMode;
 
     if(src.expr)
-        dst->expr = CloneExprImpl(arena, *src.expr, subType, subConstIdent, shadowedLocals);
+        dst->expr = CloneExprImpl(*src.expr, subType, subConstIdent, arena, shadowedLocals);
     dst->arguments.reserve(src.arguments.size());
     for(const Expr* a : src.arguments)
-        dst->arguments.push_back(a ? CloneExprImpl(arena, *a, subType, subConstIdent, shadowedLocals) : nullptr);
+        dst->arguments.push_back(a ? CloneExprImpl(*a, subType, subConstIdent, arena, shadowedLocals) : nullptr);
 
     const usize savedInitShadow = shadowedLocals.size();
     if(src.initStmt)
-        dst->initStmt = CloneStmtImpl(arena, *src.initStmt, subType, subConstIdent, shadowedLocals);
+        dst->initStmt = CloneStmtImpl(*src.initStmt, subType, subConstIdent, arena, shadowedLocals);
     if((src.kind == StmtKind::ForRange || src.kind == StmtKind::ParallelForRange) && !src.name.empty())
         shadowedLocals.push_back(src.name);
 
     if(src.condition)
-        dst->condition = CloneExprImpl(arena, *src.condition, subType, subConstIdent, shadowedLocals);
+        dst->condition = CloneExprImpl(*src.condition, subType, subConstIdent, arena, shadowedLocals);
     if(src.stepExpr)
-        dst->stepExpr = CloneExprImpl(arena, *src.stepExpr, subType, subConstIdent, shadowedLocals);
+        dst->stepExpr = CloneExprImpl(*src.stepExpr, subType, subConstIdent, arena, shadowedLocals);
 
     if(src.gpuCommandExpr)
-        dst->gpuCommandExpr = CloneExprImpl(arena, *src.gpuCommandExpr, subType, subConstIdent, shadowedLocals);
+        dst->gpuCommandExpr = CloneExprImpl(*src.gpuCommandExpr, subType, subConstIdent, arena, shadowedLocals);
     if(src.gpuCpuThresholdExpr)
-        dst->gpuCpuThresholdExpr = CloneExprImpl(arena, *src.gpuCpuThresholdExpr, subType, subConstIdent, shadowedLocals);
+        dst->gpuCpuThresholdExpr = CloneExprImpl(*src.gpuCpuThresholdExpr, subType, subConstIdent, arena, shadowedLocals);
     if(src.gpuShaderVariantExpr)
-        dst->gpuShaderVariantExpr = CloneExprImpl(arena, *src.gpuShaderVariantExpr, subType, subConstIdent, shadowedLocals);
+        dst->gpuShaderVariantExpr = CloneExprImpl(*src.gpuShaderVariantExpr, subType, subConstIdent, arena, shadowedLocals);
     if(src.gpuForIndirectBuf)
-        dst->gpuForIndirectBuf = CloneExprImpl(arena, *src.gpuForIndirectBuf, subType, subConstIdent, shadowedLocals);
+        dst->gpuForIndirectBuf = CloneExprImpl(*src.gpuForIndirectBuf, subType, subConstIdent, arena, shadowedLocals);
     if(src.gpuForIndirectOffset)
-        dst->gpuForIndirectOffset = CloneExprImpl(arena, *src.gpuForIndirectOffset, subType, subConstIdent, shadowedLocals);
+        dst->gpuForIndirectOffset = CloneExprImpl(*src.gpuForIndirectOffset, subType, subConstIdent, arena, shadowedLocals);
     if(src.gpuForRangeExpr)
-        dst->gpuForRangeExpr = CloneExprImpl(arena, *src.gpuForRangeExpr, subType, subConstIdent, shadowedLocals);
+        dst->gpuForRangeExpr = CloneExprImpl(*src.gpuForRangeExpr, subType, subConstIdent, arena, shadowedLocals);
     dst->gpuForRangeElemName = src.gpuForRangeElemName;
     dst->gpuForRangeElemType = src.gpuForRangeElemType ? subType(src.gpuForRangeElemType) : nullptr;
     dst->gpuForRangeElemMode = src.gpuForRangeElemMode;
@@ -159,17 +159,17 @@ template<typename SubTypeFn, typename SubConstIdentFn>
     dst->gpuForKnownEmpty = src.gpuForKnownEmpty;
     for(usize axis = 0u; axis < 3u; ++axis){
         if(src.gpuForInitStmts[axis])
-            dst->gpuForInitStmts[axis] = CloneStmtImpl(arena, *src.gpuForInitStmts[axis], subType, subConstIdent, shadowedLocals);
+            dst->gpuForInitStmts[axis] = CloneStmtImpl(*src.gpuForInitStmts[axis], subType, subConstIdent, arena, shadowedLocals);
         if(src.gpuForConditions[axis])
-            dst->gpuForConditions[axis] = CloneExprImpl(arena, *src.gpuForConditions[axis], subType, subConstIdent, shadowedLocals);
+            dst->gpuForConditions[axis] = CloneExprImpl(*src.gpuForConditions[axis], subType, subConstIdent, arena, shadowedLocals);
         if(src.gpuForStepExprs[axis])
-            dst->gpuForStepExprs[axis] = CloneExprImpl(arena, *src.gpuForStepExprs[axis], subType, subConstIdent, shadowedLocals);
+            dst->gpuForStepExprs[axis] = CloneExprImpl(*src.gpuForStepExprs[axis], subType, subConstIdent, arena, shadowedLocals);
         if(src.gpuForCounts[axis])
-            dst->gpuForCounts[axis] = CloneExprImpl(arena, *src.gpuForCounts[axis], subType, subConstIdent, shadowedLocals);
+            dst->gpuForCounts[axis] = CloneExprImpl(*src.gpuForCounts[axis], subType, subConstIdent, arena, shadowedLocals);
         if(src.gpuForStarts[axis])
-            dst->gpuForStarts[axis] = CloneExprImpl(arena, *src.gpuForStarts[axis], subType, subConstIdent, shadowedLocals);
+            dst->gpuForStarts[axis] = CloneExprImpl(*src.gpuForStarts[axis], subType, subConstIdent, arena, shadowedLocals);
         if(src.gpuForSteps[axis])
-            dst->gpuForSteps[axis] = CloneExprImpl(arena, *src.gpuForSteps[axis], subType, subConstIdent, shadowedLocals);
+            dst->gpuForSteps[axis] = CloneExprImpl(*src.gpuForSteps[axis], subType, subConstIdent, arena, shadowedLocals);
         dst->gpuForAxisTypes[axis] = src.gpuForAxisTypes[axis] ? subType(src.gpuForAxisTypes[axis]) : nullptr;
         dst->gpuForNeedsStartParam[axis] = src.gpuForNeedsStartParam[axis];
         dst->gpuForNeedsStepParam[axis] = src.gpuForNeedsStepParam[axis];
@@ -188,14 +188,14 @@ template<typename SubTypeFn, typename SubConstIdentFn>
     const usize savedBlockShadow = shadowedLocals.size();
     dst->statements.reserve(src.statements.size());
     for(const Stmt* s : src.statements)
-        dst->statements.push_back(s ? CloneStmtImpl(arena, *s, subType, subConstIdent, shadowedLocals) : nullptr);
+        dst->statements.push_back(s ? CloneStmtImpl(*s, subType, subConstIdent, arena, shadowedLocals) : nullptr);
     while(shadowedLocals.size() > savedBlockShadow)
         shadowedLocals.pop_back();
 
     const usize savedElseShadow = shadowedLocals.size();
     dst->elseStatements.reserve(src.elseStatements.size());
     for(const Stmt* s : src.elseStatements)
-        dst->elseStatements.push_back(s ? CloneStmtImpl(arena, *s, subType, subConstIdent, shadowedLocals) : nullptr);
+        dst->elseStatements.push_back(s ? CloneStmtImpl(*s, subType, subConstIdent, arena, shadowedLocals) : nullptr);
     while(shadowedLocals.size() > savedElseShadow)
         shadowedLocals.pop_back();
 
@@ -207,11 +207,11 @@ template<typename SubTypeFn, typename SubConstIdentFn>
         SwitchCase& copySc = dst->switchCases.back();
         copySc.span = sc.span;
         copySc.isDefault = sc.isDefault;
-        copySc.matchExpr = sc.matchExpr ? CloneExprImpl(arena, *sc.matchExpr, subType, subConstIdent, shadowedLocals) : nullptr;
+        copySc.matchExpr = sc.matchExpr ? CloneExprImpl(*sc.matchExpr, subType, subConstIdent, arena, shadowedLocals) : nullptr;
         const usize savedCaseShadow = shadowedLocals.size();
         copySc.statements.reserve(sc.statements.size());
         for(const Stmt* cs : sc.statements)
-            copySc.statements.push_back(cs ? CloneStmtImpl(arena, *cs, subType, subConstIdent, shadowedLocals) : nullptr);
+            copySc.statements.push_back(cs ? CloneStmtImpl(*cs, subType, subConstIdent, arena, shadowedLocals) : nullptr);
         while(shadowedLocals.size() > savedCaseShadow)
             shadowedLocals.pop_back();
     }
@@ -241,11 +241,11 @@ template<typename SubTypeFn, typename SubConstIdentFn>
     dst->gpuNumThreads = src.gpuNumThreads;
     for(usize axis = 0u; axis < 3u; ++axis){
         if(src.gpuNumThreadExprs[axis])
-            dst->gpuNumThreadExprs[axis] = CloneExprImpl(arena, *src.gpuNumThreadExprs[axis], subType, subConstIdent, shadowedLocals);
+            dst->gpuNumThreadExprs[axis] = CloneExprImpl(*src.gpuNumThreadExprs[axis], subType, subConstIdent, arena, shadowedLocals);
     }
     dst->gpuWaveSizeText = src.gpuWaveSizeText;
     if(src.gpuWaveSizeExpr)
-        dst->gpuWaveSizeExpr = CloneExprImpl(arena, *src.gpuWaveSizeExpr, subType, subConstIdent, shadowedLocals);
+        dst->gpuWaveSizeExpr = CloneExprImpl(*src.gpuWaveSizeExpr, subType, subConstIdent, arena, shadowedLocals);
     dst->gpuWaveSize = src.gpuWaveSize;
     dst->parallelCore = src.parallelCore;
     dst->parallelPriority = src.parallelPriority;
@@ -299,36 +299,36 @@ template<typename SubTypeFn, typename SubConstIdentFn>
     MVector<MStringView> shadowed(arena);
     const auto subType = [&arena](const TypeRef* const t) -> TypeRef*{ return CloneTypeRef(arena, t); };
     const auto subConst = [](MStringView, Span<const MStringView>) -> Expr*{ return nullptr; };
-    return AstCloneDetail::CloneExprImpl(arena, src, subType, subConst, shadowed);
+    return AstCloneDetail::CloneExprImpl(src, subType, subConst, arena, shadowed);
 }
 
 [[nodiscard]] inline Stmt* CloneStmtAst(MetaArena& arena, const Stmt& src){
     MVector<MStringView> shadowed(arena);
     const auto subType = [&arena](const TypeRef* const t) -> TypeRef*{ return CloneTypeRef(arena, t); };
     const auto subConst = [](MStringView, Span<const MStringView>) -> Expr*{ return nullptr; };
-    return AstCloneDetail::CloneStmtImpl(arena, src, subType, subConst, shadowed);
+    return AstCloneDetail::CloneStmtImpl(src, subType, subConst, arena, shadowed);
 }
 
 template<typename SubTypeFn, typename SubConstIdentFn>
 [[nodiscard]] inline Expr* CloneExprAstWithSubstitution(
-    MetaArena& arena,
     const Expr& src,
     SubTypeFn&& subType,
     SubConstIdentFn&& subConstIdent,
+    MetaArena& arena,
     MVector<MStringView>& shadowedLocals
 ){
-    return AstCloneDetail::CloneExprImpl(arena, src, subType, subConstIdent, shadowedLocals);
+    return AstCloneDetail::CloneExprImpl(src, subType, subConstIdent, arena, shadowedLocals);
 }
 
 template<typename SubTypeFn, typename SubConstIdentFn>
 [[nodiscard]] inline Stmt* CloneStmtAstWithSubstitution(
-    MetaArena& arena,
     const Stmt& src,
     SubTypeFn&& subType,
     SubConstIdentFn&& subConstIdent,
+    MetaArena& arena,
     MVector<MStringView>& shadowedLocals
 ){
-    return AstCloneDetail::CloneStmtImpl(arena, src, subType, subConstIdent, shadowedLocals);
+    return AstCloneDetail::CloneStmtImpl(src, subType, subConstIdent, arena, shadowedLocals);
 }
 
 

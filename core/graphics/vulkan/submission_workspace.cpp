@@ -86,12 +86,12 @@ void Device::SubmissionWorkspace::finalizeBatch(const Span<const Device::GraphCo
             continue;
         if(!reusableVersion){
             m_device.forEachUploadManager(uploadMask, [&](UploadManager& manager)noexcept{
-                manager.abandonChunks(executionQueue, expected.owner, expected.nativeRecordingID);
+                manager.abandonChunks(executionQueue, expected.nativeRecordingID, expected.owner);
             });
             continue;
         }
         m_device.forEachUploadManager(uploadMask, [&](UploadManager& manager)noexcept{
-            manager.discardChunks(executionQueue, expected.owner, expected.nativeRecordingID, *reusableVersion);
+            manager.discardChunks(executionQueue, expected.nativeRecordingID, *reusableVersion, expected.owner);
         });
     }
 }

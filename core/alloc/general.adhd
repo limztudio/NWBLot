@@ -54,7 +54,7 @@ extern void MoveInto<T>(mut T destination, mut T source);
 
 
 [cpp_header("<core/alloc/adhd_arena.h>"), cpp_name("::TryEmplaceOwned")]
-extern b8 TryEmplaceOwned<T>(mut auto destination, in auto key, mut T value);
+extern b8 TryEmplaceOwned<T>(in auto key, mut auto destination, mut T value);
 
 [cpp_header("<core/alloc/adhd_arena.h>"), cpp_name("::TryCopyVector")]
 extern b8 TryCopyVector<T>(mut Vector<T> destination, in Span<T> source);

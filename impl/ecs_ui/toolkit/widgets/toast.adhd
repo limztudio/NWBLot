@@ -224,12 +224,12 @@ b8 IsToastHoveredByPointer(in ToastState state, in u64 id, in b8 pointerKnown, i
 }
 
 void AdvanceToastTimers(
-    mut ToastState state,
     in f32 deltaSeconds,
     in b8 pauseOnHover,
     in b8 pointerKnown,
     in Point pointerPos,
     in u32 maxVisible,
+    mut ToastState state,
     mut u32 outExpiredCount,
     mut u64 outLastExpiredId
 ){

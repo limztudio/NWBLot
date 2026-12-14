@@ -221,11 +221,11 @@ public:
     )noexcept;
 
     [[nodiscard]] static b8 TryParseCookAttribute(
-        const ParsedAttribute& attr,
         ShaderCookAttrs& attrs,
         MetaArena& arena,
         MString& outErrorMsg,
         b8& outMatched,
+        const ParsedAttribute& attr,
         Span<const MStringView> reservedDefines = {}
     );
 
@@ -238,11 +238,11 @@ public:
     );
 
     static void EmitVariantEnumsAndSelectorCpp(
-        MString& out,
-        Span<const ShaderDefineAxis> defines,
         MetaArena& arena,
-        MVector<MString>* outEnumNames = nullptr,
-        b8* outOverflow = nullptr
+        MString& out,
+        MVector<MString>* outEnumNames,
+        b8* outOverflow,
+        Span<const ShaderDefineAxis> defines
     );
 
     static void CollectPipelineUnionDefines(
@@ -271,19 +271,19 @@ public:
     );
 
     static void EmitPipelineVariantEnumsAndSelectorsCpp(
-        MString& out,
         const ClassDecl& pipeline,
         MetaArena& arena,
+        MString& out,
         MVector<MString>* outEnumNames = nullptr,
         b8* outOverflow = nullptr
     );
 
     [[nodiscard]] static b8 ExtractFromSource(
-        MStringView sourceText,
-        MStringView sourceRelPath,
         MetaArena& arena,
         MVector<ExtractedShaderEntry>& outEntries,
         MVector<ParseError>& outErrors,
+        MStringView sourceText,
+        MStringView sourceRelPath,
         const ShaderMetadataOptions& options = {}
     );
 
@@ -328,10 +328,10 @@ public:
     );
 
     [[nodiscard]] static b8 TryFormatCanonicalGpuTemplateArgs(
-        Span<const TypeArg> args,
         MetaArena& arena,
         MString& outCanonicalSig,
         MStringView& outErrorMsg,
+        Span<const TypeArg> args,
         const SymbolTable* symbols = nullptr
     );
 

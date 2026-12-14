@@ -299,12 +299,12 @@ void CollideSoftBodiesWithAabbs(
 
     b8 anyAMoved = false;
     b8 anyBMoved = false;
-    b.collideParticlesWithSpatialHash(a, boxA, boxB, minDist, minDistSq, stiff, fric, anyAMoved, anyBMoved);
-    b.resolvePointTriangleAgainst(a, boxA, boxB, minDist, minDistSq, stiff, fric, anyAMoved, anyBMoved);
-    a.resolvePointTriangleAgainst(b, boxB, boxA, minDist, minDistSq, stiff, fric, anyBMoved, anyAMoved);
+    b.collideParticlesWithSpatialHash(boxA, boxB, minDist, minDistSq, stiff, fric, a, anyAMoved, anyBMoved);
+    b.resolvePointTriangleAgainst(boxA, boxB, minDist, minDistSq, stiff, fric, a, anyAMoved, anyBMoved);
+    a.resolvePointTriangleAgainst(boxB, boxA, minDist, minDistSq, stiff, fric, b, anyBMoved, anyAMoved);
     if(anyBMoved)
         b.invalidateSelfBvhCache();
-    b.resolveEdgeEdgeAgainst(a, boxA, boxB, minDist, minDistSq, stiff, fric, anyAMoved, anyBMoved);
+    b.resolveEdgeEdgeAgainst(boxA, boxB, minDist, minDistSq, stiff, fric, a, anyAMoved, anyBMoved);
     if(anyAMoved){
         if(a.isSleeping)
             a.wake();

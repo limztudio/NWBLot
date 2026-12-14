@@ -329,7 +329,7 @@ b8 DeclareUiSearchSelectionEpoch(mut UiSearchSelectionEpochTests self, in u64 ge
     bounds.height = 280.0f;
     if(!self.begin(generation) || !self.m_builder.beginPanel("panel", bounds))
         return false;
-    self.m_searchResult = self.m_builder.searchComboBox("combo", self.m_epochSource, self.m_search, MakeSearchComboFixtureOptions());
+    self.m_searchResult = self.m_builder.searchComboBox("combo", MakeSearchComboFixtureOptions(), self.m_epochSource, self.m_search);
     return self.m_searchResult.combo.valid;
 }
 
@@ -783,7 +783,7 @@ void VerifyUiSearchComboBuilderTests_SearchToPlainSwitchRetiresTheEditorAndCanno
     ASSERT_FALSE(self.m_context.input().controlActions().empty());
     ASSERT_TRUE(self.begin(2u));
     ASSERT_TRUE(self.m_builder.beginPanel("panel", Rect(10.0f, 10.0f, 320.0f, 280.0f)));
-    const ComboResult switched = self.m_builder.comboBox(s_UiSearchComboKey, self.m_searchSource, self.m_search.combo(), MakeSearchComboFixtureOptions().combo);
+    const ComboResult switched = self.m_builder.comboBox(s_UiSearchComboKey, self.m_searchSource, MakeSearchComboFixtureOptions().combo, self.m_search.combo());
     EXPECT_TRUE(switched.valid);
     EXPECT_TRUE(switched.closed);
     EXPECT_FALSE(switched.committed);
@@ -800,7 +800,7 @@ void VerifyUiSearchComboBuilderTests_SearchToPlainSwitchRetiresTheEditorAndCanno
     self.click(CenterUiRect(comboRect));
     ASSERT_TRUE(self.begin(3u));
     ASSERT_TRUE(self.m_builder.beginPanel("panel", Rect(10.0f, 10.0f, 320.0f, 280.0f)));
-    const ComboResult reopened = self.m_builder.comboBox(s_UiSearchComboKey, self.m_searchSource, self.m_search.combo(), MakeSearchComboFixtureOptions().combo);
+    const ComboResult reopened = self.m_builder.comboBox(s_UiSearchComboKey, self.m_searchSource, MakeSearchComboFixtureOptions().combo, self.m_search.combo());
     EXPECT_TRUE(reopened.valid);
     EXPECT_TRUE(reopened.opened);
     EXPECT_FALSE(reopened.committed);

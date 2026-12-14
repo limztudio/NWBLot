@@ -235,11 +235,11 @@ void GpuRoutingCheckIndexedScores<const usize TaskCount>(in GpuRoutingPartialDag
     GpuTaskSchedulingReachability reachability = GpuTaskSchedulingReachability(scratch.scratchArena);
     ASSERT_TRUE(BuildGpuTaskSchedulingReachability(view, analysis, reachability));
     GpuTaskQueueScoringData scoringData = GpuTaskQueueScoringData(
+        scratch.scratchArena,
         view,
         analysis,
         reachability,
-        GpuTaskGraphQueueAssignmentOptions(),
-        scratch.scratchArena
+        GpuTaskGraphQueueAssignmentOptions()
     );
     AssignmentGraphicsVector assignments = AssignmentGraphicsVector(testArena.arena);
     U32GraphicsVector indices = U32GraphicsVector(TaskCount, u32.max, testArena.arena);
@@ -1103,11 +1103,11 @@ void VerifyGpuRouting_PartialAssignmentsExcludeRelatedTasksWithoutRequiringOwnAs
     GpuTaskSchedulingReachability reachability = GpuTaskSchedulingReachability(scratch.scratchArena);
     ASSERT_TRUE(BuildGpuTaskSchedulingReachability(view, analysis, reachability));
     GpuTaskQueueScoringData scoringData = GpuTaskQueueScoringData(
+        scratch.scratchArena,
         view,
         analysis,
         reachability,
-        GpuTaskGraphQueueAssignmentOptions(),
-        scratch.scratchArena
+        GpuTaskGraphQueueAssignmentOptions()
     );
     AssignmentGraphicsVector assignments = AssignmentGraphicsVector(testArena.arena);
     U32GraphicsVector indices = U32GraphicsVector(4u, u32.max, testArena.arena);
@@ -1274,11 +1274,11 @@ void VerifyGpuRouting_OrderedAndUnusedReachabilityAvoidMaskAllocationsAcrossQueu
         const Span<GpuPhysicalQueueInfo> queueSpan = queues;
         const GpuPhysicalQueueTopology topology = MakeTopologyPrefix(queueSpan, activeQueueCount);
         GpuTaskQueueScoringData scoringData = GpuTaskQueueScoringData(
+            scratch.scratchArena,
             view,
             analysis,
             reachability,
-            GpuTaskGraphQueueAssignmentOptions(),
-            scratch.scratchArena
+            GpuTaskGraphQueueAssignmentOptions()
         );
         AssignmentGraphicsVector assignments = AssignmentGraphicsVector(testArena.arena);
         U32GraphicsVector indices = U32GraphicsVector(testArena.arena);

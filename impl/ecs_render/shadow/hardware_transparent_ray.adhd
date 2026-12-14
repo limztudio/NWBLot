@@ -64,7 +64,7 @@ b8 NwbHwShadowBuildRay(in NwbHardwareTransparentShadowParams params, in Deferred
     return false;
 }
 
-void NwbHwShadowStoreVisibility(in NwbHardwareTransparentShadowParams params, mut GpuRWTexture2DArray<f32x4> outputImage, in u32x2u halfPixel, in VectorHalf visibility){
+void NwbHwShadowStoreVisibility(in NwbHardwareTransparentShadowParams params, in u32x2u halfPixel, in VectorHalf visibility, mut GpuRWTexture2DArray<f32x4> outputImage){
     const u32x3u texel = u32x3u(halfPixel.x, halfPixel.y, params.lightSlot);
     VectorHalf accumulated = VectorHalf(visibility.xyz, 0.0h) / cast<f16>(params.sampleCount);
     if(params.sampleIndex != 0u){

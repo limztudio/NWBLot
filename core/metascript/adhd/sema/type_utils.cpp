@@ -1696,7 +1696,7 @@ private:
                         return static_cast<usize>(countVal);
                     return 1u;
                 };
-                if(ResolveInlineGenericLayout(*genericInfo, type, depth, outSize, outAlign, resolveInner, parseCount))
+                if(ResolveInlineGenericLayout(*genericInfo, type, depth, resolveInner, parseCount, outSize, outAlign))
                     return;
             }
             outSize = 8u;
@@ -3008,7 +3008,7 @@ private:
 
         const MStringView activeSource(m_sourceText.data(), m_sourceText.size());
         TranslationUnit parseUnit(parseArena);
-        ParserCursor cursor(activeSource, parseArena, scratchArena, errors);
+        ParserCursor cursor(parseArena, scratchArena, errors, activeSource);
         DeclParser declParser(cursor, activeSource, &preprocessor);
         const b8 parsed = declParser.parseTranslationUnit(parseUnit, &includeResolver);
         if(!parsed || !errors.empty()){

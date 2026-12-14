@@ -484,17 +484,17 @@ void NwbLightSpaceResolveDispatch(
     in GpuTexture2DArray<f32x4> depthTex,
     in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
     in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-    mut GpuRWTexture2DArray<f32x4> outputStorage,
-    mut GpuBuffer<u32> csgContext,
     in GpuBuffer<u32> csgOpaqueDepth,
     in GpuConstant<NwbMeshViewBuffer> receiverView,
     in GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
-    mut GpuBuffer<u32> fallbackList,
-    mut GpuBuffer<u32> fallbackArgs,
-    in NwbLightSpaceResolveParams params
+    in NwbLightSpaceResolveParams params,
 #if NWB_LIGHT_SPACE_CSG_ENABLED && NWB_CSG_RAY_HARDWARE
-    , in GpuAccelStruct tlas
+    in GpuAccelStruct tlas,
 #endif
+    mut GpuRWTexture2DArray<f32x4> outputStorage,
+    mut GpuBuffer<u32> csgContext,
+    mut GpuBuffer<u32> fallbackList,
+    mut GpuBuffer<u32> fallbackArgs
 ){
     const b8 compactFallback = params.compactFallback != 0u;
     if(compactFallback && groupIndex < s_LightSpaceFallbackMaskWordCount)
@@ -565,7 +565,7 @@ void NwbLightSpaceResolveDispatch(
                         else{
 #if NWB_LIGHT_SPACE_CSG_ENABLED && NWB_CSG_RAY_HARDWARE
                             if(NwbCsgShadowHardwareCompose(params.csgFlags)){
-                                visibility = NwbCsgShadowRayVisibility(tlas, contextSlots, csgContext, params.csgFlags, params.instanceCount, origin, direction, minimum, maximum);
+                                visibility = NwbCsgShadowRayVisibility(tlas, contextSlots, params.csgFlags, params.instanceCount, origin, direction, minimum, maximum, csgContext);
                             }
                             else
 #endif

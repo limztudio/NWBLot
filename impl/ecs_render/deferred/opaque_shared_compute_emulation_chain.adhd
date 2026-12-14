@@ -87,24 +87,24 @@ class OpaqueSharedComputeEmulationChainBuilder : NoCopy{
         const usize materialTypedByteCount = inputs.materialTypedByteCount;
         const b8 materialDrawBuffersUploaded = inputs.materialDrawBuffersUploaded;
         if(phase == SharedComputeEmulationPhase::Generate){
-            GpuGraphComputePass computePass(this.m_graph, desc, this.m_materialSystem.graphics(), this.m_materialSystem.kernelPipelineCache());
+            GpuGraphComputePass computePass(desc, this.m_graph, this.m_materialSystem.graphics(), this.m_materialSystem.kernelPipelineCache());
             computePass.setRebindableTimingTicket(inputs.timingTicket);
             computePass.setDiscarded(lambda[mut timingRef]() -> void{
                 DiscardGpuTimingMeasure(timingRef);
             });
             return computePass.submitBatch(
                 lambda[mut materialSystemRef, in targetsRef, in meshReadyRef, in shadingReadyRef, mut timingRef, in bindings, in plan, in drawIndex, in instanceCount, in materialTypedByteCount, in materialDrawBuffersUploaded, in finishTiming, in phase](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
-                    return OpaqueRegularSharedComputeEmulation().record(materialSystemRef, targetsRef, meshReadyRef, shadingReadyRef, timingRef, bindings, plan, drawIndex, instanceCount, materialTypedByteCount, materialDrawBuffersUploaded, finishTiming, phase, cmdCtx.commandList());
+                    return OpaqueRegularSharedComputeEmulation().record(targetsRef, meshReadyRef, shadingReadyRef, bindings, plan, drawIndex, instanceCount, materialTypedByteCount, materialDrawBuffersUploaded, finishTiming, phase, materialSystemRef, timingRef, cmdCtx.commandList());
                 });
         }
-        GpuGraphGraphicsPass graphicsPass(this.m_graph, desc, this.m_materialSystem.graphics(), this.m_materialSystem.graphicsPipelineCache());
+        GpuGraphGraphicsPass graphicsPass(desc, this.m_graph, this.m_materialSystem.graphics(), this.m_materialSystem.graphicsPipelineCache());
         graphicsPass.setRebindableTimingTicket(inputs.timingTicket);
         graphicsPass.setDiscarded(lambda[mut timingRef]() -> void{
             DiscardGpuTimingMeasure(timingRef);
         });
         return graphicsPass.submitBatch(
             lambda[mut materialSystemRef, in targetsRef, in meshReadyRef, in shadingReadyRef, mut timingRef, in bindings, in plan, in drawIndex, in instanceCount, in materialTypedByteCount, in materialDrawBuffersUploaded, in finishTiming, in phase](mut GpuGraphicsCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
-                return OpaqueRegularSharedComputeEmulation().record(materialSystemRef, targetsRef, meshReadyRef, shadingReadyRef, timingRef, bindings, plan, drawIndex, instanceCount, materialTypedByteCount, materialDrawBuffersUploaded, finishTiming, phase, cmdCtx.commandList());
+                return OpaqueRegularSharedComputeEmulation().record(targetsRef, meshReadyRef, shadingReadyRef, bindings, plan, drawIndex, instanceCount, materialTypedByteCount, materialDrawBuffersUploaded, finishTiming, phase, materialSystemRef, timingRef, cmdCtx.commandList());
             });
     }
 

@@ -512,9 +512,9 @@ b8 ResolveOrCreateSubOrScaledCompoundGeometry(
     in VectorSingle scale,
     in SurfaceMaterial defaultMat,
     in Optional<mut AssetManager> assetManager,
+    in u32 nextDepth,
     mut PhysicsWorld physicsWorld,
     mut EcsPhysicsAssetCache assetCache,
-    in u32 nextDepth,
     mut EcsTempSubShapeGeometries outTempGeoms,
     mut u32 outGeometryIndex
 ){
@@ -526,7 +526,7 @@ b8 ResolveOrCreateSubOrScaledCompoundGeometry(
         return true;
     }
     Vector<CompoundSubShape> children;
-    if(!BuildEcsCompoundSubShapesWithDepth(entry, compoundSubShapes, meshVertices, meshIndices, scale, defaultMat, assetManager, physicsWorld, assetCache, nextDepth, outTempGeoms, children))
+    if(!BuildEcsCompoundSubShapesWithDepth(entry, compoundSubShapes, meshVertices, meshIndices, scale, defaultMat, assetManager, nextDepth, physicsWorld, assetCache, outTempGeoms, children))
         return false;
     const Expected<CompoundShape> compRes = MakeCompoundShape(
         Span<CompoundSubShape>(children.data(), children.size()),
@@ -588,9 +588,9 @@ b8 BuildEcsCompoundSubShapesWithDepth(
     in VectorSingle signedScale,
     in SurfaceMaterial parentMat,
     in Optional<mut AssetManager> assetManager,
+    in u32 depth,
     mut PhysicsWorld physicsWorld,
     mut EcsPhysicsAssetCache assetCache,
-    in u32 depth,
     mut EcsTempSubShapeGeometries outTempGeoms,
     mut Vector<CompoundSubShape> outChildren
 ){
@@ -734,9 +734,9 @@ b8 BuildEcsCompoundSubShapesWithDepth(
                     signedScale,
                     subMat,
                     assetManager,
+                    depth + 1u,
                     physicsWorld,
                     assetCache,
-                    depth + 1u,
                     outTempGeoms,
                     subScaled
                 )){
@@ -759,9 +759,9 @@ b8 BuildEcsCompoundSubShapesWithDepth(
                     signedScale,
                     subMat,
                     assetManager,
+                    depth + 1u,
                     physicsWorld,
                     assetCache,
-                    depth + 1u,
                     outTempGeoms,
                     geomIdx
                 )){
@@ -908,7 +908,7 @@ b8 BuildEcsCompoundSubShapes(
     mut EcsTempSubShapeGeometries outTempGeoms,
     mut Vector<CompoundSubShape> outChildren
 ){
-    return BuildEcsCompoundSubShapesWithDepth(entry, Span<CompoundSubShapeEntry>(entry.compoundSubShapes.data(), entry.compoundSubShapes.size()), meshVertices, meshIndices, signedScale, parentMat, assetManager, physicsWorld, assetCache, 0u, outTempGeoms, outChildren);
+    return BuildEcsCompoundSubShapesWithDepth(entry, Span<CompoundSubShapeEntry>(entry.compoundSubShapes.data(), entry.compoundSubShapes.size()), meshVertices, meshIndices, signedScale, parentMat, assetManager, 0u, physicsWorld, assetCache, outTempGeoms, outChildren);
 }
 
 Expected<SdfShape> BuildEcsSdfShape(
@@ -970,9 +970,9 @@ b8 BuildEcsScaledShapeWithDepth(
     in VectorSingle signedScale,
     in SurfaceMaterial defaultMat,
     in Optional<mut AssetManager> assetManager,
+    in u32 depth,
     mut PhysicsWorld physicsWorld,
     mut EcsPhysicsAssetCache assetCache,
-    in u32 depth,
     mut EcsTempSubShapeGeometries outTempGeoms,
     mut ScaledShape outScaled
 ){
@@ -1111,9 +1111,9 @@ b8 BuildEcsScaledShapeWithDepth(
             unitScale,
             defaultMat,
             assetManager,
+            depth + 1u,
             physicsWorld,
             assetCache,
-            depth + 1u,
             outTempGeoms,
             childGeomIdx
         );
@@ -1180,9 +1180,9 @@ b8 BuildEcsScaledShape(
         signedScale,
         defaultMat,
         assetManager,
+        0u,
         physicsWorld,
         assetCache,
-        0u,
         outTempGeoms,
         outScaled
     );

@@ -139,7 +139,7 @@ class UiEditClipboardController : NoCopy{
         return MakeUiEditClipboardStatusResult(UiEditClipboardStatus::Pending);
     }
 
-    public UiEditClipboardResult drain(in UiTextEditOwner owner, mut EditModel model, in b8 readOnly){
+    public UiEditClipboardResult drain(in UiTextEditOwner owner, in b8 readOnly, mut EditModel model){
         if(!this.m_service.isOwnerThread())
             return MakeUiEditClipboardStatusResult(UiEditClipboardStatus::WrongThread);
         if(!this.m_token.valid())

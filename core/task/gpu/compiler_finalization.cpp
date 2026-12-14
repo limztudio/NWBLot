@@ -187,9 +187,9 @@ namespace GpuTaskGraphCompilerDetail{
                 trackedResourceStates,
                 resourceHistory,
                 resource,
+                fullResolvedRange ? &(*fullResolvedRange) : nullptr,
                 plan.rangeScratch,
-                stateFragments,
-                fullResolvedRange ? &(*fullResolvedRange) : nullptr
+                stateFragments
             ))
                 return false;
             for(const TrackedResourceStateFragment& fragment : stateFragments){

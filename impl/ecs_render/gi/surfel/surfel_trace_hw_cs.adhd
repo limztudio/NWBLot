@@ -19,10 +19,10 @@ class SurfelTraceHwPipeline{
         in GpuConstant<NwbSceneShadingBuffer> sceneShading,
         in GpuBuffer<NwbSceneLight> lightList,
         in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        in GpuAccelStruct tlas,
         mut GpuBuffer<NwbSurfel> pool,
         mut GpuBuffer<f32x4> guidePool,
-        mut GpuBuffer<u32> counter,
-        in GpuAccelStruct tlas
+        mut GpuBuffer<u32> counter
     ){
         const u32x3u groupID = GpuGroupId3();
         const u32x3u groupThreadID = GpuLocalIndex3();

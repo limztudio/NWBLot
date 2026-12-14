@@ -45,7 +45,7 @@ class Buffer final : public RefCounter<GraphicsResource>{
 
 
 public:
-    Buffer(const VulkanContext& context, VulkanAllocator& allocator, const BufferDesc& creationDesc, const VkBufferCreateInfo& bufferInfo, b8 initialStateKnown);
+    Buffer(const VulkanContext& context, const BufferDesc& creationDesc, const VkBufferCreateInfo& bufferInfo, b8 initialStateKnown, VulkanAllocator& allocator);
     ~Buffer()noexcept;
 
 
@@ -145,7 +145,7 @@ class Texture final : public RefCounter<GraphicsResource>{
 
 
 public:
-    Texture(const VulkanContext& context, VulkanAllocator& allocator, const TextureDesc& creationDesc, const VkImageCreateInfo& imageInfo, b8 initialStateKnown);
+    Texture(const VulkanContext& context, const TextureDesc& creationDesc, const VkImageCreateInfo& imageInfo, b8 initialStateKnown, VulkanAllocator& allocator);
     ~Texture()noexcept;
 
 

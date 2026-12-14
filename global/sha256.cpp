@@ -250,13 +250,13 @@ inline void ScalarRound(
     const u32 a,
     const u32 b,
     const u32 c,
-    u32& d,
     const u32 e,
     const u32 f,
     const u32 g,
-    u32& h,
     const u32 k,
-    const u32 w
+    const u32 w,
+    u32& d,
+    u32& h
 )noexcept{
     const u32 s1 = Sha256Detail::Rotate(e, Sha256Detail::s_RoundSigma1RotateA) ^ Sha256Detail::Rotate(e, Sha256Detail::s_RoundSigma1RotateB) ^ Sha256Detail::Rotate(e, Sha256Detail::s_RoundSigma1RotateC);
     const u32 ch = (e & f) ^ (~e & g);
@@ -292,14 +292,14 @@ void CompressBlocksScalar(
         u32 g = state[6u];
         u32 h = state[7u];
         for(u32 index = 0u; index < Sha256Detail::s_RoundCount; index += 8u){
-            ScalarRound(a, b, c, d, e, f, g, h, Sha256Detail::s_RoundConstants[index + 0u], words[index + 0u]);
-            ScalarRound(h, a, b, c, d, e, f, g, Sha256Detail::s_RoundConstants[index + 1u], words[index + 1u]);
-            ScalarRound(g, h, a, b, c, d, e, f, Sha256Detail::s_RoundConstants[index + 2u], words[index + 2u]);
-            ScalarRound(f, g, h, a, b, c, d, e, Sha256Detail::s_RoundConstants[index + 3u], words[index + 3u]);
-            ScalarRound(e, f, g, h, a, b, c, d, Sha256Detail::s_RoundConstants[index + 4u], words[index + 4u]);
-            ScalarRound(d, e, f, g, h, a, b, c, Sha256Detail::s_RoundConstants[index + 5u], words[index + 5u]);
-            ScalarRound(c, d, e, f, g, h, a, b, Sha256Detail::s_RoundConstants[index + 6u], words[index + 6u]);
-            ScalarRound(b, c, d, e, f, g, h, a, Sha256Detail::s_RoundConstants[index + 7u], words[index + 7u]);
+            ScalarRound(a, b, c, e, f, g, Sha256Detail::s_RoundConstants[index + 0u], words[index + 0u], d, h);
+            ScalarRound(h, a, b, d, e, f, Sha256Detail::s_RoundConstants[index + 1u], words[index + 1u], c, g);
+            ScalarRound(g, h, a, c, d, e, Sha256Detail::s_RoundConstants[index + 2u], words[index + 2u], b, f);
+            ScalarRound(f, g, h, b, c, d, Sha256Detail::s_RoundConstants[index + 3u], words[index + 3u], a, e);
+            ScalarRound(e, f, g, a, b, c, Sha256Detail::s_RoundConstants[index + 4u], words[index + 4u], h, d);
+            ScalarRound(d, e, f, h, a, b, Sha256Detail::s_RoundConstants[index + 5u], words[index + 5u], g, c);
+            ScalarRound(c, d, e, g, h, a, Sha256Detail::s_RoundConstants[index + 6u], words[index + 6u], f, b);
+            ScalarRound(b, c, d, f, g, h, Sha256Detail::s_RoundConstants[index + 7u], words[index + 7u], e, a);
         }
 
         state[0u] += a;

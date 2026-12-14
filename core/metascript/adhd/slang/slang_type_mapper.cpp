@@ -221,8 +221,8 @@ MStringView MapSlangScalarToAdhdName(const slang::TypeReflection::ScalarType sca
 }
 
 TypeRef* MapSlangTypeToAdhd(
-    slang::TypeReflection* slangType,
     const b8 preferRegisterVectorOrMatrix,
+    slang::TypeReflection* slangType,
     MetaArena& arena
 ){
     if(!slangType)
@@ -260,7 +260,7 @@ TypeRef* MapSlangTypeToAdhd(
     case slang::TypeReflection::Kind::Array:{
         slang::TypeReflection* elem = SlangApi::typeElementType(slangType);
         const usize count = SlangApi::typeElementCount(slangType);
-        TypeRef* mappedElem = MapSlangTypeToAdhd(elem, false, arena);
+        TypeRef* mappedElem = MapSlangTypeToAdhd(false, elem, arena);
         if(!mappedElem || count == 0u || count == SLANG_UNBOUNDED_SIZE || count == SLANG_UNKNOWN_SIZE)
             return nullptr;
         TypeRef* arrRef = __hidden_slang_type_mapper::MakeSimpleTypeRef(arena, "Array");
@@ -276,7 +276,7 @@ TypeRef* MapSlangTypeToAdhd(
     case slang::TypeReflection::Kind::ConstantBuffer:{
         TypeRef* cbRef = __hidden_slang_type_mapper::MakeSimpleTypeRef(arena, "ConstantBuffer");
         slang::TypeReflection* elem = SlangApi::typeElementType(slangType);
-        if(TypeRef* mappedElem = MapSlangTypeToAdhd(elem, false, arena)){
+        if(TypeRef* mappedElem = MapSlangTypeToAdhd(false, elem, arena)){
             TypeArg arg;
             arg.type = mappedElem;
             cbRef->templateArgs.push_back(arg);
@@ -297,7 +297,7 @@ TypeRef* MapSlangTypeToAdhd(
             return nullptr;
         TypeRef* resRef = __hidden_slang_type_mapper::MakeSimpleTypeRef(arena, resName);
         if(resName != "ByteAddressBuffer" && resName != "RWByteAddressBuffer" && resName != "RaytracingAccelerationStructure"){
-            if(TypeRef* elemRef = MapSlangTypeToAdhd(SlangApi::typeResourceResult(slangType), false, arena)){
+            if(TypeRef* elemRef = MapSlangTypeToAdhd(false, SlangApi::typeResourceResult(slangType), arena)){
                 TypeArg arg;
                 arg.type = elemRef;
                 resRef->templateArgs.push_back(arg);
@@ -318,7 +318,7 @@ TypeRef* MapSlangTypeToAdhd(
         TypeRef* ref = __hidden_slang_type_mapper::MakeSimpleTypeRef(arena, cleanName);
         const u32 argCount = SlangApi::typeSpecializedArgCount(slangType);
         for(u32 i = 0u; i < argCount; ++i){
-            if(TypeRef* argType = MapSlangTypeToAdhd(SlangApi::typeSpecializedArgType(slangType, i), false, arena)){
+            if(TypeRef* argType = MapSlangTypeToAdhd(false, SlangApi::typeSpecializedArgType(slangType, i), arena)){
                 TypeArg arg;
                 arg.type = argType;
                 ref->templateArgs.push_back(arg);
@@ -341,8 +341,8 @@ TypeRef* MapSlangTypeToAdhd(
 
 b8 AreAdhdAndSlangTypesCompatible(
     const TypeRef& adhdType,
-    slang::TypeReflection* slangType,
-    const SymbolTable& symbols
+    const SymbolTable& symbols,
+    slang::TypeReflection* slangType
 )noexcept{
     if(!slangType)
         return false;
@@ -378,7 +378,7 @@ b8 AreAdhdAndSlangTypesCompatible(
     if(kind == slang::TypeReflection::Kind::Array){
         if(baseName != "Array" || eff.templateArgs.size() != 2u || !eff.templateArgs[0].type)
             return false;
-        if(!AreAdhdAndSlangTypesCompatible(*eff.templateArgs[0].type, SlangApi::typeElementType(slangType), symbols))
+        if(!AreAdhdAndSlangTypesCompatible(*eff.templateArgs[0].type, symbols, SlangApi::typeElementType(slangType)))
             return false;
         const usize slangCount = SlangApi::typeElementCount(slangType);
         if(slangCount == SLANG_UNBOUNDED_SIZE || slangCount == SLANG_UNKNOWN_SIZE)
@@ -392,7 +392,7 @@ b8 AreAdhdAndSlangTypesCompatible(
     if(kind == slang::TypeReflection::Kind::ConstantBuffer){
         if(baseName != "ConstantBuffer" || eff.templateArgs.size() != 1u || !eff.templateArgs[0].type)
             return false;
-        return AreAdhdAndSlangTypesCompatible(*eff.templateArgs[0].type, SlangApi::typeElementType(slangType), symbols);
+        return AreAdhdAndSlangTypesCompatible(*eff.templateArgs[0].type, symbols, SlangApi::typeElementType(slangType));
     }
 
     if(kind == slang::TypeReflection::Kind::SamplerState){
@@ -414,7 +414,7 @@ b8 AreAdhdAndSlangTypesCompatible(
             return eff.templateArgs.empty();
         if(eff.templateArgs.size() != 1u || !eff.templateArgs[0].type)
             return false;
-        return AreAdhdAndSlangTypesCompatible(*eff.templateArgs[0].type, SlangApi::typeResourceResult(slangType), symbols);
+        return AreAdhdAndSlangTypesCompatible(*eff.templateArgs[0].type, symbols, SlangApi::typeResourceResult(slangType));
     }
 
     if(
@@ -455,7 +455,7 @@ b8 AreAdhdAndSlangTypesCompatible(
             if(eff.templateArgs.size() != argCount)
                 return false;
             for(u32 i = 0u; i < argCount; ++i){
-                if(!eff.templateArgs[i].type || !AreAdhdAndSlangTypesCompatible(*eff.templateArgs[i].type, SlangApi::typeSpecializedArgType(slangType, i), symbols))
+                if(!eff.templateArgs[i].type || !AreAdhdAndSlangTypesCompatible(*eff.templateArgs[i].type, symbols, SlangApi::typeSpecializedArgType(slangType, i)))
                     return false;
             }
         }

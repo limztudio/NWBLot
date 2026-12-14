@@ -85,7 +85,7 @@ GpuRecordedGraph::ArtifactOperation::ArtifactOperation(const GpuRecordedGraph& r
             if((operationState & GpuRecordedGraph::s_ArtifactOperationWriterBit) != 0u){
                 if(!waitRead)
                     return;
-                GpuPacketRuntimeDetail::WaitAtomicStateValue(recordedGraph.m_operationState, recordedGraph.m_operationWaiters, operationState);
+                GpuPacketRuntimeDetail::WaitAtomicStateValue(recordedGraph.m_operationState, operationState, recordedGraph.m_operationWaiters);
                 operationState = recordedGraph.m_operationState.load(MemoryOrder::acquire);
                 continue;
             }

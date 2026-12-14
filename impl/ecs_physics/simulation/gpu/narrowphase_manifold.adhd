@@ -492,14 +492,14 @@ void NwbPhysicsClipPolyAndPushPlanarManifold(
     in Array<f32x4, s_GpuMaxClipPoints> refPoly,
     in u32 refCount,
     in VectorSingle refN,
-    mut Array<f32x4, s_GpuMaxClipPoints> incPoly,
-    mut Array<u32, s_GpuMaxClipPoints> incFeats,
     in u32 incCount,
     in f32 incR,
     in f32 totalR,
     in f32 maxDist,
     in VectorSingle norm,
     in b8 refIsA,
+    mut Array<f32x4, s_GpuMaxClipPoints> incPoly,
+    mut Array<u32, s_GpuMaxClipPoints> incFeats,
     mut Array<f32x4, s_ShaderPhysicsMaxManifoldPoints> candWA,
     mut Array<f32x4, s_ShaderPhysicsMaxManifoldPoints> candWB,
     mut Array<f32x4, s_ShaderPhysicsMaxManifoldPoints> candNorm,
@@ -639,9 +639,9 @@ b8 NwbPhysicsBuildPlanarManifold(
     if(cntA >= 3u && cntB >= 3u){
         const b8 refIsA = Abs(Dot(patchNA.xyz, norm.xyz)) >= Abs(Dot(patchNB.xyz, (-norm).xyz));
         if(refIsA)
-            NwbPhysicsClipPolyAndPushPlanarManifold(polyA, cntA, patchNA, polyB, featsB, cntB, rB, totalR, maxDist, norm, true, candWA, candWB, candNorm, candSep, candFeat, candCount);
+            NwbPhysicsClipPolyAndPushPlanarManifold(polyA, cntA, patchNA, cntB, rB, totalR, maxDist, norm, true, polyB, featsB, candWA, candWB, candNorm, candSep, candFeat, candCount);
         else
-            NwbPhysicsClipPolyAndPushPlanarManifold(polyB, cntB, patchNB, polyA, featsA, cntA, rA, totalR, maxDist, norm, false, candWA, candWB, candNorm, candSep, candFeat, candCount);
+            NwbPhysicsClipPolyAndPushPlanarManifold(polyB, cntB, patchNB, cntA, rA, totalR, maxDist, norm, false, polyA, featsA, candWA, candWB, candNorm, candSep, candFeat, candCount);
     }
     else if(cntA >= 3u){
         const VectorSingle pb0 = polyB[0u];

@@ -78,8 +78,8 @@ class DepthWarpReadbackCopyTask{
 
     public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
         const u64 offset = cast<u64>(this.batchIndex) * s_AvboitDepthWarpResultWords * size_of<u32>();
-        commandList.copyBuffer(this.readback.deref(), offset, this.warp.deref(), 0u, s_AvboitDepthWarpWarpWords * size_of<u32>());
-        commandList.copyBuffer(this.readback.deref(), offset + s_AvboitDepthWarpWarpWords * size_of<u32>(), this.control.deref(), 0u, s_AvboitDepthWarpControlWords * size_of<u32>());
+        commandList.copyBuffer(this.readback.deref(), this.warp.deref(), offset, 0u, s_AvboitDepthWarpWarpWords * size_of<u32>());
+        commandList.copyBuffer(this.readback.deref(), this.control.deref(), offset + s_AvboitDepthWarpWarpWords * size_of<u32>(), 0u, s_AvboitDepthWarpControlWords * size_of<u32>());
         return !commandList.commandRecordingFailed();
     }
 }
@@ -185,7 +185,7 @@ Expected<GpuTaskId> DeclareDepthWarpBatch(mut DepthWarpProbeBatchTask payload, m
         );
         GpuTaskDesc dispatchDesc;
         dispatchDesc.setIdentity(s_SmokeNameAvboitDepthWarpProbe).setMarkerLabel("AVBOIT depth warp boundary probe").setDependency(uploadId.value());
-        GpuGraphComputePass computePass(graph, dispatchDesc, dispatchUses, payload.graphics, payload.pipelineCache);
+        GpuGraphComputePass computePass(dispatchDesc, dispatchUses, graph, payload.graphics, payload.pipelineCache);
         const auto push = BuildAvboitDepthWarpPush(payload.cases[index], payload.firstCase + index, payload.slotsConst.slot);
         const auto dispatchId = GpuGraphDispatchGroups(computePass, AvboitDepthWarpPipeline, s_AvboitDepthWarpDispatchGroupCountX, 1u, 1u, push);
         if(!dispatchId.has_value() || !dispatchId.value().valid()){
@@ -323,16 +323,16 @@ b8 CompareDepthWarpProbeBatch(mut Device device, mut GpuReadbackHandle<u32> read
 }
 
 b8 RunDepthWarpProbeProjectUpdate(
-    mut ProjectRuntimeContext context,
     in ActiveSceneSubsystems sceneSubsystems,
     in Vector<AvboitDepthWarpCase> cases,
     in BufferHandle coverage,
     in BufferHandle warp,
     in BufferHandle control,
     in BufferHandle slots,
+    in GpuConstant<DeferredBindlessResourceSlots> slotsConst,
+    mut ProjectRuntimeContext context,
     mut GpuReadbackHandle<u32> readback,
     mut GpuKernelPipelineCache pipelineCache,
-    in GpuConstant<DeferredBindlessResourceSlots> slotsConst,
     mut b8 outCompleted
 ){
     mut GraphicsRuntime graphics = context.graphics;

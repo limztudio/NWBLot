@@ -55,16 +55,16 @@ class OpaqueCsgIntervalStage : NoCopy{
     private OpaqueCsgIntervalSampleComputeEmulationGraphTask m_intervalSampleComputeEmulationPayload;
 
     public OpaqueCsgIntervalStage(
-        mut GpuTaskGraph graph,
-        mut GraphicsRuntime graphics,
-        mut RendererMaterialSystem materials,
-        mut RendererCsgSystem csg,
-        mut DeferredFrameTargets targets,
         in borrow GraphicsPrefixTimingTicket receiverSpanTicket,
         in borrow GraphicsPrefixTimingTicket intervalCombineTicket,
         in borrow GraphicsPrefixTimingTicket intervalSampleTicket,
         in borrow b8 meshReady,
         in borrow b8 shadingReady,
+        mut GpuTaskGraph graph,
+        mut GraphicsRuntime graphics,
+        mut RendererMaterialSystem materials,
+        mut RendererCsgSystem csg,
+        mut DeferredFrameTargets targets,
         mut Optional<GpuTimingMeasure> computeTiming
     ){
         this.m_graph = graph;
@@ -74,7 +74,7 @@ class OpaqueCsgIntervalStage : NoCopy{
         this.m_receiverSpanTimingTicket = receiverSpanTicket;
         this.m_intervalCombineTimingTicket = intervalCombineTicket;
         this.m_intervalSamplePayload = OpaqueCsgIntervalSampleGraphTask(graphics, materials, csg, targets, intervalSampleTicket, meshReady, shadingReady);
-        this.m_intervalSampleComputeEmulationPayload = OpaqueCsgIntervalSampleComputeEmulationGraphTask(graphics, materials, targets, intervalSampleTicket, meshReady, shadingReady, computeTiming);
+        this.m_intervalSampleComputeEmulationPayload = OpaqueCsgIntervalSampleComputeEmulationGraphTask(targets, intervalSampleTicket, meshReady, shadingReady, graphics, materials, computeTiming);
     }
 
     public void capturePayloads(

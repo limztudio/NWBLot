@@ -108,7 +108,7 @@ Expected<GpuTaskId> DeclareReflectionDepthPyramidTasks(
         const u32 destinationHeight = destination.height;
         GpuTaskDesc depthDesc = TaskDesc(destination.taskIdentity, s_ReflectionDepthReduceTaskLabel, dependency);
         depthDesc.setTiming(ReflectionPacketTiming());
-        GpuGraphComputePass depthPass(graph, depthDesc, graphics, pipelineCache);
+        GpuGraphComputePass depthPass(depthDesc, graph, graphics, pipelineCache);
         depthPass.endRenderPassBeforeLaunch();
         depthPass.setTimingScope(s_TimingScopeReflectionDepthPyramid);
         const auto depthTask = GpuGraphDispatchGroups(
@@ -118,11 +118,11 @@ Expected<GpuTaskId> DeclareReflectionDepthPyramidTasks(
             DivideUpWrapping(destinationHeight, s_ShaderReflectionDepthGroupSize),
             1u,
             srcTex,
-            destination.storage,
             sourceWidth,
             sourceHeight,
             destinationWidth,
-            destinationHeight
+            destinationHeight,
+            destination.storage
         );
         if(!depthTask.has_value())
             return MakeUnexpected(Failure());
@@ -162,7 +162,7 @@ Expected<GpuTaskId> DeclareReflectionPostprocessTasks(
             const GpuRWTexture2D<f32x4> currentHandle = snapshot.current.storage;
             const GpuTexture2D<f32x4> specularHandle = snapshot.opaqueSpecular;
             const GpuTexture2D<f32x4> previousHandle = snapshot.previous.sampled;
-            if(!graph.collectBindlessResourceUses(graphics.getDevice().getDescriptorHeap(), GpuCollectResources(ReflectionTemporalPipeline, currentHandle, previousHandle, specularHandle), uses))
+            if(!graph.collectBindlessResourceUses(uses, graphics.getDevice().getDescriptorHeap(), GpuCollectResources(ReflectionTemporalPipeline, currentHandle, previousHandle, specularHandle)))
                 return MakeUnexpected(Failure());
         }
     }
@@ -170,7 +170,7 @@ Expected<GpuTaskId> DeclareReflectionPostprocessTasks(
     desc.setResourceUses(uses);
     if(snapshot.history.eligible)
         desc.setTiming(ReflectionPacketTiming());
-    GpuGraphComputePass temporalPass(graph, desc, graphics, pipelineCache);
+    GpuGraphComputePass temporalPass(desc, graph, graphics, pipelineCache);
     temporalPass.endRenderPassBeforeLaunch();
     temporalPass.setTimingScope(s_TimingScopeReflectionTemporal);
     in b8 hardwarePrepReady = inputs.hardwarePreparationReady;
@@ -249,7 +249,7 @@ Expected<GpuTaskId> DeclareReflectionPostprocessTasks(
     const u32 height = resources.parameters.height;
     desc = TaskDesc(s_ReflectionSpatialTaskName, s_ReflectionSpatialTaskLabel, dependency);
     desc.setTiming(ReflectionPacketTiming());
-    GpuGraphComputePass spatialPass(graph, desc, inputs.surfaceReads, graphics, pipelineCache);
+    GpuGraphComputePass spatialPass(desc, inputs.surfaceReads, graph, graphics, pipelineCache);
     spatialPass.endRenderPassBeforeLaunch();
     spatialPass.setTimingScope(s_TimingScopeReflectionSpatial);
     const auto spatialTask = GpuGraphDispatchGroupsVariant(
@@ -260,12 +260,12 @@ Expected<GpuTaskId> DeclareReflectionPostprocessTasks(
         DivideUpWrapping(height, s_ShaderReflectionSpatialGroupSize),
         1u,
         srcRadiance,
-        snapshot.spatial.storage,
         deferredResources,
         opaqueSpecular,
         viewConst,
         width,
-        height
+        height,
+        snapshot.spatial.storage
     );
     if(!spatialTask.has_value())
         return MakeUnexpected(spatialTask.error());

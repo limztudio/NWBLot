@@ -560,8 +560,8 @@ void SolveSoftBodyVolumeConstraint(
 }
 
 void SolveSoftBodyAnisotropicClothConstraint(
-    mut SoftBodyAnisotropicClothConstraint ac,
     in f32 invDt2,
+    mut SoftBodyAnisotropicClothConstraint ac,
     mut Span<SoftBodyParticle> particles
 ){
     const usize pCount = particles.size();

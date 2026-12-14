@@ -88,7 +88,7 @@ inline void AddExistingUnique(MVector<MString>& list, MStringMap<u8>& seen, cons
 #endif
 }
 
-[[nodiscard]] inline b8 QueryFileStamp(MetaArena& scratchArena, const MStringView utf8Path, CachedFileStamp& outStamp){
+[[nodiscard]] inline b8 QueryFileStamp(const MStringView utf8Path, MetaArena& scratchArena, CachedFileStamp& outStamp){
     if(utf8Path.empty())
         return false;
     const TString<MetaArena> nativePath = ConvertString(scratchArena, utf8Path);
@@ -102,7 +102,7 @@ inline void AddExistingUnique(MVector<MString>& list, MStringMap<u8>& seen, cons
 [[nodiscard]] inline b8 VerifyCachedFileStamps(MetaArena& scratchArena, const Span<const CachedFileStamp> stamps){
     CachedFileStamp current(scratchArena);
     for(const CachedFileStamp& expected : stamps){
-        if(!QueryFileStamp(scratchArena, MStringView(expected.path.data(), expected.path.size()), current))
+        if(!QueryFileStamp(MStringView(expected.path.data(), expected.path.size()), scratchArena, current))
             return false;
         if(current.fileSize != expected.fileSize || current.mtimeLow != expected.mtimeLow || current.mtimeHigh != expected.mtimeHigh)
             return false;

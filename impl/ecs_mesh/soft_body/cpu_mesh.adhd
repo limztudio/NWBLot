@@ -1162,9 +1162,9 @@ class SoftBodyRuntimeMeshCpuState{
                 this.m_packedParticlesScratch,
                 this.gpuCageParticleIndices,
                 this.gpuCageBaryWeights,
-                this.buffers.positions,
                 0u,
-                xfParams
+                xfParams,
+                this.buffers.positions
             );
         }
         else{
@@ -1173,9 +1173,9 @@ class SoftBodyRuntimeMeshCpuState{
                 vCountU32,
                 this.m_packedParticlesScratch,
                 this.gpuVertToParticle,
-                this.buffers.positions,
                 0u,
-                xfParams
+                xfParams,
+                this.buffers.positions
             );
         }
 
@@ -1212,9 +1212,9 @@ class SoftBodyRuntimeMeshCpuState{
             triListSpan,
             this.buffers.triangleIndices,
             this.gpuUv0Padded,
+            hasUv0Flag,
             this.m_packedNormalsScratch,
-            this.m_packedTangentsScratch,
-            hasUv0Flag
+            this.m_packedTangentsScratch
         );
         this.buffers.normals.resize(renderVertCount);
         this.buffers.tangents.resize(renderVertCount);
@@ -1237,9 +1237,9 @@ class SoftBodyRuntimeMeshCpuState{
             this.m_paddedPosDeltasScratch,
             this.m_packedLocalVertRefsScratch,
             this.m_paddedPrimIndicesScratch,
+            meshletCountU32,
             this.buffers.meshletBounds,
-            this.buffers.meshletLocalBounds,
-            meshletCountU32
+            this.buffers.meshletLocalBounds
         );
 
         Array<NwbRuntimeMeshBounds, 1u> localBoundsGpu;
@@ -1249,9 +1249,9 @@ class SoftBodyRuntimeMeshCpuState{
             1u,
             1u,
             this.buffers.meshletLocalBounds,
-            localBoundsGpu,
             meshletCountU32,
-            s_RuntimeMeshLocalBoundsModeNone
+            s_RuntimeMeshLocalBoundsModeNone,
+            localBoundsGpu
         );
         this.buffers.localBounds = localBoundsGpu[0u];
 
@@ -1267,8 +1267,8 @@ class SoftBodyRuntimeMeshCpuState{
                 this.m_packedLocalVertRefsScratch,
                 this.m_paddedPrimIndicesScratch,
                 this.m_packedNormalsScratch,
-                this.m_packedTriAttribsScratch,
-                meshletCountU32
+                meshletCountU32,
+                this.m_packedTriAttribsScratch
             );
             for(usize ci = 0u; ci < cornerCount; ++ci)
                 this.buffers.triangleAttributes[ci].normal = UnpackSoftBodyHalf4U(this.m_packedTriAttribsScratch[ci].packedNormal);

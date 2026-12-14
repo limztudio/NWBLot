@@ -14,7 +14,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyComponentPaddingRejection(in IComponent asset, mut IComponent badAsset, in usize expectedSize, in usize padOffset){
+void VerifyComponentPaddingRejection(in IComponent asset, in usize expectedSize, in usize padOffset, mut IComponent badAsset){
     Vector<u8> bytes0;
     Vector<u8> bytes1;
     ASSERT_TRUE(asset.serializeComponentPayload(bytes0));
@@ -189,19 +189,19 @@ void VerifyPhysicsEdgeCases_BinaryPaddingMotorScaleAndFilterNoOp(){
 
         RigidBodyComponentAsset rbAsset(Name("physics/pad_rb"));
         RigidBodyComponentAsset rbBad(Name("physics/pad_rb"));
-        VerifyComponentPaddingRejection(rbAsset, rbBad, size_of<RigidBodyComponentPayloadBinary>(), offset_of<RigidBodyComponentPayloadBinary>(reserved2));
+        VerifyComponentPaddingRejection(rbAsset, size_of<RigidBodyComponentPayloadBinary>(), offset_of<RigidBodyComponentPayloadBinary>(reserved2), rbBad);
 
         ColliderComponentAsset colAsset(Name("physics/pad_col"));
         ColliderComponentAsset colBad(Name("physics/pad_col"));
-        VerifyComponentPaddingRejection(colAsset, colBad, size_of<ColliderComponentPayloadHeaderBinary>() + size_of<ColliderShapeEntryHeaderBinary>(), size_of<ColliderComponentPayloadHeaderBinary>() + offset_of<ColliderShapeEntryHeaderBinary>(reserved5));
+        VerifyComponentPaddingRejection(colAsset, size_of<ColliderComponentPayloadHeaderBinary>() + size_of<ColliderShapeEntryHeaderBinary>(), size_of<ColliderComponentPayloadHeaderBinary>() + offset_of<ColliderShapeEntryHeaderBinary>(reserved5), colBad);
 
         JointComponentAsset jAsset(Name("physics/pad_joint"));
         JointComponentAsset jBad(Name("physics/pad_joint"));
-        VerifyComponentPaddingRejection(jAsset, jBad, size_of<JointComponentPayloadBinary>(), offset_of<JointComponentPayloadBinary>(reserved1));
+        VerifyComponentPaddingRejection(jAsset, size_of<JointComponentPayloadBinary>(), offset_of<JointComponentPayloadBinary>(reserved1), jBad);
 
         PhysicsWorldConfigComponentAsset cfgAsset(Name("physics/pad_cfg"));
         PhysicsWorldConfigComponentAsset cfgBad(Name("physics/pad_cfg"));
-        VerifyComponentPaddingRejection(cfgAsset, cfgBad, size_of<PhysicsWorldConfigComponentPayloadBinary>(), offset_of<PhysicsWorldConfigComponentPayloadBinary>(reserved2));
+        VerifyComponentPaddingRejection(cfgAsset, size_of<PhysicsWorldConfigComponentPayloadBinary>(), offset_of<PhysicsWorldConfigComponentPayloadBinary>(reserved2), cfgBad);
     }
 
     {

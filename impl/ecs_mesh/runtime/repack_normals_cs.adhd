@@ -20,8 +20,8 @@ class RuntimeMeshRepackNormalsPipeline{
         in GpuBuffer<u32> localVertexRefs,
         in GpuRawBuffer primitiveIndices,
         in GpuBuffer<u32x2u> normals,
-        mut GpuBuffer<NwbRayTracePackedVertexAttrib> outAttributes,
-        in u32 meshletCount
+        in u32 meshletCount,
+        mut GpuBuffer<NwbRayTracePackedVertexAttrib> outAttributes
     ){
         const u32x3u groupThreadID = GpuLocalIndex3();
         const u32x3u groupID = GpuGroupId3();

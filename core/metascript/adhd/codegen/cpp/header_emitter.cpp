@@ -180,7 +180,7 @@ void EmitGpuPushConstantFieldCpp(
     usize cppSize = 0u;
     usize cppAlign = 1u;
     out.append("        ");
-    if(GpuPartitionAnalyzer::ComputeGpuTypeLayout(*type, symbols, GpuDataLayoutKind::Scalar, gpuSize, gpuAlign)
+    if(GpuPartitionAnalyzer::ComputeGpuTypeLayout(gpuSize, gpuAlign, *type, symbols, GpuDataLayoutKind::Scalar)
         && gpuSize > 0u)
     {
         LayoutOptimizer(symbols.arena(), symbols).resolveTypeSizeAndAlign(*type, cppSize, cppAlign);
@@ -245,14 +245,13 @@ void EmitGpuPushConstantPackStmtCpp(
     usize gpuAlign = 1u;
     usize cppSize = 0u;
     usize cppAlign = 1u;
-    if(GpuPartitionAnalyzer::ComputeGpuTypeLayout(*type, symbols, GpuDataLayoutKind::Scalar, gpuSize, gpuAlign)
+    if(GpuPartitionAnalyzer::ComputeGpuTypeLayout(gpuSize, gpuAlign, *type, symbols, GpuDataLayoutKind::Scalar)
         && gpuSize > 0u)
     {
         LayoutOptimizer(symbols.arena(), symbols).resolveTypeSizeAndAlign(*type, cppSize, cppAlign);
         if(cppSize != gpuSize){
             MString packBody(symbols.arena());
             if(HeaderEmitter::EmitGpuScalarFieldTransferCpp(
-                packBody,
                 symbols,
                 *type,
                 0u,
@@ -261,6 +260,7 @@ void EmitGpuPushConstantPackStmtCpp(
                 "            ",
                 true,
                 0u,
+                packBody,
                 symbols.arena()
             )){
                 out.append("        {\r\n            ::u8* const __adhd_base = __adhd_params.").append(name.data(), name.size()).append(";\r\n");
@@ -324,9 +324,9 @@ void WalkGpuParamHandleLeaves(
     const TypeRef* type,
     const MStringView exprPath,
     const ParamPassingMode::Enum topParamMode,
+    const u32 depth,
     Fn&& onLeaf,
-    MetaArena& arena,
-    const u32 depth = 0u
+    MetaArena& arena
 ){
     if(!type || exprPath.empty() || depth > 16u || type->isFuncType)
         return;
@@ -351,9 +351,9 @@ void WalkGpuParamHandleLeaves(
                     effective.templateArgs[0].type,
                     MStringView(elemPath.data(), elemPath.size()),
                     topParamMode,
+                    depth + 1u,
                     onLeaf,
-                    arena,
-                    depth + 1u
+                    arena
                 );
             }
         }
@@ -377,9 +377,9 @@ void WalkGpuParamHandleLeaves(
                 fieldType,
                 MStringView(fieldPath.data(), fieldPath.size()),
                 f->isConst ? ParamPassingMode::In : topParamMode,
+                depth + 1u,
                 onLeaf,
-                arena,
-                depth + 1u
+                arena
             );
         }
     }
@@ -387,11 +387,11 @@ void WalkGpuParamHandleLeaves(
 
 template<typename Params>
 void EmitGpuLaunchParameters(
-    MString& out,
-    GpuLaunchEmitter& launch,
     const CppTypeEmitter& typeEmitter,
     const SymbolTable& symbols,
     const Params& params,
+    MString& out,
+    GpuLaunchEmitter& launch,
     MetaArena& arena
 ){
     MString bindings(arena);
@@ -410,7 +410,7 @@ void EmitGpuLaunchParameters(
         launch.typedParams.append(p.name);
         launch.params.append(p.name);
         const u32 firstBinding = bindIdx;
-        WalkGpuParamHandleLeaves(symbols, p.type, p.name, p.mode, [&](const MStringView leafPath, const GpuHandleKind::Enum hk, const ParamPassingMode::Enum mode){
+        WalkGpuParamHandleLeaves(symbols, p.type, p.name, p.mode, 0u, [&](const MStringView leafPath, const GpuHandleKind::Enum hk, const ParamPassingMode::Enum mode){
             const MStringView kindName = MapGpuHandleResourceKindCpp(hk);
             const b8 isInherentlyWritable = BuiltinTypeSemantics::IsGpuInherentWritableHandleKind(hk);
             const b8 isWritableBufOrSpan = BuiltinTypeSemantics::IsGpuBufferSpanOrPtr(hk);
@@ -472,11 +472,11 @@ void EmitCpuThreshold(MString& out, const CppTypeEmitter& typeEmitter, const Dec
 }
 
 [[nodiscard]] b8 EmitGpuSpecConstantsBlockCpp(
-    MString& out,
     const CppTypeEmitter& typeEmitter,
     const SymbolTable& symbols,
     const MethodDecl* const kernel,
     const ClassDecl* const pipeline,
+    MString& out,
     MetaArena& arena
 ){
     MVector<const Stmt*> specConsts(arena);
@@ -564,9 +564,9 @@ void CollectCpuMaterialLoadRequests(
             !hasTwoArgs,
             true,
             symbols,
-            arena,
             [](const ClassDecl* const c)noexcept -> b8{ return c != nullptr; },
             [&](const MethodDecl* const fn) -> b8{ return isDirectCppLoader(fn); },
+            arena,
             &extracted,
             &bindings
         ))
@@ -670,10 +670,10 @@ void CollectCpuMaterialLoadRequests(
         if(!inst || inst->isImported)
             continue;
         if(inst->concreteKernel && inst->templateKernel
-            && GpuPartitionAnalyzer::SupportsCpuKernelRun(*inst->concreteKernel, symbols, nullptr, inst->templateKernel->templateParams, inst->templateArgs))
+            && GpuPartitionAnalyzer::SupportsCpuKernelRun(*inst->concreteKernel, symbols, inst->templateKernel->templateParams, inst->templateArgs))
             walkCallable(*inst->concreteKernel);
         if(inst->concretePipeline && inst->templatePipeline
-            && GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(*inst->concretePipeline, symbols, nullptr, inst->templatePipeline->templateParams, inst->templateArgs)){
+            && GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(*inst->concretePipeline, symbols, inst->templatePipeline->templateParams, inst->templateArgs)){
             if(const MethodDecl* cm = GpuPartitionAnalyzer::FindGpuPipelineStageMethod(*inst->concretePipeline, "compute"))
                 walkCallable(*cm);
         }
@@ -681,11 +681,11 @@ void CollectCpuMaterialLoadRequests(
 }
 
 void EmitCpuMaterialInterfaceLoadHelperCpp(
-    MString& out,
     const CppTypeEmitter& typeEmitter,
     const SymbolTable& symbols,
-    MetaArena& arena,
-    const CpuMaterialLoadRequest& req
+    const CpuMaterialLoadRequest& req,
+    MString& out,
+    MetaArena& arena
 ){
     if(!req.ifaceClass || (!req.need1Arg && !req.need2Arg))
         return;
@@ -924,7 +924,7 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
         b8 any = false;
         for(const Stmt* c : bucket){
             if(c && !c->isGpuOnly){
-                emitGlobalConstDecl(out, *c, initializers);
+                emitGlobalConstDecl(out, initializers, *c);
                 any = true;
             }
         }
@@ -1179,7 +1179,7 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
                     declarationDependencies.collectInitializerDependencies(*classDecl, constants);
                     for(const Stmt* c : constants){
                         if(!c->isGpuOnly && pendingClassConstants.erase(c))
-                            emitGlobalConstDecl(out, *c, initializers);
+                            emitGlobalConstDecl(out, initializers, *c);
                     }
                 }
                 emitClassDecl(out, *classDecl);
@@ -1200,7 +1200,7 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
 
     for(const Stmt* c : decls.postClassConsts){
         if(c && !c->isGpuOnly && pendingClassConstants.find(c) != pendingClassConstants.end())
-            emitGlobalConstDecl(out, *c, initializers);
+            emitGlobalConstDecl(out, initializers, *c);
     }
     if(!pendingClassConstants.empty())
         out.append("\r\n\r\n");
@@ -1218,7 +1218,7 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
             ShaderMetadataExtractor::CollectPipelineUnionDefines(*classDecl, unionDefines);
             if(!unionDefines.empty()){
                 out.append("struct ").append(classDecl->name).append("Variants{\r\n");
-                ShaderMetadataExtractor::EmitPipelineVariantEnumsAndSelectorsCpp(out, *classDecl, m_arena);
+                ShaderMetadataExtractor::EmitPipelineVariantEnumsAndSelectorsCpp(*classDecl, m_arena, out);
                 out.append("};\r\n\r\n");
             }
             m_typeEmitter.emitTemplateHeaderCpp(out, classDecl->templateParams);
@@ -1252,9 +1252,11 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
             if(!fn->shaderDefines.empty()){
                 out.append("struct ").append(fn->name).append("GpuKernelVariants{\r\n");
                 ShaderMetadataExtractor::EmitVariantEnumsAndSelectorCpp(
+                    m_arena,
                     out,
-                    Span<const ShaderDefineAxis>(fn->shaderDefines.data(), fn->shaderDefines.size()),
-                    m_arena
+                    nullptr,
+                    nullptr,
+                    Span<const ShaderDefineAxis>(fn->shaderDefines.data(), fn->shaderDefines.size())
                 );
                 out.append("};\r\n\r\n");
             }
@@ -1300,7 +1302,7 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
             }
             for(const Stmt* gc : unit.globalConstants){
                 if(gc && gc->isImported && !gc->isExtern && !gc->isGpuOnly && gc->cppNamespace == injNs)
-                    emitGlobalConstDecl(out, *gc, initializers);
+                    emitGlobalConstDecl(out, initializers, *gc);
             }
             for(const TypeAliasDecl* ta : unit.typeAliases){
                 if(ta && ta->isImported && !ta->isExtern && !ta->isGpuOnly && ta->cppNamespace == injNs)
@@ -1505,7 +1507,7 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
     MVector<__hidden_adhd_header_emitter::CpuMaterialLoadRequest> cpuMaterialLoads(m_arena);
     __hidden_adhd_header_emitter::CollectCpuMaterialLoadRequests(unit, m_symbols, m_arena, cpuMaterialLoads);
     for(const __hidden_adhd_header_emitter::CpuMaterialLoadRequest& req : cpuMaterialLoads)
-        __hidden_adhd_header_emitter::EmitCpuMaterialInterfaceLoadHelperCpp(out, m_typeEmitter, m_symbols, m_arena, req);
+        __hidden_adhd_header_emitter::EmitCpuMaterialInterfaceLoadHelperCpp(m_typeEmitter, m_symbols, req, out, m_arena);
 
     for(const ClassDecl* classDecl : decls.sortedClasses){
         if(!classDecl || !classDecl->templateParams.empty() || classDecl->isGpuOnly)
@@ -1556,7 +1558,7 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
         if(!inst || inst->isImported)
             continue;
         if(inst->concreteKernel && inst->templateKernel
-            && GpuPartitionAnalyzer::SupportsCpuKernelRun(*inst->concreteKernel, m_symbols, nullptr, inst->templateKernel->templateParams, inst->templateArgs)){
+            && GpuPartitionAnalyzer::SupportsCpuKernelRun(*inst->concreteKernel, m_symbols, inst->templateKernel->templateParams, inst->templateArgs)){
             emitGpuTemplateInOwnerNs(
                 inst->templateKernel->cppNamespace,
                 "NWB_ADHD_GPU_CPURUN_SPECIALIZATION_",
@@ -1572,7 +1574,7 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
                 });
         }
         else if(inst->concretePipeline && inst->templatePipeline
-            && GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(*inst->concretePipeline, m_symbols, nullptr, inst->templatePipeline->templateParams, inst->templateArgs)){
+            && GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(*inst->concretePipeline, m_symbols, inst->templatePipeline->templateParams, inst->templateArgs)){
             if(const MethodDecl* computeMethod = GpuPartitionAnalyzer::FindGpuPipelineStageMethod(*inst->concretePipeline, "compute")){
                 emitGpuTemplateInOwnerNs(
                     inst->templatePipeline->cppNamespace,
@@ -1623,7 +1625,7 @@ void HeaderEmitter::emitGpuKernelStruct(MString& out, const MethodDecl& kernel, 
     const Span<const TypeArg> tmplArgs = gpuTemplateInst
         ? Span<const TypeArg>(gpuTemplateInst->templateArgs.data(), gpuTemplateInst->templateArgs.size())
         : Span<const TypeArg>{};
-    const b8 supportsCpuRun = GpuPartitionAnalyzer::SupportsCpuKernelRun(kernel, m_symbols, nullptr, tmplParams, tmplArgs);
+    const b8 supportsCpuRun = GpuPartitionAnalyzer::SupportsCpuKernelRun(kernel, m_symbols, tmplParams, tmplArgs);
 
     const Span<const ShaderDefineAxis> kernelDefines(kernel.shaderDefines.data(), kernel.shaderDefines.size());
     if(gpuTemplateInst && gpuTemplateInst->templateKernel){
@@ -1658,8 +1660,8 @@ void HeaderEmitter::emitGpuKernelStruct(MString& out, const MethodDecl& kernel, 
     GpuLaunchEmitter launch(m_arena);
     launch.kernelDim = dim;
     launch.synthetic = kernel.isGpuForKernel;
-    launch.hasSpecConsts = __hidden_adhd_header_emitter::EmitGpuSpecConstantsBlockCpp(out, m_typeEmitter, m_symbols, &kernel, nullptr, m_arena);
-    __hidden_adhd_header_emitter::EmitGpuLaunchParameters(out, launch, m_typeEmitter, m_symbols, kernel.params, m_arena);
+    launch.hasSpecConsts = __hidden_adhd_header_emitter::EmitGpuSpecConstantsBlockCpp(m_typeEmitter, m_symbols, &kernel, nullptr, out, m_arena);
+    __hidden_adhd_header_emitter::EmitGpuLaunchParameters(m_typeEmitter, m_symbols, kernel.params, out, launch, m_arena);
 
     if(gpuTemplateInst){
         MVector<PreparedVariantAxisInfo> preparedAxes(m_arena);
@@ -1669,7 +1671,7 @@ void HeaderEmitter::emitGpuKernelStruct(MString& out, const MethodDecl& kernel, 
             launch.variants.push_back(Move(axis.enumName));
     }
     else{
-        ShaderMetadataExtractor::EmitVariantEnumsAndSelectorCpp(out, kernelDefines, m_arena, &launch.variants);
+        ShaderMetadataExtractor::EmitVariantEnumsAndSelectorCpp(m_arena, out, &launch.variants, nullptr, kernelDefines);
     }
 
     const MStringView packedType = __hidden_adhd_header_emitter::GpuPackedTypeName(tmplParams);
@@ -1911,7 +1913,7 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
     emitRtCanonicalFallback(hasAnyHitStage, "anyhit", "Anyhit");
     emitRtCanonicalFallback(hasIntersectionStage, "intersection", "Intersection");
     emitRtCanonicalFallback(hasCallableStage, "callable", "Callable");
-    const b8 supportsComputeCpuRun = hasComputeStage && computeStageMethod && GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(pipeline, m_symbols, nullptr, pipeTmplParams, pipeTmplArgs);
+    const b8 supportsComputeCpuRun = hasComputeStage && computeStageMethod && GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(pipeline, m_symbols, pipeTmplParams, pipeTmplArgs);
     if(hasComputeStage)
         out.append("    static constexpr ::b8 s_SupportsCpuRun = ").append(supportsComputeCpuRun ? "true" : "false").append(";\r\n");
     __hidden_adhd_header_emitter::EmitCpuThreshold(out, m_typeEmitter, pipeline);
@@ -1934,8 +1936,8 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
     out.append("u;\r\n");
     out.append("    static constexpr ::b8 s_UsesParamSpill = ").append(useSpill ? "true" : "false").append(";\r\n");
     GpuLaunchEmitter launch(m_arena);
-    launch.hasSpecConsts = __hidden_adhd_header_emitter::EmitGpuSpecConstantsBlockCpp(out, m_typeEmitter, m_symbols, nullptr, &pipeline, m_arena);
-    __hidden_adhd_header_emitter::EmitGpuLaunchParameters(out, launch, m_typeEmitter, m_symbols, mergedParams, m_arena);
+    launch.hasSpecConsts = __hidden_adhd_header_emitter::EmitGpuSpecConstantsBlockCpp(m_typeEmitter, m_symbols, nullptr, &pipeline, out, m_arena);
+    __hidden_adhd_header_emitter::EmitGpuLaunchParameters(m_typeEmitter, m_symbols, mergedParams, out, launch, m_arena);
 
     if(gpuTemplateInst){
         MVector<PreparedVariantAxisInfo> preparedAxes(m_arena);
@@ -1945,7 +1947,7 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
             launch.variants.push_back(Move(axis.enumName));
     }
     else{
-        ShaderMetadataExtractor::EmitPipelineVariantEnumsAndSelectorsCpp(out, pipeline, m_arena, &launch.variants);
+        ShaderMetadataExtractor::EmitPipelineVariantEnumsAndSelectorsCpp(pipeline, m_arena, out, &launch.variants);
     }
 
     struct VertAttrEntry final{

@@ -161,8 +161,8 @@ public:
 
     void unwindWithoutCallbacks(
         const Span<const u8> results,
-        GpuRecordedGraph& recordedGraph,
-        const GpuRecordedGraph::ArtifactOperation& artifactOperation
+        const GpuRecordedGraph::ArtifactOperation& artifactOperation,
+        GpuRecordedGraph& recordedGraph
     )noexcept{
         if(!m_claimed)
             return;
@@ -269,7 +269,7 @@ public:
             FOUNDATION_FATAL_ASSERT_MSG(abortAbandoned, "joined packet unwind must consume every deferred recording abort");
         }
         if(m_preclaimedBatch)
-            m_preclaimedBatch->unwindWithoutCallbacks(m_results, m_recordedGraph, m_artifactOperation);
+            m_preclaimedBatch->unwindWithoutCallbacks(m_results, m_artifactOperation, m_recordedGraph);
         const b8 recordingAttemptResolved = m_graph.resolveRecordingAttemptIfTerminal(m_compiledGraph, m_recordingAttemptGeneration);
         FOUNDATION_FATAL_ASSERT_MSG(recordingAttemptResolved, "joined packet unwind must preserve or resolve its exact recording-plan lease");
     }
@@ -339,8 +339,8 @@ GpuRecordedGraph::PacketRecordingScratch* GpuNativePacketRecorder::prepareOrVali
     const GpuTaskGraph::DeclarationReadView& declarationAccess,
     const GpuCompiledGraph::ReadView& planAccess,
     const GpuRecordedGraph::ArtifactOperation& artifactAccess,
-    Alloc::ScratchArena& scratchArena,
     const b8 alreadyPrepared,
+    Alloc::ScratchArena& scratchArena,
     GpuRecordedGraph& outRecordedGraph
 )const{
     if(alreadyPrepared){
@@ -367,11 +367,11 @@ b8 GpuNativePacketRecorder::recordPacketRangeInCompileOrderWithAccess(
     const GpuCompiledGraph::ReadView& planAccess,
     const GpuRecordedGraph::ArtifactOperation& artifactOperation,
     const GpuSubmissionPacketRange& range,
+    const b8 alreadyPrepared,
     Alloc::ScratchArena& scratchArena,
     GpuRecordedGraph& outRecordedGraph,
     GpuSubmissionPacketId* const outFailedPacket,
-    GpuCommandIrCapture* const outCommandIrCapture,
-    const b8 alreadyPrepared
+    GpuCommandIrCapture* const outCommandIrCapture
 )const{
     if(outFailedPacket)
         *outFailedPacket = {};
@@ -385,7 +385,7 @@ b8 GpuNativePacketRecorder::recordPacketRangeInCompileOrderWithAccess(
         return false;
 
     const Timer recordingOperationBegin = TimerNow();
-    GpuRecordedGraph::PacketRecordingScratch* const serialScratch = prepareOrValidateRecordingAttempt(graph, compiledGraph, range, declarationAccess, planAccess, artifactOperation, scratchArena, alreadyPrepared, outRecordedGraph);
+    GpuRecordedGraph::PacketRecordingScratch* const serialScratch = prepareOrValidateRecordingAttempt(graph, compiledGraph, range, declarationAccess, planAccess, artifactOperation, alreadyPrepared, scratchArena, outRecordedGraph);
     if(!serialScratch)
         return false;
     Alloc::ScratchArena& stateFanInScratchArena = *serialScratch->stateFanInScratchArena;
@@ -402,12 +402,12 @@ b8 GpuNativePacketRecorder::recordPacketRangeInReadyFrontiersWithAccess(
     const GpuCompiledGraph::ReadView& planAccess,
     const GpuRecordedGraph::ArtifactOperation& artifactOperation,
     const GpuSubmissionPacketRange& range,
+    const b8 alreadyPrepared,
     CpuTaskScheduler& cpuScheduler,
     Alloc::ScratchArena& scratchArena,
     GpuRecordedGraph& outRecordedGraph,
     GpuSubmissionPacketId* const outFailedPacket,
-    GpuCommandIrCapture* const outCommandIrCapture,
-    const b8 alreadyPrepared
+    GpuCommandIrCapture* const outCommandIrCapture
 )const{
     using RecordingEntry = __hidden_gpu_packet_runtime_recording_frontier::PacketRecordingFrontierEntry;
 
@@ -469,7 +469,7 @@ b8 GpuNativePacketRecorder::recordPacketRangeInReadyFrontiersWithAccess(
         frontierResults.reserve(range.packetCount);
         parallelAborts.reserve(parallelPacketCount);
     }
-    GpuRecordedGraph::PacketRecordingScratch* const serialScratch = prepareOrValidateRecordingAttempt(graph, compiledGraph, range, declarationAccess, planAccess, artifactOperation, scratchArena, alreadyPrepared, outRecordedGraph);
+    GpuRecordedGraph::PacketRecordingScratch* const serialScratch = prepareOrValidateRecordingAttempt(graph, compiledGraph, range, declarationAccess, planAccess, artifactOperation, alreadyPrepared, scratchArena, outRecordedGraph);
     if(!serialScratch)
         return false;
     Alloc::ScratchArena& serialStateFanInScratchArena = *serialScratch->stateFanInScratchArena;
@@ -551,7 +551,7 @@ b8 GpuNativePacketRecorder::recordPacketRangeInReadyFrontiersWithAccess(
         if(parallelPacketIndices.empty()){
             for(const u32 packetIndex : serialPacketIndices){
                 const GpuSubmissionPacketId packet = planAccess.packetIdAt(packetIndex);
-                if(!recordPacket(graph, declarationAccess, compiledGraph, planAccess, artifactOperation, packet, 0u, 0u, serialStateFanInScratchArena, *serialScratch, outRecordedGraph, nullptr, nullptr, nullptr)){
+                if(!recordPacket(graph, declarationAccess, compiledGraph, planAccess, artifactOperation, packet, 0u, 0u, nullptr, serialStateFanInScratchArena, *serialScratch, outRecordedGraph, nullptr, nullptr)){
                     if(outFailedPacket)
                         *outFailedPacket = packet;
                     return false;
@@ -575,10 +575,10 @@ b8 GpuNativePacketRecorder::recordPacketRangeInReadyFrontiersWithAccess(
                         packet,
                         cpuScheduler.domainIdentity(),
                         static_cast<u32>(workerSlot + 1u),
+                        nullptr,
                         *scratch->stateFanInScratchArena,
                         *scratch,
                         outRecordedGraph,
-                        nullptr,
                         nullptr,
                         nullptr
                     )
@@ -617,12 +617,12 @@ b8 GpuNativePacketRecorder::recordPacketRangeInReadyFrontiersWithAccess(
                         packet,
                         cpuScheduler.domainIdentity(),
                         static_cast<u32>(workerSlot + 1u),
+                        preclaimedBatch.claimed() ? &preclaimed : nullptr,
                         *scratch->stateFanInScratchArena,
                         *scratch,
                         outRecordedGraph,
                         nullptr,
-                        &parallelAborts[parallelIndex],
-                        preclaimedBatch.claimed() ? &preclaimed : nullptr
+                        &parallelAborts[parallelIndex]
                     ) ? 1u : 0u;
                 });
                 b8 anyAbort = false;
@@ -692,12 +692,12 @@ b8 GpuNativePacketRecorder::recordPacketRangeInReadyFrontiersWithAccess(
                         packet,
                         cpuScheduler.domainIdentity(),
                         static_cast<u32>(workerSlot + 1u),
+                        &preclaimed,
                         *scratch->stateFanInScratchArena,
                         *scratch,
                         outRecordedGraph,
                         nullptr,
-                        deferredAbort,
-                        &preclaimed
+                        deferredAbort
                     );
                 }
                 return recordPacket(
@@ -709,18 +709,18 @@ b8 GpuNativePacketRecorder::recordPacketRangeInReadyFrontiersWithAccess(
                     packet,
                     cpuScheduler.domainIdentity(),
                     static_cast<u32>(workerSlot + 1u),
+                    nullptr,
                     *scratch->stateFanInScratchArena,
                     *scratch,
                     outRecordedGraph,
                     nullptr,
-                    deferredAbort,
-                    nullptr
+                    deferredAbort
                 );
             };
             if(cpuScheduler.workerThreadCount() == 0u){
                 for(const u32 packetIndex : serialPacketIndices){
                     const GpuSubmissionPacketId packet = planAccess.packetIdAt(packetIndex);
-                    if(!recordPacket(graph, declarationAccess, compiledGraph, planAccess, artifactOperation, packet, 0u, 0u, serialStateFanInScratchArena, *serialScratch, outRecordedGraph, nullptr, nullptr, nullptr)){
+                    if(!recordPacket(graph, declarationAccess, compiledGraph, planAccess, artifactOperation, packet, 0u, 0u, nullptr, serialStateFanInScratchArena, *serialScratch, outRecordedGraph, nullptr, nullptr)){
                         if(outFailedPacket)
                             *outFailedPacket = packet;
                         return false;
@@ -788,12 +788,12 @@ b8 GpuNativePacketRecorder::recordPacketRangeInReadyFrontiersWithAccess(
                                 packet,
                                 0u,
                                 0u,
+                                preclaimedBatch.claimed() ? &serialPreclaimed : nullptr,
                                 serialStateFanInScratchArena,
                                 *serialScratch,
                                 outRecordedGraph,
                                 nullptr,
-                                &serialAbort,
-                                preclaimedBatch.claimed() ? &serialPreclaimed : nullptr
+                                &serialAbort
                             )){
                                 serialFailedPacket = packet;
                                 nextParallelIndex.store(parallelCount, MemoryOrder::release);
@@ -884,7 +884,7 @@ b8 GpuNativePacketRecorder::recordPreparedPacketRangeInCompileOrder(
     const usize rangeEnd = rangeBegin + range.packetCount;
     for(usize packetIndex = rangeBegin; packetIndex < rangeEnd; ++packetIndex){
         const GpuSubmissionPacketId packet = planAccess.packetIdAt(packetIndex);
-        if(!recordPacket(graph, declarationAccess, compiledGraph, planAccess, artifactAccess, packet, 0u, 0u, stateFanInScratchArena, scratch, outRecordedGraph, outCommandIrCapture, nullptr, nullptr)){
+        if(!recordPacket(graph, declarationAccess, compiledGraph, planAccess, artifactAccess, packet, 0u, 0u, nullptr, stateFanInScratchArena, scratch, outRecordedGraph, outCommandIrCapture, nullptr)){
             if(outFailedPacket)
                 *outFailedPacket = packet;
             return false;

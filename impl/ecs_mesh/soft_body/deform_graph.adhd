@@ -183,14 +183,14 @@ b8 AppendSoftBodyParticleUpload(
 
 
 b8 CreateSoftBodyTopologyTypedBuffer<ElemT>(
-    mut GraphicsRuntime graphics,
-    mut GpuDescriptorHeap heap,
-    mut GpuDescriptorTracker descriptors,
     in Name baseName,
     in u64 entityId,
     in u32 rev,
     in StringView suffix,
     in usize minCount,
+    mut GraphicsRuntime graphics,
+    mut GpuDescriptorHeap heap,
+    mut GpuDescriptorTracker descriptors,
     mut BufferHandle outBuffer,
     mut GpuBuffer<ElemT> outSrv
 ){
@@ -211,11 +211,11 @@ b8 CreateSoftBodyTopologyTypedBuffer<ElemT>(
 }
 
 b8 CreateSoftBodyDeformResources(
-    mut GraphicsRuntime graphics,
     in EntityID entity,
     in Name baseName,
     in SoftBodyRuntimeMeshCpuState cpu,
     in RuntimeMeshDynamicGpuBuffers gpu,
+    mut GraphicsRuntime graphics,
     mut SoftBodyDeformGpuResources outDeform
 ){
     outDeform.reset();
@@ -254,19 +254,19 @@ b8 CreateSoftBodyDeformResources(
     outDeform.hasUv0 = cpu.hasNonDegenerateUvs();
 
     b8 topoOk =
-        CreateSoftBodyTopologyTypedBuffer<u32>(graphics, heap, outDeform.descriptors, baseName, entity.id, rev, "sb_vert_tri_range", cpu.gpuVertTriRange.size(), outDeform.vertTriRangeBuffer, outDeform.vertTriRangeSrv)
-        && CreateSoftBodyTopologyTypedBuffer<u32>(graphics, heap, outDeform.descriptors, baseName, entity.id, rev, "sb_vert_tri_list", cpu.gpuVertTriList.size(), outDeform.vertTriListBuffer, outDeform.vertTriListSrv)
-        && CreateSoftBodyTopologyTypedBuffer<f32x4>(graphics, heap, outDeform.descriptors, baseName, entity.id, rev, "sb_uv0_padded", cpu.gpuUv0Padded.size(), outDeform.uv0PaddedBuffer, outDeform.uv0PaddedSrv)
+        CreateSoftBodyTopologyTypedBuffer<u32>(baseName, entity.id, rev, "sb_vert_tri_range", cpu.gpuVertTriRange.size(), graphics, heap, outDeform.descriptors, outDeform.vertTriRangeBuffer, outDeform.vertTriRangeSrv)
+        && CreateSoftBodyTopologyTypedBuffer<u32>(baseName, entity.id, rev, "sb_vert_tri_list", cpu.gpuVertTriList.size(), graphics, heap, outDeform.descriptors, outDeform.vertTriListBuffer, outDeform.vertTriListSrv)
+        && CreateSoftBodyTopologyTypedBuffer<f32x4>(baseName, entity.id, rev, "sb_uv0_padded", cpu.gpuUv0Padded.size(), graphics, heap, outDeform.descriptors, outDeform.uv0PaddedBuffer, outDeform.uv0PaddedSrv)
     ;
     if(topoOk){
         if(outDeform.useCage){
             topoOk =
-                CreateSoftBodyTopologyTypedBuffer<u32x4>(graphics, heap, outDeform.descriptors, baseName, entity.id, rev, "sb_cage_indices", cpu.gpuCageParticleIndices.size(), outDeform.cageParticleIndicesBuffer, outDeform.cageParticleIndicesSrv)
-                && CreateSoftBodyTopologyTypedBuffer<f32x4>(graphics, heap, outDeform.descriptors, baseName, entity.id, rev, "sb_cage_weights", cpu.gpuCageBaryWeights.size(), outDeform.cageBaryWeightsBuffer, outDeform.cageBaryWeightsSrv)
+                CreateSoftBodyTopologyTypedBuffer<u32x4>(baseName, entity.id, rev, "sb_cage_indices", cpu.gpuCageParticleIndices.size(), graphics, heap, outDeform.descriptors, outDeform.cageParticleIndicesBuffer, outDeform.cageParticleIndicesSrv)
+                && CreateSoftBodyTopologyTypedBuffer<f32x4>(baseName, entity.id, rev, "sb_cage_weights", cpu.gpuCageBaryWeights.size(), graphics, heap, outDeform.descriptors, outDeform.cageBaryWeightsBuffer, outDeform.cageBaryWeightsSrv)
             ;
         }
         else{
-            topoOk = CreateSoftBodyTopologyTypedBuffer<u32>(graphics, heap, outDeform.descriptors, baseName, entity.id, rev, "sb_vert_to_particle", cpu.gpuVertToParticle.size(), outDeform.vertToParticleBuffer, outDeform.vertToParticleSrv);
+            topoOk = CreateSoftBodyTopologyTypedBuffer<u32>(baseName, entity.id, rev, "sb_vert_to_particle", cpu.gpuVertToParticle.size(), graphics, heap, outDeform.descriptors, outDeform.vertToParticleBuffer, outDeform.vertToParticleSrv);
         }
     }
 
@@ -280,10 +280,10 @@ b8 CreateSoftBodyDeformResources(
 }
 
 b8 DeclareSoftBodyDeformTopologyUploads(
-    mut GpuTaskGraph graph,
     in SoftBodyRuntimeMeshCpuState cpu,
     in SoftBodyDeformGpuResources deformGpu,
     in GpuTaskLifecycleHooks finalTaskHooks,
+    mut GpuTaskGraph graph,
     mut Vector<GpuTaskId> outTasks
 ){
     if(cpu.emptySurface || !deformGpu.topologyReady)
@@ -291,48 +291,48 @@ b8 DeclareSoftBodyDeformTopologyUploads(
 
     const GpuTaskLifecycleHooks emptyHooks = GpuTaskLifecycleHooks();
     b8 ok =
-        DeclareRuntimeMeshBatchTypedUpload<u32>(graph, deformGpu.vertTriRangeBuffer, "SoftBody VertTriRange", Span<u32>(cpu.gpuVertTriRange), ResourceStates::Common, emptyHooks, outTasks)
-        && DeclareRuntimeMeshBatchTypedUpload<u32>(graph, deformGpu.vertTriListBuffer, "SoftBody VertTriList", Span<u32>(cpu.gpuVertTriList), ResourceStates::Common, emptyHooks, outTasks)
-        && DeclareRuntimeMeshBatchTypedUpload<f32x4>(graph, deformGpu.uv0PaddedBuffer, "SoftBody Uv0Padded", Span<f32x4>(cpu.gpuUv0Padded), ResourceStates::Common, emptyHooks, outTasks)
+        DeclareRuntimeMeshBatchTypedUpload<u32>(deformGpu.vertTriRangeBuffer, "SoftBody VertTriRange", Span<u32>(cpu.gpuVertTriRange), ResourceStates::Common, emptyHooks, graph, outTasks)
+        && DeclareRuntimeMeshBatchTypedUpload<u32>(deformGpu.vertTriListBuffer, "SoftBody VertTriList", Span<u32>(cpu.gpuVertTriList), ResourceStates::Common, emptyHooks, graph, outTasks)
+        && DeclareRuntimeMeshBatchTypedUpload<f32x4>(deformGpu.uv0PaddedBuffer, "SoftBody Uv0Padded", Span<f32x4>(cpu.gpuUv0Padded), ResourceStates::Common, emptyHooks, graph, outTasks)
     ;
     if(!ok)
         return false;
 
     if(deformGpu.useCage){
-        return DeclareRuntimeMeshBatchTypedUpload<u32x4>(graph, deformGpu.cageParticleIndicesBuffer, "SoftBody CageIndices", Span<u32x4>(cpu.gpuCageParticleIndices), ResourceStates::Common, emptyHooks, outTasks)
-            && DeclareRuntimeMeshBatchTypedUpload<f32x4>(graph, deformGpu.cageBaryWeightsBuffer, "SoftBody CageWeights", Span<f32x4>(cpu.gpuCageBaryWeights), ResourceStates::Common, finalTaskHooks, outTasks);
+        return DeclareRuntimeMeshBatchTypedUpload<u32x4>(deformGpu.cageParticleIndicesBuffer, "SoftBody CageIndices", Span<u32x4>(cpu.gpuCageParticleIndices), ResourceStates::Common, emptyHooks, graph, outTasks)
+            && DeclareRuntimeMeshBatchTypedUpload<f32x4>(deformGpu.cageBaryWeightsBuffer, "SoftBody CageWeights", Span<f32x4>(cpu.gpuCageBaryWeights), ResourceStates::Common, finalTaskHooks, graph, outTasks);
     }
-    return DeclareRuntimeMeshBatchTypedUpload<u32>(graph, deformGpu.vertToParticleBuffer, "SoftBody VertToParticle", Span<u32>(cpu.gpuVertToParticle), ResourceStates::Common, finalTaskHooks, outTasks);
+    return DeclareRuntimeMeshBatchTypedUpload<u32>(deformGpu.vertToParticleBuffer, "SoftBody VertToParticle", Span<u32>(cpu.gpuVertToParticle), ResourceStates::Common, finalTaskHooks, graph, outTasks);
 }
 
-b8 ImportSoftBodyDeformBuffer(mut GpuTaskGraph graph, in BufferHandle buffer, in StringView label, in ResourceStates finalState){
+b8 ImportSoftBodyDeformBuffer(in BufferHandle buffer, in StringView label, in ResourceStates finalState, mut GpuTaskGraph graph){
     return ImportRuntimeMeshGraphBuffer(graph, buffer, label, ResourceStates::Common, finalState, GpuExternalCompletionId()).has_value();
 }
 
-b8 ImportSoftBodyDeformBuffers(mut GpuTaskGraph graph, in SoftBodyGpuDeformDispatchItem item){
+b8 ImportSoftBodyDeformBuffers(in SoftBodyGpuDeformDispatchItem item, mut GpuTaskGraph graph){
     if(item.deformGpu.useCage){
-        if(!ImportSoftBodyDeformBuffer(graph, item.deformGpu.cageParticleIndicesBuffer, "SoftBody CageIndices", ResourceStates::Unknown)
-            || !ImportSoftBodyDeformBuffer(graph, item.deformGpu.cageBaryWeightsBuffer, "SoftBody CageWeights", ResourceStates::Unknown))
+        if(!ImportSoftBodyDeformBuffer(item.deformGpu.cageParticleIndicesBuffer, "SoftBody CageIndices", ResourceStates::Unknown, graph)
+            || !ImportSoftBodyDeformBuffer(item.deformGpu.cageBaryWeightsBuffer, "SoftBody CageWeights", ResourceStates::Unknown, graph))
             return false;
     }
-    else if(!ImportSoftBodyDeformBuffer(graph, item.deformGpu.vertToParticleBuffer, "SoftBody VertToParticle", ResourceStates::Unknown))
+    else if(!ImportSoftBodyDeformBuffer(item.deformGpu.vertToParticleBuffer, "SoftBody VertToParticle", ResourceStates::Unknown, graph))
         return false;
-    return ImportSoftBodyDeformBuffer(graph, item.meshGpu.buffers.positionBuffer, "SoftBody Positions", ResourceStates::ShaderResource)
-        && ImportSoftBodyDeformBuffer(graph, item.meshGpu.triangleIndexBuffer, "SoftBody TriIndices", ResourceStates::Unknown)
-        && ImportSoftBodyDeformBuffer(graph, item.deformGpu.vertTriRangeBuffer, "SoftBody VertTriRange", ResourceStates::Unknown)
-        && ImportSoftBodyDeformBuffer(graph, item.deformGpu.vertTriListBuffer, "SoftBody VertTriList", ResourceStates::Unknown)
-        && ImportSoftBodyDeformBuffer(graph, item.deformGpu.uv0PaddedBuffer, "SoftBody Uv0Padded", ResourceStates::Unknown)
-        && ImportSoftBodyDeformBuffer(graph, item.meshGpu.buffers.meshletDescBuffer, "SoftBody MeshletDesc", ResourceStates::Unknown)
-        && ImportSoftBodyDeformBuffer(graph, item.meshGpu.buffers.meshletPositionRefDeltaBuffer, "SoftBody PositionRefDeltas", ResourceStates::Unknown)
-        && ImportSoftBodyDeformBuffer(graph, item.meshGpu.buffers.meshletLocalVertexRefBuffer, "SoftBody LocalVertexRefs", ResourceStates::Unknown)
-        && ImportSoftBodyDeformBuffer(graph, item.meshGpu.buffers.meshletPrimitiveIndexBuffer, "SoftBody PrimitiveIndices", ResourceStates::Unknown)
-        && ImportSoftBodyDeformBuffer(graph, item.meshGpu.buffers.normalBuffer, "SoftBody Normals", ResourceStates::ShaderResource)
-        && ImportSoftBodyDeformBuffer(graph, item.meshGpu.buffers.tangentBuffer, "SoftBody Tangents", ResourceStates::ShaderResource)
-        && ImportSoftBodyDeformBuffer(graph, item.meshGpu.buffers.meshletBoundsBuffer, "SoftBody MeshletBounds", ResourceStates::ShaderResource)
-        && ImportSoftBodyDeformBuffer(graph, item.meshGpu.meshletLocalBoundsBuffer, "SoftBody MeshletLocalBounds", ResourceStates::ShaderResource)
-        && ImportSoftBodyDeformBuffer(graph, item.meshGpu.buffers.meshletAttributeRefDeltaBuffer, "SoftBody AttributeRefDeltas", ResourceStates::Unknown)
-        && ImportSoftBodyDeformBuffer(graph, item.meshGpu.attributeBuffer, "SoftBody RtAttributes", ResourceStates::ShaderResource)
-        && ImportSoftBodyDeformBuffer(graph, item.meshGpu.localBoundsBuffer, "SoftBody LocalBounds", ResourceStates::ShaderResource)
+    return ImportSoftBodyDeformBuffer(item.meshGpu.buffers.positionBuffer, "SoftBody Positions", ResourceStates::ShaderResource, graph)
+        && ImportSoftBodyDeformBuffer(item.meshGpu.triangleIndexBuffer, "SoftBody TriIndices", ResourceStates::Unknown, graph)
+        && ImportSoftBodyDeformBuffer(item.deformGpu.vertTriRangeBuffer, "SoftBody VertTriRange", ResourceStates::Unknown, graph)
+        && ImportSoftBodyDeformBuffer(item.deformGpu.vertTriListBuffer, "SoftBody VertTriList", ResourceStates::Unknown, graph)
+        && ImportSoftBodyDeformBuffer(item.deformGpu.uv0PaddedBuffer, "SoftBody Uv0Padded", ResourceStates::Unknown, graph)
+        && ImportSoftBodyDeformBuffer(item.meshGpu.buffers.meshletDescBuffer, "SoftBody MeshletDesc", ResourceStates::Unknown, graph)
+        && ImportSoftBodyDeformBuffer(item.meshGpu.buffers.meshletPositionRefDeltaBuffer, "SoftBody PositionRefDeltas", ResourceStates::Unknown, graph)
+        && ImportSoftBodyDeformBuffer(item.meshGpu.buffers.meshletLocalVertexRefBuffer, "SoftBody LocalVertexRefs", ResourceStates::Unknown, graph)
+        && ImportSoftBodyDeformBuffer(item.meshGpu.buffers.meshletPrimitiveIndexBuffer, "SoftBody PrimitiveIndices", ResourceStates::Unknown, graph)
+        && ImportSoftBodyDeformBuffer(item.meshGpu.buffers.normalBuffer, "SoftBody Normals", ResourceStates::ShaderResource, graph)
+        && ImportSoftBodyDeformBuffer(item.meshGpu.buffers.tangentBuffer, "SoftBody Tangents", ResourceStates::ShaderResource, graph)
+        && ImportSoftBodyDeformBuffer(item.meshGpu.buffers.meshletBoundsBuffer, "SoftBody MeshletBounds", ResourceStates::ShaderResource, graph)
+        && ImportSoftBodyDeformBuffer(item.meshGpu.meshletLocalBoundsBuffer, "SoftBody MeshletLocalBounds", ResourceStates::ShaderResource, graph)
+        && ImportSoftBodyDeformBuffer(item.meshGpu.buffers.meshletAttributeRefDeltaBuffer, "SoftBody AttributeRefDeltas", ResourceStates::Unknown, graph)
+        && ImportSoftBodyDeformBuffer(item.meshGpu.attributeBuffer, "SoftBody RtAttributes", ResourceStates::ShaderResource, graph)
+        && ImportSoftBodyDeformBuffer(item.meshGpu.localBoundsBuffer, "SoftBody LocalBounds", ResourceStates::ShaderResource, graph)
     ;
 }
 
@@ -355,28 +355,28 @@ GpuSpan<ElemT> MakeSoftBodyGpuSpan<ElemT>(in GpuBuffer<ElemT> buf, in u32 count)
     return GpuSpan<ElemT>(buf.slot, count, 0u);
 }
 
-b8 DispatchSoftBodyDeformPositions(mut GpuGraphComputeBatch batch, in SoftBodyGpuDeformDispatchItem item, mut SoftBodyRuntimeMeshCpuState cpu, mut Vector<f32x4> frameParticles){
+b8 DispatchSoftBodyDeformPositions(in SoftBodyGpuDeformDispatchItem item, mut GpuGraphComputeBatch batch, mut SoftBodyRuntimeMeshCpuState cpu, mut Vector<f32x4> frameParticles){
     if(!item.particlesSrv.valid() || item.renderVertexCount == 0u)
         return false;
     const GpuSpan<f32x3u> outPos = MakeSoftBodyGpuSpan<f32x3u>(item.deformGpu.positionUav, item.renderVertexCount);
     if(item.deformGpu.useCage){
         const GpuSpan<u32x4> cageIdx = MakeSoftBodyGpuSpan<u32x4>(item.deformGpu.cageParticleIndicesSrv, item.renderVertexCount);
         const GpuSpan<f32x4> cageBary = MakeSoftBodyGpuSpan<f32x4>(item.deformGpu.cageBaryWeightsSrv, item.renderVertexCount);
-        return GpuGraphDispatch(batch, SoftBodyDeformPositionsCageKernel, item.renderVertexCount, item.particlesSrv, cageIdx, cageBary, outPos, item.particleOffset, item.worldToLocal);
+        return GpuGraphDispatch(batch, SoftBodyDeformPositionsCageKernel, item.renderVertexCount, item.particlesSrv, cageIdx, cageBary, item.particleOffset, item.worldToLocal, outPos);
     }
     const GpuSpan<u32> vertMap = MakeSoftBodyGpuSpan<u32>(item.deformGpu.vertToParticleSrv, item.renderVertexCount);
     if(item.usesExternalParticles)
-        return GpuGraphDispatch(batch, SoftBodyDeformPositionsDirectKernel, item.renderVertexCount, item.particlesSrv, vertMap, outPos, item.particleOffset, item.worldToLocal);
+        return GpuGraphDispatch(batch, SoftBodyDeformPositionsDirectKernel, item.renderVertexCount, item.particlesSrv, vertMap, item.particleOffset, item.worldToLocal, outPos);
 
     GpuDualBuffer<f32x4> particles(item.particlesSrv, frameParticles);
     GpuDualSpan<u32> indices(vertMap, cpu.gpuVertToParticle);
     GpuDualSpan<f32x3u> positions(outPos, cpu.buffers.positions);
-    return GpuDispatchAuto(batch, SoftBodyDeformPositionsDirectKernel, item.renderVertexCount, particles, indices, positions, item.particleOffset, item.worldToLocal);
+    return GpuDispatchAuto(batch, SoftBodyDeformPositionsDirectKernel, item.renderVertexCount, particles, indices, item.particleOffset, item.worldToLocal, positions);
 }
 
 b8 RecordSoftBodyDeformNormalsAndMeshletBoundsBatch(
-    mut GpuGraphComputeBatch batch,
-    in Span<SoftBodyGpuDeformDispatchItem> items
+    in Span<SoftBodyGpuDeformDispatchItem> items,
+    mut GpuGraphComputeBatch batch
 ){
     for(usize i = 0u; i < items.size(); ++i){
         in SoftBodyGpuDeformDispatchItem item = items[i];
@@ -398,9 +398,9 @@ b8 RecordSoftBodyDeformNormalsAndMeshletBoundsBatch(
             item.deformGpu.vertTriListSrv,
             item.deformGpu.triIdxSrv,
             item.deformGpu.uv0PaddedSrv,
+            hasUv0Flag,
             outNorm,
-            outTan,
-            hasUv0Flag
+            outTan
         ))
             return false;
 
@@ -415,9 +415,9 @@ b8 RecordSoftBodyDeformNormalsAndMeshletBoundsBatch(
             item.deformGpu.positionRefDeltasSrv,
             item.deformGpu.localVertexRefsSrv,
             item.deformGpu.primitiveIndicesSrv,
+            item.meshletCount,
             item.deformGpu.meshletBoundsUav,
-            item.deformGpu.meshletLocalBoundsUav,
-            item.meshletCount
+            item.deformGpu.meshletLocalBoundsUav
         ))
             return false;
     }
@@ -425,8 +425,8 @@ b8 RecordSoftBodyDeformNormalsAndMeshletBoundsBatch(
 }
 
 b8 RecordSoftBodyDeformRepackAndLocalBoundsBatch(
-    mut GpuGraphComputeBatch batch,
-    in Span<SoftBodyGpuDeformDispatchItem> items
+    in Span<SoftBodyGpuDeformDispatchItem> items,
+    mut GpuGraphComputeBatch batch
 ){
     for(usize i = 0u; i < items.size(); ++i){
         in SoftBodyGpuDeformDispatchItem item = items[i];
@@ -442,8 +442,8 @@ b8 RecordSoftBodyDeformRepackAndLocalBoundsBatch(
                 item.deformGpu.localVertexRefsSrv,
                 item.deformGpu.primitiveIndicesSrv,
                 item.deformGpu.normalSrv,
-                item.deformGpu.attributeUav,
-                item.meshletCount
+                item.meshletCount,
+                item.deformGpu.attributeUav
             ))
                 return false;
         }
@@ -455,9 +455,9 @@ b8 RecordSoftBodyDeformRepackAndLocalBoundsBatch(
                 1u,
                 1u,
                 item.deformGpu.meshletLocalBoundsSrv,
-                item.deformGpu.localBoundsUav,
                 item.meshletCount,
-                s_RuntimeMeshLocalBoundsModeNone
+                s_RuntimeMeshLocalBoundsModeNone,
+                item.deformGpu.localBoundsUav
             ))
                 return false;
         }

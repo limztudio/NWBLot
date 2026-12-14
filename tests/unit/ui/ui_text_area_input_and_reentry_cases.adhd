@@ -76,7 +76,7 @@ class UiTextAreaInputScrollTests : TextAreaFixture{
         return GetUiTextAreaInputPart(this, key);
     }
     public b8 framePopup(in u64 generation, mut PopupState popup){
-        return FrameUiTextAreaPopup(this, generation, popup);
+        return FrameUiTextAreaPopup(generation, this, popup);
     }
 }
 
@@ -209,7 +209,7 @@ WidgetId GetUiTextAreaInputPart(in UiTextAreaInputScrollTests self, in StringVie
     return RequireUiWidgetId(self.id(s_UiTextAreaWidgetKey, s_UiTextAreaPanelKey), key);
 }
 
-b8 FrameUiTextAreaPopup(mut UiTextAreaInputScrollTests self, in u64 generation, mut PopupState popup){
+b8 FrameUiTextAreaPopup(in u64 generation, mut UiTextAreaInputScrollTests self, mut PopupState popup){
     PopupOptions options = PopupOptions();
     options.anchor.x = 20.0f;
     options.anchor.y = 20.0f;
@@ -217,9 +217,9 @@ b8 FrameUiTextAreaPopup(mut UiTextAreaInputScrollTests self, in u64 generation, 
     options.anchor.height = 20.0f;
     options.size.x = 300.0f;
     options.size.y = 180.0f;
-    if(!self.begin(generation) || !self.m_builder.beginPopup("popup", popup, options))
+    if(!self.begin(generation) || !self.m_builder.beginPopup("popup", options, popup))
         return false;
-    self.m_result = self.m_builder.textArea(s_UiTextAreaWidgetKey, self.m_model, self.m_state, MakeUiTextAreaScrollOptions());
+    self.m_result = self.m_builder.textArea(s_UiTextAreaWidgetKey, MakeUiTextAreaScrollOptions(), self.m_model, self.m_state);
     return self.m_result.valid
         && self.m_builder.endPopup()
         && self.m_context.endRoot()
@@ -335,7 +335,7 @@ void VerifyUiTextAreaInputScrollTests_InvalidWheelLinesRejectTheCandidateBeforeB
         TextAreaOptions options = MakeUiTextAreaScrollOptions();
         options.wheelLines = wheelLines;
         ASSERT_TRUE(self.beginArea(generation));
-        const EditBoxResult result = self.m_builder.textArea(s_UiTextAreaWidgetKey, self.m_model, self.m_state, options);
+        const EditBoxResult result = self.m_builder.textArea(s_UiTextAreaWidgetKey, options, self.m_model, self.m_state);
         EXPECT_FALSE(result.valid);
         EXPECT_TRUE(self.m_context.failed());
         EXPECT_FALSE(self.m_builder.endPanel());
@@ -435,7 +435,7 @@ void VerifyUiTextAreaLoanTests_IdenticalScrollIntentRetiresAPreparedLoanWithoutC
     ASSERT_TRUE(self.acceptBaseline());
     const UiFixtureAcceptedInputState<16u> before = self.accepted();
     ASSERT_TRUE(self.beginArea(2u));
-    ASSERT_TRUE(self.m_builder.textArea(s_UiTextAreaWidgetKey, self.m_model, self.m_state, MakeTextAreaLoanFixtureOptions()).valid);
+    ASSERT_TRUE(self.m_builder.textArea(s_UiTextAreaWidgetKey, MakeTextAreaLoanFixtureOptions(), self.m_model, self.m_state).valid);
     const Point scroll = self.m_state.scroll();
     const u64 revision = self.m_state.revision();
     const EditNavigationSnapshot navigation = self.m_state.navigation().snapshot();
@@ -454,7 +454,7 @@ void VerifyUiTextAreaLoanTests_CancelledCompositionStillRetiresAPreparedLoan(mut
     ASSERT_TRUE(self.acceptBaseline());
     const UiFixtureAcceptedInputState<16u> before = self.accepted();
     ASSERT_TRUE(self.beginArea(2u));
-    ASSERT_TRUE(self.m_builder.textArea(s_UiTextAreaWidgetKey, self.m_model, self.m_state, MakeTextAreaLoanFixtureOptions()).valid);
+    ASSERT_TRUE(self.m_builder.textArea(s_UiTextAreaWidgetKey, MakeTextAreaLoanFixtureOptions(), self.m_model, self.m_state).valid);
     const u64 revision = self.m_model.revision();
     const u64 composition = self.m_model.compositionGeneration();
     ASSERT_TRUE(self.m_model.beginComposition());
@@ -476,8 +476,8 @@ void VerifyUiTextAreaLoanTests_EndedChildLoanRejectsLaterStateIntentBeforeAnyPub
     self.m_parent.open();
     self.m_child.open();
     ASSERT_TRUE(self.beginParent(2u));
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiTextAreaChildPopupKey, self.m_child, MakeLargeLoanChildPopupOptions()));
-    ASSERT_TRUE(self.m_builder.textArea(s_UiTextAreaWidgetKey, self.m_model, self.m_state, MakeTextAreaLoanFixtureOptions()).valid);
+    ASSERT_TRUE(self.m_builder.beginPopup(s_UiTextAreaChildPopupKey, MakeLargeLoanChildPopupOptions(), self.m_child));
+    ASSERT_TRUE(self.m_builder.textArea(s_UiTextAreaWidgetKey, MakeTextAreaLoanFixtureOptions(), self.m_model, self.m_state).valid);
     ASSERT_TRUE(self.m_builder.endPopup());
     EXPECT_EQ(self.m_host.publishes, 0u);
     const u64 revision = self.m_state.revision();
@@ -495,9 +495,9 @@ void VerifyUiTextAreaLoanTests_ParentChildModelAliasRejectsBeforeTheSecondHostLo
     self.m_parent.open();
     self.m_child.open();
     ASSERT_TRUE(self.beginParent(2u));
-    ASSERT_TRUE(self.m_builder.textArea("parentArea", self.m_model, self.m_state, MakeTextAreaLoanFixtureOptions()).valid);
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiTextAreaChildPopupKey, self.m_child, MakeLargeLoanChildPopupOptions()));
-    EXPECT_FALSE(self.m_builder.textArea("childArea", self.m_model, secondState, MakeTextAreaLoanFixtureOptions()).valid);
+    ASSERT_TRUE(self.m_builder.textArea("parentArea", MakeTextAreaLoanFixtureOptions(), self.m_model, self.m_state).valid);
+    ASSERT_TRUE(self.m_builder.beginPopup(s_UiTextAreaChildPopupKey, MakeLargeLoanChildPopupOptions(), self.m_child));
+    EXPECT_FALSE(self.m_builder.textArea("childArea", MakeTextAreaLoanFixtureOptions(), self.m_model, secondState).valid);
     EXPECT_EQ(self.m_host.loans, 1u);
     EXPECT_EQ(self.m_host.publishes, 0u);
     self.expectRejected(before);
@@ -512,10 +512,10 @@ void VerifyUiTextAreaLoanTests_ChildSourceSameTextReplacementRejectsTheAlreadyPa
     self.m_parent.open();
     self.m_child.open();
     ASSERT_TRUE(self.beginParent(2u));
-    ASSERT_TRUE(self.m_builder.textArea(s_UiTextAreaWidgetKey, self.m_model, self.m_state, MakeTextAreaLoanFixtureOptions()).valid);
+    ASSERT_TRUE(self.m_builder.textArea(s_UiTextAreaWidgetKey, MakeTextAreaLoanFixtureOptions(), self.m_model, self.m_state).valid);
     const u64 external = self.m_model.externalRevision();
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiTextAreaChildPopupKey, self.m_child, MakeLargeLoanChildPopupOptions()));
-    ASSERT_TRUE(self.m_builder.virtualList("list", source, list, MakeLargeLoanListOptions()).valid);
+    ASSERT_TRUE(self.m_builder.beginPopup(s_UiTextAreaChildPopupKey, MakeLargeLoanChildPopupOptions(), self.m_child));
+    ASSERT_TRUE(self.m_builder.virtualList("list", source, MakeLargeLoanListOptions(), list).valid);
     ASSERT_TRUE(self.m_builder.endPopup());
     source.rowHook.value() = lambda[mut self]() -> void{
         EXPECT_TRUE(self.m_model.setText("alpha\nbeta"));
@@ -540,11 +540,11 @@ void VerifyUiTextAreaLoanTests_LaterSiblingStateScrollABARetiresAnAlreadyPainted
     self.m_child.open();
     sibling.open();
     ASSERT_TRUE(self.beginParent(2u));
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiTextAreaChildPopupKey, self.m_child, MakeLargeLoanChildPopupOptions()));
-    ASSERT_TRUE(self.m_builder.textArea(s_UiTextAreaWidgetKey, self.m_model, self.m_state, MakeTextAreaLoanFixtureOptions()).valid);
+    ASSERT_TRUE(self.m_builder.beginPopup(s_UiTextAreaChildPopupKey, MakeLargeLoanChildPopupOptions(), self.m_child));
+    ASSERT_TRUE(self.m_builder.textArea(s_UiTextAreaWidgetKey, MakeTextAreaLoanFixtureOptions(), self.m_model, self.m_state).valid);
     ASSERT_TRUE(self.m_builder.endPopup());
-    ASSERT_TRUE(self.m_builder.beginPopup("sibling", sibling, MakeLargeLoanChildPopupOptions()));
-    ASSERT_TRUE(self.m_builder.virtualList("list", source, list, MakeLargeLoanListOptions()).valid);
+    ASSERT_TRUE(self.m_builder.beginPopup("sibling", MakeLargeLoanChildPopupOptions(), sibling));
+    ASSERT_TRUE(self.m_builder.virtualList("list", source, MakeLargeLoanListOptions(), list).valid);
     ASSERT_TRUE(self.m_builder.endPopup());
     Point scroll = Point();
     u64 revision = 0u;
@@ -577,10 +577,10 @@ void VerifyUiTextAreaLoanTests_FinalMetadataScrollIntentRejectsAfterParentAndChi
     self.m_parent.open();
     self.m_child.open();
     ASSERT_TRUE(self.beginParent(2u));
-    ASSERT_TRUE(self.m_builder.textArea(s_UiTextAreaWidgetKey, self.m_model, self.m_state, MakeTextAreaLoanFixtureOptions()).valid);
-    ASSERT_TRUE(self.m_builder.virtualList("list", parentSource, parentList, MakeLargeLoanListOptions()).valid);
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiTextAreaChildPopupKey, self.m_child, MakeLargeLoanChildPopupOptions()));
-    ASSERT_TRUE(self.m_builder.virtualList("list", childSource, childList, MakeLargeLoanListOptions()).valid);
+    ASSERT_TRUE(self.m_builder.textArea(s_UiTextAreaWidgetKey, MakeTextAreaLoanFixtureOptions(), self.m_model, self.m_state).valid);
+    ASSERT_TRUE(self.m_builder.virtualList("list", parentSource, MakeLargeLoanListOptions(), parentList).valid);
+    ASSERT_TRUE(self.m_builder.beginPopup(s_UiTextAreaChildPopupKey, MakeLargeLoanChildPopupOptions(), self.m_child));
+    ASSERT_TRUE(self.m_builder.virtualList("list", childSource, MakeLargeLoanListOptions(), childList).valid);
     ASSERT_TRUE(self.m_builder.endPopup());
     usize publicationsAtMutation = 0u;
     u64 revision = 0u;
@@ -607,9 +607,9 @@ void VerifyUiTextAreaLoanTests_ReopenedAncestorSuppressesItsOldAreaAndSourceCall
     self.m_parent.open();
     self.m_child.open();
     ASSERT_TRUE(self.beginParent(2u));
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiTextAreaChildPopupKey, self.m_child, MakeLargeLoanChildPopupOptions()));
-    ASSERT_TRUE(self.m_builder.textArea(s_UiTextAreaWidgetKey, self.m_model, self.m_state, MakeTextAreaLoanFixtureOptions()).valid);
-    ASSERT_TRUE(self.m_builder.virtualList("list", source, list, MakeLargeLoanListOptions()).valid);
+    ASSERT_TRUE(self.m_builder.beginPopup(s_UiTextAreaChildPopupKey, MakeLargeLoanChildPopupOptions(), self.m_child));
+    ASSERT_TRUE(self.m_builder.textArea(s_UiTextAreaWidgetKey, MakeTextAreaLoanFixtureOptions(), self.m_model, self.m_state).valid);
+    ASSERT_TRUE(self.m_builder.virtualList("list", source, MakeLargeLoanListOptions(), list).valid);
     ASSERT_TRUE(self.m_builder.endPopup());
     source.resetAllCounters();
     source.rowHook.value() = lambda[]() -> void{
@@ -899,7 +899,7 @@ void VerifyUiTextAreaReentryTests_HostLoanResetRejectsWithoutClearingTheLentMode
     };
     self.m_host.loanHook = loanHook;
     ASSERT_TRUE(self.beginArea(2u));
-    EXPECT_FALSE(self.m_builder.textArea(s_UiTextAreaWidgetKey, self.m_model, self.m_state, MakeTextAreaLoanFixtureOptions()).valid);
+    EXPECT_FALSE(self.m_builder.textArea(s_UiTextAreaWidgetKey, MakeTextAreaLoanFixtureOptions(), self.m_model, self.m_state).valid);
     EXPECT_EQ(attempts, 1u);
     EXPECT_TRUE(failedAtAttempt);
     EXPECT_EQ(self.m_host.loans, 1u);
@@ -920,11 +920,11 @@ void VerifyUiTextAreaReentryTests_HostLoanNestedDeclarationRejectsBeforeASecondL
     EditBoxResult nested = EditBoxResult();
     const auto loanHook = lambda[mut self, mut otherModel, mut otherState, mut attempts, mut nested]() -> void{
         ++attempts;
-        nested = self.m_builder.textArea("reentered", otherModel, otherState, MakeTextAreaLoanFixtureOptions());
+        nested = self.m_builder.textArea("reentered", MakeTextAreaLoanFixtureOptions(), otherModel, otherState);
     };
     self.m_host.loanHook = loanHook;
     ASSERT_TRUE(self.beginArea(2u));
-    EXPECT_FALSE(self.m_builder.textArea(s_UiTextAreaWidgetKey, self.m_model, self.m_state, MakeTextAreaLoanFixtureOptions()).valid);
+    EXPECT_FALSE(self.m_builder.textArea(s_UiTextAreaWidgetKey, MakeTextAreaLoanFixtureOptions(), self.m_model, self.m_state).valid);
     EXPECT_EQ(attempts, 1u);
     EXPECT_FALSE(nested.valid);
     EXPECT_EQ(self.m_host.loans, 1u);
@@ -948,12 +948,12 @@ void VerifyUiTextAreaReentryTests_ChildRowScopeReentryRejectsBeforeSiblingAreaPu
     self.m_child.open();
     sibling.open();
     ASSERT_TRUE(self.beginParent(2u));
-    ASSERT_TRUE(self.m_builder.textArea("parentArea", self.m_model, self.m_state, MakeTextAreaLoanFixtureOptions()).valid);
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiTextAreaChildPopupKey, self.m_child, MakeLargeLoanChildPopupOptions()));
-    ASSERT_TRUE(self.m_builder.virtualList("list", source, list, MakeLargeLoanListOptions()).valid);
+    ASSERT_TRUE(self.m_builder.textArea("parentArea", MakeTextAreaLoanFixtureOptions(), self.m_model, self.m_state).valid);
+    ASSERT_TRUE(self.m_builder.beginPopup(s_UiTextAreaChildPopupKey, MakeLargeLoanChildPopupOptions(), self.m_child));
+    ASSERT_TRUE(self.m_builder.virtualList("list", source, MakeLargeLoanListOptions(), list).valid);
     ASSERT_TRUE(self.m_builder.endPopup());
-    ASSERT_TRUE(self.m_builder.beginPopup("sibling", sibling, MakeLargeLoanChildPopupOptions()));
-    ASSERT_TRUE(self.m_builder.textArea("siblingArea", siblingModel, siblingState, MakeTextAreaLoanFixtureOptions()).valid);
+    ASSERT_TRUE(self.m_builder.beginPopup("sibling", MakeLargeLoanChildPopupOptions(), sibling));
+    ASSERT_TRUE(self.m_builder.textArea("siblingArea", MakeTextAreaLoanFixtureOptions(), siblingModel, siblingState).valid);
     ASSERT_TRUE(self.m_builder.endPopup());
     b8 beginAccepted = true;
     b8 endAccepted = true;

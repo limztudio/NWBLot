@@ -103,10 +103,10 @@ b8 CanMatchAvboitReusableGeometry(in b8 captured, in b8 producerValid, in b8 eli
 }
 
 b8 RendererAvboitSystem::prepareAvboitPassResources(in CsgFrameState csgFrameState, mut DeferredFrameTargets targets){
-    return this.prepareAvboitPassResources(csgFrameState, targets, Optional<in NwbMeshViewBuffer>());
+    return this.prepareAvboitPassResources(csgFrameState, Optional<in NwbMeshViewBuffer>(), targets);
 }
 
-b8 RendererAvboitSystem::prepareAvboitPassResources(in CsgFrameState csgFrameState, mut DeferredFrameTargets targets, in Optional<in NwbMeshViewBuffer> csgWorkRegionMeshViewState){
+b8 RendererAvboitSystem::prepareAvboitPassResources(in CsgFrameState csgFrameState, in Optional<in NwbMeshViewBuffer> csgWorkRegionMeshViewState, mut DeferredFrameTargets targets){
     this.m_kernelPipelineCache.beginFrame();
     mut AvboitFrameTargets avboitTargets = targets.avboit;
     if(!avboitTargets.valid())
@@ -126,14 +126,14 @@ b8 RendererAvboitSystem::prepareAvboitPassResources(in CsgFrameState csgFrameSta
 }
 
 void RendererAvboitSystem::renderAvboitTransparentCsgIntervals(
-    mut CommandList commandList,
-    mut DeferredFrameTargets targets,
     in MaterialPassDrawItemsView receiverSurfaceDrawItems,
     in CsgFrameGpuDataView csgFrameData,
     in CsgGraphResourceSnapshot csgResources,
     in MeshFrameBindingSnapshot frameBindings,
     in usize instanceCount,
     in usize materialTypedByteCount,
+    mut CommandList commandList,
+    mut DeferredFrameTargets targets,
     mut Optional<GpuTimingMeasure> intervalTiming
 ){
     if(!CanRenderAvboitTransparentCsgIntervals(
@@ -187,7 +187,7 @@ void RendererAvboitSystem::renderAvboitTransparentCsgIntervals(
     commandList.endRenderPass();
 }
 
-void RendererAvboitSystem::dispatchAvboitDepthWarp(mut CommandList commandList, mut AvboitFrameTargets targets, in GpuTimingSampleAttribution timingAttribution, mut b8 timingRecorded){
+void RendererAvboitSystem::dispatchAvboitDepthWarp(in GpuTimingSampleAttribution timingAttribution, mut CommandList commandList, mut AvboitFrameTargets targets, mut b8 timingRecorded){
     GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeAvboitDepthWarp, this.m_graphics.getDevice(), commandList, timingAttribution);
 
     timingRecorded = timing.valid();
@@ -196,7 +196,7 @@ void RendererAvboitSystem::dispatchAvboitDepthWarp(mut CommandList commandList, 
     GpuDispatchGroups(ctx, AvboitDepthWarpPipeline, s_AvboitDepthWarpDispatchGroupCountX, 1u, 1u, BuildRendererAvboitPushConstants(targets));
 }
 
-void RendererAvboitSystem::dispatchAvboitIntegration(mut CommandList commandList, mut AvboitFrameTargets targets, in GpuTimingSampleAttribution timingAttribution, mut b8 timingRecorded){
+void RendererAvboitSystem::dispatchAvboitIntegration(in GpuTimingSampleAttribution timingAttribution, mut CommandList commandList, mut AvboitFrameTargets targets, mut b8 timingRecorded){
     const u32 groupCountX = DivideUpWrappingU32(targets.lowWidth * targets.lowHeight, s_AvboitIntegrateGroupSizeX);
     GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeAvboitIntegration, this.m_graphics.getDevice(), commandList, timingAttribution);
 
@@ -207,10 +207,8 @@ void RendererAvboitSystem::dispatchAvboitIntegration(mut CommandList commandList
 }
 
 void RendererAvboitSystem::renderAvboitMaterialPass(
-    mut CommandList commandList,
     in FramebufferHandle framebuffer,
     in MaterialPipelinePass pass,
-    mut AvboitFrameTargets avboitTargets,
     in MaterialPassDrawItemPartitionsView preparedDrawItems,
     in CsgFrameGpuDataView preparedCsgFrameData,
     in CsgGraphResourceSnapshot preparedCsgResources,
@@ -220,7 +218,9 @@ void RendererAvboitSystem::renderAvboitMaterialPass(
     in b8 computeEmulationOutputStatesGraphOwned,
     in b8 csgComputeEmulationOutputStatesGraphOwned,
     in b8 generatedGeometryReused,
-    in Optional<mut Optional<GpuTimingMeasure>> computeEmulationTiming
+    in Optional<mut Optional<GpuTimingMeasure>> computeEmulationTiming,
+    mut CommandList commandList,
+    mut AvboitFrameTargets avboitTargets
 ){
     assert(avboitTargets.valid());
 

@@ -31,11 +31,9 @@ b8 OpaqueRegularComputeEmulationGraphTaskPayload::record(mut CommandList command
 }
 
 b8 OpaqueRegularSharedComputeEmulation::record(
-    mut RendererMaterialSystem materialSystem,
     in DeferredFrameTargets targets,
     in b8 meshViewSetupReady,
     in b8 sceneShadingSetupReady,
-    mut Optional<GpuTimingMeasure> opaqueRegularTiming,
     in MeshFrameBindingSnapshot frameBindings,
     in RegularSharedComputeEmulationGraphPlan plan,
     in usize drawIndex,
@@ -44,6 +42,8 @@ b8 OpaqueRegularSharedComputeEmulation::record(
     in b8 materialDrawBuffersUploaded,
     in b8 finishTiming,
     in SharedComputeEmulationPhase phase,
+    mut RendererMaterialSystem materialSystem,
+    mut Optional<GpuTimingMeasure> opaqueRegularTiming,
     mut CommandList commands
 )const{
     if(!plan.captured)

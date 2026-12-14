@@ -17,7 +17,7 @@ Queue::DescriptorSubmission::DescriptorSubmission(Queue& queue)noexcept
 {}
 
 
-b8 Queue::DescriptorSubmission::lockAndValidate(Span<const Queue::BatchSubmitEntry> entries, GpuDescriptorHeap* const submissionDescriptorHeap, const b8 requiresDescriptorBufferLifecycle, const b8 requiresDescriptorBufferValidation){
+b8 Queue::DescriptorSubmission::lockAndValidate(Span<const Queue::BatchSubmitEntry> entries, const b8 requiresDescriptorBufferLifecycle, const b8 requiresDescriptorBufferValidation, GpuDescriptorHeap* const submissionDescriptorHeap){
     if(!submissionDescriptorHeap && !requiresDescriptorBufferLifecycle && !requiresDescriptorBufferValidation)
         return true;
 
@@ -89,7 +89,7 @@ b8 Queue::DescriptorSubmission::prepareBatch(const Span<const Queue::BatchSubmit
             }
         }
     }
-    return lockAndValidate(entries, submissionDescriptorHeap, requiresDescriptorBufferLifecycle, requiresDescriptorBufferValidation);
+    return lockAndValidate(entries, requiresDescriptorBufferLifecycle, requiresDescriptorBufferValidation, submissionDescriptorHeap);
 }
 
 

@@ -30,15 +30,15 @@ class UiEditBoxHost : IEditBoxHost{
     public ~UiEditBoxHost(){ this.cancelTransfers(); }
 
     public EditBoxResult edit(in WidgetState widget, in EditBoxOptions options, mut EditModel model)override{
-        return this.editBorrowed(widget, options, this.m_context.popupToken(), model, Optional<mut IEditActionSink>(), Optional<mut UiEditNavigationBorrow>());
+        return this.editBorrowed(widget, options, this.m_context.popupToken(), Optional<mut IEditActionSink>(), Optional<mut UiEditNavigationBorrow>(), model);
     }
 
     public EditBoxResult editInPopup(in WidgetState widget, in EditBoxOptions options, in PopupToken popup, mut EditModel model)override{
-        return this.editBorrowed(widget, options, popup, model, Optional<mut IEditActionSink>(), Optional<mut UiEditNavigationBorrow>());
+        return this.editBorrowed(widget, options, popup, Optional<mut IEditActionSink>(), Optional<mut UiEditNavigationBorrow>(), model);
     }
 
     public EditBoxResult editActions(in WidgetState widget, in EditBoxOptions options, in PopupToken popup, mut EditModel model, mut IEditActionSink actions)override{
-        return this.editBorrowed(widget, options, popup, model, Optional<mut IEditActionSink>(actions), Optional<mut UiEditNavigationBorrow>());
+        return this.editBorrowed(widget, options, popup, Optional<mut IEditActionSink>(actions), Optional<mut UiEditNavigationBorrow>(), model);
     }
     public EditBoxResult editNavigated(
         in WidgetState widget,
@@ -73,10 +73,10 @@ class UiEditBoxHost : IEditBoxHost{
     private u64 nextFocusGeneration();
     private void cancelTransfers();
     private void drainPublications();
-    private EditBoxResult editBorrowed(in WidgetState widget, in EditBoxOptions options, in PopupToken popup, mut EditModel model, in Optional<mut IEditActionSink> actions, in Optional<mut UiEditNavigationBorrow> navigation);
-    private b8 apply(in EditBoxOptions options, mut UiEditBoxEvent event, mut UiEditBoxEntry entry, mut EditModel model, mut EditBoxResult result, in Optional<mut IEditActionSink> actions, in Optional<mut UiEditNavigationBorrow> navigation);
+    private EditBoxResult editBorrowed(in WidgetState widget, in EditBoxOptions options, in PopupToken popup, in Optional<mut IEditActionSink> actions, in Optional<mut UiEditNavigationBorrow> navigation, mut EditModel model);
+    private b8 apply(in EditBoxOptions options, in Optional<mut IEditActionSink> actions, in Optional<mut UiEditNavigationBorrow> navigation, mut UiEditBoxEvent event, mut UiEditBoxEntry entry, mut EditModel model, mut EditBoxResult result);
     private b8 applyNavigation(in UiEditBoxEvent event, in EditNavigationDirection direction, mut EditModel model, mut UiEditNavigationBorrow navigation);
-    private b8 applyAction(in EditBoxOptions options, in EditAction action, mut UiEditBoxEntry entry, mut EditModel model, mut EditBoxResult result, mut IEditActionSink actions, in Optional<mut UiEditNavigationBorrow> navigation);
+    private b8 applyAction(in EditBoxOptions options, in EditAction action, in Optional<mut UiEditNavigationBorrow> navigation, mut UiEditBoxEntry entry, mut EditModel model, mut EditBoxResult result, mut IEditActionSink actions);
     private void synchronizeSession(in EditBoxOptions options, in b8 inputMethod, mut UiEditBoxEntry entry, mut EditModel model);
     private UiEditBoxEvent makeEvent()const{ return UiEditBoxEvent(); }
     private EditModelSnapshot makeSnapshot()const{ return EditModelSnapshot(); }

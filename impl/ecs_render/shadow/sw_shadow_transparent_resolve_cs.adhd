@@ -18,8 +18,8 @@ class SwShadowTransparentResolvePipeline{
         in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
         in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
         in GpuRWTexture2DArray<f32x4> coarseStorage,
-        mut GpuRWTexture2DArray<f32x4> visibilityStorage,
-        in NwbSwShadowTransparentResolveParams params
+        in NwbSwShadowTransparentResolveParams params,
+        mut GpuRWTexture2DArray<f32x4> visibilityStorage
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);

@@ -46,7 +46,7 @@ inline usize OwnerAddress(const ParsedMetadataExtension& value)noexcept{ return 
 template<typename T>
 T& Stored(ParsedMetadataExtension& value)noexcept{ return *MakeNotNull(static_cast<T*>(value.get())); }
 template<typename MapT>
-b8 Insert(MapT& map, const Name& name, ParsedMetadataExtension& owner){ return map.try_emplace(name, Move(owner)).second; }
+b8 Insert(const Name& name, MapT& map, ParsedMetadataExtension& owner){ return map.try_emplace(name, Move(owner)).second; }
 
 template<typename Policy>
 struct CallbackHash{

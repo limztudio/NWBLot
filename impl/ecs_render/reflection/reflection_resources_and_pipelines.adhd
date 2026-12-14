@@ -91,10 +91,10 @@ b8 RendererReflectionSystem::prepareResources(in u32 width, in u32 height, in b8
     const b8 csgBuildArgsReadyAfterPrepare = this.m_kernelPipelineCache.findPipeline(buildArgsId, GpuVariantName(ReflectionBuildArgsPipeline, ReflectionBuildArgsPipeline::NwbReflectionOpticalArgs::V0, ReflectionBuildArgsPipeline::NwbRtCsgEnabled::V1)).has_value();
     const Array<Name, 3u> scopes(s_TimingScopeReflectionClassify.identity, s_TimingScopeReflectionBuildArgs.identity, s_TimingScopeReflectionHardware.identity);
     for(in Name scope : scopes){
-        if(!this.m_graphics.gpuTiming().prepareScopeQueries(scope, device, s_ReflectionGpuTimingQueriesPerRange))
+        if(!this.m_graphics.gpuTiming().prepareScopeQueries(scope, s_ReflectionGpuTimingQueriesPerRange, device))
             return false;
     }
-    if(!this.m_graphics.gpuTiming().prepareScopeQueries(s_TimingScopeReflectionDepthPyramid.identity, device, ReflectionDepthPyramidTimingQueryCount(s_ReflectionGpuTimingQueriesPerRange, s_ReflectionMaxDepthMips)))
+    if(!this.m_graphics.gpuTiming().prepareScopeQueries(s_TimingScopeReflectionDepthPyramid.identity, ReflectionDepthPyramidTimingQueryCount(s_ReflectionGpuTimingQueriesPerRange, s_ReflectionMaxDepthMips), device))
         return false;
     if(this.m_resources.valid() && this.m_resources.parameters.width == width && this.m_resources.parameters.height == height)
         return

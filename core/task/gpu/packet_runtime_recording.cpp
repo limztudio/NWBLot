@@ -142,12 +142,12 @@ b8 GpuNativePacketRecorder::recordPacket(
     const GpuSubmissionPacketId packetID,
     const u64 recordingWorkerDomain,
     const u32 recordingWorkerIndex,
+    const PreclaimedPacketRecording* const preclaimed,
     Alloc::ScratchArena& stateFanInScratchArena,
     GpuRecordedGraph::PacketRecordingScratch& scratch,
     GpuRecordedGraph& outRecordedGraph,
     GpuCommandIrCapture* const commandIrCapture,
-    GpuPacketRecordingAbort* const deferredAbort,
-    const PreclaimedPacketRecording* const preclaimed
+    GpuPacketRecordingAbort* const deferredAbort
 )const{
     if(deferredAbort && deferredAbort->valid()){
         FOUNDATION_ASSERT_MSG(false, FOUNDATION_TEXT("Packet recording abort output must be fresh"));
@@ -410,7 +410,7 @@ b8 GpuNativePacketRecorder::recordPacket(
 #endif
         if(recorded){
             const Timer taskRecordBegin = collectDetailedTimings ? TimerNow() : Timer{};
-            const auto taskRecorded = graph.recordTask(task, *commandList, context, recordingLease);
+            const auto taskRecorded = graph.recordTask(task, context, recordingLease, *commandList);
             recorded = static_cast<b8>(taskRecorded);
             const b8 recordThunkInvoked = !taskRecorded && taskRecorded.error().recordThunkInvoked;
             if(collectDetailedTimings)

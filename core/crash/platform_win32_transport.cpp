@@ -52,7 +52,7 @@ CrashDumpTransportStatus::Enum WindowsCrashTransport::Request(CrashState& state,
         const DWORD waitResult = WaitForMultipleObjects(waitCount, waitHandles.data(), FALSE, waitMilliseconds);
         if(waitResult == WAIT_OBJECT_0){
             CrashAck ack;
-            if(!ReadAllWin32Handle(state.ackReadHandle, &ack, sizeof(ack))){
+            if(!ReadAllWin32Handle(state.ackReadHandle, sizeof(ack), &ack)){
                 status = CrashDumpTransportStatus::Failed;
                 break;
             }
@@ -86,7 +86,7 @@ void WindowsCrashTransport::DrainPendingAcks(const HANDLE ackReadHandle)noexcept
             return;
 
         CrashDetail::CrashAck ignoredAck;
-        if(!ReadAllWin32Handle(ackReadHandle, &ignoredAck, sizeof(ignoredAck)))
+        if(!ReadAllWin32Handle(ackReadHandle, sizeof(ignoredAck), &ignoredAck))
             return;
     }
 }

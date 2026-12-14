@@ -687,8 +687,6 @@ void SyncEcsEntitiesToPhysicsWorld(
     ](in EntityID entity, mut ColliderComponent col, mut TransformComponent xf, in b8 allowDefer, in b8 recordDeferred) -> b8{
         const b8 ok = SyncSingleColliderEntity(
             entity,
-            col,
-            xf,
             allowDefer,
             assetsRef,
             layerMatrixRef,
@@ -698,6 +696,8 @@ void SyncEcsEntitiesToPhysicsWorld(
             needTagRecovery,
             shapeHandlesTrusted,
             hasJoints,
+            col,
+            xf,
             world,
             physicsWorld,
             assetCache,
@@ -893,8 +893,8 @@ void SyncEcsEntitiesToPhysicsWorld(
                     hasAnyPhysicsParents,
                     jointBodyHandlesTrusted,
                     anyBodyScaleChangedThisFrame,
-                    world,
                     physicsWorld,
+                    world,
                     scratch.writeBackPoseCache
                 );
                 for(usize ei = 0u; ei < jc.extraJoints.size() && allFastCached; ++ei){
@@ -922,8 +922,8 @@ void SyncEcsEntitiesToPhysicsWorld(
                         hasAnyPhysicsParents,
                         jointBodyHandlesTrusted,
                         anyBodyScaleChangedThisFrame,
-                        world,
                         physicsWorld,
+                        world,
                         scratch.writeBackPoseCache
                     );
                 }

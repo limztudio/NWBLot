@@ -407,13 +407,13 @@ private:
     void beginTrackingTransientTexture(Texture& texture, TextureSubresourceSet subresources, ResourceStates::Mask state);
     void beginTrackingResolvedTransientTexture(Texture& texture, const TextureSubresourceSet& resolvedSubresources, ResourceStates::Mask state, b8 dirtyWrite = false);
     [[nodiscard]] b8 tryTransitionSingleSubresourceTransientTexture(
-        Texture& texture,
         MipLevel mipLevel,
         ArraySlice arraySlice,
         ResourceStates::Mask stateBits,
         b8 checkRecentCache,
         b8 uavBarrierEnabled,
         b8 forceMemoryDependency,
+        Texture& texture,
         ResourceStates::Mask& outOldState
     );
     void seedResolvedTransientTexture(Texture& texture, const TextureSubresourceSet& resolvedSubresources, ResourceStates::Mask state);
@@ -473,7 +473,7 @@ private:
     [[nodiscard]] b8 hasExplicitBufferStateFromRanges(const BufferRangeStates* ranges, const BufferRange& resolvedRange, b8 requireKnown = false)const noexcept;
     [[nodiscard]] static const BufferRangeState* FindFirstPotentiallyOverlappingRange(const BufferRangeStates& ranges, u64 byteOffset)noexcept;
     void beginTrackingTransientBuffer(Buffer& buffer, ResourceStates::Mask state, BufferRange range = s_EntireBuffer, b8 seedOnly = false, b8 dirtyWrite = false);
-    void beginTrackingTransientBufferWithRanges(Buffer& buffer, ResourceStates::Mask state, const BufferRange& resolvedRange, b8 seedOnly, BufferRangeStates* existingRanges, b8 dirtyWrite = false);
+    void beginTrackingTransientBufferWithRanges(Buffer& buffer, BufferRangeStates* existingRanges, ResourceStates::Mask state, const BufferRange& resolvedRange, b8 seedOnly, b8 dirtyWrite = false);
     void markBufferRangeDirtyWrite(Buffer& buffer, const BufferRange& resolvedRange, b8 dirtyWrite);
 
 

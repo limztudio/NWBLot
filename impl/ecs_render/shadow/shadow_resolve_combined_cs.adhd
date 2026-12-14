@@ -21,9 +21,9 @@ class ShadowResolveCombinedPipeline{
         in GpuTexture2D<f32x4> normal,
         in GpuTexture2DArray<f32x4> inputColor,
         in GpuTexture2DArray<f32x4> opaqueInputColor,
-        mut GpuRWTexture2DArray<f32x4> visibilityStorage,
         in GpuConstant<NwbSceneShadingBuffer> sceneShading,
-        in NwbShadowResolveParams params
+        in NwbShadowResolveParams params,
+        mut GpuRWTexture2DArray<f32x4> visibilityStorage
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32x3u groupThreadID = GpuLocalIndex3();
@@ -38,13 +38,13 @@ class ShadowResolveCombinedPipeline{
             normal,
             inputColor,
             opaqueInputColor,
-            visibilityStorage,
             sceneShading,
             dispatchThreadID,
             groupThreadID,
             groupID,
             slotStart,
-            slotEnd
+            slotEnd,
+            visibilityStorage
         );
     }
 }

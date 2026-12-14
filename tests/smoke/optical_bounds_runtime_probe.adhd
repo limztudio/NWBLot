@@ -76,7 +76,7 @@ class OpticalProbeReadbackTask{
 
     public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
         in OpticalProbeScenario data = this.data;
-        commands.copyBuffer(data.readback.stagingBuffer().deref(), 0u, data.buffers[2u].deref(), 0u, data.expected.size() * size_of<u32>());
+        commands.copyBuffer(data.readback.stagingBuffer().deref(), data.buffers[2u].deref(), 0u, 0u, data.expected.size() * size_of<u32>());
         return !commands.commandRecordingFailed();
     }
 }
@@ -240,7 +240,7 @@ Expected<GpuTaskId> DeclareOpticalProbe(mut OpticalProbeTask payload, mut GpuTas
     );
     GpuTaskDesc dispatchDesc;
     dispatchDesc.setIdentity(Name("tests/optical_bounds/dispatch")).setMarkerLabel("Optical bounds boundary probe").setDependency(uploadId.value());
-    GpuGraphComputePass computePass(graph, dispatchDesc, indirectUses, payload.graphics, payload.pipelineCache);
+    GpuGraphComputePass computePass(dispatchDesc, indirectUses, graph, payload.graphics, payload.pipelineCache);
     const auto dispatchId = GpuGraphDispatchGroups(
         computePass,
         OpticalBoundsFinalizePipeline,
@@ -249,10 +249,10 @@ Expected<GpuTaskId> DeclareOpticalProbe(mut OpticalProbeTask payload, mut GpuTas
         1u,
         payload.data.sourceHandle,
         payload.data.inputsHandle,
-        payload.data.outputHandle,
         payload.data.instanceCount,
         payload.data.runtimeCount,
-        payload.data.staticComplete
+        payload.data.staticComplete,
+        payload.data.outputHandle
     );
     if(!dispatchId.has_value() || !dispatchId.value().valid())
         return MakeUnexpected(Failure());
@@ -342,10 +342,10 @@ class CoherentOpticalProbeTask{
             1u,
             this.data.sourceBytes,
             this.data.inputs,
-            this.data.outputScene,
             this.data.instanceCount,
             this.data.runtimeCount,
-            this.data.staticComplete
+            this.data.staticComplete,
+            this.data.outputScene
         ))
             return false;
         if(ctx.hasCommandRecordingFailed())

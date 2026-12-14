@@ -31,10 +31,10 @@ public:
 
 private:
     [[nodiscard]] b8 checkTypeRef(
+        MVector<ParseError>& errors,
         const TypeRef& type,
         Span<const TemplateParamDecl> outerTemplateParams,
         Span<const TemplateParamDecl> innerTemplateParams,
-        MVector<ParseError>& errors,
         u32 depth = 0u
     )const;
     [[nodiscard]] b8 checkTemplateParams(

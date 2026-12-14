@@ -201,31 +201,31 @@ void VerifyUiAdvancedListTests_VariableRowHeightsSeekRevealCacheAndInvalidReject
 
     const ListOptions opts = MakeListFixtureOptions();
     ASSERT_TRUE(self.begin(1u) && self.m_builder.beginPanel("panel", Rect(10.0f, 10.0f, 320.0f, 260.0f)));
-    self.m_result = self.m_builder.virtualList("list", self.m_source, heights, self.m_state, opts);
+    self.m_result = self.m_builder.virtualList("list", self.m_source, heights, opts, self.m_state);
     ASSERT_TRUE(self.m_result.valid && self.finishPanel() && self.m_context.commitFrame(1u));
     EXPECT_EQ(self.m_state.visibleFirstRow(), 0u);
     EXPECT_EQ(self.m_state.visibleEndRow(), 4u);
 
     ASSERT_TRUE(self.m_state.scrollTo(90.0));
     ASSERT_TRUE(self.begin(2u) && self.m_builder.beginPanel("panel", Rect(10.0f, 10.0f, 320.0f, 260.0f)));
-    self.m_result = self.m_builder.virtualList("list", self.m_source, heights, self.m_state, opts);
+    self.m_result = self.m_builder.virtualList("list", self.m_source, heights, opts, self.m_state);
     ASSERT_TRUE(self.m_result.valid && self.finishPanel() && self.m_context.commitFrame(2u));
     EXPECT_EQ(self.m_state.visibleFirstRow(), 3u);
 
     ASSERT_TRUE(self.m_state.scrollTo(89.5));
     ASSERT_TRUE(self.begin(3u) && self.m_builder.beginPanel("panel", Rect(10.0f, 10.0f, 320.0f, 260.0f)));
-    self.m_result = self.m_builder.virtualList("list", self.m_source, heights, self.m_state, opts);
+    self.m_result = self.m_builder.virtualList("list", self.m_source, heights, opts, self.m_state);
     ASSERT_TRUE(self.m_result.valid && self.finishPanel() && self.m_context.commitFrame(3u));
     EXPECT_EQ(self.m_state.visibleFirstRow(), 2u);
 
     ASSERT_TRUE(self.m_state.scrollTo(0.0));
     ASSERT_TRUE(self.begin(4u) && self.m_builder.beginPanel("panel", Rect(10.0f, 10.0f, 320.0f, 260.0f)));
-    self.m_result = self.m_builder.virtualList("list", self.m_source, heights, self.m_state, opts);
+    self.m_result = self.m_builder.virtualList("list", self.m_source, heights, opts, self.m_state);
     ASSERT_TRUE(self.m_result.valid && self.finishPanel() && self.m_context.commitFrame(4u));
     self.press(Key::Tab);
     self.press(Key::End);
     ASSERT_TRUE(self.begin(5u) && self.m_builder.beginPanel("panel", Rect(10.0f, 10.0f, 320.0f, 260.0f)));
-    self.m_result = self.m_builder.virtualList("list", self.m_source, heights, self.m_state, opts);
+    self.m_result = self.m_builder.virtualList("list", self.m_source, heights, opts, self.m_state);
     ASSERT_TRUE(self.m_result.valid && self.finishPanel() && self.m_context.commitFrame(5u));
     EXPECT_EQ(self.m_state.selectedKey(), 12u);
     EXPECT_DOUBLE_EQ(self.m_state.placement().contentHeight, 497.0);
@@ -239,7 +239,7 @@ void VerifyUiAdvancedListTests_VariableRowHeightsSeekRevealCacheAndInvalidReject
     heights.m_heights[0u] = 75.0f;
     ++heights.m_revision;
     ASSERT_TRUE(self.begin(6u) && self.m_builder.beginPanel("panel", Rect(10.0f, 10.0f, 320.0f, 260.0f)));
-    self.m_result = self.m_builder.virtualList("list", self.m_source, heights, self.m_state, opts);
+    self.m_result = self.m_builder.virtualList("list", self.m_source, heights, opts, self.m_state);
     ASSERT_TRUE(self.m_result.valid && self.finishPanel() && self.m_context.commitFrame(6u));
     EXPECT_DOUBLE_EQ(self.m_state.placement().contentHeight, 552.0);
     EXPECT_DOUBLE_EQ(self.m_state.placement().maxOffset, 552.0 - cast<f64>(self.m_state.placement().viewport.height));
@@ -247,7 +247,7 @@ void VerifyUiAdvancedListTests_VariableRowHeightsSeekRevealCacheAndInvalidReject
     heights.m_emitZero = true;
     ++heights.m_revision;
     ASSERT_TRUE(self.begin(7u) && self.m_builder.beginPanel("panel", Rect(10.0f, 10.0f, 320.0f, 260.0f)));
-    EXPECT_FALSE(self.m_builder.virtualList("list", self.m_source, heights, self.m_state, opts).valid);
+    EXPECT_FALSE(self.m_builder.virtualList("list", self.m_source, heights, opts, self.m_state).valid);
     EXPECT_FALSE(self.finishPanel());
     EXPECT_DOUBLE_EQ(self.m_state.placement().contentHeight, 552.0);
     EXPECT_TRUE(self.tryTarget(self.row(12u)).has_value());
@@ -258,7 +258,7 @@ void VerifyUiAdvancedListTests_VariableRowHeightsSeekRevealCacheAndInvalidReject
     heights.m_emitNaN = true;
     ++heights.m_revision;
     ASSERT_TRUE(self.begin(8u) && self.m_builder.beginPanel("panel", Rect(10.0f, 10.0f, 320.0f, 260.0f)));
-    EXPECT_FALSE(self.m_builder.virtualList("list", self.m_source, heights, self.m_state, opts).valid);
+    EXPECT_FALSE(self.m_builder.virtualList("list", self.m_source, heights, opts, self.m_state).valid);
     EXPECT_FALSE(self.finishPanel());
     EXPECT_DOUBLE_EQ(self.m_state.placement().contentHeight, 552.0);
     self.m_context.abandonFrame();
@@ -292,22 +292,22 @@ void VerifyUiAdvancedListTests_CustomChildWidgetRowsInteractiveWheelBoundedAndIn
     for(u64 frame = 1u; frame <= 5u; ++frame){
         ASSERT_TRUE(self.begin(frame) && self.m_builder.beginPanel("panel", Rect(10.0f, 10.0f, 320.0f, 260.0f)));
         ListResult result = ListResult();
-        ASSERT_TRUE(self.m_builder.beginVirtualList("list", self.m_source, self.m_state, opts, result));
+        ASSERT_TRUE(self.m_builder.beginVirtualList("list", self.m_source, opts, self.m_state, result));
         for(u64 rowIndex = self.m_state.visibleFirstRow(); rowIndex < self.m_state.visibleEndRow(); ++rowIndex){
             ASSERT_TRUE(self.m_builder.beginVirtualListRow(rowIndex));
             b8 dummy = false;
             if(rowIndex == 0u){
-                if(self.m_builder.checkbox("chk", "Pick", row1Checked, chkOpts))
+                if(self.m_builder.checkbox("chk", "Pick", chkOpts, row1Checked))
                     EXPECT_EQ(row1Checked, true);
                 if(self.m_builder.button("btn", "Act", btnOpts))
                     ++row1Clicks;
             }
             else if(rowIndex == 1u){
-                self.m_builder.checkbox("chk", "Pick", row2Checked, chkOpts);
+                self.m_builder.checkbox("chk", "Pick", chkOpts, row2Checked);
                 self.m_builder.button("btn", "Act", btnOpts);
             }
             else{
-                self.m_builder.checkbox("chk", "Pick", dummy, chkOpts);
+                self.m_builder.checkbox("chk", "Pick", chkOpts, dummy);
                 self.m_builder.button("btn", "Act", btnOpts);
             }
             ASSERT_TRUE(self.m_builder.endVirtualListRow());
@@ -354,7 +354,7 @@ void VerifyUiAdvancedListTests_CustomChildWidgetRowsInteractiveWheelBoundedAndIn
 
     ASSERT_TRUE(self.begin(6u) && self.m_builder.beginPanel("panel", Rect(10.0f, 10.0f, 320.0f, 260.0f)));
     ListResult badResult = ListResult();
-    ASSERT_TRUE(self.m_builder.beginVirtualList("list", self.m_source, self.m_state, opts, badResult));
+    ASSERT_TRUE(self.m_builder.beginVirtualList("list", self.m_source, opts, self.m_state, badResult));
     ASSERT_TRUE(self.m_builder.beginVirtualListRow(self.m_state.visibleFirstRow()));
     EXPECT_FALSE(self.m_builder.endVirtualList());
     self.m_context.abandonFrame();

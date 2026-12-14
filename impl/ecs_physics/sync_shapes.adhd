@@ -10,9 +10,9 @@
 
 
 void ResolvePhysicsConfigSettings(
+    in Optional<mut AssetManager> assetManager,
     mut World world,
     mut PhysicsWorld physicsWorld,
-    in Optional<mut AssetManager> assetManager,
     mut CollisionLayerMatrix collisionLayerMatrix,
     mut EcsPhysicsSyncScratch scratch,
     mut f32 outFixedDt,

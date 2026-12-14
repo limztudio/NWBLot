@@ -186,7 +186,7 @@ b8 SetupUploadGraph::Submit(
 
     auto& device = graphics.getDevice();
     __hidden_setup_upload_graph::SetupUploadSubmissionData submissionData{ .device = device, .userData = userData, .declareTask = declareTask, .queueSharing = queueSharing, .consumerQueue = consumerQueue, };
-    const auto terminalToken = SubmitGraphOwnedStandaloneTask(graphics, MakeNotNull(&__hidden_setup_upload_graph::DeclareSetupUploadGraph), &submissionData, workspaces, requiredTerminalQueue);
+    const auto terminalToken = SubmitGraphOwnedStandaloneTask(graphics, MakeNotNull(&__hidden_setup_upload_graph::DeclareSetupUploadGraph), requiredTerminalQueue, &submissionData, workspaces);
     if(!terminalToken)
         return false;
 

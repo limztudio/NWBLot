@@ -263,10 +263,10 @@ private:
     )noexcept;
 
     template<typename TaskT>
-    static b8 RecordTaskPayload(const void* const payload, CommandList& commandList, const GpuTaskRecordContext& context)noexcept(IsSame_V<decltype(TaskT::Record(*static_cast<const typename TaskT::Payload*>(payload), commandList, context)), b8>
-        && noexcept(TaskT::Record(*static_cast<const typename TaskT::Payload*>(payload), commandList, context))){
+    static b8 RecordTaskPayload(const void* const payload, const GpuTaskRecordContext& context, CommandList& commandList)noexcept(IsSame_V<decltype(TaskT::Record(*static_cast<const typename TaskT::Payload*>(payload), context, commandList)), b8>
+        && noexcept(TaskT::Record(*static_cast<const typename TaskT::Payload*>(payload), context, commandList))){
         using Payload = typename TaskT::Payload;
-        return TaskT::Record(*MakeNotNull(static_cast<const Payload*>(payload)), commandList, context);
+        return TaskT::Record(*MakeNotNull(static_cast<const Payload*>(payload)), context, commandList);
     }
 
     template<typename TaskT>
@@ -556,9 +556,9 @@ public:
 
     template<typename VectorT>
     [[nodiscard]] b8 collectBindlessResourceUses(
+        VectorT& outUses,
         const GpuDescriptorHeap& heap,
         const Span<const GpuResourceBinding> bindings,
-        VectorT& outUses,
         const Buffer* const indirectBuffer = nullptr,
         const BufferRange indirectRange = s_EntireBuffer
     )const{
@@ -582,35 +582,35 @@ public:
 
     template<typename VectorT>
     [[nodiscard]] b8 collectBindlessResourceUses(
+        VectorT& outUses,
         const GpuDescriptorHeap& heap,
         const Span<const GpuResourceBinding> bindings,
-        VectorT& outUses,
         const Buffer& indirectBuffer,
         const BufferRange indirectRange = s_EntireBuffer
     )const{
-        return collectBindlessResourceUses(heap, bindings, outUses, &indirectBuffer, indirectRange);
+        return collectBindlessResourceUses(outUses, heap, bindings, &indirectBuffer, indirectRange);
     }
 
     template<usize N, typename VectorT>
     [[nodiscard]] b8 collectBindlessResourceUses(
+        VectorT& outUses,
         const GpuDescriptorHeap& heap,
         const GpuResourceBindings<N>& bindings,
-        VectorT& outUses,
         const Buffer* const indirectBuffer = nullptr,
         const BufferRange indirectRange = s_EntireBuffer
     )const{
-        return collectBindlessResourceUses(heap, Span<const GpuResourceBinding>(bindings.data(), N), outUses, indirectBuffer, indirectRange);
+        return collectBindlessResourceUses(outUses, heap, Span<const GpuResourceBinding>(bindings.data(), N), indirectBuffer, indirectRange);
     }
 
     template<usize N, typename VectorT>
     [[nodiscard]] b8 collectBindlessResourceUses(
+        VectorT& outUses,
         const GpuDescriptorHeap& heap,
         const GpuResourceBindings<N>& bindings,
-        VectorT& outUses,
         const Buffer& indirectBuffer,
         const BufferRange indirectRange = s_EntireBuffer
     )const{
-        return collectBindlessResourceUses(heap, Span<const GpuResourceBinding>(bindings.data(), N), outUses, &indirectBuffer, indirectRange);
+        return collectBindlessResourceUses(outUses, heap, Span<const GpuResourceBinding>(bindings.data(), N), &indirectBuffer, indirectRange);
     }
 
     [[nodiscard]] Expected<b8> hasPendingResourceHazard(
@@ -877,7 +877,7 @@ private:
         ;
     }
 
-    [[nodiscard]] Expected<void, RecordTaskFailure> recordTask(const GpuTaskId& taskID, CommandList& commandList, const GpuTaskRecordContext& context, const GpuPacketRecordingLease& lease)const;
+    [[nodiscard]] Expected<void, RecordTaskFailure> recordTask(const GpuTaskId& taskID, const GpuTaskRecordContext& context, const GpuPacketRecordingLease& lease, CommandList& commandList)const;
 
     void discardPacketTasksWithinLock(Span<const GpuTaskId> tasks, u64 notificationGeneration = 0u)const noexcept;
 

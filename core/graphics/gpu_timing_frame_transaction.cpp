@@ -28,7 +28,7 @@ GpuTimingFrameTransaction::~GpuTimingFrameTransaction()noexcept{
     abandonWithoutCallbacks();
 }
 
-b8 GpuTimingFrameTransaction::begin(const GpuTimingScopeDefinition& scopeDefinition, Device& device, CommandList& commandList, const GpuTimingSampleAttribution attribution){
+b8 GpuTimingFrameTransaction::begin(Device& device, CommandList& commandList, const GpuTimingScopeDefinition& scopeDefinition, const GpuTimingSampleAttribution attribution){
     if(m_state != State::Idle)
         return false;
     if(&commandList.getDevice() != &device){

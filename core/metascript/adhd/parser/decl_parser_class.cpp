@@ -114,7 +114,7 @@ namespace __hidden_adhd_decl_parser_class{
     return false;
 }
 
-[[nodiscard]] b8 ParseU32OrExprAttrArg(const ParsedAttributeArg& arg, ExprParser& exprParser, u32& outValue, Expr*& outExpr, const u32 maxAllowed = Limit<u32>::s_Max){
+[[nodiscard]] b8 ParseU32OrExprAttrArg(ExprParser& exprParser, u32& outValue, Expr*& outExpr, const ParsedAttributeArg& arg, const u32 maxAllowed = Limit<u32>::s_Max){
     outExpr = nullptr;
     if(!arg.isExpression && arg.kind == TokenType::IntegerLiteral){
         if(!ParseUnsignedU32AttrArg(arg, outValue))
@@ -194,7 +194,7 @@ namespace __hidden_adhd_decl_parser_class{
                     return false;
                 }
                 u32 pts = 0u;
-                if(!ParseU32OrExprAttrArg(arg, exprParser, pts, ps.patchControlPointsExpr)){
+                if(!ParseU32OrExprAttrArg(exprParser, pts, ps.patchControlPointsExpr, arg)){
                     cursor.error(attr.line, attr.column, "'patch_control_points' must be an unsigned integer or constant expression");
                     return false;
                 }
@@ -360,7 +360,7 @@ namespace __hidden_adhd_decl_parser_class{
             else if(arg.name == "stencil_read_mask"){
                 bit = 1u << 4u;
                 u32 v = 0u;
-                if(!ParseU32OrExprAttrArg(arg, exprParser, v, ps.stencilReadMaskExpr, 0xFFu)){
+                if(!ParseU32OrExprAttrArg(exprParser, v, ps.stencilReadMaskExpr, arg, 0xFFu)){
                     cursor.error(attr.line, attr.column, "'stencil_read_mask' expects an integer 0..255 or constant expression");
                     return false;
                 }
@@ -369,7 +369,7 @@ namespace __hidden_adhd_decl_parser_class{
             else if(arg.name == "stencil_write_mask"){
                 bit = 1u << 5u;
                 u32 v = 0u;
-                if(!ParseU32OrExprAttrArg(arg, exprParser, v, ps.stencilWriteMaskExpr, 0xFFu)){
+                if(!ParseU32OrExprAttrArg(exprParser, v, ps.stencilWriteMaskExpr, arg, 0xFFu)){
                     cursor.error(attr.line, attr.column, "'stencil_write_mask' expects an integer 0..255 or constant expression");
                     return false;
                 }
@@ -378,7 +378,7 @@ namespace __hidden_adhd_decl_parser_class{
             else if(arg.name == "stencil_ref"){
                 bit = 1u << 6u;
                 u32 v = 0u;
-                if(!ParseU32OrExprAttrArg(arg, exprParser, v, ps.stencilRefValueExpr, 0xFFu)){
+                if(!ParseU32OrExprAttrArg(exprParser, v, ps.stencilRefValueExpr, arg, 0xFFu)){
                     cursor.error(attr.line, attr.column, "'stencil_ref' expects an integer 0..255 or constant expression");
                     return false;
                 }
@@ -452,7 +452,7 @@ namespace __hidden_adhd_decl_parser_class{
             u32 bit = 0u;
             if(arg.name == "target"){
                 bit = 1u << 0u;
-                if(!ParseU32OrExprAttrArg(arg, exprParser, bt.targetIndex, bt.targetIndexExpr, s_MaxGpuRenderTargets - 1u)){
+                if(!ParseU32OrExprAttrArg(exprParser, bt.targetIndex, bt.targetIndexExpr, arg, s_MaxGpuRenderTargets - 1u)){
                     cursor.error(attr.line, attr.column, "'blend(target = ...)' expects integer 0..7 or constant expression");
                     return false;
                 }
@@ -603,7 +603,7 @@ namespace __hidden_adhd_decl_parser_class{
             return false;
         }
         u32 sc = 0u;
-        if(attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr) || !ParseU32OrExprAttrArg(attr.arguments[0], exprParser, sc, ps.sampleCountExpr)){
+        if(attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr) || !ParseU32OrExprAttrArg(exprParser, sc, ps.sampleCountExpr, attr.arguments[0])){
             cursor.error(attr.line, attr.column, "'[sample_count(N)]' expects one of 1, 2, 4, 8, or 16, or a constant expression");
             return false;
         }
@@ -643,7 +643,7 @@ namespace __hidden_adhd_decl_parser_class{
             }
             else if(arg.name == "max_recursion_depth"){
                 bit = 1u << 2u;
-                if(!ParseU32OrExprAttrArg(arg, exprParser, ps.maxRecursionDepth, ps.maxRecursionDepthExpr)){
+                if(!ParseU32OrExprAttrArg(exprParser, ps.maxRecursionDepth, ps.maxRecursionDepthExpr, arg)){
                     cursor.error(attr.line, attr.column, "'ray_tracing(max_recursion_depth = ...)' expects unsigned integer or constant expression");
                     return false;
                 }
@@ -825,11 +825,11 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
     ShaderCookAttrs classCookAttrs(m_cursor.arena());
     for(const ParsedAttribute& attr : attributes){
         b8 matchedAttr = false;
-        if(!tryParseExternAttribute(attr, extAttrs, isExtern, matchedAttr))
+        if(!tryParseExternAttribute(attr, isExtern, extAttrs, matchedAttr))
             return nullptr;
         if(!matchedAttr && !isExtern && ShaderMetadataExtractor::IsShaderCookAttributeName(attr.name)){
             MString cookErr(m_cursor.arena());
-            if(!ShaderMetadataExtractor::TryParseCookAttribute(attr, classCookAttrs, m_cursor.arena(), cookErr, matchedAttr, m_reservedShaderDefines)){
+            if(!ShaderMetadataExtractor::TryParseCookAttribute(classCookAttrs, m_cursor.arena(), cookErr, matchedAttr, attr, m_reservedShaderDefines)){
                 m_cursor.error(attr.line, attr.column, MStringView(cookErr.data(), cookErr.size()));
                 return nullptr;
             }
@@ -1046,8 +1046,6 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
         decl->isReflect = true;
     }
 
-    // Keep bare stage names available to ordinary CPU classes. Only shader syntax
-    // that is visible even to the standalone metadata parser implies a pipeline.
     if(!isExtern && (seenPipelineStateAttr || classCookAttrs.hasAnyCookAttr || decl->hasGpuCpuThreshold || decl->noParamSpill)){
         if(!decl->borrowedStages.empty())
             decl->isGpuPipeline = true;
@@ -1137,7 +1135,7 @@ void DeclParser::parseClassMethodQualifiers(MethodDecl& method){
     }
 }
 
-b8 DeclParser::parseClassMemberCallableBody(const ClassDecl& ownerClass, MethodDecl& method, const MStringView missingTerminatorMessage){
+b8 DeclParser::parseClassMemberCallableBody(const ClassDecl& ownerClass, const MStringView missingTerminatorMessage, MethodDecl& method){
     (void)ownerClass;
     if(m_cursor.check(TokenType::LeftBrace)){
         if(method.isExtern){
@@ -1157,7 +1155,7 @@ b8 DeclParser::parseDestructorEmptyParams(const MStringView missingLeftParenMess
 }
 
 b8 DeclParser::parseConstructorParamsAndRejectInitList(MethodDecl& method){
-    if(!m_typeParser.parseParamList(method.params, method.isExtern, method.isExtern, &method.minArgCount, &method.hasDefaultArgs, &method.isVariadic))
+    if(!m_typeParser.parseParamList(method.params, &method.minArgCount, &method.hasDefaultArgs, &method.isVariadic, method.isExtern, method.isExtern))
         return false;
     if(m_cursor.check(TokenType::Colon)){
         m_cursor.error("C++ constructor initializer lists (': member(...)') are prohibited in adhd; initialize 'this.member' inside the constructor body");
@@ -1167,7 +1165,7 @@ b8 DeclParser::parseConstructorParamsAndRejectInitList(MethodDecl& method){
 }
 
 b8 DeclParser::parseMethodParamsAndValidateArity(MethodDecl& method, const SourceSpan span){
-    if(!m_typeParser.parseParamList(method.params, method.isExtern, method.isExtern, &method.minArgCount, &method.hasDefaultArgs, &method.isVariadic))
+    if(!m_typeParser.parseParamList(method.params, &method.minArgCount, &method.hasDefaultArgs, &method.isVariadic, method.isExtern, method.isExtern))
         return false;
     if(method.isOperator){
         MStringView opErr;
@@ -1181,10 +1179,10 @@ b8 DeclParser::parseMethodParamsAndValidateArity(MethodDecl& method, const Sourc
 
 b8 DeclParser::parseClassMethodOrOperatorTail(
     ClassDecl& classDecl,
+    TypeRef* returnType,
     const AccessSpecifier::Enum access,
     const b8 isStatic,
     const b8 isExtern,
-    TypeRef* returnType,
     const MStringView name,
     const b8 isOperator,
     MVector<TemplateParamDecl>&& templateParams,
@@ -1214,7 +1212,7 @@ b8 DeclParser::parseClassMethodOrOperatorTail(
                 allowPipelineStageAttrs = true;
         }
     }
-    if(!applyCallableAttributes(attributes, *method, false, allowPipelineStageAttrs))
+    if(!applyCallableAttributes(*method, attributes, false, allowPipelineStageAttrs))
         return false;
     method->isSlangExtern = method->isSlangExtern || classDecl.isSlangExtern;
     method->isCppExternMember = classDecl.isCppExtern();
@@ -1245,7 +1243,7 @@ b8 DeclParser::parseClassMethodOrOperatorTail(
     }
 
     parseClassMethodQualifiers(*method);
-    if(!parseClassMemberCallableBody(classDecl, *method, missingTerminatorMessage))
+    if(!parseClassMemberCallableBody(classDecl, missingTerminatorMessage, *method))
         return false;
 
     classDecl.methods.push_back(method);
@@ -1326,7 +1324,7 @@ b8 DeclParser::parseClassMember(ClassDecl& classDecl){
         dtor->allowsCppUnwind = isMemberExtern;
         dtor->span = span;
 
-        if(!applyCallableAttributes(attributes, *dtor))
+        if(!applyCallableAttributes(*dtor, attributes))
             return false;
         dtor->isSlangExtern = dtor->isSlangExtern || classDecl.isSlangExtern;
         dtor->isCppExternMember = classDecl.isCppExtern();
@@ -1334,9 +1332,9 @@ b8 DeclParser::parseClassMember(ClassDecl& classDecl){
             dtor->requiredHeader = classDecl.requiredHeader;
         if(dtor->slangRequiredHeader.empty())
             dtor->slangRequiredHeader = classDecl.slangRequiredHeader;
-        if(!initializeDestructorDecl(*dtor, classDecl.name, "expected '(' for destructor"))
+        if(!initializeDestructorDecl(classDecl.name, "expected '(' for destructor", *dtor))
             return false;
-        if(!parseClassMemberCallableBody(classDecl, *dtor, "expected '{' or ';' after destructor declaration"))
+        if(!parseClassMemberCallableBody(classDecl, "expected '{' or ';' after destructor declaration", *dtor))
             return false;
 
         classDecl.methods.push_back(dtor);
@@ -1358,7 +1356,7 @@ b8 DeclParser::parseClassMember(ClassDecl& classDecl){
             ctor->allowsCppUnwind = isMemberExtern;
             ctor->span = span;
 
-            if(!applyCallableAttributes(attributes, *ctor))
+            if(!applyCallableAttributes(*ctor, attributes))
                 return false;
             ctor->isSlangExtern = ctor->isSlangExtern || classDecl.isSlangExtern;
             ctor->isCppExternMember = classDecl.isCppExtern();
@@ -1366,9 +1364,9 @@ b8 DeclParser::parseClassMember(ClassDecl& classDecl){
                 ctor->requiredHeader = classDecl.requiredHeader;
             if(ctor->slangRequiredHeader.empty())
                 ctor->slangRequiredHeader = classDecl.slangRequiredHeader;
-            if(!initializeConstructorDecl(*ctor, classDecl.name))
+            if(!initializeConstructorDecl(classDecl.name, *ctor))
                 return false;
-            if(!parseClassMemberCallableBody(classDecl, *ctor, "expected '{' or ';' after constructor declaration"))
+            if(!parseClassMemberCallableBody(classDecl, "expected '{' or ';' after constructor declaration", *ctor))
                 return false;
 
             classDecl.methods.push_back(ctor);
@@ -1401,7 +1399,7 @@ b8 DeclParser::parseClassMember(ClassDecl& classDecl){
             return false;
 
         MVector<TemplateParamDecl> emptyTemplateParams(m_cursor.arena());
-        return parseClassMethodOrOperatorTail(classDecl, access, isMemberStatic, isMemberExtern, memberType, opName, true, Move(emptyTemplateParams), attributes, span, "expected '{' or ';' after operator declaration");
+        return parseClassMethodOrOperatorTail(classDecl, memberType, access, isMemberStatic, isMemberExtern, opName, true, Move(emptyTemplateParams), attributes, span, "expected '{' or ';' after operator declaration");
     }
 
     if(!m_cursor.check(TokenType::Identifier)){
@@ -1470,7 +1468,7 @@ b8 DeclParser::parseClassMember(ClassDecl& classDecl){
                 m_cursor.error("C++-style 'const' return type is prohibited in adhd; put 'const' after the parameter list for read-only methods");
                 return false;
             }
-            return parseClassMethodOrOperatorTail(classDecl, access, isMemberStatic, isMemberExtern, memberType, memberName, false, Move(methodTemplateParams), attributes, span, "expected '{' or ';' after method declaration");
+            return parseClassMethodOrOperatorTail(classDecl, memberType, access, isMemberStatic, isMemberExtern, memberName, false, Move(methodTemplateParams), attributes, span, "expected '{' or ';' after method declaration");
         }
     }
 

@@ -100,7 +100,7 @@ void SoftBody::applyFluidVolumeInternal(
     }
 }
 
-void SoftBody::applyEnvironment(in PhysicsWorld world, mut PhysicsEnvironment env, in VectorSingle worldGravity, in f32 dt){
+void SoftBody::applyEnvironment(in PhysicsWorld world, in VectorSingle worldGravity, in f32 dt, mut PhysicsEnvironment env){
     if(dt <= 0.0f || this.particles.empty() || (env.fluids.empty() && env.forceFields.empty()))
         return;
     const b8 usePar = world.isCpuParallelEnabled() && this.particles.size() >= s_SoftBodyParallelThreshold;

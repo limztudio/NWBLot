@@ -123,7 +123,7 @@ class CsgCausticTimingProbe{
         this.m_context.setPerfCapture(capture);
         mut GraphicsRuntime graphics = this.m_context.graphics;
         for(usize i = 0u; i < s_CausticGpuTimingScopes.size(); ++i){
-            if(!graphics.gpuTiming().prepareScopeQueries(s_CausticGpuTimingScopes[i].identity, graphics.getDevice(), s_CsgCausticQueryInFlightRanges))
+            if(!graphics.gpuTiming().prepareScopeQueries(s_CausticGpuTimingScopes[i].identity, s_CsgCausticQueryInFlightRanges, graphics.getDevice()))
                 return false;
         }
 

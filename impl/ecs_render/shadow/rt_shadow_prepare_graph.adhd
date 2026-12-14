@@ -187,7 +187,7 @@ b8 HasAccelStructBuildStatesGraphOwned(in b8 sceneTlasBuildGraphOwned, in b8 mes
     return sceneTlasBuildGraphOwned || meshBlasBuildsGraphOwned;
 }
 
-b8 AppendShadowSoftwareBvhClear(mut GpuTaskGraph graph, in GpuTaskSchedulingHint scheduling, mut GpuTaskId firstTask, mut GpuTaskId dependency, in Expected<Name> identity, in StringView label, in GpuGraphResourceId destination, in u32 clearValue){
+b8 AppendShadowSoftwareBvhClear(in GpuTaskSchedulingHint scheduling, in Expected<Name> identity, in StringView label, in GpuGraphResourceId destination, in u32 clearValue, mut GpuTaskGraph graph, mut GpuTaskId firstTask, mut GpuTaskId dependency){
     if(!identity.has_value())
         return false;
     GpuTaskSchedulingHint taskScheduling = scheduling;
@@ -687,14 +687,14 @@ b8 ShadowSoftwareBvhBuildChain::declare(
     for(in PreparedMeshSwBvhGraphResources resources : pureSoftwareMeshSwBvhGraphResources){
         const PreparedMeshSwBvhBuild build = resources.build;
         if(!build.performRefit){
-            if(!AppendShadowSoftwareBvhClear(this.m_graph, clearScheduling, firstTask, buildDependency, DeriveShadowPrepareSwBvhKeysClearIdentity(build.meshName), "Shadow Prepare SW-BVH Sort-Key Clear", resources.sortKeys, s_BvhInvalid)
-                || !AppendShadowSoftwareBvhClear(this.m_graph, clearScheduling, firstTask, buildDependency, DeriveShadowPrepareSwBvhParentClearIdentity(build.meshName), "Shadow Prepare SW-BVH Parent Clear", resources.parent, s_BvhInvalid)
+            if(!AppendShadowSoftwareBvhClear(clearScheduling, DeriveShadowPrepareSwBvhKeysClearIdentity(build.meshName), "Shadow Prepare SW-BVH Sort-Key Clear", resources.sortKeys, s_BvhInvalid, this.m_graph, firstTask, buildDependency)
+                || !AppendShadowSoftwareBvhClear(clearScheduling, DeriveShadowPrepareSwBvhParentClearIdentity(build.meshName), "Shadow Prepare SW-BVH Parent Clear", resources.parent, s_BvhInvalid, this.m_graph, firstTask, buildDependency)
             ){
                 warning("RendererSystem: could not declare pure software BVH sentinel clears");
                 return false;
             }
         }
-        if(!AppendShadowSoftwareBvhClear(this.m_graph, clearScheduling, firstTask, buildDependency, DeriveShadowPrepareSwBvhCounterClearIdentity(build.meshName), "Shadow Prepare SW-BVH Counter Clear", resources.visitCounter, 0u)){
+        if(!AppendShadowSoftwareBvhClear(clearScheduling, DeriveShadowPrepareSwBvhCounterClearIdentity(build.meshName), "Shadow Prepare SW-BVH Counter Clear", resources.visitCounter, 0u, this.m_graph, firstTask, buildDependency)){
             warning("RendererSystem: could not declare pure software BVH counter clear");
             return false;
         }
@@ -714,7 +714,7 @@ b8 ShadowSoftwareBvhBuildChain::declare(
         GpuTaskDesc buildDesc;
         buildDesc.setIdentity(buildIdentity.value()).setMarkerLabel("Shadow Prepare SW-BVH Build").setScheduling(buildScheduling).setDependency(buildDependency).setResourceUses(buildResourceUses);
         mut RendererRayTracingSystem rtRef = this.m_raytracingSystem;
-        GpuGraphComputePass buildPass(this.m_graph, buildDesc, this.m_raytracingSystem.graphics(), this.m_raytracingSystem.kernelPipelineCache());
+        GpuGraphComputePass buildPass(buildDesc, this.m_graph, this.m_raytracingSystem.graphics(), this.m_raytracingSystem.kernelPipelineCache());
         buildPass.setTimingTicket(timingTicket);
         const auto buildTaskResult = buildPass.submitBatch(
             lambda[mut rtRef, in build](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{

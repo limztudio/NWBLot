@@ -54,7 +54,7 @@ class SharedMeshPipeline{
         in NwbMeshDrawPushConstants push
     ){
         const NwbSharedMeshVertexBuilder builder = NwbSharedMeshVertexBuilder();
-        NwbMeshEntrypointMesh<NwbSharedMeshVertexBuilder>(builder, GpuLocalIndex3(), GpuGroupId3(), vertices, triangles, push);
+        NwbMeshEntrypointMesh<NwbSharedMeshVertexBuilder>(builder, GpuLocalIndex3(), GpuGroupId3(), push, vertices, triangles);
     }
 #endif
 }

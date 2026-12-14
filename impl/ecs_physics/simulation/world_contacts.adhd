@@ -298,7 +298,7 @@ void PhysicsWorld::destroyContactInternal(in u32 contactId){
     }
 
     if(this.m_contacts[contactId].colorIndex != s_NullIndex)
-        RemoveContactFromGraph(this.m_graph, this.m_bodies, this.m_contacts, contactId);
+        RemoveContactFromGraph(this.m_bodies, contactId, this.m_graph, this.m_contacts);
     if(this.m_contacts[contactId].islandId != s_NullIndex)
         UnlinkContactFromIsland(this.m_islands, this.m_solverSets, this.m_contacts, contactId);
 

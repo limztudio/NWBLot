@@ -227,12 +227,12 @@ class RendererRayTracingSystem : NoCopy{
         in Optional<in LightSpaceShadowSnapshot> lightSpace
     );
     public Expected<GpuTaskId> declareShadowVisibilityTask(
-        mut GpuTaskGraph graph,
         in GpuTaskDesc desc,
         in DeferredLightingGraphResources deferredLightingResources,
         in borrow b8 prepared,
         in b8 hardwareShadowSupported,
         in GraphOwnedAdaptiveShadowPlan graphOwnedAdaptivePlan,
+        mut GpuTaskGraph graph,
         mut DeferredFrameTargets targets,
         mut GpuTimingSubmissionTicket timingTicket
     );
@@ -287,11 +287,11 @@ class RendererRayTracingSystem : NoCopy{
     public void clearShadowVisibility(mut CommandList commandList, mut DeferredFrameTargets targets);
     public void confirmCausticAccumulatorBootstrapClear(){ this.m_rayTracingState.caustics.m_causticAccumulatorInitialized = true; }
     public Expected<GpuTaskId> declareCausticAccumulatorDecayTask(
-        mut GpuTaskGraph graph,
         in GpuTaskDesc desc,
         in MeshViewBufferSnapshot meshView,
         in borrow b8 shadowVisibilityPrepared,
         in b8 hardwareCaustics,
+        mut GpuTaskGraph graph,
         mut DeferredFrameTargets targets,
         mut GpuTimingSubmissionTicket timingTicket,
         mut Optional<GpuTimingMeasure> causticPhotonTiming
@@ -305,22 +305,21 @@ class RendererRayTracingSystem : NoCopy{
     );
     public b8 prepareGpuBvhCausticResources(mut DeferredFrameTargets targets);
     public Expected<GpuTaskId> declareSoftwareCausticsTask(
-        mut GpuTaskGraph graph,
         in GpuTaskDesc desc,
         in DeferredLightingGraphResources deferredLightingResources,
         in MeshViewBufferSnapshot meshView,
         in borrow b8 shadowVisibilityPrepared,
         in b8 graphOwnsAccumulatorBootstrapClear,
+        mut GpuTaskGraph graph,
         mut DeferredFrameTargets targets,
         mut GpuTimingSubmissionTicket timingTicket,
         mut Optional<GpuTimingMeasure> causticPhotonTiming,
         mut b8 causticProducerDispatched
     );
     public b8 hasCausticWork(in MeshViewBufferSnapshot meshView)const;
-    public b8 dispatchGpuBvhCaustics(mut GpuKernelCommandContext ctx, in MeshViewBufferSnapshot meshView, mut DeferredFrameTargets targets, in Optional<mut Optional<GpuTimingMeasure>> causticPhotonTiming);
+    public b8 dispatchGpuBvhCaustics(in MeshViewBufferSnapshot meshView, in Optional<mut Optional<GpuTimingMeasure>> causticPhotonTiming, mut GpuKernelCommandContext ctx, mut DeferredFrameTargets targets);
     public b8 prepareHwCausticResources(mut DeferredFrameTargets targets);
     public Expected<GpuTaskId> declareHardwareCausticsTask(
-        mut GpuTaskGraph graph,
         in GpuTaskDesc desc,
         in GpuTaskId photonDependency,
         in Span<GpuTaskResourceSetUse> resourceSetUses,
@@ -328,6 +327,7 @@ class RendererRayTracingSystem : NoCopy{
         in MeshViewBufferSnapshot meshView,
         in borrow b8 shadowVisibilityPrepared,
         in b8 graphOwnsAccumulatorBootstrapClear,
+        mut GpuTaskGraph graph,
         mut DeferredFrameTargets targets,
         mut GpuTimingSubmissionTicket timingTicket,
         mut Optional<GpuTimingMeasure> causticPhotonTiming,
@@ -336,22 +336,22 @@ class RendererRayTracingSystem : NoCopy{
     public b8 isHwCausticSplitReady()const;
     public BufferHandle hwCausticDeferredArgsBuffer()const{ return this.m_rayTracingState.caustics.m_hwCausticDeferredArgsBuffer; }
     public BufferHandle hwCausticDeferredQueueBuffer()const{ return this.m_rayTracingState.caustics.m_hwCausticDeferredQueueBuffer; }
-    public b8 dispatchHwCausticsDirect(mut GpuKernelCommandContext ctx, in MeshViewBufferSnapshot meshView, mut DeferredFrameTargets targets, in Optional<mut Optional<GpuTimingMeasure>> causticPhotonTiming);
-    public b8 dispatchHwCausticsSplitFast(mut GpuKernelCommandContext ctx, in MeshViewBufferSnapshot meshView, mut DeferredFrameTargets targets, mut Optional<GpuTimingMeasure> causticPhotonTiming);
-    public b8 dispatchHwCausticsSplitDeferred(mut GpuKernelCommandContext ctx, in MeshViewBufferSnapshot meshView, mut DeferredFrameTargets targets, mut Optional<GpuTimingMeasure> causticPhotonTiming);
+    public b8 dispatchHwCausticsDirect(in MeshViewBufferSnapshot meshView, in Optional<mut Optional<GpuTimingMeasure>> causticPhotonTiming, mut GpuKernelCommandContext ctx, mut DeferredFrameTargets targets);
+    public b8 dispatchHwCausticsSplitFast(in MeshViewBufferSnapshot meshView, mut GpuKernelCommandContext ctx, mut DeferredFrameTargets targets, mut Optional<GpuTimingMeasure> causticPhotonTiming);
+    public b8 dispatchHwCausticsSplitDeferred(in MeshViewBufferSnapshot meshView, mut GpuKernelCommandContext ctx, mut DeferredFrameTargets targets, mut Optional<GpuTimingMeasure> causticPhotonTiming);
     public Expected<GpuTaskId> declareCausticGeometryDownsampleTask(
-        mut GpuTaskGraph graph,
         in GpuTaskDesc desc,
         in borrow b8 causticProducerDispatched,
+        mut GpuTaskGraph graph,
         mut DeferredFrameTargets targets,
         mut GpuTimingSubmissionTicket timingTicket,
         mut Optional<GpuTimingMeasure> causticResolveTiming
     );
     public CausticResolveActivitySnapshot causticResolveActivitySnapshot(in DeferredFrameTargets targets)const;
     public Expected<GpuTaskId> declareCausticResolveTask(
-        mut GpuTaskGraph graph,
         in GpuTaskDesc desc,
         in borrow b8 causticProducerDispatched,
+        mut GpuTaskGraph graph,
         mut GpuTimingSubmissionTicket timingTicket,
         mut Optional<GpuTimingMeasure> causticResolveTiming
     );

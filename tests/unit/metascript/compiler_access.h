@@ -226,9 +226,9 @@ inline void SetImplReservedShaderDefines(CompilerApi::Compiler::CompileOptions& 
     options.reservedShaderDefines = Span<const MetaApi::MStringView>(s_ImplReserved.data(), s_ImplReserved.size());
 }
 inline void SetSlangImportDirsAndOutput(
-    CompilerApi::Compiler::CompileOptions& options,
     const MetaApi::MVector<MetaApi::MString>& cppIncludeDirs,
     const MetaApi::MVector<MetaApi::MString>& slangIncludeDirs,
+    CompilerApi::Compiler::CompileOptions& options,
     MetaApi::MString& emittedSlangExterns
 )noexcept{
     options.cppIncludeDirectories = Span<const MetaApi::MString>(cppIncludeDirs.data(), cppIncludeDirs.size());
@@ -249,7 +249,7 @@ inline void SetConstantType(CompilerApi::TemplateParamDecl& parameter, CompilerA
     CompilerApi::TypeArg arg;
     MetaApi::MVector<MetaApi::ParseError> errors(arena);
     Core::Alloc::ScratchArena scratchArena{ MetaApi::MetascriptArenaScope::s_ParserScratch };
-    MetaApi::ParserCursor cursor(exprText, arena, scratchArena, errors, nullptr);
+    MetaApi::ParserCursor cursor(arena, scratchArena, errors, exprText, nullptr);
     CompilerApi::TypeParser typeParser(cursor);
     CompilerApi::ExprParser exprParser(cursor, typeParser);
     if(const CompilerApi::Expr* parsed = exprParser.parseTemplateConstantArg())
@@ -321,11 +321,11 @@ inline void RunExtractShaderMetadataImpl(
         MetaApi::MVector<CompilerApi::ExtractedShaderEntry> entries(arena);
         MetaApi::MVector<MetaApi::ParseError> errors(arena);
         if(!CompilerApi::ShaderMetadataExtractor::ExtractFromSource(
-            MetaApi::MStringView(sources[i].data(), sources[i].size()),
-            MetaApi::MStringView(relPaths[i].data(), relPaths[i].size()),
             arena,
             entries,
             errors,
+            MetaApi::MStringView(sources[i].data(), sources[i].size()),
+            MetaApi::MStringView(relPaths[i].data(), relPaths[i].size()),
             metaOpts
         )){
             if(!errors.empty())
@@ -414,6 +414,8 @@ inline void RunExtractMaterialMetadata(
     const b8 extracted = CompilerApi::MaterialMetadataExtractor::ExtractFromSource(
         source,
         virtualPath,
+        {},
+        false,
         arena,
         interfaces,
         errors
@@ -514,11 +516,11 @@ inline void RunExtractShaderMetadataShadows(
         MetaApi::MVector<CompilerApi::ExtractedShaderEntry> entries(arena);
         MetaApi::MVector<MetaApi::ParseError> errors(arena);
         if(!CompilerApi::ShaderMetadataExtractor::ExtractFromSource(
-            MetaApi::MStringView(sources[i].data(), sources[i].size()),
-            MetaApi::MStringView(relPaths[i].data(), relPaths[i].size()),
             arena,
             entries,
             errors,
+            MetaApi::MStringView(sources[i].data(), sources[i].size()),
+            MetaApi::MStringView(relPaths[i].data(), relPaths[i].size()),
             metaOpts
         )){
             out.ok = false;

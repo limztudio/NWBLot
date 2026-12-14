@@ -41,7 +41,7 @@ public:
     [[nodiscard]] TypeRef* parseType(b8 allowRefMode = false, b8 allowAuto = false, b8 allowTemplateConstOp = false);
     [[nodiscard]] b8 parseTemplateParamList(MVector<TemplateParamDecl>& outParams);
     [[nodiscard]] b8 parseTypeArgList(MVector<TypeArg>& outArgs);
-    [[nodiscard]] b8 parseParamList(MVector<ParamDecl>& outParams, b8 allowAuto = false, b8 isExtern = false, usize* outMinArgCount = nullptr, b8* outHasDefaultArgs = nullptr, b8* outIsVariadic = nullptr);
+    [[nodiscard]] b8 parseParamList(MVector<ParamDecl>& outParams, usize* outMinArgCount = nullptr, b8* outHasDefaultArgs = nullptr, b8* outIsVariadic = nullptr, b8 allowAuto = false, b8 isExtern = false);
     [[nodiscard]] b8 expectClosingAngle();
     [[nodiscard]] b8 hasPendingRightAngles()const noexcept{ return m_pendingRightAngles > 0u; }
     void resetPendingRightAngles()noexcept{ m_pendingRightAngles = 0u; }

@@ -15,16 +15,11 @@
 
 
 b8 StepEcsPhysicsSubsystemBridges(
-    mut World world,
-    mut PhysicsWorld physicsWorld,
     in HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords,
     in EcsScopedEntityNames scopedNames,
     in CollisionLayerMatrix collisionLayerMatrix,
     in b8 collisionLayerMatrixChanged,
     in Optional<mut AssetManager> assetManager,
-    mut Vector<EcsSlotOwner> bodyIndexToEntity,
-    mut Vector<EcsSlotOwner> shapeIndexToEntity,
-    mut Vector<EcsSlotOwner> jointIndexToEntity,
     in f32 dt,
     in b8 useCollectedEnv,
     in b8 gpuResidentActive,
@@ -33,6 +28,11 @@ b8 StepEcsPhysicsSubsystemBridges(
     in b8 hasAnyPhysicsParents,
     in b8 isFinalStep,
     in b8 wantSoftBodyImpactEvents,
+    mut World world,
+    mut PhysicsWorld physicsWorld,
+    mut Vector<EcsSlotOwner> bodyIndexToEntity,
+    mut Vector<EcsSlotOwner> shapeIndexToEntity,
+    mut Vector<EcsSlotOwner> jointIndexToEntity,
     mut PhysicsEnvironment envScratch,
     mut HashMap<EntityID, EcsTrackedRagdoll> activeRagdolls,
     mut HashMap<EntityID, EcsTrackedFracture> activeFractures,
@@ -171,7 +171,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                 if(!cc.def.ignoreBodyId.valid() || !physicsWorld.isValidBody(cc.def.ignoreBodyId)){
                     cc.def.ignoreBodyId = BodyId();
                     if(world.hasComponent<RigidBodyComponent>(entity) || world.hasComponent<ColliderComponent>(entity)){
-                        const BodyId ownBodyId = ResolveEntityOwnPhysicsBody(entity, world, charRecordsRef, physicsWorld);
+                        const BodyId ownBodyId = ResolveEntityOwnPhysicsBody(entity, charRecordsRef, physicsWorld, world);
                         if(ownBodyId.valid())
                             cc.def.ignoreBodyId = ownBodyId;
                     }
@@ -239,7 +239,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                     }
                 }
                 if(hasCharEnvForces)
-                    cc.controller.applyEnvironment(physicsWorld, envScratch, dt);
+                    cc.controller.applyEnvironment(physicsWorld, dt, envScratch);
                 else
                     cc.controller.clearWaterState();
                 cc.controller.update(physicsWorld, dt);
@@ -433,7 +433,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                 if(vehStructureInvalid || vc.dirty || collisionLayerMatrixChanged || !vehEvState.hasSyncedLiveDefs || vehEvState.syncedLiveDefsSig != curVehSig || vehEvState.syncedCollisionLayer != vc.collisionLayer){
                     VehicleEngineDef scaledEng;
                     VectorSingle unusedScale(1.0f, 1.0f, 1.0f, 0.0f);
-                    BuildScaledEcsVehicleDefs(entity, hasAnyPhysicsParents, world, scratch.writeBackPoseCache, vc, scaledEng, scratch.scaledVehicleWheelsScratch, unusedScale);
+                    BuildScaledEcsVehicleDefs(entity, hasAnyPhysicsParents, vc, world, scratch.writeBackPoseCache, scaledEng, scratch.scaledVehicleWheelsScratch, unusedScale);
                     if(vehStructureInvalid){
                         vc.controller.init(chassisId, scaledEng, Span<VehicleWheelDef>(scratch.scaledVehicleWheelsScratch.data(), scratch.scaledVehicleWheelsScratch.size()));
                         vc.initialized = true;
@@ -465,7 +465,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                 }
                 BodyId resolvedTrailerBodyId;
                 if(resolvedTrailerEnt.valid() && world.alive(resolvedTrailerEnt))
-                    resolvedTrailerBodyId = ResolveEntityOwnPhysicsBody(resolvedTrailerEnt, world, recordsRef, physicsWorld);
+                    resolvedTrailerBodyId = ResolveEntityOwnPhysicsBody(resolvedTrailerEnt, recordsRef, physicsWorld, world);
                 if(resolvedTrailerBodyId.valid() && !(resolvedTrailerBodyId == chassisId)){
                     VectorSingle trailerScale(1.0f, 1.0f, 1.0f, 0.0f);
                     EcsWorldPose trPose;
@@ -540,10 +540,10 @@ b8 StepEcsPhysicsSubsystemBridges(
                 }
             });
         if(isFinalStep)
-            PruneRemovedEcsVehicleSyncStates(world, physicsWorld, scratch.vehicleEventSyncStates, scratch.deadRagdolls, false);
+            PruneRemovedEcsVehicleSyncStates(world, false, physicsWorld, scratch.vehicleEventSyncStates, scratch.deadRagdolls);
     }
     else if(!scratch.vehicleEventSyncStates.empty()){
-        PruneRemovedEcsVehicleSyncStates(world, physicsWorld, scratch.vehicleEventSyncStates, scratch.deadRagdolls, true);
+        PruneRemovedEcsVehicleSyncStates(world, true, physicsWorld, scratch.vehicleEventSyncStates, scratch.deadRagdolls);
     }
 
     if(hasRagdolls){
@@ -687,7 +687,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                     if(rc.enableActiveBalance && dt > 0.0f)
                         rc.instance.applyActiveBalance(rc.balanceParams, dt, physicsWorld);
                     if(hasRagdollEnvForces && rc.mode == RagdollMode::Articulation)
-                        rc.instance.articulation.applyEnvironment(physicsWorld, envScratch, dt);
+                        rc.instance.articulation.applyEnvironment(physicsWorld, dt, envScratch);
                     rc.instance.step(physicsWorld, dt);
                     if(rc.mode == RagdollMode::Articulation && !rc.instance.articulation.stepBreakEvents.empty())
                         DrainEcsArticulationBreakEvents(entity, Span<ArticulationJointBreakEvent>(rc.instance.articulation.stepBreakEvents.data(), rc.instance.articulation.stepBreakEvents.size()), true, scratch.frameArticulationJointBreakEvents);
@@ -857,8 +857,8 @@ b8 StepEcsPhysicsSubsystemBridges(
                         if(ac.links[li].proxyBodyId.valid() && !physicsWorld.isValidBody(ac.links[li].proxyBodyId))
                             ac.links[li].proxyBodyId = BodyId();
                     }
-                    ResolveArticulationProxyBodies(entity, ac, artScopedNamesRef, artRecordsRef, physicsWorld, namedVersion, scratch.articulationProxySyncStates);
-                    ResolveArticulationRigidBodyConstraintBodies(entity, ac, artScopedNamesRef, artRecordsRef, physicsWorld);
+                    ResolveArticulationProxyBodies(entity, artScopedNamesRef, artRecordsRef, physicsWorld, namedVersion, ac, scratch.articulationProxySyncStates);
+                    ResolveArticulationRigidBodyConstraintBodies(entity, artScopedNamesRef, artRecordsRef, physicsWorld, ac);
                     scratch.articulationWorldLinksScratch.resize(ac.links.size());
                     for(usize li = 0u; li < ac.links.size(); ++li)
                         scratch.articulationWorldLinksScratch[li] = ScaleArticulationLinkDef(ac.links[li], signedScale, absScale);
@@ -884,7 +884,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                                 dstG.name = StringView(srcG.name);
                                 dstG.meshFilename = StringView(srcG.meshFilename);
                             }
-                            AttachImportedArticulationProxyShapesWithMeshResolver(physicsWorld, proxyImport, Optional<ArticulationMeshGeomResolverCallback>(), ac.articulation);
+                            AttachImportedArticulationProxyShapesWithMeshResolver(proxyImport, Optional<ArticulationMeshGeomResolverCallback>(), physicsWorld, ac.articulation);
                             Vector<ShapeId> tmpProxyShapes;
                             for(usize li = 0u; li < ac.articulation.linkDefs.size(); ++li){
                                 const BodyId newProxyBody = ac.articulation.linkDefs[li].proxyBodyId;
@@ -905,7 +905,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                         live.syncedCreateImportedCollisionProxies = ac.createImportedCollisionProxies;
                         live.hasSyncedImportedProxies = true;
                         live.hasSyncedLiveSettings = false;
-                        SyncArticulationLiveSettings(ac, signedScale, absScale, collisionLayerMatrix, collisionLayerMatrixChanged, artAssetManagerRef, assetCache, live);
+                        SyncArticulationLiveSettings(signedScale, absScale, collisionLayerMatrix, collisionLayerMatrixChanged, artAssetManagerRef, ac, assetCache, live);
                         live.syncedRootScale = f32x4(signedScale);
                         live.hasSyncedRootScale = true;
                         live.syncedIsFixedBase = ac.isFixedBase;
@@ -919,10 +919,10 @@ b8 StepEcsPhysicsSubsystemBridges(
                 }
                 else{
                     if(!ac.proxyEntityNames.empty())
-                        ResolveArticulationProxyBodies(entity, ac, artScopedNamesRef, artRecordsRef, physicsWorld, namedVersion, scratch.articulationProxySyncStates);
+                        ResolveArticulationProxyBodies(entity, artScopedNamesRef, artRecordsRef, physicsWorld, namedVersion, ac, scratch.articulationProxySyncStates);
                     if(!ac.rigidBodyConstraints.empty())
-                        ResolveArticulationRigidBodyConstraintBodies(entity, ac, artScopedNamesRef, artRecordsRef, physicsWorld);
-                    SyncArticulationLiveSettings(ac, signedScale, absScale, collisionLayerMatrix, collisionLayerMatrixChanged, artAssetManagerRef, assetCache, live);
+                        ResolveArticulationRigidBodyConstraintBodies(entity, artScopedNamesRef, artRecordsRef, physicsWorld, ac);
+                    SyncArticulationLiveSettings(signedScale, absScale, collisionLayerMatrix, collisionLayerMatrixChanged, artAssetManagerRef, ac, assetCache, live);
                     if(ac.dirty)
                         live.syncedLinks = ac.links;
                     ac.dirty = false;
@@ -954,7 +954,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                     }
 
                     if(hasArtEnvForces)
-                        ac.articulation.applyEnvironment(physicsWorld, envScratch, dt);
+                        ac.articulation.applyEnvironment(physicsWorld, dt, envScratch);
                     ac.articulation.step(physicsWorld, dt);
                     if(!ac.articulation.stepBreakEvents.empty())
                         DrainEcsArticulationBreakEvents(entity, Span<ArticulationJointBreakEvent>(ac.articulation.stepBreakEvents.data(), ac.articulation.stepBreakEvents.size()), false, scratch.frameArticulationJointBreakEvents);
@@ -1030,14 +1030,14 @@ b8 StepEcsPhysicsSubsystemBridges(
         scratch.activeArticulationEntitiesScratch.clear();
         if(isFinalStep){
             PruneRemovedEcsComponentMap<ArticulationComponent, EcsArticulationProxySyncState>(world, scratch.articulationProxySyncStates, scratch.deadRagdolls);
-            PruneRemovedEcsArticulationLiveStates(world, physicsWorld, scratch.articulationLiveStates, bodyIndexToEntity, shapeIndexToEntity, scratch.deadRagdolls, false);
+            PruneRemovedEcsArticulationLiveStates(world, false, physicsWorld, scratch.articulationLiveStates, bodyIndexToEntity, shapeIndexToEntity, scratch.deadRagdolls);
         }
     }
     else{
         if(!scratch.articulationProxySyncStates.empty())
             scratch.articulationProxySyncStates.clear();
         if(!scratch.articulationLiveStates.empty())
-            PruneRemovedEcsArticulationLiveStates(world, physicsWorld, scratch.articulationLiveStates, bodyIndexToEntity, shapeIndexToEntity, scratch.deadRagdolls, true);
+            PruneRemovedEcsArticulationLiveStates(world, true, physicsWorld, scratch.articulationLiveStates, bodyIndexToEntity, shapeIndexToEntity, scratch.deadRagdolls);
     }
 
     if(hasSoftBodies){
@@ -1269,7 +1269,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                 Aabb3D gpuStepWorldBox;
                 b8 hasGpuStepWorldBox = false;
                 if(softGpuEligible){
-                    if(gpuDispatcher.stepSoftBodyGpu(entity.id, sb.softBody, physicsWorld, Optional<in PhysicsEnvironment>(envScratch), dt, gpuStepWorldBox, true)){
+                    if(gpuDispatcher.stepSoftBodyGpu(entity.id, physicsWorld, Optional<in PhysicsEnvironment>(envScratch), dt, true, sb.softBody, gpuStepWorldBox)){
                         steppedOnGpu = true;
                         hasGpuStepWorldBox = true;
                     }
@@ -1279,7 +1279,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                         softBodySyncFailed = true;
                         return;
                     }
-                    sb.softBody.applyEnvironment(physicsWorld, envScratch, softGravityW, dt);
+                    sb.softBody.applyEnvironment(physicsWorld, softGravityW, dt, envScratch);
                     sb.softBody.step(physicsWorld, dt);
                 }
                 if(!sb.softBody.particles.empty()){
@@ -1372,7 +1372,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                     if(
                         entryA.steppedOnGpu
                         && entryB.steppedOnGpu
-                        && gpuDispatcher.collideSoftBodiesGpu(entryA.entity.id, sbA.softBody, entryB.entity.id, sbB.softBody, combFric, combStiff)
+                        && gpuDispatcher.collideSoftBodiesGpu(entryA.entity.id, entryB.entity.id, combFric, combStiff, sbA.softBody, sbB.softBody)
                     ){
                         entryA.isSleeping = sbA.softBody.isSleeping;
                         entryB.isSleeping = sbB.softBody.isSleeping;

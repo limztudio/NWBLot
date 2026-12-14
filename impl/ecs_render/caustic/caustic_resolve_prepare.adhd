@@ -12,11 +12,11 @@ void NwbCausticResolvePrepareRun(
     in NwbCausticResolveParams params,
     in GpuTexture2D<f32x4> geometryTex,
     in GpuTexture2DArray<u32> accumulatorTex,
-    out GpuRWTexture2D<f32x4> resolveOutput,
-    mut GpuBuffer<u32> activityOutput,
     in u32x3u dispatchThreadID,
     in u32x3u groupThreadID,
-    in u32x3u groupID
+    in u32x3u groupID,
+    mut GpuBuffer<u32> activityOutput,
+    out GpuRWTexture2D<f32x4> resolveOutput
 ){
     const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
     const i32x2u texel = i32x2u(cast<i32>(pixel.x), cast<i32>(pixel.y));
@@ -47,7 +47,7 @@ void NwbCausticResolvePrepareRun(
         resolveOutput.store(pixel, f32x4(cast<f32>(result.x), cast<f32>(result.y), cast<f32>(result.z), cast<f32>(result.w)));
     }
     const u32 threadIndex = groupThreadID.y * s_ShaderCausticResolveGroupSize + groupThreadID.x;
-    NwbCausticResolvePublishActivity(params, activityOutput, VectorHalf(result.x, result.y, result.z, 0.0h), inBounds, u32x2u(groupID.x, groupID.y), threadIndex);
+    NwbCausticResolvePublishActivity(params, VectorHalf(result.x, result.y, result.z, 0.0h), inBounds, u32x2u(groupID.x, groupID.y), threadIndex, activityOutput);
 }
 
 

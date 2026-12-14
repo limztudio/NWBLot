@@ -103,7 +103,7 @@ Expected<ScratchString> BuildDerivedScratchPath(in GraphicsTestPath assetRoot, i
     return DeriveGraphicsScratchPath(assetRoot, virtualRoot, source, scratch.arena, scratch.arena);
 }
 
-Expected<AssetString> BuildDerivedOwnedFromScratchSource(mut PathFixture fixture, in ScratchPath source, mut GraphicsScratchArena scratch){
+Expected<AssetString> BuildDerivedOwnedFromScratchSource(in ScratchPath source, mut PathFixture fixture, mut GraphicsScratchArena scratch){
     return DeriveOwnedPathText(fixture.assetRoot, s_ProjectVirtualRoot, source, fixture.storage, scratch.arena);
 }
 
@@ -121,7 +121,7 @@ b8 WriteBuiltManifestHelper(in GraphicsTestPath directory, in AssetVolumePackMan
 }
 
 b8 ReadManifestArtifactPaths(in GraphicsTestPath manifestPath, mut GraphicsScratchArena scratch, mut AssetTestVector<AssetString> outPaths){
-    return ReadGraphicsInputList(manifestPath, scratch.arena, outPaths, true);
+    return ReadGraphicsInputList(outPaths, scratch.arena, manifestPath, true);
 }
 
 void VerifyAssetCodecAdmission_NullClassAllocationDoesNotCallAssetLoad(){
@@ -253,7 +253,7 @@ void VerifyAssetPaths_DerivedOwningTextOutlivesBorrowedScratchSourcePath(){
         const ScratchPath rootCopy(scratch.arena, fixture.assetRoot);
         const ScratchPath relative(scratch.arena, "Models/Hero.LOD0.NWB");
         const ScratchPath source = rootCopy / relative;
-        Expected<AssetString> output = BuildDerivedOwnedFromScratchSource(fixture, source, scratch);
+        Expected<AssetString> output = BuildDerivedOwnedFromScratchSource(source, fixture, scratch);
         ASSERT_TRUE(output.has_value());
         retained = output.value();
     }
@@ -381,7 +381,7 @@ void VerifyAssetPaths_ConvertedPathByteCountingRejectsOverflowWithoutWrapping(){
     EXPECT_EQ(counter.byteCount, usize.max);
 }
 
-b8 PublishImmutableGraphicsBytes(in GraphicsTestPath destination, in u8 fill, mut Latch ready, in Latch start){
+b8 PublishImmutableGraphicsBytes(in GraphicsTestPath destination, in u8 fill, in Latch start, mut Latch ready){
     ScratchStorage storage(s_CodecScratchArena);
     TestValueSlot<ScratchPath> pathSlot;
     mut ScratchPath path = pathSlot.constructIn(storage, destination);
@@ -407,10 +407,10 @@ void VerifyAssetsGraphics_ConcurrentImmutablePublicationPreservesTheWinner(){
     Latch ready(2);
     Latch start(1);
     JoiningThread first(lambda[in destination, mut ready, mut start, mut firstWon]() -> void{
-        firstWon = PublishImmutableGraphicsBytes(destination, 1u, ready, start);
+        firstWon = PublishImmutableGraphicsBytes(destination, 1u, start, ready);
     });
     JoiningThread second(lambda[in destination, mut ready, mut start, mut secondWon]() -> void{
-        secondWon = PublishImmutableGraphicsBytes(destination, 2u, ready, start);
+        secondWon = PublishImmutableGraphicsBytes(destination, 2u, start, ready);
     });
     ready.wait();
     start.count_down();
@@ -534,8 +534,8 @@ void VerifyAssetsGraphics_FailedReorderedSharedPayloadBuildPreservesPublishedVir
 
     AssetVolumePackManifest initial(testArena.arena);
     ASSERT_TRUE(ReserveGraphicsManifest(2u, initial));
-    ASSERT_TRUE(AppendTestCookPayload(firstPath, samplerPayload, initial, s_SharedCookKeyHash));
-    ASSERT_TRUE(AppendTestCookPayload(secondPath, samplerPayload, initial, s_SharedCookKeyHash));
+    ASSERT_TRUE(AppendTestCookPayload(initial, firstPath, samplerPayload, s_SharedCookKeyHash));
+    ASSERT_TRUE(AppendTestCookPayload(initial, secondPath, samplerPayload, s_SharedCookKeyHash));
     ASSERT_TRUE(WriteBuiltManifestHelper(publishedDirectory, initial, scratch));
 
     AssetBytes originalList(testArena.arena);
@@ -554,9 +554,9 @@ void VerifyAssetsGraphics_FailedReorderedSharedPayloadBuildPreservesPublishedVir
 
     AssetVolumePackManifest reordered(testArena.arena);
     ASSERT_TRUE(ReserveGraphicsManifest(3u, reordered));
-    ASSERT_TRUE(AppendTestCookPayload(secondPath, samplerPayload, reordered, s_SharedCookKeyHash));
-    ASSERT_TRUE(AppendTestCookPayload(firstPath, samplerPayload, reordered, s_SharedCookKeyHash));
-    ASSERT_TRUE(AppendTestCookPayload(s_AssetInputNameProjectSamplersFailing, samplerPayload, reordered, s_SharedCookKeyHash));
+    ASSERT_TRUE(AppendTestCookPayload(reordered, secondPath, samplerPayload, s_SharedCookKeyHash));
+    ASSERT_TRUE(AppendTestCookPayload(reordered, firstPath, samplerPayload, s_SharedCookKeyHash));
+    ASSERT_TRUE(AppendTestCookPayload(reordered, s_AssetInputNameProjectSamplersFailing, samplerPayload, s_SharedCookKeyHash));
     CorruptManifestLastPayloadHash(reordered);
     EXPECT_FALSE(WriteBuiltManifestHelper(publishedDirectory, reordered, scratch));
     EXPECT_TRUE(SawCapturedError(logger, "invalid payload identity"));

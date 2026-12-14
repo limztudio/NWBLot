@@ -18,8 +18,8 @@ void NwbSwShadowIndirectTrace(
     in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
     in GpuBuffer<u32> edgeCounter,
     in GpuBuffer<u32> edgeList,
-    mut GpuRWTexture2DArray<f32x4> visibilityStorage,
-    in u32 linearId
+    in u32 linearId,
+    mut GpuRWTexture2DArray<f32x4> visibilityStorage
 ){
     if(linearId >= edgeCounter[s_ShaderSwShadowEdgeCounterTrace])
         return;
@@ -55,8 +55,8 @@ class SwShadowTransparentIndirectPipeline{
         in u32 traceGroupSize,
         in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
         in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-        mut GpuBuffer<u32> edgeCounter,
         in GpuBuffer<u32> edgeList,
+        mut GpuBuffer<u32> edgeCounter,
         mut GpuRWTexture2DArray<f32x4> visibilityStorage
     ){
         const u32x3u groupID = GpuGroupId3();
@@ -67,8 +67,8 @@ class SwShadowTransparentIndirectPipeline{
             materialContextSlots,
             edgeCounter,
             edgeList,
-            visibilityStorage,
-            groupID.x * traceGroupSize + groupIndex
+            groupID.x * traceGroupSize + groupIndex,
+            visibilityStorage
         );
     }
 }

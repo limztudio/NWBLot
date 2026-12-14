@@ -24,16 +24,16 @@ NWB_ALLOC_BEGIN
 
 
 extern void* CoreAlloc(usize size, ArenaMemoryTracker* arenaTracker = nullptr)noexcept;
-extern void* CoreRealloc(void* p, usize size, ArenaMemoryTracker* arenaTracker = nullptr)noexcept;
-extern void* CoreReallocAligned(void* p, usize size, usize align, ArenaMemoryTracker* arenaTracker = nullptr)noexcept;
+extern void* CoreRealloc(usize size, void* p, ArenaMemoryTracker* arenaTracker = nullptr)noexcept;
+extern void* CoreReallocAligned(usize size, usize align, void* p, ArenaMemoryTracker* arenaTracker = nullptr)noexcept;
 extern void* CoreAllocAligned(usize size, usize align, ArenaMemoryTracker* arenaTracker = nullptr)noexcept;
 
 extern usize CoreMsize(void* ptr)noexcept;
 
 extern void CoreFree(void* ptr, ArenaMemoryTracker* arenaTracker = nullptr)noexcept;
-extern void CoreFreeSize(void* ptr, usize size, ArenaMemoryTracker* arenaTracker = nullptr)noexcept;
+extern void CoreFreeSize(usize size, void* ptr, ArenaMemoryTracker* arenaTracker = nullptr)noexcept;
 extern void CoreFreeAligned(void* ptr, ArenaMemoryTracker* arenaTracker = nullptr)noexcept;
-extern void CoreFreeSizeAligned(void* ptr, usize size, ArenaMemoryTracker* arenaTracker = nullptr)noexcept;
+extern void CoreFreeSizeAligned(usize size, void* ptr, ArenaMemoryTracker* arenaTracker = nullptr)noexcept;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

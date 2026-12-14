@@ -748,8 +748,8 @@ void Articulation::solvePairwiseContactsWith(mut Articulation other, mut Physics
                         pc.friction = effMu;
                         pc.restitution = effRest;
                         pc.effInvN = effInvN;
-                        pc.hasCachedUnit = this.tryStorePgsUnitResponse(nA, true, unitEntriesUsedA, maxUnitEntriesA, pc.unitOffset, pc.unitCount);
-                        pc.hasCachedUnitB = other.tryStorePgsUnitResponse(nB, true, unitEntriesUsedB, maxUnitEntriesB, pc.unitOffsetB, pc.unitCountB);
+                        pc.hasCachedUnit = this.tryStorePgsUnitResponse(nA, true, maxUnitEntriesA, unitEntriesUsedA, pc.unitOffset, pc.unitCount);
+                        pc.hasCachedUnitB = other.tryStorePgsUnitResponse(nB, true, maxUnitEntriesB, unitEntriesUsedB, pc.unitOffsetB, pc.unitCountB);
 
                         if(effMu > 0.0f){
                             VectorSingle t1(0.0f);
@@ -761,15 +761,15 @@ void Articulation::solvePairwiseContactsWith(mut Articulation other, mut Physics
                                 const VectorSingle vt1A = VectorSingle(this.m_impDv[ia].lin) + Cross(VectorSingle(this.m_impDv[ia].ang), rALoc);
                                 const VectorSingle vt1B = VectorSingle(other.m_impDv[ib].lin) + Cross(VectorSingle(other.m_impDv[ib].ang), rBLoc);
                                 pc.effInvT1 = Max(0.0f, Dot(t1.xyz, Vector3Rotate(vt1A, rotA).xyz)) + Max(0.0f, Dot((-t1).xyz, Vector3Rotate(vt1B, rotB).xyz));
-                                pc.hasCachedUnitT1 = this.tryStorePgsUnitResponse(nA, true, unitEntriesUsedA, maxUnitEntriesA, pc.unitOffsetT1, pc.unitCountT1);
-                                pc.hasCachedUnitBT1 = other.tryStorePgsUnitResponse(nB, true, unitEntriesUsedB, maxUnitEntriesB, pc.unitOffsetBT1, pc.unitCountBT1);
+                                pc.hasCachedUnitT1 = this.tryStorePgsUnitResponse(nA, true, maxUnitEntriesA, unitEntriesUsedA, pc.unitOffsetT1, pc.unitCountT1);
+                                pc.hasCachedUnitBT1 = other.tryStorePgsUnitResponse(nB, true, maxUnitEntriesB, unitEntriesUsedB, pc.unitOffsetBT1, pc.unitCountBT1);
                             }
                             if(this.evaluateWorldImpulseSweep(ia, ptW, t2, this.m_impU3, this.m_impDv) && other.evaluateWorldImpulseSweep(ib, ptW, -t2, other.m_impU3, other.m_impDv)){
                                 const VectorSingle vt2A = VectorSingle(this.m_impDv[ia].lin) + Cross(VectorSingle(this.m_impDv[ia].ang), rALoc);
                                 const VectorSingle vt2B = VectorSingle(other.m_impDv[ib].lin) + Cross(VectorSingle(other.m_impDv[ib].ang), rBLoc);
                                 pc.effInvT2 = Max(0.0f, Dot(t2.xyz, Vector3Rotate(vt2A, rotA).xyz)) + Max(0.0f, Dot((-t2).xyz, Vector3Rotate(vt2B, rotB).xyz));
-                                pc.hasCachedUnitT2 = this.tryStorePgsUnitResponse(nA, true, unitEntriesUsedA, maxUnitEntriesA, pc.unitOffsetT2, pc.unitCountT2);
-                                pc.hasCachedUnitBT2 = other.tryStorePgsUnitResponse(nB, true, unitEntriesUsedB, maxUnitEntriesB, pc.unitOffsetBT2, pc.unitCountBT2);
+                                pc.hasCachedUnitT2 = this.tryStorePgsUnitResponse(nA, true, maxUnitEntriesA, unitEntriesUsedA, pc.unitOffsetT2, pc.unitCountT2);
+                                pc.hasCachedUnitBT2 = other.tryStorePgsUnitResponse(nB, true, maxUnitEntriesB, unitEntriesUsedB, pc.unitOffsetBT2, pc.unitCountBT2);
                             }
                             pc.hasTangentCache = true;
                         }

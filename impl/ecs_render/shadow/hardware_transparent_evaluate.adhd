@@ -202,7 +202,7 @@ void NwbHwShadowFinishInstance(mut NwbHardwareTransparentStream stream, in RayDe
     stream.opticalDepth = f16x3(totalDepth.x, totalDepth.y, totalDepth.z);
 }
 
-void NwbHwShadowConsumeCrossing(in NwbRayTraceMaterialContextSlots contextSlots, mut NwbHardwareTransparentStream stream, in RayDesc ray, in NwbHardwareTransparentCrossing crossing){
+void NwbHwShadowConsumeCrossing(in NwbRayTraceMaterialContextSlots contextSlots, in RayDesc ray, in NwbHardwareTransparentCrossing crossing, mut NwbHardwareTransparentStream stream){
     if(stream.hasCluster && stream.instance == crossing.instance && NwbShadowCrossingMatchesEndpoint(crossing.distance, stream.clusterDistance)){
         stream.clusterOptics.facing |= NwbHwShadowCrossingFacing(contextSlots, ray, crossing);
         return;
@@ -255,7 +255,7 @@ VectorHalf NwbHwShadowEvaluateGathered(in NwbRayTraceMaterialContextSlots contex
         }
         remaining &= ~(1u << selected);
         next = NwbHwShadowLoadCrossing(crossings, pixel, rayCount, selected);
-        NwbHwShadowConsumeCrossing(contextSlots, stream, ray, next);
+        NwbHwShadowConsumeCrossing(contextSlots, ray, next, stream);
     }
     return NwbHwShadowStreamFinish(stream, ray);
 }

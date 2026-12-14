@@ -360,7 +360,7 @@ StagedDirectoryPaths BuildStagedVolumePathsForTest(in Path outputDirectory, in S
     StagedDirectoryPaths paths = StagedDirectoryPaths();
     HeapStorage storage(s_FilesystemNameTestsFilesystem);
     ScratchStorage scratch(s_FilesystemNameTestsFilesystem);
-    ReadTestStagedPaths(storage, outputDirectory, volumeName, scratch, paths);
+    ReadTestStagedPaths(outputDirectory, volumeName, storage, scratch, paths);
     return paths;
 }
 
@@ -740,7 +740,7 @@ void VerifyFilesystemVolumeTest_EarlyPublicationFailureCleansOwnedWorkDirectorie
         StagedDirectoryCleanupGuard stageCleanup(paths.stageDirectory, "test");
         StagedDirectoryCleanupGuard backupCleanup(paths.backupDirectory, "test", s_BackupDirectoryLabel);
         VolumePublicationObserver observer;
-        published = PublishTestStaged(paths, self.m_directory, self.m_desc.volumeName.view(), 0u, scratch, observer, stageCleanup, backupCleanup);
+        published = PublishTestStaged(paths, self.m_directory, self.m_desc.volumeName.view(), 0u, observer, scratch, stageCleanup, backupCleanup);
     }
 
     EXPECT_FALSE(published);
@@ -774,9 +774,9 @@ void VerifyIncompletePublicationRollback(mut FilesystemVolumeTest self, in b8 th
             BlockingRestoreLogger logger(output, throwingLogger);
             LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::ReportOnly);
             if(throwingLogger)
-                ExpectSignedException(PublishTestStaged(paths, self.m_directory, self.m_desc.volumeName.view(), 1u, scratch, observer, stageCleanup, backupCleanup));
+                ExpectSignedException(PublishTestStaged(paths, self.m_directory, self.m_desc.volumeName.view(), 1u, observer, scratch, stageCleanup, backupCleanup));
             else
-                EXPECT_FALSE(PublishTestStaged(paths, self.m_directory, self.m_desc.volumeName.view(), 1u, scratch, observer, stageCleanup, backupCleanup));
+                EXPECT_FALSE(PublishTestStaged(paths, self.m_directory, self.m_desc.volumeName.view(), 1u, observer, scratch, stageCleanup, backupCleanup));
             EXPECT_TRUE(logger.blocked());
         }
         Vector<u8> loaded;
@@ -824,10 +824,10 @@ void VerifyFailedSegmentPromotion(mut FilesystemVolumeTest self, in b8 throwingL
         if(throwingLogger){
             ThrowingPublishLogger logger;
             LoggerRegistrationGuard guard(logger, LoggerBreakPolicy::ReportOnly);
-            ExpectSignedException(PublishTestVolume(stagedPaths, self.m_directory, self.m_desc.volumeName.view(), 3u, scratch.arena));
+            ExpectSignedException(PublishTestVolume(stagedPaths, self.m_directory, self.m_desc.volumeName.view(), 3u, VolumePublicationObserver(), scratch.arena));
         }
         else{
-            EXPECT_FALSE(PublishTestVolume(stagedPaths, self.m_directory, self.m_desc.volumeName.view(), 3u, scratch.arena));
+            EXPECT_FALSE(PublishTestVolume(stagedPaths, self.m_directory, self.m_desc.volumeName.view(), 3u, VolumePublicationObserver(), scratch.arena));
             EXPECT_TRUE(SawCapturedError(self.m_logger, "failed to promote staged segment"));
         }
     }

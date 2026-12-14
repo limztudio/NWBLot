@@ -36,7 +36,7 @@ public:
 
 
 private:
-    void emitGlobalConstDecl(MString& out, const Stmt& decl, u32 indent, GlobalInitializerAnalysis& initializers)const;
+    void emitGlobalConstDecl(MString& out, GlobalInitializerAnalysis& initializers, const Stmt& decl, u32 indent)const;
     void emitShaderGlobalDecl(MString& out, const ShaderGlobalDecl& decl, u32 indent)const;
     void emitEnumDecl(MString& out, const EnumDecl& decl, u32 indent)const;
     void emitTypeAliasDecl(MString& out, const TypeAliasDecl& decl, u32 indent)const;

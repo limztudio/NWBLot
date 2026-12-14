@@ -468,7 +468,7 @@ b8 SnapWriteExtraManifolds<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSi
     return true;
 }
 
-b8 SnapReadExtraManifolds(in Span<u8> bytes, mut SnapshotByteReader r, in usize contactCap, mut PhysicsWorld tmp){
+b8 SnapReadExtraManifolds(in Span<u8> bytes, in usize contactCap, mut SnapshotByteReader r, mut PhysicsWorld tmp){
     u32 extraCount = 0u;
     if(!r.readCount(bytes, 8u, extraCount))
         return false;
@@ -625,7 +625,7 @@ b8 SerializePhysicsWorldSnapshotPayload<TSink : ISnapshotSink>(in PhysicsWorld w
     return SerializePhysicsWorldSnapshotPayloadWithPoolBytes(world, w, unusedProv);
 }
 
-void SnapAppendU8(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHash, in u8 v){
+void SnapAppendU8(in b8 hashEnabled, in u8 v, mut Vector<u8> outBytes, mut u64 ioHash){
     if(hashEnabled){
         ioHash ^= cast<u64>(v);
         ioHash *= s_Fnv64Prime;
@@ -633,7 +633,7 @@ void SnapAppendU8(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHash, in
     outBytes.push_back(v);
 }
 
-void SnapAppendU16(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHash, in u16 v){
+void SnapAppendU16(in b8 hashEnabled, in u16 v, mut Vector<u8> outBytes, mut u64 ioHash){
     const u8 b0 = cast<u8>(v & 0xffu);
     const u8 b1 = cast<u8>((v >> 8u) & 0xffu);
     if(hashEnabled){
@@ -648,7 +648,7 @@ void SnapAppendU16(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHash, i
     outBytes[pos + 1u] = b1;
 }
 
-void SnapAppendU32(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHash, in u32 v){
+void SnapAppendU32(in b8 hashEnabled, in u32 v, mut Vector<u8> outBytes, mut u64 ioHash){
     const u8 b0 = cast<u8>(v & 0xffu);
     const u8 b1 = cast<u8>((v >> 8u) & 0xffu);
     const u8 b2 = cast<u8>((v >> 16u) & 0xffu);
@@ -669,7 +669,7 @@ void SnapAppendU32(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHash, i
     outBytes[pos + 3u] = b3;
 }
 
-void SnapAppendU64(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHash, in u64 v){
+void SnapAppendU64(in b8 hashEnabled, in u64 v, mut Vector<u8> outBytes, mut u64 ioHash){
     const u32 lo = cast<u32>(v & 0xffffffffu);
     const u32 hi = cast<u32>((v >> 32u) & 0xffffffffu);
     const u8 b0 = cast<u8>(lo & 0xffu);
@@ -704,7 +704,7 @@ void SnapAppendU64(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHash, i
     outBytes[pos + 7u] = b7;
 }
 
-void SnapAppendBytes(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHash, in Span<u8> data){
+void SnapAppendBytes(in b8 hashEnabled, in Span<u8> data, mut Vector<u8> outBytes, mut u64 ioHash){
     const usize n = data.size();
     if(n == 0u)
         return;
@@ -723,7 +723,7 @@ void SnapAppendBytes(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHash,
         ioHash = h;
 }
 
-void SnapAppendU16Span(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHash, in Span<u16> data){
+void SnapAppendU16Span(in b8 hashEnabled, in Span<u16> data, mut Vector<u8> outBytes, mut u64 ioHash){
     const usize n = data.size();
     if(n == 0u)
         return;
@@ -747,7 +747,7 @@ void SnapAppendU16Span(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHas
         ioHash = h;
 }
 
-void SnapWriteFourBytes(mut Vector<u8> outBytes, in usize dst, in u32 v, in b8 hashEnabled, mut u64 ioHash){
+void SnapWriteFourBytes(in usize dst, in u32 v, in b8 hashEnabled, mut Vector<u8> outBytes, mut u64 ioHash){
     const u8 b0 = cast<u8>(v & 0xffu);
     const u8 b1 = cast<u8>((v >> 8u) & 0xffu);
     const u8 b2 = cast<u8>((v >> 16u) & 0xffu);
@@ -764,7 +764,7 @@ void SnapWriteFourBytes(mut Vector<u8> outBytes, in usize dst, in u32 v, in b8 h
     outBytes[dst + 3u] = b3;
 }
 
-void SnapAppendU32Span(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHash, in Span<u32> data){
+void SnapAppendU32Span(in b8 hashEnabled, in Span<u32> data, mut Vector<u8> outBytes, mut u64 ioHash){
     const usize n = data.size();
     if(n == 0u)
         return;
@@ -773,14 +773,14 @@ void SnapAppendU32Span(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHas
     u64 h = ioHash;
     usize dst = pos;
     for(usize i = 0u; i < n; ++i){
-        SnapWriteFourBytes(outBytes, dst, data[i], hashEnabled, h);
+        SnapWriteFourBytes(dst, data[i], hashEnabled, outBytes, h);
         dst += 4u;
     }
     if(hashEnabled)
         ioHash = h;
 }
 
-void SnapAppendF32Span(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHash, in Span<f32> data){
+void SnapAppendF32Span(in b8 hashEnabled, in Span<f32> data, mut Vector<u8> outBytes, mut u64 ioHash){
     const usize n = data.size();
     if(n == 0u)
         return;
@@ -789,7 +789,7 @@ void SnapAppendF32Span(mut Vector<u8> outBytes, in b8 hashEnabled, mut u64 ioHas
     u64 h = ioHash;
     usize dst = pos;
     for(usize i = 0u; i < n; ++i){
-        SnapWriteFourBytes(outBytes, dst, bit_cast<u32>(data[i]), hashEnabled, h);
+        SnapWriteFourBytes(dst, bit_cast<u32>(data[i]), hashEnabled, outBytes, h);
         dst += 4u;
     }
     if(hashEnabled)
@@ -804,13 +804,13 @@ class SnapshotDirectByteWriter : ISnapshotSink{
         this.m_outBytes = outBytes;
     }
 
-    public void writeU8(in u8 v)override{ SnapAppendU8(this.m_outBytes, true, this.m_hash, v); }
+    public void writeU8(in u8 v)override{ SnapAppendU8(true, v, this.m_outBytes, this.m_hash); }
     public void writeB8(in b8 v)override{ if(v) this.writeU8(1u); else this.writeU8(0u); }
-    public void writeU16(in u16 v)override{ SnapAppendU16(this.m_outBytes, true, this.m_hash, v); }
+    public void writeU16(in u16 v)override{ SnapAppendU16(true, v, this.m_outBytes, this.m_hash); }
     public void writeI16(in i16 v)override{ this.writeU16(bit_cast<u16>(v)); }
-    public void writeU32(in u32 v)override{ SnapAppendU32(this.m_outBytes, true, this.m_hash, v); }
+    public void writeU32(in u32 v)override{ SnapAppendU32(true, v, this.m_outBytes, this.m_hash); }
     public void writeI32(in i32 v)override{ this.writeU32(bit_cast<u32>(v)); }
-    public void writeU64(in u64 v)override{ SnapAppendU64(this.m_outBytes, true, this.m_hash, v); }
+    public void writeU64(in u64 v)override{ SnapAppendU64(true, v, this.m_outBytes, this.m_hash); }
     public void writeF32(in f32 v)override{ this.writeU32(bit_cast<u32>(v)); }
     public void writeF64(in f64 v)override{ this.writeU64(bit_cast<u64>(v)); }
     public b8 writeCount(in usize n)override{
@@ -819,10 +819,10 @@ class SnapshotDirectByteWriter : ISnapshotSink{
         this.writeU32(cast<u32>(n));
         return true;
     }
-    public void writeBytes(in Span<u8> data)override{ SnapAppendBytes(this.m_outBytes, true, this.m_hash, data); }
-    public void writeU16Span(in Span<u16> data)override{ SnapAppendU16Span(this.m_outBytes, true, this.m_hash, data); }
-    public void writeU32Span(in Span<u32> data)override{ SnapAppendU32Span(this.m_outBytes, true, this.m_hash, data); }
-    public void writeF32Span(in Span<f32> data)override{ SnapAppendF32Span(this.m_outBytes, true, this.m_hash, data); }
+    public void writeBytes(in Span<u8> data)override{ SnapAppendBytes(true, data, this.m_outBytes, this.m_hash); }
+    public void writeU16Span(in Span<u16> data)override{ SnapAppendU16Span(true, data, this.m_outBytes, this.m_hash); }
+    public void writeU32Span(in Span<u32> data)override{ SnapAppendU32Span(true, data, this.m_outBytes, this.m_hash); }
+    public void writeF32Span(in Span<f32> data)override{ SnapAppendF32Span(true, data, this.m_outBytes, this.m_hash); }
     public usize byteCount()const override{ return this.m_outBytes.size(); }
 }
 
@@ -834,13 +834,13 @@ class SnapshotRawByteWriter : ISnapshotSink{
         this.m_outBytes = outBytes;
     }
 
-    public void writeU8(in u8 v)override{ SnapAppendU8(this.m_outBytes, false, this.m_unusedHash, v); }
+    public void writeU8(in u8 v)override{ SnapAppendU8(false, v, this.m_outBytes, this.m_unusedHash); }
     public void writeB8(in b8 v)override{ if(v) this.writeU8(1u); else this.writeU8(0u); }
-    public void writeU16(in u16 v)override{ SnapAppendU16(this.m_outBytes, false, this.m_unusedHash, v); }
+    public void writeU16(in u16 v)override{ SnapAppendU16(false, v, this.m_outBytes, this.m_unusedHash); }
     public void writeI16(in i16 v)override{ this.writeU16(bit_cast<u16>(v)); }
-    public void writeU32(in u32 v)override{ SnapAppendU32(this.m_outBytes, false, this.m_unusedHash, v); }
+    public void writeU32(in u32 v)override{ SnapAppendU32(false, v, this.m_outBytes, this.m_unusedHash); }
     public void writeI32(in i32 v)override{ this.writeU32(bit_cast<u32>(v)); }
-    public void writeU64(in u64 v)override{ SnapAppendU64(this.m_outBytes, false, this.m_unusedHash, v); }
+    public void writeU64(in u64 v)override{ SnapAppendU64(false, v, this.m_outBytes, this.m_unusedHash); }
     public void writeF32(in f32 v)override{ this.writeU32(bit_cast<u32>(v)); }
     public void writeF64(in f64 v)override{ this.writeU64(bit_cast<u64>(v)); }
     public b8 writeCount(in usize n)override{
@@ -849,10 +849,10 @@ class SnapshotRawByteWriter : ISnapshotSink{
         this.writeU32(cast<u32>(n));
         return true;
     }
-    public void writeBytes(in Span<u8> data)override{ SnapAppendBytes(this.m_outBytes, false, this.m_unusedHash, data); }
-    public void writeU16Span(in Span<u16> data)override{ SnapAppendU16Span(this.m_outBytes, false, this.m_unusedHash, data); }
-    public void writeU32Span(in Span<u32> data)override{ SnapAppendU32Span(this.m_outBytes, false, this.m_unusedHash, data); }
-    public void writeF32Span(in Span<f32> data)override{ SnapAppendF32Span(this.m_outBytes, false, this.m_unusedHash, data); }
+    public void writeBytes(in Span<u8> data)override{ SnapAppendBytes(false, data, this.m_outBytes, this.m_unusedHash); }
+    public void writeU16Span(in Span<u16> data)override{ SnapAppendU16Span(false, data, this.m_outBytes, this.m_unusedHash); }
+    public void writeU32Span(in Span<u32> data)override{ SnapAppendU32Span(false, data, this.m_outBytes, this.m_unusedHash); }
+    public void writeF32Span(in Span<f32> data)override{ SnapAppendF32Span(false, data, this.m_outBytes, this.m_unusedHash); }
     public usize byteCount()const override{ return this.m_outBytes.size(); }
 }
 
@@ -931,7 +931,7 @@ b8 SerializePhysicsWorldSnapshot(in PhysicsWorld world, mut Vector<u8> outBytes)
     return true;
 }
 
-b8 SnapTrySkipSectionBytes(mut SnapshotByteReader r, in u64 byteCount, mut usize outStart, mut usize outEnd){
+b8 SnapTrySkipSectionBytes(in u64 byteCount, mut SnapshotByteReader r, mut usize outStart, mut usize outEnd){
     if(r.cursor > r.limit)
         return false;
     const u64 rem = cast<u64>(r.limit - r.cursor);

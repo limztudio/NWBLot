@@ -252,9 +252,9 @@ u32 ResolveShockBodyLevelFlat(in u32 bodyStateIdx, in u32 dynBit, in Span<BodySt
 b8 ComputeShockGroundedCandidates(
     in Span<BodyState> states,
     in u32 dynBit,
-    mut Vector<u8> shockDynLevels,
     in Vector<u32> shockCandidates,
     in Vector<u64> shockCandidatePairs,
+    mut Vector<u8> shockDynLevels,
     mut Vector<u32> shockGroundedRefs,
     mut Vector<ContactConstraint> shockConstraints,
     mut Vector<ContactConstraintStepCache> shockCaches
@@ -380,14 +380,14 @@ void ApplyShockPropagationColorPass(
     in Span<u32> movingKinSlots,
     in Span<BodyState> movingKinStates,
     in u32 kinStride,
-    mut Span<BodyState> states,
-    mut Array<Vector<ContactConstraint>, s_GraphColorCount> colorConstraints,
     in Array<Vector<ContactConstraintStepCache>, s_GraphColorCount> colorCaches,
-    mut Vector<ContactConstraint> extraConstraints,
     in Vector<ContactConstraintStepCache> extraCaches,
     in usize extraStart,
     in usize extraEnd,
     in Span<CpuContactSlotRef> colorSlotSlice,
+    mut Span<BodyState> states,
+    mut Array<Vector<ContactConstraint>, s_GraphColorCount> colorConstraints,
+    mut Vector<ContactConstraint> extraConstraints,
     mut Vector<u8> shockDynLevels,
     mut Vector<u32> shockCandidates,
     mut Vector<u64> shockCandidatePairs,
@@ -421,7 +421,7 @@ void ApplyShockPropagationColorPass(
     for(usize ei = extraStart; ei < extraEnd; ++ei)
         RegisterShockPropagationCandidatePacked(extraConstraints[ei], 2u, 0u, cast<u32>(ei), upDir, dynBit, states, shockCandidates, shockCandidatePairs);
 
-    if(!ComputeShockGroundedCandidates(states, dynBit, shockDynLevels, shockCandidates, shockCandidatePairs, shockGroundedRefs, shockConstraints, shockCaches))
+    if(!ComputeShockGroundedCandidates(states, dynBit, shockCandidates, shockCandidatePairs, shockDynLevels, shockGroundedRefs, shockConstraints, shockCaches))
         return;
 
     const usize gCount = shockGroundedRefs.size();
@@ -462,14 +462,14 @@ void ApplyShockPropagationLinearPass(
     in Span<u32> movingKinSlots,
     in Span<BodyState> movingKinStates,
     in u32 kinStride,
-    mut Span<BodyState> states,
-    mut Vector<ContactConstraint> linearConstraints,
     in Vector<ContactConstraintStepCache> linearCaches,
-    mut Vector<ContactConstraint> extraConstraints,
     in Vector<ContactConstraintStepCache> extraCaches,
     in u32 linearCount,
     in usize extraStart,
     in usize extraEnd,
+    mut Span<BodyState> states,
+    mut Vector<ContactConstraint> linearConstraints,
+    mut Vector<ContactConstraint> extraConstraints,
     mut Vector<u8> shockDynLevels,
     mut Vector<u32> shockCandidates,
     mut Vector<u64> shockCandidatePairs,
@@ -493,7 +493,7 @@ void ApplyShockPropagationLinearPass(
     for(usize ei = extraStart; ei < extraEnd; ++ei)
         RegisterShockPropagationCandidatePacked(extraConstraints[ei], 2u, 0u, cast<u32>(ei), upDir, dynBit, states, shockCandidates, shockCandidatePairs);
 
-    if(!ComputeShockGroundedCandidates(states, dynBit, shockDynLevels, shockCandidates, shockCandidatePairs, shockGroundedRefs, shockConstraints, shockCaches))
+    if(!ComputeShockGroundedCandidates(states, dynBit, shockCandidates, shockCandidatePairs, shockDynLevels, shockGroundedRefs, shockConstraints, shockCaches))
         return;
 
     const usize gCount = shockGroundedRefs.size();

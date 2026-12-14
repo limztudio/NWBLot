@@ -107,19 +107,19 @@ public:
             : (SlangApi::varHasModifier(sv, slang::Modifier::InOut) ? ParamPassingMode::Mut : ParamPassingMode::In);
         if(p.mode != expectedMode)
             return false;
-        if(p.type && !AreAdhdAndSlangTypesCompatible(*p.type, SlangApi::varType(sv), symbols))
+        if(p.type && !AreAdhdAndSlangTypesCompatible(*p.type, symbols, SlangApi::varType(sv)))
             return false;
     }
-    if(decl.returnType && !AreAdhdAndSlangTypesCompatible(*decl.returnType, SlangApi::fnReturnType(fn), symbols))
+    if(decl.returnType && !AreAdhdAndSlangTypesCompatible(*decl.returnType, symbols, SlangApi::fnReturnType(fn)))
         return false;
     return true;
 }
 
 [[nodiscard]] b8 ValidateFunctionMatch(
-    slang::DeclReflection* targetDecl,
     const MethodDecl& decl,
     const SymbolTable& symbols,
     const b8 isStructMethod,
+    slang::DeclReflection* targetDecl,
     MetaArena& arena,
     MString& outReason
 ){
@@ -299,7 +299,7 @@ b8 SlangExternResolver::ResolveTranslationUnit(
         }
         if(c->varType){
             if(slang::VariableReflection* v = SlangApi::declAsVariable(found)){
-                if(!AreAdhdAndSlangTypesCompatible(*c->varType, SlangApi::varType(v), tmpSymbols)){
+                if(!AreAdhdAndSlangTypesCompatible(*c->varType, tmpSymbols, SlangApi::varType(v))){
                     MString msg("Slang extern constant '", arena);
                     msg.append(c->name.data(), c->name.size());
                     msg.append("' has incompatible type in Slang header");
@@ -352,7 +352,7 @@ b8 SlangExternResolver::ResolveTranslationUnit(
                     msg.push_back('\'');
                     reportErr(f->span, MStringView(msg.data(), msg.size()));
                 }
-                else if(f->type && !AreAdhdAndSlangTypesCompatible(*f->type, SlangApi::varType(matchedField), tmpSymbols)){
+                else if(f->type && !AreAdhdAndSlangTypesCompatible(*f->type, tmpSymbols, SlangApi::varType(matchedField))){
                     MString msg("Slang extern field '", arena);
                     msg.append(f->name.data(), f->name.size());
                     msg.append("' has incompatible type in Slang struct '");
@@ -381,7 +381,7 @@ b8 SlangExternResolver::ResolveTranslationUnit(
                 continue;
             }
             MString reason(arena);
-            if(!__hidden_slang_extern_resolver::ValidateFunctionMatch(mDecl, *m, tmpSymbols, true, arena, reason))
+            if(!__hidden_slang_extern_resolver::ValidateFunctionMatch(*m, tmpSymbols, true, mDecl, arena, reason))
                 reportErr(m->span, MStringView(reason.data(), reason.size()));
             else
                 m->isResolvedExtern = true;
@@ -404,7 +404,7 @@ b8 SlangExternResolver::ResolveTranslationUnit(
             continue;
         }
         MString reason(arena);
-        if(!__hidden_slang_extern_resolver::ValidateFunctionMatch(found, *fn, tmpSymbols, false, arena, reason))
+        if(!__hidden_slang_extern_resolver::ValidateFunctionMatch(*fn, tmpSymbols, false, found, arena, reason))
             reportErr(fn->span, MStringView(reason.data(), reason.size()));
         else
             fn->isResolvedExtern = true;

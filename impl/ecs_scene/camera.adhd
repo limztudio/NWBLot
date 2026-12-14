@@ -27,7 +27,7 @@ class SceneCameraView{
         this.entity = s_InvalidEntityId;
     }
 
-    public SceneCameraView(in EntityID entity, mut TransformComponent transform, mut CameraComponent camera, in CameraProjection projection){
+    public SceneCameraView(in EntityID entity, in CameraProjection projection, mut TransformComponent transform, mut CameraComponent camera){
         this.entity = entity;
         this.components = SceneCameraComponents(transform, camera);
         this.projection = projection;
@@ -76,13 +76,13 @@ SceneCameraView ResolveSceneCameraView(mut World world, in f32 fallbackAspectRat
 
     const Expected<CameraProjection> requested = TryResolveEntityCameraProjection(world, activeCamera, fallbackAspectRatio);
     if(requested.has_value())
-        return SceneCameraView(activeCamera, world.getComponent<TransformComponent>(activeCamera), world.getComponent<CameraComponent>(activeCamera), requested.value());
+        return SceneCameraView(activeCamera, requested.value(), world.getComponent<TransformComponent>(activeCamera), world.getComponent<CameraComponent>(activeCamera));
 
     for(in auto row : world.view<TransformComponent, CameraComponent>()){
         const Expected<CameraProjection> projection = TryResolveCameraComponentProjection(Get<1>(row), Get<2>(row), fallbackAspectRatio);
         if(projection.has_value()){
             auto components = row;
-            return SceneCameraView(Get<0>(components), Get<1>(components), Get<2>(components), projection.value());
+            return SceneCameraView(Get<0>(components), projection.value(), Get<1>(components), Get<2>(components));
         }
     }
     return SceneCameraView();

@@ -178,16 +178,16 @@ void CheckAndEmitJointBreakEvent(
 }
 
 void EmitJointBreakEventIfNeeded(
-    mut PhysicsWorld world,
     in JointConstraint jc,
     in f32 invH,
     in Joint joint,
+    mut PhysicsWorld world,
     mut Vector<u32> outBrokenJointIds
 ){
     CheckAndEmitJointBreakEvent(world.makeJointId(jc.jointId), world.makeBodyId(joint.edges[0u].bodyId), world.makeBodyId(joint.edges[1u].bodyId), jc, invH, joint, world.m_jointBreakEvents, outBrokenJointIds);
 }
 
-void StoreExtraConstraintsToWorld(mut PhysicsWorld world, in Span<ContactConstraint> extraConstraints, in b8 checkHitEvents, mut Vector<ContactHitEvent> outHitEvents){
+void StoreExtraConstraintsToWorld(in Span<ContactConstraint> extraConstraints, in b8 checkHitEvents, mut PhysicsWorld world, mut Vector<ContactHitEvent> outHitEvents){
     if(world.m_extraContactManifolds.empty() || extraConstraints.empty())
         return;
     const u32 hasExtraBit = cast<u32>(ContactFlags::HasExtraManifolds);
@@ -210,10 +210,10 @@ void StoreExtraConstraintsToWorld(mut PhysicsWorld world, in Span<ContactConstra
 }
 
 void StoreSolvedPartitionImpulsesAndEventsCpu(
-    mut PhysicsWorld world,
     in Array<Vector<ContactConstraint>, s_GraphColorCount> colorConstraints,
-    mut Vector<JointConstraint> jointConstraints,
     in f32 invH,
+    mut PhysicsWorld world,
+    mut Vector<JointConstraint> jointConstraints,
     mut Vector<u32> outBrokenJointIds
 ){
     if(!world.m_cpuScratch.parImpulsesStored){
@@ -222,16 +222,16 @@ void StoreSolvedPartitionImpulsesAndEventsCpu(
             mut JointConstraint jc = jointConstraints[ji];
             mut Joint joint = world.m_joints[jc.jointId];
             if(ji < jCaches.size())
-                StoreJointConstraintImpulsesWithExtraCached(jc, invH, world.m_jointExtraData, jCaches[ji], joint);
+                StoreJointConstraintImpulsesWithExtraCached(invH, world.m_jointExtraData, jCaches[ji], jc, joint);
             else
                 StoreJointConstraintImpulsesWithExtra(jc, invH, world.m_jointExtraData, joint);
-            EmitJointBreakEventIfNeeded(world, jc, invH, joint, outBrokenJointIds);
+            EmitJointBreakEventIfNeeded(jc, invH, joint, world, outBrokenJointIds);
         }
         for(usize c = 0u; c < s_GraphColorCount; ++c){
             for(usize idx = 0u; idx < colorConstraints[c].size(); ++idx)
                 StoreContactConstraintImpulsesAndHitEvents(world, colorConstraints[c][idx]);
         }
-        StoreExtraConstraintsToWorld(world, Span<ContactConstraint>(world.m_cpuScratch.globalExtraConstraints), world.m_hitEventShapeCount > 0u, world.m_contactHitEvents);
+        StoreExtraConstraintsToWorld(Span<ContactConstraint>(world.m_cpuScratch.globalExtraConstraints), world.m_hitEventShapeCount > 0u, world, world.m_contactHitEvents);
         world.m_cpuScratch.globalExtraConstraints.clear();
         return;
     }
@@ -244,7 +244,7 @@ void StoreSolvedPartitionImpulsesAndEventsCpu(
 
     const b8 checkExtraHits = (world.m_hitEventShapeCount > 0u);
     for(usize b = 0u; b < usedBuckets; ++b)
-        StoreExtraConstraintsToWorld(world, Span<ContactConstraint>(world.m_cpuScratch.parBucketScratch[b].extraConstraints), checkExtraHits, world.m_contactHitEvents);
+        StoreExtraConstraintsToWorld(Span<ContactConstraint>(world.m_cpuScratch.parBucketScratch[b].extraConstraints), checkExtraHits, world, world.m_contactHitEvents);
 
     if(world.m_breakableJointCount > 0u){
         for(usize b = 0u; b < usedBuckets; ++b){
@@ -253,7 +253,7 @@ void StoreSolvedPartitionImpulsesAndEventsCpu(
                 const u32 ji = bJoints[k];
                 in JointConstraint jc = jointConstraints[ji];
                 in Joint joint = world.m_joints[jc.jointId];
-                EmitJointBreakEventIfNeeded(world, jc, invH, joint, outBrokenJointIds);
+                EmitJointBreakEventIfNeeded(jc, invH, joint, world, outBrokenJointIds);
             }
         }
     }

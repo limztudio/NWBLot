@@ -190,7 +190,7 @@ b8 RunPhysicsStressCase(
 
     PhysicsWorld physWorld;
     Vector<BodyId> dynBodies;
-    if(!BuildPhysicsStressScene(physWorld, dynamicCount, 0x51a7beefu, dynBodies)){
+    if(!BuildPhysicsStressScene(dynamicCount, 0x51a7beefu, physWorld, dynBodies)){
         error("PhysicsStressSmoke: failed to build scene for case '{}'", caseName);
         return false;
     }

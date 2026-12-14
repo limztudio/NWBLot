@@ -386,7 +386,6 @@ b8 GpuGraphSubmissionTransaction::acceptSubmittingPacket(
 }
 
 b8 GpuGraphSubmissionTransaction::acceptSubmittingPacketBatch(
-    GpuTaskGraph& graph,
     const GpuCompiledGraph& compiledGraph,
     const Span<const GpuSubmissionPacketId> packets,
     const QueueSubmissionReceipt* const receipts,
@@ -396,6 +395,7 @@ b8 GpuGraphSubmissionTransaction::acceptSubmittingPacketBatch(
     const usize* const timingTicketOffsets,
     const usize* const timingTicketCounts,
     const GpuTaskSubmissionDetail::TaskCallbackBindings<GpuTaskGraphTaskAcceptedCallback>& taskAcceptedCallbacks,
+    GpuTaskGraph& graph,
     GpuSubmissionPacketId* const outFailedPacket
 ){
     GpuCompiledGraph::ReadView planAccess(compiledGraph);

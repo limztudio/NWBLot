@@ -158,14 +158,14 @@ Font shaping/rasterization belongs to the independently owned FreeType/HarfBuzz 
 
 ## Popups and modals
 
-`Builder::beginPopup(key, PopupState&, PopupOptions)` declares a popup after other panel/window scopes have ended. It returns whether popup content is visible. Call `endPopup()` only when begin returns `true`; a closed popup opens no scope. Keep the application-owned `PopupState` alive through that matching end. The state is noncopyable/nonmovable and retains open state, prepared placement, an instance lifetime and an open generation. Call `open()` from a live trigger action and `close()` from a content action or application policy. A new opening has a new token, so pending actions from an earlier opening cannot choose content in the new one.
+`Builder::beginPopup(key, PopupOptions, PopupState&)` declares a popup after other panel/window scopes have ended. It returns whether popup content is visible. Call `endPopup()` only when begin returns `true`; a closed popup opens no scope. Keep the application-owned `PopupState` alive through that matching end. The state is noncopyable/nonmovable and retains open state, prepared placement, an instance lifetime and an open generation. Call `open()` from a live trigger action and `close()` from a content action or application policy. A new opening has a new token, so pending actions from an earlier opening cannot choose content in the new one.
 
 ```cpp
 // menuState.open() comes from the trigger inside an earlier, already ended panel.
 Ui::PopupOptions options;
 options.anchor = triggerRectangle;
 options.size = { 220.0f, 160.0f };
-if(ui.beginPopup("menu", menuState, options)){
+if(ui.beginPopup("menu", options, menuState)){
     if(ui.button("first", "First choice")){
         selectedChoice = 1u;
         menuState.close();
@@ -189,14 +189,14 @@ Automatically sized virtualized rows, selectable rows, combo boxes, tooltips, co
 
 ## Single-line edit boxes
 
-`Builder::editBox(key, EditModel&, EditBoxState&, EditBoxOptions)` declares a selectable single-line editor. The application owns the persistent model and state in its UI arena. Keep both alive through the matching `endPanel()`, `endWindow()` or `endPopup()`. `EditBoxOptions` supplies fixed/content/stretch sizing, `enabled`, `readOnly`, `password`/`maskCodePoint`, `acceptTab`, and `placeholder`. `EditBoxResult` reports admission, committed-text or selection changes, submit/cancel intent, focus, blur/abandon, and native preedit caret visibility. Enter arms on press and reports submit intent on its matching release; Escape cancels a held submit. Escape cancels active preedit first while keeping the editor/popup open; a subsequent editor cancel asks the host to dismiss its accepted popup or releases ordinary editor focus. Restoring an application value after cancellation belongs to the application.
+`Builder::editBox(key, EditBoxOptions, EditModel&, EditBoxState&)` declares a selectable single-line editor. The application owns the persistent model and state in its UI arena. Keep both alive through the matching `endPanel()`, `endWindow()` or `endPopup()`. `EditBoxOptions` supplies fixed/content/stretch sizing, `enabled`, `readOnly`, `password`/`maskCodePoint`, `acceptTab`, and `placeholder`. `EditBoxResult` reports admission, committed-text or selection changes, submit/cancel intent, focus, blur/abandon, and native preedit caret visibility. Enter arms on press and reports submit intent on its matching release; Escape cancels a held submit. Escape cancels active preedit first while keeping the editor/popup open; a subsequent editor cancel asks the host to dismiss its accepted popup or releases ordinary editor focus. Restoring an application value after cancellation belongs to the application.
 
 Construct the model and state once, then use them inside an existing panel/window callback:
 
 ```cpp
 Ui::EditBoxOptions options;
 options.height = { Ui::LayoutSizePolicy::Fixed, 40.0f };
-const Ui::EditBoxResult result = ui.editBox("name", nameModel, nameState, options);
+const Ui::EditBoxResult result = ui.editBox("name", options, nameModel, nameState);
 if(!result.valid)
     context.fail();
 if(result.submitted)

@@ -10,11 +10,11 @@
 
 b8 ReadUnpackedModelObjects<BinaryT, ObjectT>(
     in Span<u8> binary,
-    mut usize cursor,
     in u64 rawCount,
     in usize binaryStrideBytes,
     in StringView label,
     in Func<16u, ObjectT(in BinaryT)> unpackFn,
+    mut usize cursor,
     mut Vector<ObjectT> outObjects
 ){
     if(rawCount > cast<u64>(usize.max / binaryStrideBytes)){
@@ -108,31 +108,31 @@ class ModelBinaryCodec{
 
         if(!ReadUnpackedModelObjects<ModelSkeletonObjectBinary, ModelSkeletonObject>(
             binary,
-            cursor,
             header.skeletonObjectCount,
             s_ModelSkeletonObjectBinaryBytes,
             "skeleton objects",
             lambda[](in ModelSkeletonObjectBinary item) -> ModelSkeletonObject{ return UnpackModelSkeletonObjectBinary(item); },
+            cursor,
             outSkeletonObjects
         ))
             return false;
         if(!ReadUnpackedModelObjects<ModelStaticMeshObjectBinary, ModelStaticMeshObject>(
             binary,
-            cursor,
             header.staticMeshObjectCount,
             s_ModelStaticMeshObjectBinaryBytes,
             "static mesh objects",
             lambda[](in ModelStaticMeshObjectBinary item) -> ModelStaticMeshObject{ return UnpackModelStaticMeshObjectBinary(item); },
+            cursor,
             outStaticMeshObjects
         ))
             return false;
         if(!ReadUnpackedModelObjects<ModelSkinnedMeshObjectBinary, ModelSkinnedMeshObject>(
             binary,
-            cursor,
             header.skinnedMeshObjectCount,
             s_ModelSkinnedMeshObjectBinaryBytes,
             "skinned mesh objects",
             lambda[](in ModelSkinnedMeshObjectBinary item) -> ModelSkinnedMeshObject{ return UnpackModelSkinnedMeshObjectBinary(item); },
+            cursor,
             outSkinnedMeshObjects
         ))
             return false;

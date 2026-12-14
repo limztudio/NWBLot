@@ -13,11 +13,11 @@ class BvhMortonPipeline{
     public void compute(
         in GpuBuffer<f32x3u> positions,
         in GpuBuffer<u32> indices,
-        out GpuBuffer<u32> keys,
-        out GpuBuffer<u32> payloads,
         in u32 primitiveCount,
         in f32x3u aabbMin,
-        in f32x3u aabbMax
+        in f32x3u aabbMax,
+        out GpuBuffer<u32> keys,
+        out GpuBuffer<u32> payloads
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32 triangle = dispatchThreadID.x;

@@ -40,7 +40,7 @@ void VerifyUiScrollAreaAndTabsTests_ScrollAreaClipsAndOffsetsChildrenBubblesWhee
     const WidgetId vAfterId = RequireUiWidgetId(saId, s_WidgetPartScrollVerticalAfter);
 
     ASSERT_TRUE(self.panel(1u, "panel", Rect(10.0f, 10.0f, 220.0f, 140.0f)));
-    ASSERT_TRUE(self.m_builder.beginScrollArea("sa", state, opts));
+    ASSERT_TRUE(self.m_builder.beginScrollArea("sa", opts, state));
     EXPECT_FALSE(self.m_builder.button("btn1", "First", btnOpts));
     EXPECT_FALSE(self.m_builder.button("btn2", "Second", btnOpts));
     EXPECT_FALSE(self.m_builder.button("btn3", "Third", btnOpts));
@@ -71,7 +71,7 @@ void VerifyUiScrollAreaAndTabsTests_ScrollAreaClipsAndOffsetsChildrenBubblesWhee
     EXPECT_TRUE(self.send(wheel).pointerConsumed);
 
     ASSERT_TRUE(self.panel(2u, "panel", Rect(10.0f, 10.0f, 220.0f, 140.0f)));
-    ASSERT_TRUE(self.m_builder.beginScrollArea("sa", state, opts));
+    ASSERT_TRUE(self.m_builder.beginScrollArea("sa", opts, state));
     EXPECT_FALSE(self.m_builder.button("btn1", "First", btnOpts));
     EXPECT_FALSE(self.m_builder.button("btn2", "Second", btnOpts));
     EXPECT_FALSE(self.m_builder.button("btn3", "Third", btnOpts));
@@ -87,7 +87,7 @@ void VerifyUiScrollAreaAndTabsTests_ScrollAreaClipsAndOffsetsChildrenBubblesWhee
     ASSERT_TRUE(afterTarget.has_value());
     self.click(Point(afterTarget.value().rectangle.x + 2.0f, afterTarget.value().rectangle.y + 2.0f));
     ASSERT_TRUE(self.panel(3u, "panel", Rect(10.0f, 10.0f, 220.0f, 140.0f)));
-    ASSERT_TRUE(self.m_builder.beginScrollArea("sa", state, opts));
+    ASSERT_TRUE(self.m_builder.beginScrollArea("sa", opts, state));
     EXPECT_FALSE(self.m_builder.button("btn1", "First", btnOpts));
     EXPECT_FALSE(self.m_builder.button("btn2", "Second", btnOpts));
     EXPECT_FALSE(self.m_builder.button("btn3", "Third", btnOpts));
@@ -103,7 +103,7 @@ void VerifyUiScrollAreaAndTabsTests_ScrollAreaClipsAndOffsetsChildrenBubblesWhee
         Point(thumbTarget.value().rectangle.x + 2.0f, state.scrollbars().vertical.track.y)
     );
     ASSERT_TRUE(self.panel(4u, "panel", Rect(10.0f, 10.0f, 220.0f, 140.0f)));
-    ASSERT_TRUE(self.m_builder.beginScrollArea("sa", state, opts));
+    ASSERT_TRUE(self.m_builder.beginScrollArea("sa", opts, state));
     EXPECT_FALSE(self.m_builder.button("btn1", "First", btnOpts));
     EXPECT_FALSE(self.m_builder.button("btn2", "Second", btnOpts));
     EXPECT_FALSE(self.m_builder.button("btn3", "Third", btnOpts));
@@ -116,7 +116,7 @@ void VerifyUiScrollAreaAndTabsTests_ScrollAreaClipsAndOffsetsChildrenBubblesWhee
     EXPECT_FALSE(state.scrollTo(Point(0.0f, bit_cast<f32>(s_UiScrollTabsQuietNaNF32Bits))));
     EXPECT_TRUE(state.scrollTo(Point(0.0f, 15.0f)));
     ASSERT_TRUE(self.panel(5u, "panel", Rect(10.0f, 10.0f, 220.0f, 140.0f)));
-    ASSERT_TRUE(self.m_builder.beginScrollArea("sa", state, opts));
+    ASSERT_TRUE(self.m_builder.beginScrollArea("sa", opts, state));
     EXPECT_FALSE(self.m_builder.button("btn1", "First", btnOpts));
     EXPECT_FALSE(self.m_builder.button("btn2", "Second", btnOpts));
     EXPECT_FALSE(self.m_builder.button("btn3", "Third", btnOpts));
@@ -126,16 +126,16 @@ void VerifyUiScrollAreaAndTabsTests_ScrollAreaClipsAndOffsetsChildrenBubblesWhee
     EXPECT_FLOAT_EQ(state.scroll().y, 15.0f);
 
     ASSERT_TRUE(self.panel(6u, "panel", Rect(10.0f, 10.0f, 220.0f, 140.0f)));
-    ASSERT_TRUE(self.m_builder.beginScrollArea("sa", state, opts));
+    ASSERT_TRUE(self.m_builder.beginScrollArea("sa", opts, state));
     EXPECT_FALSE(self.m_builder.endContainer());
     EXPECT_TRUE(self.m_context.failed());
     self.m_context.abandonFrame();
     self.m_builder.reset();
 
     ASSERT_TRUE(self.panel(7u, "panel", Rect(10.0f, 10.0f, 220.0f, 140.0f)));
-    ASSERT_TRUE(self.m_builder.beginScrollArea("sa", state, opts));
+    ASSERT_TRUE(self.m_builder.beginScrollArea("sa", opts, state));
     ASSERT_TRUE(self.m_builder.endScrollArea());
-    EXPECT_FALSE(self.m_builder.beginScrollArea("sa_alias", state, opts));
+    EXPECT_FALSE(self.m_builder.beginScrollArea("sa_alias", opts, state));
     EXPECT_TRUE(self.m_context.failed());
 }
 
@@ -164,9 +164,9 @@ void VerifyUiScrollAreaAndTabsTests_NestedScrollAreasRouteWheelInnerFirstBubbleW
     const WidgetId deepId = RequireUiWidgetId(innerId, "deep");
 
     ASSERT_TRUE(self.panel(1u, "panel", Rect(10.0f, 10.0f, 300.0f, 220.0f)));
-    ASSERT_TRUE(self.m_builder.beginScrollArea("outer", outerState, outerOpts));
+    ASSERT_TRUE(self.m_builder.beginScrollArea("outer", outerOpts, outerState));
     EXPECT_FALSE(self.m_builder.button("wide", "Wide", wideBtn));
-    ASSERT_TRUE(self.m_builder.beginScrollArea("inner", innerState, innerOpts));
+    ASSERT_TRUE(self.m_builder.beginScrollArea("inner", innerOpts, innerState));
     EXPECT_FALSE(self.m_builder.button("deep", "Deep", tallInnerBtn));
     ASSERT_TRUE(self.m_builder.endScrollArea());
     ASSERT_TRUE(self.m_builder.endScrollArea());
@@ -190,9 +190,9 @@ void VerifyUiScrollAreaAndTabsTests_NestedScrollAreasRouteWheelInnerFirstBubbleW
     EXPECT_TRUE(self.send(wheelX).pointerConsumed);
 
     ASSERT_TRUE(self.panel(2u, "panel", Rect(10.0f, 10.0f, 300.0f, 220.0f)));
-    ASSERT_TRUE(self.m_builder.beginScrollArea("outer", outerState, outerOpts));
+    ASSERT_TRUE(self.m_builder.beginScrollArea("outer", outerOpts, outerState));
     EXPECT_FALSE(self.m_builder.button("wide", "Wide", wideBtn));
-    ASSERT_TRUE(self.m_builder.beginScrollArea("inner", innerState, innerOpts));
+    ASSERT_TRUE(self.m_builder.beginScrollArea("inner", innerOpts, innerState));
     EXPECT_FALSE(self.m_builder.button("deep", "Deep", tallInnerBtn));
     ASSERT_TRUE(self.m_builder.endScrollArea());
     ASSERT_TRUE(self.m_builder.endScrollArea());
@@ -215,12 +215,12 @@ void VerifyUiScrollAreaAndTabsTests_NestedScrollAreasRouteWheelInnerFirstBubbleW
     winScrollOpts.wheelStep = 20.0f;
 
     ASSERT_TRUE(self.begin(3u));
-    ASSERT_TRUE(self.m_builder.beginWindow("win_back", "Back", winBack, optBack));
-    ASSERT_TRUE(self.m_builder.beginScrollArea("wsa", winScroll, winScrollOpts));
+    ASSERT_TRUE(self.m_builder.beginWindow("win_back", "Back", optBack, winBack));
+    ASSERT_TRUE(self.m_builder.beginScrollArea("wsa", winScrollOpts, winScroll));
     EXPECT_FALSE(self.m_builder.button("tbtn", "Tall", tallInnerBtn));
     ASSERT_TRUE(self.m_builder.endScrollArea());
     ASSERT_TRUE(self.m_builder.endWindow());
-    ASSERT_TRUE(self.m_builder.beginWindow("win_front", "Front", winFront, optFront));
+    ASSERT_TRUE(self.m_builder.beginWindow("win_front", "Front", optFront, winFront));
     EXPECT_FALSE(self.m_builder.button("blocker", "Block"));
     ASSERT_TRUE(self.m_builder.endWindow());
     ASSERT_TRUE(self.finishRoot());
@@ -233,12 +233,12 @@ void VerifyUiScrollAreaAndTabsTests_NestedScrollAreasRouteWheelInnerFirstBubbleW
     EXPECT_TRUE(self.send(blockedWheel).pointerConsumed);
 
     ASSERT_TRUE(self.begin(4u));
-    ASSERT_TRUE(self.m_builder.beginWindow("win_back", "Back", winBack, optBack));
-    ASSERT_TRUE(self.m_builder.beginScrollArea("wsa", winScroll, winScrollOpts));
+    ASSERT_TRUE(self.m_builder.beginWindow("win_back", "Back", optBack, winBack));
+    ASSERT_TRUE(self.m_builder.beginScrollArea("wsa", winScrollOpts, winScroll));
     EXPECT_FALSE(self.m_builder.button("tbtn", "Tall", tallInnerBtn));
     ASSERT_TRUE(self.m_builder.endScrollArea());
     ASSERT_TRUE(self.m_builder.endWindow());
-    ASSERT_TRUE(self.m_builder.beginWindow("win_front", "Front", winFront, optFront));
+    ASSERT_TRUE(self.m_builder.beginWindow("win_front", "Front", optFront, winFront));
     EXPECT_FALSE(self.m_builder.button("blocker", "Block"));
     ASSERT_TRUE(self.m_builder.endWindow());
     ASSERT_TRUE(self.finishRoot());
@@ -266,7 +266,7 @@ void VerifyUiScrollAreaAndTabsTests_TabBarNavigatesEnabledTabsByKeyboardAndPoint
     ASSERT_TRUE(gammaClosePart.has_value());
 
     ASSERT_TRUE(self.panel(1u, "panel", Rect(10.0f, 10.0f, 360.0f, 200.0f)));
-    const TabBarResult r1 = self.m_builder.tabBar("tabs", Span<TabBarItem>(tabs), state, opts);
+    const TabBarResult r1 = self.m_builder.tabBar("tabs", Span<TabBarItem>(tabs), opts, state);
     EXPECT_TRUE(r1.valid);
     EXPECT_TRUE(r1.selectionChanged);
     EXPECT_EQ(r1.selectedKey, 10u);
@@ -280,7 +280,7 @@ void VerifyUiScrollAreaAndTabsTests_TabBarNavigatesEnabledTabsByKeyboardAndPoint
     self.press(Key::Right);
 
     ASSERT_TRUE(self.panel(2u, "panel", Rect(10.0f, 10.0f, 360.0f, 200.0f)));
-    const TabBarResult r2 = self.m_builder.tabBar("tabs", Span<TabBarItem>(tabs), state, opts);
+    const TabBarResult r2 = self.m_builder.tabBar("tabs", Span<TabBarItem>(tabs), opts, state);
     EXPECT_TRUE(r2.valid);
     EXPECT_TRUE(r2.selectionChanged);
     EXPECT_EQ(r2.selectedKey, 30u);
@@ -289,7 +289,7 @@ void VerifyUiScrollAreaAndTabsTests_TabBarNavigatesEnabledTabsByKeyboardAndPoint
 
     self.press(Key::End);
     ASSERT_TRUE(self.panel(3u, "panel", Rect(10.0f, 10.0f, 360.0f, 200.0f)));
-    const TabBarResult r3 = self.m_builder.tabBar("tabs", Span<TabBarItem>(tabs), state, opts);
+    const TabBarResult r3 = self.m_builder.tabBar("tabs", Span<TabBarItem>(tabs), opts, state);
     EXPECT_EQ(r3.selectedKey, 40u);
     ASSERT_TRUE(self.finishPanel());
     ASSERT_TRUE(self.m_context.commitFrame(3u));
@@ -298,7 +298,7 @@ void VerifyUiScrollAreaAndTabsTests_TabBarNavigatesEnabledTabsByKeyboardAndPoint
     ASSERT_TRUE(closeTarget.has_value());
     self.click(Point(closeTarget.value().rectangle.x + 2.0f, closeTarget.value().rectangle.y + 2.0f));
     ASSERT_TRUE(self.panel(4u, "panel", Rect(10.0f, 10.0f, 360.0f, 200.0f)));
-    const TabBarResult r4 = self.m_builder.tabBar("tabs", Span<TabBarItem>(tabs), state, opts);
+    const TabBarResult r4 = self.m_builder.tabBar("tabs", Span<TabBarItem>(tabs), opts, state);
     EXPECT_TRUE(r4.valid);
     EXPECT_TRUE(r4.closeRequested);
     EXPECT_EQ(r4.closeRequestedKey, 30u);
@@ -310,7 +310,7 @@ void VerifyUiScrollAreaAndTabsTests_TabBarNavigatesEnabledTabsByKeyboardAndPoint
     ASSERT_TRUE(tabTarget.has_value());
     self.click(Point(tabTarget.value().rectangle.x + 4.0f, tabTarget.value().rectangle.y + 4.0f));
     ASSERT_TRUE(self.panel(5u, "panel", Rect(10.0f, 10.0f, 360.0f, 200.0f)));
-    const TabBarResult r5 = self.m_builder.tabBar("tabs", Span<TabBarItem>(tabs), state, opts);
+    const TabBarResult r5 = self.m_builder.tabBar("tabs", Span<TabBarItem>(tabs), opts, state);
     EXPECT_TRUE(r5.valid);
     EXPECT_TRUE(r5.selectionChanged);
     EXPECT_TRUE(r5.activated);
@@ -324,7 +324,7 @@ void VerifyUiScrollAreaAndTabsTests_TabBarNavigatesEnabledTabsByKeyboardAndPoint
     remainingTabs[2u] = tabs[3u];
     opts.equalWidths = true;
     ASSERT_TRUE(self.panel(6u, "panel", Rect(10.0f, 10.0f, 360.0f, 200.0f)));
-    const TabBarResult r6 = self.m_builder.tabBar("tabs", Span<TabBarItem>(remainingTabs), state, opts);
+    const TabBarResult r6 = self.m_builder.tabBar("tabs", Span<TabBarItem>(remainingTabs), opts, state);
     EXPECT_TRUE(r6.valid);
     EXPECT_TRUE(r6.selectionChanged);
     EXPECT_EQ(r6.selectedKey, 10u);
@@ -338,14 +338,14 @@ void VerifyUiScrollAreaAndTabsTests_TabBarNavigatesEnabledTabsByKeyboardAndPoint
     invalidDup[1u] = TabBarItem(5u, "B");
     TabBarState invalidState;
     ASSERT_TRUE(self.panel(7u, "panel", Rect(10.0f, 10.0f, 360.0f, 200.0f)));
-    EXPECT_FALSE(self.m_builder.tabBar("bad_tabs", Span<TabBarItem>(invalidDup), invalidState, opts).valid);
+    EXPECT_FALSE(self.m_builder.tabBar("bad_tabs", Span<TabBarItem>(invalidDup), opts, invalidState).valid);
     EXPECT_TRUE(self.m_context.failed());
     self.m_context.abandonFrame();
     self.m_builder.reset();
 
     ASSERT_TRUE(self.panel(8u, "panel", Rect(10.0f, 10.0f, 360.0f, 200.0f)));
-    EXPECT_TRUE(self.m_builder.tabBar("tabs", Span<TabBarItem>(remainingTabs), state, opts).valid);
-    EXPECT_FALSE(self.m_builder.tabBar("tabs_alias", Span<TabBarItem>(remainingTabs), state, opts).valid);
+    EXPECT_TRUE(self.m_builder.tabBar("tabs", Span<TabBarItem>(remainingTabs), opts, state).valid);
+    EXPECT_FALSE(self.m_builder.tabBar("tabs_alias", Span<TabBarItem>(remainingTabs), opts, state).valid);
     EXPECT_TRUE(self.m_context.failed());
 }
 

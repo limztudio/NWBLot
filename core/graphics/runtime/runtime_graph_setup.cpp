@@ -43,7 +43,7 @@ struct StandaloneTaskGraphTimingRetirementTask{
 
 
 public:
-    [[nodiscard]] static b8 Record(const Payload& payload, CommandList& commandList, [[maybe_unused]] const GpuTaskRecordContext& context){
+    [[nodiscard]] static b8 Record(const Payload& payload, [[maybe_unused]] const GpuTaskRecordContext& context, CommandList& commandList){
         return !payload.frameTimingTransaction.needsRetirement() || payload.frameTimingTransaction.recordEnd(commandList);
     }
 };
@@ -87,9 +87,9 @@ namespace GraphicsModuleDetail{
 Expected<QueueSubmissionToken> SubmitGraphOwnedStandaloneTask(
     const GraphicsRuntime& graphics,
     const NotNull<GraphTaskDeclaration> declareTask,
+    const GpuPhysicalQueueId requiredTerminalQueue,
     void* const userData,
     StandaloneGraphWorkspacePool& workspaces,
-    const GpuPhysicalQueueId requiredTerminalQueue,
     CpuTaskScheduler* const readyFrontierScheduler,
     GpuTimingRecorder* const timingRecorder,
     GpuTimingFrameTransaction* const frameTimingTransaction
@@ -257,16 +257,16 @@ Expected<QueueSubmissionToken> SubmitGraphOwnedStandaloneTask(
 
 
 Expected<QueueSubmissionToken> GraphicsStandaloneService::submitStandaloneTaskGraph(
-    void* const userData,
     const StandaloneTaskGraphDeclaration declareTask,
     const GpuPhysicalQueueId requiredTerminalQueue,
+    void* const userData,
     GpuTimingRecorder* const timingRecorder,
     GpuTimingFrameTransaction* const frameTimingTransaction
 )const{
     if(!declareTask)
         return MakeUnexpected(Failure{});
 
-    return GraphicsModuleDetail::SubmitGraphOwnedStandaloneTask(m_graphics, MakeNotNull(declareTask), userData, m_workspaces, requiredTerminalQueue, &m_cpuScheduler, timingRecorder, frameTimingTransaction);
+    return GraphicsModuleDetail::SubmitGraphOwnedStandaloneTask(m_graphics, MakeNotNull(declareTask), requiredTerminalQueue, userData, m_workspaces, &m_cpuScheduler, timingRecorder, frameTimingTransaction);
 }
 
 

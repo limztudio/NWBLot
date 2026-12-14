@@ -101,11 +101,11 @@ Expected<MeshletPipelineHandle> Device::createMeshletPipeline(const MeshletPipel
         return MakeUnexpected(Failure{});
     }
 
-    if(desc.amplificationShader && !appendPipelineShaderStage(*desc.amplificationShader, VK_SHADER_STAGE_TASK_BIT_EXT, specInfos, subgroupSizeInfos, shaderStages, s_OperationName))
+    if(desc.amplificationShader && !appendPipelineShaderStage(*desc.amplificationShader, VK_SHADER_STAGE_TASK_BIT_EXT, s_OperationName, specInfos, subgroupSizeInfos, shaderStages))
         return MakeUnexpected(Failure{});
 
     if(desc.meshShader){
-        if(!appendPipelineShaderStage(*desc.meshShader, VK_SHADER_STAGE_MESH_BIT_EXT, specInfos, subgroupSizeInfos, shaderStages, s_OperationName))
+        if(!appendPipelineShaderStage(*desc.meshShader, VK_SHADER_STAGE_MESH_BIT_EXT, s_OperationName, specInfos, subgroupSizeInfos, shaderStages))
             return MakeUnexpected(Failure{});
     }
     else{
@@ -113,7 +113,7 @@ Expected<MeshletPipelineHandle> Device::createMeshletPipeline(const MeshletPipel
         return MakeUnexpected(Failure{});
     }
 
-    if(desc.pixelShader && !appendPipelineShaderStage(*desc.pixelShader, VK_SHADER_STAGE_FRAGMENT_BIT, specInfos, subgroupSizeInfos, shaderStages, s_OperationName))
+    if(desc.pixelShader && !appendPipelineShaderStage(*desc.pixelShader, VK_SHADER_STAGE_FRAGMENT_BIT, s_OperationName, specInfos, subgroupSizeInfos, shaderStages))
         return MakeUnexpected(Failure{});
 
     if(!configurePipelineBindings(desc.bindingLayouts, s_OperationName, scratchArena, *pso))

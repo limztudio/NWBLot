@@ -11,8 +11,8 @@
 b8 Articulation::tryStorePgsUnitResponse(
     in usize n,
     in b8 useActiveLinks,
-    mut usize unitEntriesUsed,
     in usize maxUnitEntries,
+    mut usize unitEntriesUsed,
     mut usize outOffset,
     mut u32 outCount
 ){
@@ -239,7 +239,7 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
                 const VectorSingle dvBW = Vector3Rotate(VectorSingle(this.m_impDv[c.linkIdxB].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdxB].ang), rBLoc), qB);
                 c.effInvN = Max(0.0f, Dot(nOut.xyz, (dvAW - dvBW).xyz));
                 if(c.effInvN > 1.0e-8f)
-                    c.hasCachedUnit = this.tryStorePgsUnitResponse(n, true, unitEntriesUsed, maxUnitEntries, c.unitOffset, c.unitCount);
+                    c.hasCachedUnit = this.tryStorePgsUnitResponse(n, true, maxUnitEntries, unitEntriesUsed, c.unitOffset, c.unitCount);
                 if(c.lambdaN > 0.0f){
                     this.applyImpulseSweepActiveDelta(this.m_impU3, this.m_impDv, c.lambdaN);
                     this.accumulateReactionImpulseOnLink(c.linkIdx, ptA, nOut * c.lambdaN, invSubDt);
@@ -264,7 +264,7 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
                     const VectorSingle dvt1A = Vector3Rotate(VectorSingle(this.m_impDv[c.linkIdx].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdx].ang), rALoc), qA);
                     const VectorSingle dvt1B = Vector3Rotate(VectorSingle(this.m_impDv[c.linkIdxB].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdxB].ang), rBLoc), qB);
                     c.effInvT1 = Max(0.0f, Dot(t1.xyz, (dvt1A - dvt1B).xyz));
-                    c.hasCachedUnitT1 = this.tryStorePgsUnitResponse(n, true, unitEntriesUsed, maxUnitEntries, c.unitOffsetT1, c.unitCountT1);
+                    c.hasCachedUnitT1 = this.tryStorePgsUnitResponse(n, true, maxUnitEntries, unitEntriesUsed, c.unitOffsetT1, c.unitCountT1);
                     okT1 = true;
                     if(warmTLenSq > 1.0e-12f){
                         const f32 warm1 = Dot(warmT.xyz, t1.xyz);
@@ -279,7 +279,7 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
                     const VectorSingle dvt2A = Vector3Rotate(VectorSingle(this.m_impDv[c.linkIdx].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdx].ang), rALoc), qA);
                     const VectorSingle dvt2B = Vector3Rotate(VectorSingle(this.m_impDv[c.linkIdxB].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdxB].ang), rBLoc), qB);
                     c.effInvT2 = Max(0.0f, Dot(t2.xyz, (dvt2A - dvt2B).xyz));
-                    c.hasCachedUnitT2 = this.tryStorePgsUnitResponse(n, true, unitEntriesUsed, maxUnitEntries, c.unitOffsetT2, c.unitCountT2);
+                    c.hasCachedUnitT2 = this.tryStorePgsUnitResponse(n, true, maxUnitEntries, unitEntriesUsed, c.unitOffsetT2, c.unitCountT2);
                     okT2 = true;
                     if(warmTLenSq > 1.0e-12f){
                         const f32 warm2 = Dot(warmT.xyz, t2.xyz);
@@ -313,7 +313,7 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
                 const VectorSingle vPtLocal = VectorSingle(this.m_impDv[c.linkIdx].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdx].ang), rLoc);
                 const VectorSingle vPtWorld = Vector3Rotate(vPtLocal, qL);
                 invArtN = Max(0.0f, Dot(nOut.xyz, vPtWorld.xyz));
-                c.hasCachedUnit = this.tryStorePgsUnitResponse(n, true, unitEntriesUsed, maxUnitEntries, c.unitOffset, c.unitCount);
+                c.hasCachedUnit = this.tryStorePgsUnitResponse(n, true, maxUnitEntries, unitEntriesUsed, c.unitOffset, c.unitCount);
                 if(c.lambdaN > 0.0f){
                     this.applyImpulseSweepActiveDelta(this.m_impU3, this.m_impDv, c.lambdaN);
                     this.accumulateReactionImpulseOnLink(c.linkIdx, ptA, nOut * (c.lambdaN * Max(c.invMassScaleA, c.invInertiaScaleA)), invSubDt);
@@ -342,7 +342,7 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
                 if(canActA && this.evaluateWorldImpulseSweepScaled(c.linkIdx, ptA, t1, c.invMassScaleA, c.invInertiaScaleA, this.m_impU3, this.m_impDv)){
                     const VectorSingle vPtLocalT1 = VectorSingle(this.m_impDv[c.linkIdx].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdx].ang), rLoc);
                     invArtT1 = Max(0.0f, Dot(t1.xyz, Vector3Rotate(vPtLocalT1, qL).xyz));
-                    c.hasCachedUnitT1 = this.tryStorePgsUnitResponse(n, true, unitEntriesUsed, maxUnitEntries, c.unitOffsetT1, c.unitCountT1);
+                    c.hasCachedUnitT1 = this.tryStorePgsUnitResponse(n, true, maxUnitEntries, unitEntriesUsed, c.unitOffsetT1, c.unitCountT1);
                     if(warmTLenSq > 1.0e-12f){
                         const f32 warm1 = Dot(warmT.xyz, t1.xyz);
                         if(Abs(VectorSingle(warm1)).x > 1.0e-9f)
@@ -357,7 +357,7 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
                 if(canActA && this.evaluateWorldImpulseSweepScaled(c.linkIdx, ptA, t2, c.invMassScaleA, c.invInertiaScaleA, this.m_impU3, this.m_impDv)){
                     const VectorSingle vPtLocalT2 = VectorSingle(this.m_impDv[c.linkIdx].lin) + Cross(VectorSingle(this.m_impDv[c.linkIdx].ang), rLoc);
                     invArtT2 = Max(0.0f, Dot(t2.xyz, Vector3Rotate(vPtLocalT2, qL).xyz));
-                    c.hasCachedUnitT2 = this.tryStorePgsUnitResponse(n, true, unitEntriesUsed, maxUnitEntries, c.unitOffsetT2, c.unitCountT2);
+                    c.hasCachedUnitT2 = this.tryStorePgsUnitResponse(n, true, maxUnitEntries, unitEntriesUsed, c.unitOffsetT2, c.unitCountT2);
                     if(warmTLenSq > 1.0e-12f){
                         const f32 warm2 = Dot(warmT.xyz, t2.xyz);
                         if(Abs(VectorSingle(warm2)).x > 1.0e-9f)
@@ -420,7 +420,7 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
         meta.active = true;
         meta.effInv = regEff;
         meta.compReg = compReg;
-        meta.cached = this.tryStorePgsUnitResponse(n, true, unitEntriesUsed, maxUnitEntries, meta.unitOffset, meta.unitCount);
+        meta.cached = this.tryStorePgsUnitResponse(n, true, maxUnitEntries, unitEntriesUsed, meta.unitOffset, meta.unitCount);
     }
 
     const usize tendonCount = this.tendonConstraints.size();
@@ -494,7 +494,7 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
         meta.compReg = compReg;
         meta.lowerOnly = lowerOnly;
         meta.upperOnly = upperOnly;
-        meta.cached = this.tryStorePgsUnitResponse(n, false, unitEntriesUsed, maxUnitEntries, meta.unitOffset, meta.unitCount);
+        meta.cached = this.tryStorePgsUnitResponse(n, false, maxUnitEntries, unitEntriesUsed, meta.unitOffset, meta.unitCount);
     }
 
     const usize spTendonCount = this.spatialTendons.size();
@@ -596,7 +596,7 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
         meta.effComp = effComp;
         meta.clampNegOnly = clampNegOnly;
         meta.clampPosOnly = clampPosOnly;
-        meta.cached = this.tryStorePgsUnitResponse(n, false, unitEntriesUsed, maxUnitEntries, meta.unitOffset, meta.unitCount);
+        meta.cached = this.tryStorePgsUnitResponse(n, false, maxUnitEntries, unitEntriesUsed, meta.unitOffset, meta.unitCount);
     }
 
     Array<f32x4, 3u> wAxes;
@@ -643,7 +643,7 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
             const VectorSingle dvBW = Vector3Rotate(VectorSingle(this.m_impDv[lc.linkIndexB].lin) + Cross(VectorSingle(this.m_impDv[lc.linkIndexB].ang), rBLoc), qB);
             const f32 effInv = Dot(dirW.xyz, (dvAW - dvBW).xyz) + compReg;
             meta.effInv[axis] = effInv;
-            if(effInv > 1.0e-9f && this.tryStorePgsUnitResponse(n, true, unitEntriesUsed, maxUnitEntries, meta.unitOffsets[axis], meta.unitCounts[axis]))
+            if(effInv > 1.0e-9f && this.tryStorePgsUnitResponse(n, true, maxUnitEntries, unitEntriesUsed, meta.unitOffsets[axis], meta.unitCounts[axis]))
                 meta.cached[axis] = 1u;
         }
         if(lc.lockOrientation){
@@ -662,7 +662,7 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
                 const VectorSingle dwBW = Vector3Rotate(VectorSingle(this.m_impDv[lc.linkIndexB].ang), qB);
                 const f32 effInv = Dot(dirW.xyz, (dwAW - dwBW).xyz) + compReg;
                 meta.effInv[3u + axis] = effInv;
-                if(effInv > 1.0e-9f && this.tryStorePgsUnitResponse(n, true, unitEntriesUsed, maxUnitEntries, meta.unitOffsets[3u + axis], meta.unitCounts[3u + axis]))
+                if(effInv > 1.0e-9f && this.tryStorePgsUnitResponse(n, true, maxUnitEntries, unitEntriesUsed, meta.unitOffsets[3u + axis], meta.unitCounts[3u + axis]))
                     meta.cached[3u + axis] = 1u;
             }
         }
@@ -723,7 +723,7 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
             }
             const f32 effInv = invArt + invBody + compReg;
             meta.effInv[axis] = effInv;
-            if(cachedOk && effInv > 1.0e-9f && this.tryStorePgsUnitResponse(n, true, unitEntriesUsed, maxUnitEntries, meta.unitOffsets[axis], meta.unitCounts[axis]))
+            if(cachedOk && effInv > 1.0e-9f && this.tryStorePgsUnitResponse(n, true, maxUnitEntries, unitEntriesUsed, meta.unitOffsets[axis], meta.unitCounts[axis]))
                 meta.cached[axis] = 1u;
         }
         if(rc.lockOrientation){
@@ -747,7 +747,7 @@ void Articulation::solveSubstepUnifiedPgs(mut PhysicsWorld world, in f32 subDt){
                     invBody = Dot(dirW.xyz, Matrix3MulVec(invIBMat, dirW).xyz);
                 const f32 effInv = invArt + invBody + compReg;
                 meta.effInv[3u + axis] = effInv;
-                if(cachedOk && effInv > 1.0e-9f && this.tryStorePgsUnitResponse(n, true, unitEntriesUsed, maxUnitEntries, meta.unitOffsets[3u + axis], meta.unitCounts[3u + axis]))
+                if(cachedOk && effInv > 1.0e-9f && this.tryStorePgsUnitResponse(n, true, maxUnitEntries, unitEntriesUsed, meta.unitOffsets[3u + axis], meta.unitCounts[3u + axis]))
                     meta.cached[3u + axis] = 1u;
             }
         }

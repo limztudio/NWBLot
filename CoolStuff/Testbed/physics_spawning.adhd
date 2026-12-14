@@ -172,9 +172,9 @@ EntityID SpawnPhysicsDynamicSphere(
 }
 
 void BindVehicleWheelVisuals(
+    in VectorSingle vehPos,
     mut World world,
     mut VehicleComponent vc,
-    in VectorSingle vehPos,
     mut Vector<EntityID> outEntities
 ){
     const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
@@ -270,7 +270,7 @@ Entity SpawnTestbedVehicleEntity(mut World world, in VectorSingle pos){
     return ent;
 }
 
-Entity SpawnShowcaseJointEntity(mut World world, in EntityID bodyA, in EntityID bodyB, in JointType jointType, mut Vector<EntityID> outEntities){
+Entity SpawnShowcaseJointEntity(in EntityID bodyA, in EntityID bodyB, in JointType jointType, mut World world, mut Vector<EntityID> outEntities){
     Entity je = world.createEntity();
     mut JointComponent jc = je.addComponent<JointComponent>();
     jc.primaryJoint.bodyEntityA = bodyA;
@@ -282,7 +282,6 @@ Entity SpawnShowcaseJointEntity(mut World world, in EntityID bodyA, in EntityID 
 }
 
 EntityID SpawnShowcaseForceFieldEntity(
-    mut World world,
     in VectorSingle pos,
     in ForceFieldType fieldType,
     in b8 useBounds,
@@ -291,6 +290,7 @@ EntityID SpawnShowcaseForceFieldEntity(
     in b8 isAxis,
     in f32 radius,
     in f32 strength,
+    mut World world,
     mut Vector<EntityID> outEntities
 ){
     Entity ent = CreatePositionedTestbedEntity(world, pos);
@@ -362,9 +362,9 @@ EntityID SpawnShowcaseBasicShape(
 
 
 void SpawnTestbedItem(
-    mut NotNullUniquePtr<World> worldHandle,
     in TestbedSpawnKind kind,
     in b8 hasSnapshot,
+    mut NotNullUniquePtr<World> worldHandle,
     mut TestbedShowcaseRefs refs,
     mut Vector<EntityID> allEntities,
     mut Vector<EntityID> postSnapEntities,
@@ -457,8 +457,8 @@ void SpawnTestbedItem(
 }
 
 void ShootTestbedProjectileTracked(
-    mut NotNullUniquePtr<World> worldHandle,
     in b8 hasSnapshot,
+    mut NotNullUniquePtr<World> worldHandle,
     mut Vector<EntityID> outEntities,
     mut Vector<EntityID> outPostSnapshotEntities
 ){

@@ -446,9 +446,9 @@ void CollectAttachablePhysicsAncestors(
 
 b8 ResolveAncestorRigidBody(
     in EntityID childEntity,
-    mut World world,
     in HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords,
     in PhysicsWorld physicsWorld,
+    mut World world,
     mut HashMap<EntityID, EcsWorldPose> poseCache,
     mut EntityID outAncestorEntity,
     mut BodyId outAncestorBodyId,
@@ -712,7 +712,7 @@ void RefreshAttachedParentCustomMass(
     if(useCustomMass && targetBodyType == BodyType::Dynamic){
         const Optional<mut RigidBodyComponent> ancRbOpt = world.borrowComponent<RigidBodyComponent>(parentBodyEntity);
         if(ancRbOpt.has_value())
-            physicsWorld.setBodyMassData(targetBodyId, BuildCustomMassData(ancRbOpt.value(), ResolveEntityWorldScaleFast(parentBodyEntity, world, poseCache)));
+            physicsWorld.setBodyMassData(targetBodyId, BuildCustomMassData(ancRbOpt.value(), ResolveEntityWorldScaleFast(parentBodyEntity, poseCache, world)));
     }
 }
 
@@ -745,8 +745,6 @@ void ResolveEcsColliderSyncFlagsCached(
 
 b8 SyncSingleColliderEntity(
     in EntityID entity,
-    mut ColliderComponent col,
-    mut TransformComponent xf,
     in b8 allowDefer,
     in Optional<mut AssetManager> assetsRef,
     in CollisionLayerMatrix layerMatrixRef,
@@ -756,6 +754,8 @@ b8 SyncSingleColliderEntity(
     in b8 needTagRecovery,
     in b8 shapeHandlesTrusted,
     in b8 hasJoints,
+    mut ColliderComponent col,
+    mut TransformComponent xf,
     mut World world,
     mut PhysicsWorld physicsWorld,
     mut EcsPhysicsAssetCache assetCache,
@@ -816,7 +816,7 @@ b8 SyncSingleColliderEntity(
             }
             VectorSingle curWorldScale = VectorSingle(xf.scale);
             if(hasParent)
-                curWorldScale = ResolveEntityWorldScaleFast(entity, world, scratch.writeBackPoseCache);
+                curWorldScale = ResolveEntityWorldScaleFast(entity, scratch.writeBackPoseCache, world);
             if(EcsVec4NearlyEqual(VectorSingle(scaleCache.worldScale), curWorldScale, 1.0e-5f)){
                 if(AreExtraShapeOwnersValid(entity, Span<ShapeId>(col.runtimeExtraShapeIds.data(), col.runtimeExtraShapeIds.size()), shapeIndexToEntity, shapeHandlesTrusted, physicsWorld))
                     return true;
@@ -956,7 +956,7 @@ b8 SyncSingleColliderEntity(
         useCustomMass = rb.useCustomMass;
         targetBodyType = rb.type;
         if(hasAnyPhysicsParents && EntityUsesLocalHierarchyTransform(world, entity))
-            worldScale = ResolveEntityWorldScaleFast(entity, world, scratch.writeBackPoseCache);
+            worldScale = ResolveEntityWorldScaleFast(entity, scratch.writeBackPoseCache, world);
         hasExistingRecord = initialRecIt != entityRecords.end();
         if(hasExistingRecord && initialRecIt.value().attachedToParentBody){
             mut EcsEntityPhysicsRecord oldChildRec = initialRecIt.value();
@@ -980,9 +980,9 @@ b8 SyncSingleColliderEntity(
         VectorSingle ancChildScale(1.0f, 1.0f, 1.0f, 0.0f);
         const b8 foundAncestorRb = wantsAttachToParent && ResolveAncestorRigidBody(
             entity,
-            world,
             entityRecords,
             physicsWorld,
+            world,
             scratch.writeBackPoseCache,
             ancEnt,
             ancBodyId,

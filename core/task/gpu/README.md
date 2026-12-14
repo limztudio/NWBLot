@@ -22,7 +22,7 @@ struct ExampleComputeTask{
         // Task-specific data.
     };
 
-    static bool Record(const Payload& payload, CommandList& commandList, const GpuTaskRecordContext& context);
+    static bool Record(const Payload& payload, const GpuTaskRecordContext& context, CommandList& commandList);
 };
 
 const Expected<GpuTaskId> task = graph.addTask<ExampleComputeTask>(taskDesc, Move(payload));

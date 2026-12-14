@@ -362,13 +362,13 @@ class RefractionResolveHwPipeline{
         in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
         in GpuConstant<NwbSceneShadingBuffer> sceneShading,
         in GpuBuffer<NwbSceneLight> lightList,
-        out GpuRWTexture2D<f32x4> outputImage,
-        mut GpuBuffer<u32> diagnostics,
         in u32 width,
         in u32 height,
         in u32 flags,
         in u32 certifiedInstanceIndex,
-        in GpuAccelStruct tlas
+        in GpuAccelStruct tlas,
+        mut GpuBuffer<u32> diagnostics,
+        out GpuRWTexture2D<f32x4> outputImage
     ){
         const u32x3u groupId = GpuGroupId3();
         const u32x3u groupThreadId = GpuLocalIndex3();

@@ -43,10 +43,10 @@ void RecoverOpaqueSoftShadowAllLit(
 }
 
 b8 RecoverSoftShadowOpaqueTemporal(
-    mut RendererRayTracingSystem raytracingSystem,
     in SoftShadowSplitTaskContext taskContext,
     in b8 combinedTemporal,
     in b8 hardwareShadowSupported,
+    mut RendererRayTracingSystem raytracingSystem,
     mut GpuKernelCommandContext cmdCtx
 ){
     if(!combinedTemporal)
@@ -62,12 +62,12 @@ b8 RecoverSoftShadowOpaqueTemporal(
 }
 
 Expected<GpuTaskId> RendererRayTracingSystem::declareShadowVisibilityTask(
-    mut GpuTaskGraph graph,
     in GpuTaskDesc desc,
     in DeferredLightingGraphResources deferredLightingResources,
     in borrow b8 prepared,
     in b8 hardwareShadowSupported,
     in GraphOwnedAdaptiveShadowPlan graphOwnedAdaptivePlan,
+    mut GpuTaskGraph graph,
     mut DeferredFrameTargets targets,
     mut GpuTimingSubmissionTicket timingTicket
 ){
@@ -75,7 +75,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowVisibilityTask(
     mut GraphicsRuntime gfxRef = this.m_graphics;
     mut DeferredFrameTargets targetsRef = targets;
     in b8 preparedRef = prepared;
-    GpuGraphComputePass pass(graph, desc, this.m_graphics, this.m_kernelPipelineCache);
+    GpuGraphComputePass pass(desc, graph, this.m_graphics, this.m_kernelPipelineCache);
     pass.addRequiredCapabilities(GpuQueueCapability::Transfer);
     pass.setTimingTicket(timingTicket);
     pass.setDiscarded(lambda[mut rtRef]() -> void{
@@ -129,7 +129,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowVisibilityOpaqueTask(
     mut b8 opaqueProducedRef = context.opaqueProduced;
     mut Optional<GpuTimingMeasure> shadowVisibilityTimingRef = context.shadowVisibilityTiming;
     mut Optional<GpuTimingMeasure> asyncTimingRef = context.asyncTiming;
-    GpuGraphComputePass pass(graph, desc, this.m_graphics, this.m_kernelPipelineCache);
+    GpuGraphComputePass pass(desc, graph, this.m_graphics, this.m_kernelPipelineCache);
     pass.addRequiredCapabilities(GpuQueueCapability::Transfer);
     pass.setTimingTicket(context.timingTicket);
     pass.setDiscarded(lambda[mut opaqueProducedRef, mut shadowVisibilityTimingRef, mut asyncTimingRef]() -> void{
@@ -206,7 +206,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowVisibilityOpaqueFirst
     mut Optional<GpuTimingMeasure> asyncTimingRef = context.asyncTiming;
     mut Optional<GpuTimingMeasure> shadowVisibilityTimingRef = context.shadowVisibilityTiming;
     mut Optional<GpuTimingMeasure> opaqueResolveTimingRef = context.opaqueResolveTiming;
-    GpuGraphComputePass pass(graph, desc, this.m_graphics, this.m_kernelPipelineCache);
+    GpuGraphComputePass pass(desc, graph, this.m_graphics, this.m_kernelPipelineCache);
     pass.setTimingTicket(context.timingTicket);
     pass.setDiscarded(lambda[mut opaqueProducedRef, mut asyncTimingRef, mut shadowVisibilityTimingRef, mut opaqueResolveTimingRef]() -> void{
         opaqueProducedRef = false;
@@ -256,7 +256,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowVisibilityOpaqueResol
     mut Optional<GpuTimingMeasure> asyncTimingRef = context.asyncTiming;
     mut Optional<GpuTimingMeasure> shadowVisibilityTimingRef = context.shadowVisibilityTiming;
     mut Optional<GpuTimingMeasure> opaqueResolveTimingRef = context.opaqueResolveTiming;
-    GpuGraphComputePass pass(graph, desc, this.m_graphics, this.m_kernelPipelineCache);
+    GpuGraphComputePass pass(desc, graph, this.m_graphics, this.m_kernelPipelineCache);
     pass.setTimingTicket(context.timingTicket);
     pass.setDiscarded(lambda[mut opaqueProducedRef, mut asyncTimingRef, mut shadowVisibilityTimingRef, mut opaqueResolveTimingRef]() -> void{
         opaqueProducedRef = false;
@@ -296,7 +296,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowTransparentSoftTempor
     mut GraphicsRuntime gfxRef = this.m_graphics;
     mut b8 transparentTraceProducedRef = context.transparentTraceProduced;
     mut Optional<GpuTimingMeasure> transparentResolveTimingRef = context.transparentResolveTiming;
-    GpuGraphComputePass pass(graph, desc, this.m_graphics, this.m_kernelPipelineCache);
+    GpuGraphComputePass pass(desc, graph, this.m_graphics, this.m_kernelPipelineCache);
     pass.setTimingTicket(context.timingTicket);
     pass.setDiscarded(lambda[mut transparentTraceProducedRef, mut transparentResolveTimingRef]() -> void{
         transparentTraceProducedRef = false;
@@ -311,7 +311,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowTransparentSoftTempor
 
             mut CommandList commandList = cmdCtx.commandList();
             if(!context.transparentTraceProduced)
-                return RecoverSoftShadowOpaqueTemporal(rtRef, context, combinedTemporal, hardwareShadowSupported, cmdCtx);
+                return RecoverSoftShadowOpaqueTemporal(context, combinedTemporal, hardwareShadowSupported, rtRef, cmdCtx);
             DiscardGpuTimingMeasure(context.transparentResolveTiming);
             context.transparentResolveTiming.emplace(gfxRef.gpuTiming(), s_TimingScopeShadowTransparentResolve, gfxRef.getDevice(), commandList);
             b8 merged = false;
@@ -325,7 +325,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowTransparentSoftTempor
             warning("RendererSystem: split transparent soft-shadow temporal merge failed; preserving opaque visibility");
             context.transparentTraceProduced = false;
             DiscardGpuTimingMeasure(context.transparentResolveTiming);
-            return RecoverSoftShadowOpaqueTemporal(rtRef, context, combinedTemporal, hardwareShadowSupported, cmdCtx);
+            return RecoverSoftShadowOpaqueTemporal(context, combinedTemporal, hardwareShadowSupported, rtRef, cmdCtx);
         });
 }
 
@@ -340,7 +340,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowTransparentSoftFirstW
     mut GraphicsRuntime gfxRef = this.m_graphics;
     mut b8 transparentTraceProducedRef = context.transparentTraceProduced;
     mut Optional<GpuTimingMeasure> transparentResolveTimingRef = context.transparentResolveTiming;
-    GpuGraphComputePass pass(graph, desc, this.m_graphics, this.m_kernelPipelineCache);
+    GpuGraphComputePass pass(desc, graph, this.m_graphics, this.m_kernelPipelineCache);
     pass.setTimingTicket(context.timingTicket);
     pass.setDiscarded(lambda[mut transparentTraceProducedRef, mut transparentResolveTimingRef]() -> void{
         transparentTraceProducedRef = false;
@@ -400,7 +400,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowTransparentSoftFoldTa
     mut Optional<GpuTimingMeasure> asyncTimingRef = context.asyncTiming;
     mut Optional<GpuTimingMeasure> shadowVisibilityTimingRef = context.shadowVisibilityTiming;
     mut Optional<GpuTimingMeasure> transparentResolveTimingRef = context.transparentResolveTiming;
-    GpuGraphComputePass pass(graph, desc, this.m_graphics, this.m_kernelPipelineCache);
+    GpuGraphComputePass pass(desc, graph, this.m_graphics, this.m_kernelPipelineCache);
     pass.setTimingTicket(context.timingTicket);
     pass.setDiscarded(lambda[mut rtRef, mut transparentTraceProducedRef, mut asyncTimingRef, mut shadowVisibilityTimingRef, mut transparentResolveTimingRef]() -> void{
         transparentTraceProducedRef = false;
@@ -462,7 +462,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowTransparentSoftTraceT
 ){
     mut RendererRayTracingSystem rtRef = this;
     mut b8 transparentTraceProducedRef = context.transparentTraceProduced;
-    GpuGraphComputePass pass(graph, desc, this.m_graphics, this.m_kernelPipelineCache);
+    GpuGraphComputePass pass(desc, graph, this.m_graphics, this.m_kernelPipelineCache);
     pass.addRequiredCapabilities(GpuQueueCapability::Transfer);
     pass.setTimingTicket(context.timingTicket);
     pass.setDiscarded(lambda[mut transparentTraceProducedRef]() -> void{

@@ -17,7 +17,7 @@ class StructuralSplitterTests : WidgetFixture{
     public b8 renderSplitter(in u64 generation, in SplitterOptions options, in b8 includeSecond){
         if(!this.panel(generation, "panel", Rect(10.0f, 10.0f, 400.0f, 200.0f)))
             return false;
-        if(!this.m_builder.beginSplitter("split", this.m_splitter, options)){
+        if(!this.m_builder.beginSplitter("split", options, this.m_splitter)){
             this.m_builder.endPanel();
             return false;
         }
@@ -46,14 +46,14 @@ class StructuralSpinBoxTests : NumericFixture{
     public b8 renderIntSpin(in u64 generation, in IntegerSpinBoxOptions options){
         if(!this.beginNumeric(generation))
             return false;
-        this.m_lastNumeric = this.m_builder.integerSpinBox("spin", this.m_integer, this.m_integerState, options);
+        this.m_lastNumeric = this.m_builder.integerSpinBox("spin", options, this.m_integer, this.m_integerState);
         return this.acceptNumeric();
     }
 
     public b8 renderFloatSpin(in u64 generation, in FloatSpinBoxOptions options){
         if(!this.beginNumeric(generation))
             return false;
-        this.m_lastNumeric = this.m_builder.floatSpinBox("spin", this.m_float, this.m_floatState, options);
+        this.m_lastNumeric = this.m_builder.floatSpinBox("spin", options, this.m_float, this.m_floatState);
         return this.acceptNumeric();
     }
 
@@ -63,10 +63,10 @@ class StructuralSpinBoxTests : NumericFixture{
         ScrollAreaOptions saOpts;
         saOpts.width = LayoutSize(LayoutSizePolicy::Fixed, 300.0f);
         saOpts.height = LayoutSize(LayoutSizePolicy::Fixed, 120.0f);
-        if(!this.m_builder.beginScrollArea("scroll", this.m_scroll, saOpts))
+        if(!this.m_builder.beginScrollArea("scroll", saOpts, this.m_scroll))
             return false;
         this.m_builder.label("top_pad", "Spacer 1");
-        this.m_lastNumeric = this.m_builder.integerSpinBox("spin", this.m_integer, this.m_integerState, options);
+        this.m_lastNumeric = this.m_builder.integerSpinBox("spin", options, this.m_integer, this.m_integerState);
         for(u32 i = 0u; i < 8u; ++i){
             String lbl;
             lbl.assign("sp_");
@@ -171,7 +171,7 @@ class StructuralTreeTests : WidgetFixture{
     public b8 renderTree(in u64 generation, in TreeOptions options){
         if(!this.panel(generation, "panel", Rect(10.0f, 10.0f, 400.0f, 320.0f)))
             return false;
-        this.m_result = this.m_builder.treeView("tree", this.m_source, this.m_state, options);
+        this.m_result = this.m_builder.treeView("tree", this.m_source, options, this.m_state);
         return this.finishPanel() && this.m_context.commitFrame(generation);
     }
 
@@ -276,7 +276,7 @@ class StructuralTableTests : WidgetFixture{
     public b8 renderTable(in u64 generation, in Span<TableColumn> cols, in TableOptions options){
         if(!this.panel(generation, "panel", Rect(10.0f, 10.0f, 440.0f, 300.0f)))
             return false;
-        this.m_result = this.m_builder.dataTable("table", cols, this.m_source, this.m_state, options);
+        this.m_result = this.m_builder.dataTable("table", cols, this.m_source, options, this.m_state);
         return this.finishPanel() && this.m_context.commitFrame(generation);
     }
 

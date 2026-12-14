@@ -57,10 +57,10 @@ class FrameGraphRefractionResolveInputs{
     public mut b8 refractionScreenLogged;
 
     public FrameGraphRefractionResolveInputs(
-        mut DeferredFrameTargets targets,
         in RayTracingSceneGraphResources sceneResources,
         in RayTracingRefractionGraphResources refractionResources,
         in b8 hardwarePreparationReady,
+        mut DeferredFrameTargets targets,
         mut b8 refractionHardwareLogged,
         mut b8 refractionScreenLogged
     ){

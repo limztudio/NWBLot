@@ -16,7 +16,7 @@ VectorSingle ResolveEcsExportEntityScale(
     mut HashMap<EntityID, EcsWorldPose> poseCache
 ){
     if(hasAnyPhysicsParents && EntityUsesLocalHierarchyTransform(world, entity))
-        return ResolveEntityWorldScaleFast(entity, world, poseCache);
+        return ResolveEntityWorldScaleFast(entity, poseCache, world);
     const Optional<mut TransformComponent> xfOpt = world.borrowComponent<TransformComponent>(entity);
     if(xfOpt.has_value())
         return VectorSingle(xfOpt.value().scale);

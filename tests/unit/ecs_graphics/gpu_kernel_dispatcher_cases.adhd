@@ -40,39 +40,39 @@ extern class TestDispatchCost{
 };
 
 Expected<GpuTaskId> TryAddWave4KernelTaskForCompilation(
-    mut GpuTaskGraph graph,
     in GpuResourceBindings<1> bindings,
+    mut GpuTaskGraph graph,
     mut GraphicsRuntime graphics,
     mut GpuKernelPipelineCache pipelineCache
 ){
     pipelineCache.beginFrame();
     GpuTaskDesc desc;
     desc.identity = Name("unit.wave4.kernel");
-    GpuGraphComputePass pass(graph, desc, graphics, pipelineCache);
+    GpuGraphComputePass pass(desc, graph, graphics, pipelineCache);
     return pass.submit(bindings, "default", lambda[](mut GpuKernelCommandContext ctx, in StringView variantName) -> void{
         ctx.bindKernel(Name("unit.wave4.kernel"), variantName, 0u);
     });
 }
 
 b8 TryCollectBindlessResourceUsesForCompilation(
-    mut GpuTaskGraph graph,
     in GpuDescriptorHeap heap,
     in GpuResourceBindings<2> bindings,
+    mut GpuTaskGraph graph,
     mut Vector<GpuTaskResourceUse> outUses
 ){
-    return graph.collectBindlessResourceUses(heap, bindings, outUses);
+    return graph.collectBindlessResourceUses(outUses, heap, bindings);
 }
 
 Expected<GpuTaskId> TryAddWave5GraphicsTaskForCompilation(
-    mut GpuTaskGraph graph,
     in GpuResourceBindings<1> bindings,
+    mut GpuTaskGraph graph,
     mut GraphicsRuntime graphics,
     mut GpuGraphicsPipelineCache pipelineCache
 ){
     pipelineCache.beginFrame();
     GpuTaskDesc desc;
     desc.identity = Name("unit.wave5.graphics");
-    GpuGraphGraphicsPass pass(graph, desc, graphics, pipelineCache);
+    GpuGraphGraphicsPass pass(desc, graph, graphics, pipelineCache);
     return pass.submit(bindings, "default", lambda[](mut GpuGraphicsCommandContext ctx, in StringView variantName) -> void{
         ctx.setStateKey(42u);
         ctx.setAccelStructHandle(GpuDescriptorHandleInvalid());
@@ -142,8 +142,8 @@ Expected<b8> TryCompileUnifiedGraphImports(
 
 
 Expected<GpuTaskId> TryAddWave6MeshIndirectAndRayTracingTasksForCompilation(
-    mut GpuTaskGraph graph,
     in GpuResourceBindings<1> bindings,
+    mut GpuTaskGraph graph,
     mut GraphicsRuntime graphics,
     mut GpuGraphicsPipelineCache gfxCache
 ){
@@ -151,7 +151,7 @@ Expected<GpuTaskId> TryAddWave6MeshIndirectAndRayTracingTasksForCompilation(
 
     GpuTaskDesc gfxDesc;
     gfxDesc.identity = Name("unit.wave6.mesh_indirect");
-    GpuGraphGraphicsPass pass(graph, gfxDesc, graphics, gfxCache);
+    GpuGraphGraphicsPass pass(gfxDesc, graph, graphics, gfxCache);
     return pass.submit(
         bindings,
         "default",
@@ -230,7 +230,6 @@ b8 TryWave1OwnedDualAndUploadForCompilation(
 
 
 void VerifyWave1TextureFixesAndCoherence(){
-    // 1. sampleCmpLevelZero uses cmpValue <= sample
     Vector<f32x4> cmpPixels(4u, f32x4(0.0f));
     cmpPixels[0u] = f32x4(1.0f, 0.0f, 0.0f, 1.0f);
     cmpPixels[1u] = f32x4(2.0f, 0.0f, 0.0f, 1.0f);
@@ -241,7 +240,6 @@ void VerifyWave1TextureFixesAndCoherence(){
     EXPECT_NEAR(cmpTex.sampleCmpLevelZero(cmpSmp, f32x2u(0.5f, 0.5f), 2.5f), 0.5f, 0.001f);
     EXPECT_NEAR(cmpTex.sampleCmpLevelZero(cmpSmp, f32x2u(0.5f, 0.5f), 1.5f), 0.75f, 0.001f);
 
-    // 2. Integer nearest-neighbor sample has no +0.5 shift and signed coords clamp negative values to 0
     Vector<u32> intPixels(4u, 0u);
     intPixels[0u] = 10u;
     intPixels[1u] = 20u;
@@ -254,13 +252,11 @@ void VerifyWave1TextureFixesAndCoherence(){
     EXPECT_EQ(intTex.load(i32x2u(-3, -1)), 10u);
     EXPECT_EQ(intTex.load(i32x2u(5, 5)), 40u);
 
-    // 3. Undersized backing buffer fails valid() and safely returns 0 on sample
     Vector<u32> shortPixels(3u, 99u);
     const GpuCpuTexture2D<u32> badTex(shortPixels, 2u, 2u);
     EXPECT_FALSE(badTex.valid());
     EXPECT_EQ(badTex.sample(nearestSmp, f32x2u(0.5f, 0.5f)), 0u);
 
-    // 4. GpuDualCoherenceState state transitions
     GpuDualCoherenceState coherence;
     EXPECT_FALSE(coherence.isCpuAhead());
     EXPECT_FALSE(coherence.isGpuAhead());
@@ -384,7 +380,6 @@ NWB_ADHD_GTEST(EcsGraphics, GraphicsRuntimeShaderInvalidationBus, VerifyGraphics
 
 
 void VerifyAsyncReadbackAndOwnedPrimitives(){
-    // 1. Dirty-range 4-byte alignment helper invariants across aligned & unaligned element strides.
     u64 byteOffset = 999u;
     usize elemOffset = 999u;
     usize elemCount = 999u;
@@ -399,19 +394,16 @@ void VerifyAsyncReadbackAndOwnedPrimitives(){
     EXPECT_EQ(elemOffset, 3u);
     EXPECT_EQ(elemCount, 4u);
 
-    // 1-byte stride starting at odd byte 5 rounds down to element 4 (byte 4), count 3 -> [4..7).
     ComputeAlignedDirtyUploadRange(5u, 7u, 1u, byteOffset, elemOffset, elemCount);
     EXPECT_EQ(byteOffset, 4u);
     EXPECT_EQ(elemOffset, 4u);
     EXPECT_EQ(elemCount, 3u);
 
-    // 2-byte stride starting at odd element 3 (byte 6) rounds down to element 2 (byte 4), count 4 -> [2..6).
     ComputeAlignedDirtyUploadRange(3u, 6u, 2u, byteOffset, elemOffset, elemCount);
     EXPECT_EQ(byteOffset, 4u);
     EXPECT_EQ(elemOffset, 2u);
     EXPECT_EQ(elemCount, 4u);
 
-    // 2. Default UAV subresource helpers always restrict storage image views to 1 mip level.
     const TextureSubresourceSet defaultUavSub = MakeDefaultUavSubresources();
     EXPECT_EQ(defaultUavSub.baseMipLevel, 0u);
     EXPECT_EQ(defaultUavSub.numMipLevels, 1u);
@@ -424,7 +416,6 @@ void VerifyAsyncReadbackAndOwnedPrimitives(){
     EXPECT_EQ(mip3Sub.baseArraySlice, 2u);
     EXPECT_EQ(mip3Sub.numArraySlices, 4u);
 
-    // 3. GpuReadbackHandle & GpuReadbackRing initial/cancel/release state machine.
     GpuReadbackHandle<u32> readback;
     EXPECT_FALSE(readback.valid());
     EXPECT_FALSE(readback.pending());
@@ -440,7 +431,6 @@ void VerifyAsyncReadbackAndOwnedPrimitives(){
     ring.cancelSlot(0u);
     ring.releaseAll();
 
-    // 4. Owned RW/growing/dual texture & buffer container invariants without GPU device.
     GpuOwnedRwBuffer<GpuBuffer<u32>, GpuBuffer<u32>> rwBuf;
     EXPECT_FALSE(rwBuf.valid());
     EXPECT_FALSE(rwBuf.hasGraphBinding());
@@ -463,7 +453,6 @@ void VerifyAsyncReadbackAndOwnedPrimitives(){
     EXPECT_FALSE(growingRwBuf.valid());
     EXPECT_EQ(growingRwBuf.capacity, 0u);
 
-    // 5. GpuOwnedDualBuffer & GpuOwnedDualRawBuffer dirty-range coalescing + GpuOwnedDualTexture* views.
     GpuOwnedDualBuffer<u32> dualBuf;
     EXPECT_FALSE(dualBuf.valid());
     EXPECT_EQ(dualBuf.capacity(), 0u);
@@ -597,8 +586,8 @@ class WaveAGraphDispatchPipe{
     [numthreads(8)]
     public void compute(
         in GpuSpan<u32> src,
-        mut GpuSpan<u32> dst,
-        in u32 addend
+        in u32 addend,
+        mut GpuSpan<u32> dst
     ){
         const u32x3u tid = GpuIndex3();
         dst[tid.x] = src[tid.x] + addend;
@@ -630,12 +619,12 @@ Expected<GpuTaskId> TryExerciseWaveE1GpuGraphComputePassHooksAndSentinelBindings
     sentinelBindings[1u].access = GpuResourceAccess::Read;
 
     Vector<GpuTaskResourceUse> collectedUses;
-    if(!graph.collectBindlessResourceUses(graphics.getDevice().getDescriptorHeap(), sentinelBindings, collectedUses))
+    if(!graph.collectBindlessResourceUses(collectedUses, graphics.getDevice().getDescriptorHeap(), sentinelBindings))
         return MakeUnexpected(Failure());
 
     const GpuSpan<u32> emptySrc = GpuSpan<u32>();
     GpuSpan<u32> emptyDst = GpuSpan<u32>();
-    GpuGraphComputePass pass(graph, baseDesc, graphics, kernelCache);
+    GpuGraphComputePass pass(baseDesc, graph, graphics, kernelCache);
     pass.endRenderPassBeforeLaunch();
     pass.setRequiresPrimaryGraphicsQueue(true);
     pass.setAccelStructHandle(GpuDescriptorHandleInvalid());
@@ -654,7 +643,7 @@ Expected<GpuTaskId> TryExerciseWaveE1GpuGraphComputePassHooksAndSentinelBindings
     pass.setDiscarded(lambda[]() -> void{
     });
 
-    return GpuGraphDispatchGroups(pass, WaveAGraphDispatchPipe, 1u, 1u, 1u, emptySrc, emptyDst, 5u);
+    return GpuGraphDispatchGroups(pass, WaveAGraphDispatchPipe, 1u, 1u, 1u, emptySrc, 5u, emptyDst);
 }
 
 
@@ -675,15 +664,15 @@ Expected<GpuTaskId> Wave3GraphReadbackAndRayTracingPassInstantiateHelper(
     bufRbTaskDesc.setIdentity(Name("unit.wave3.buf_rb"));
     GpuReadbackHandle<u32> bufRb;
     const Expected<GpuTaskId> bufRbTask = bufRb.scheduleGraphReadback(
-        graph,
         bufRbTaskDesc,
-        device,
         bufRes,
         4u,
         0u,
         ResourceQueueSharing::Exclusive,
         Name("unit.wave3.buf_rb.staging"),
-        GpuTaskLifecycleHooks()
+        GpuTaskLifecycleHooks(),
+        graph,
+        device
     );
     if(!bufRbTask.has_value())
         return bufRbTask;
@@ -694,12 +683,12 @@ Expected<GpuTaskId> Wave3GraphReadbackAndRayTracingPassInstantiateHelper(
     texRbTaskDesc.setIdentity(Name("unit.wave3.tex_rb"));
     GpuTextureReadbackHandle<u32> texRb;
     const Expected<GpuTaskId> texRbTask = texRb.scheduleGraphReadback(
-        graph,
         texRbTaskDesc,
-        device,
         texRes,
         texDesc,
-        TextureSlice()
+        TextureSlice(),
+        graph,
+        device
     );
     if(!texRbTask.has_value())
         return texRbTask;
@@ -711,7 +700,7 @@ Expected<GpuTaskId> Wave3GraphReadbackAndRayTracingPassInstantiateHelper(
 
     GpuTaskDesc rtTaskDesc;
     rtTaskDesc.setIdentity(Name("unit.wave3.rt_pass"));
-    GpuGraphRayTracingPass rtPass(graph, rtTaskDesc, graphics, rtCache);
+    GpuGraphRayTracingPass rtPass(rtTaskDesc, graph, graphics, rtCache);
     rtPass.setAccelStructHandle(GpuDescriptorHandleInvalid());
     return rtPass.submit(rtBindings, "", lambda[](mut GpuRayTracingCommandContext cmdCtx, in StringView effectiveVariant) -> void{
     });
@@ -1553,7 +1542,6 @@ NWB_ADHD_GTEST(EcsGraphics, Wave5CSpecConstantsAndWaveSizeRuntime, VerifyWave5CS
 
 
 void VerifyWave4ADispatcherAndReadbackGuards(){
-    // (a) GpuSpillParamAllocator never recycles OpenRecording slots and returns false when all dynamic slots are OpenRecording
     {
         CapturingLogger errLogger = CapturingLogger();
         const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(errLogger, LoggerBreakPolicy::ReportOnly);
@@ -1575,7 +1563,6 @@ void VerifyWave4ADispatcherAndReadbackGuards(){
         allocator.release(device);
     }
 
-    // (b) GpuGraphComputePass destruction before graph execution + GpuGraphWriteBackBatch lifetime & (c) GpuReadbackHandle in-flight guard
     CapturingLogger logger = CapturingLogger();
     const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
     {
@@ -1596,7 +1583,7 @@ void VerifyWave4ADispatcherAndReadbackGuards(){
             {
                 GpuTaskDesc passDesc;
                 passDesc.setIdentity(Name("unit.w4a.scope_wb")).setMarkerLabel("unit.w4a.scope_wb");
-                GpuGraphComputePass gPass(graph, passDesc, graphics, kernelCache);
+                GpuGraphComputePass gPass(passDesc, graph, graphics, kernelCache);
                 const GpuWriteBackSpanHandle<u32> h = gPass.stageWriteBackSpan<u32>(wbVals, true);
                 ASSERT_TRUE(h.valid);
                 gPass.commitWriteBackSpan<u32>(h);
@@ -1733,12 +1720,12 @@ void Group2Stage5RuntimeKernel(
 
 class Group2CpuGpuRuntimeRunner{
     public void runUnifiedDagPipeline(
-        mut GpuGraphComputeScope scope,
         in Vector<u32> hostSeed,
+        in GpuOwnedDualBuffer<u32> indDual,
+        mut GpuGraphComputeScope scope,
         mut Vector<u32> hostMid,
         mut Vector<u32> hostOut,
         mut Vector<u32> rangeVec,
-        in GpuOwnedDualBuffer<u32> indDual,
         mut GpuOwnedDualBuffer<u32> thrDual,
         mut u32 outSum,
         mut VectorSingle outVec,
@@ -1752,7 +1739,6 @@ class Group2CpuGpuRuntimeRunner{
             prepRan = true;
         }
 
-        // Write-only inference on hostMid (uploadInitial = false); depends on parallel prep
         gpu_for step1(scope, u32 i = 0u; i < preparedCount; ++i) : prep {
             hostMid[i] = hostSeed[i] + 5u;
             outSum += hostSeed[i];
@@ -1760,19 +1746,16 @@ class Group2CpuGpuRuntimeRunner{
             outFlag = outFlag || (i == 2u);
         }
 
-        // Depends on step1 -> reuses resident GPU buffer for hostMid + commits write-back for hostOut
         gpu_for step2(scope, u32 i = 0u; i < 4u; ++i) : step1 {
             hostOut[i] = hostMid[i] + 1u;
         }
 
-        // Indirect gpu_for chained after step2 on real GpuTaskGraph
         [numthreads(4)]
         gpu_for step3(scope, indirect(indDual, 0u), u32 i) : step2 {
             if(i < hostOut.size())
                 hostOut[i] = hostOut[i] + 2u;
         }
 
-        // CPU continuation asynchronously bound to step3 via bindTaskCompletion + applyEntry
         parallel post : step3 {
             postSawAll = (
                 hostSeed[0u] == 10u
@@ -1785,18 +1768,15 @@ class Group2CpuGpuRuntimeRunner{
             );
         }
 
-        // Range gpu_for on real GpuTaskGraph
         gpu_for(scope, mut u32 elem : rangeVec){
             elem = elem + 3u;
         }
 
-        // [cpu_threshold] with NO upstream GPU writer -> runs CPU fallback + submitCpuCompletedBarrier
         [numthreads(4), cpu_threshold(1024u)]
         gpu_for(scope, u32 i = 0u; i < 4u; ++i){
             thrDual[i] = thrDual[i] + 10u;
         }
 
-        // [cpu_threshold] AFTER an unconditional GPU writer -> forces GPU dispatch (does not clobber CPU view synchronously)
         [cpu_threshold(1u)]
         gpu_for(scope, u32 i = 0u; i < 4u; ++i){
             thrDual[i] = i + 50u;
@@ -1862,7 +1842,6 @@ void VerifyGroup2CpuGpuScopeAndRuntimeTracking(){
             CompiledTestShaderLibrary shaderLib;
             ASSERT_TRUE(PrepareTestKernelCache(kernelCache, device, shaderLib));
 
-            // 1. Unified parallel <-> gpu_for DAG + indirect/range gpu_for + safe [cpu_threshold] on real GpuGraphComputeScope
             Array<u32, 4u> indInit(1u, 1u, 1u, 0u);
             Expected<GpuOwnedDualBuffer<u32>> indDualRes = CreateOwnedGpuDualBufferFromData<u32>(device, Span<u32>(indInit), Name("unit/g2/ind_dual"));
             ASSERT_TRUE(indDualRes.has_value());
@@ -1905,12 +1884,12 @@ void VerifyGroup2CpuGpuScopeAndRuntimeTracking(){
                 GpuGraphComputeScope scope(graphics, kernelCache, "unit.g2.dag");
                 Group2CpuGpuRuntimeRunner runner;
                 runner.runUnifiedDagPipeline(
-                    scope,
                     hostSeed,
+                    indDual,
+                    scope,
                     hostMid,
                     hostOut,
                     rangeVec,
-                    indDual,
                     thrDual,
                     outSum,
                     outVec,
@@ -1941,7 +1920,6 @@ void VerifyGroup2CpuGpuScopeAndRuntimeTracking(){
             EXPECT_NEAR(VectorGetZ(outVec), 12.0f, 1.0e-4f);
             EXPECT_NEAR(VectorGetW(outVec), 16.0f, 1.0e-4f);
             EXPECT_TRUE(outFlag);
-            // thrDual[0] got +10 on CPU path when no upstream writer existed, then GPU writer skipped CPU sync so readCpu stays 11u while GPU is dirty
             EXPECT_EQ(thrDual.readCpu()[0u], 11u);
             EXPECT_TRUE(thrDual.isGpuDirty());
             ASSERT_TRUE(thrDual.syncFromGpu());
@@ -1976,7 +1954,6 @@ void VerifyGroup2CpuGpuScopeAndRuntimeTracking(){
                 }
             }
 
-            // 2. Async GPU->CPU readback continuity via bindTaskCompletion + applyEntry
             {
                 GpuGraphComputeScope wbScope(graphics, kernelCache, "unit.g2.async_apply");
                 Vector<u32> asyncWb(4u, 0u);
@@ -1986,7 +1963,6 @@ void VerifyGroup2CpuGpuScopeAndRuntimeTracking(){
                 asyncWb[3u] = 444u;
                 const GpuWriteBackSpanHandle<u32> wbH = wbScope.stageWriteBackSpan<u32>(asyncWb, true);
                 ASSERT_TRUE(wbH.valid);
-                // Overwrite host buffer after staging uploadInitial=true to prove GPU copyBuffer->readback->applyEntry restores {111..444}
                 asyncWb[0u] = 0u;
                 asyncWb[1u] = 0u;
                 asyncWb[2u] = 0u;
@@ -2025,7 +2001,6 @@ void VerifyGroup2CpuGpuScopeAndRuntimeTracking(){
                 ASSERT_TRUE(wbScope.waitIdle());
             }
 
-            // 3. Ptr<T> BDA barrier tracking & GpuGraphDispatch with mut/out host Vector auto-staging
             BufferDesc bdaDesc;
             bdaDesc.setByteSize(64u)
                 .setStructStride(4u)
@@ -2182,7 +2157,6 @@ void VerifyGroup4RunCpuBindlessAndDispatchAutoRuntime(){
         mut GraphicsRuntime graphics = session.graphics();
         mut Device device = session.device();
 
-        // 1. GpuCpuBindlessTable + GpuCpuBindlessScope resolving nested handles & slot-constructed GpuBuffer(slot)
         {
             Vector<u32> outVals(4u, 10u);
             Vector<u32> extraVals(4u, 5u);
@@ -2210,7 +2184,6 @@ void VerifyGroup4RunCpuBindlessAndDispatchAutoRuntime(){
             EXPECT_EQ(rawWord0, 115u);
         }
 
-        // 2. Direct & Graph GpuDispatchAuto CPU fast-path vs GPU fallback + gpu_for [cpu_threshold] resident write-back guard
         {
             GpuKernelPipelineCache kernelCache(graphics);
             CompiledTestShaderLibrary shaderLib;
@@ -2254,14 +2227,12 @@ void VerifyGroup4RunCpuBindlessAndDispatchAutoRuntime(){
                 EXPECT_TRUE(okEmptyDual);
                 EXPECT_FALSE(dualA.isGpuDirty());
 
-                // count < 8 & clean -> takes CPU fast-path
                 const b8 okSmallClean = GpuDispatchAuto(kernelCtx, Group4AutoAddKernel, 4u, dualA, 5u);
                 EXPECT_TRUE(okSmallClean);
                 EXPECT_FALSE(dualA.isGpuDirty());
                 EXPECT_EQ(dualA.readCpu()[0u], 6u);
                 EXPECT_EQ(dualA.readCpu()[3u], 9u);
 
-                // count >= 8 -> falls back to GPU (CPU view unchanged, isGpuDirty becomes true)
                 const b8 okLargeGpu = GpuDispatchAuto(kernelCtx, Group4AutoAddKernel, 8u, dualA, 100u);
                 EXPECT_TRUE(okLargeGpu);
                 EXPECT_TRUE(dualA.isGpuDirty());
@@ -2270,7 +2241,6 @@ void VerifyGroup4RunCpuBindlessAndDispatchAutoRuntime(){
                 EXPECT_FALSE(dualA.canRunCpu());
                 EXPECT_EQ(dualA.readCpu()[0u], 6u);
 
-                // count < 8 but dual already GPU-dirty -> falls back to GPU (does not corrupt CPU view)
                 EXPECT_TRUE(dualB.acquireGpuBufferRead(kernelCtx).valid());
                 dualB.markGpuDirty();
                 EXPECT_TRUE(dualB.isGpuDirty());
@@ -2308,14 +2278,12 @@ void VerifyGroup4RunCpuBindlessAndDispatchAutoRuntime(){
 
             {
                 GpuGraphComputeScope gScope(graphics, kernelCache, "unit.g4.dispatch_auto");
-                // Clean, count < 8, no upstream graph deps -> CPU fast-path + submitCpuCompletedBarrier
                 const Expected<GpuTaskId> autoCpuTask = GpuDispatchAuto(gScope, Group4AutoAddKernel, 4u, dualC, 10u);
                 ASSERT_TRUE(autoCpuTask.has_value());
                 EXPECT_FALSE(dualC.isGpuDirty());
                 EXPECT_EQ(dualC.readCpu()[0u], 12u);
                 EXPECT_EQ(dualC.readCpu()[3u], 18u);
 
-                // Unconditional GPU write sets upstream dep & dirty state -> subsequent GpuDispatchAuto falls back to GPU
                 const Expected<GpuTaskId> gpuTask = GpuGraphDispatch(gScope, Group4AutoAddKernel, 4u, dualC, 1u);
                 ASSERT_TRUE(gpuTask.has_value());
                 const Expected<GpuTaskId> autoGpuFallback = GpuDispatchAuto(gScope, Group4AutoAddKernel, 4u, dualC, 100u);
@@ -2338,7 +2306,7 @@ void VerifyGroup4RunCpuBindlessAndDispatchAutoRuntime(){
                 {
                     GpuTaskDesc desc;
                     desc.setIdentity(Name("unit.batch.compute")).setMarkerLabel("unit.batch.compute");
-                    GpuGraphComputePass pass(scope.graph(), desc, graphics, kernelCache);
+                    GpuGraphComputePass pass(desc, scope.graph(), graphics, kernelCache);
                     ASSERT_TRUE(dualC.writeCpuElement(0u, 113u));
                     {
                         GpuGraphComputeBatch abandoned(pass);
@@ -2349,7 +2317,7 @@ void VerifyGroup4RunCpuBindlessAndDispatchAutoRuntime(){
                     EXPECT_FALSE(pass.hasUpstreamGraphDependencies(GpuCollectResources(Group4AutoAddKernel, dualC.gpuSpan())));
                     {
                         GpuTaskDesc invalidDesc;
-                        GpuGraphComputePass rejected(scope.graph(), invalidDesc, graphics, kernelCache);
+                        GpuGraphComputePass rejected(invalidDesc, scope.graph(), graphics, kernelCache);
                         GpuGraphComputeBatch failed(rejected);
                         ASSERT_TRUE(GpuGraphDispatch(failed, Group4AutoAddKernel, 4u, dualC, 99u));
                         EXPECT_FALSE(failed.finish().has_value());
@@ -2402,7 +2370,7 @@ void VerifyGroup4RunCpuBindlessAndDispatchAutoRuntime(){
                 GpuGraphComputeScope scope(graphics, kernelCache, "unit.batch.staged");
                 GpuTaskDesc desc;
                 desc.setIdentity(Name("unit.batch.upload_only")).setMarkerLabel("unit.batch.upload_only");
-                GpuGraphComputePass pass(scope.graph(), desc, graphics, kernelCache);
+                GpuGraphComputePass pass(desc, scope.graph(), graphics, kernelCache);
                 GpuGraphComputeBatch batch(pass);
                 ASSERT_TRUE(args.writeCpuElement(0u, 71u));
                 ASSERT_TRUE(args.prepareGraphRead<GpuGraphComputePass>(pass).valid());
@@ -2449,7 +2417,7 @@ void VerifyGroup4RunCpuBindlessAndDispatchAutoRuntime(){
                 GpuGraphComputeScope scope(graphics, kernelCache, "unit.batch.loops");
                 GpuTaskDesc desc;
                 desc.setIdentity(Name("unit.batch.loops.compute")).setMarkerLabel("unit.batch.loops.compute");
-                GpuGraphComputePass pass(scope.graph(), desc, graphics, kernelCache);
+                GpuGraphComputePass pass(desc, scope.graph(), graphics, kernelCache);
                 GpuGraphComputeBatch batch(pass);
                 gpu_for(batch, u32 i = 0u; i < 4u; ++i){
                     batchValues[i] += 2u;
@@ -2844,7 +2812,7 @@ void VerifyBorrowedDualCpuGpuTransitions(){
                 GpuReadbackHandle<u32> wrongReadback;
                 GpuTaskDesc wrongDesc;
                 wrongDesc.setIdentity(Name("unit.borrow.wrong")).setMarkerLabel("unit.borrow.wrong");
-                EXPECT_FALSE(totalsOwner.scheduleGpuToCpuReadback(scope.graph(), wrongDesc, device, wrongSource.value(), wrongReadback).has_value());
+                EXPECT_FALSE(totalsOwner.scheduleGpuToCpuReadback(wrongDesc, wrongSource.value(), scope.graph(), device, wrongReadback).has_value());
                 EXPECT_FALSE(valuesOwner.writeCpuElement(0u, 9u));
                 EXPECT_FALSE(totalsOwner.tryWriteCpu().has_value());
                 EXPECT_FALSE(rawOwner.writeCpuRange(0u, Span<u8>(bytes)));

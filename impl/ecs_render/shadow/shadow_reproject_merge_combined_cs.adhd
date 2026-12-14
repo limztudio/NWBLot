@@ -24,14 +24,14 @@ class ShadowReprojectMergeCombinedPipeline{
         in GpuTexture2DArray<f32x4> opaqueSoftTrace,
         in GpuTexture2DArray<f32x4> opaqueHistoryIn,
         in GpuTexture2DArray<f32x4> opaqueMomentsIn,
-        mut GpuRWTexture2DArray<f32x4> opaqueHistoryOut,
-        mut GpuRWTexture2DArray<f32x4> opaqueMomentsOut,
         in GpuTexture2DArray<f32x4> transparentSoftTrace,
         in GpuTexture2DArray<f32x4> transparentHistoryIn,
         in GpuTexture2DArray<f32x4> transparentMomentsIn,
+        in NwbShadowCombinedTemporalParams params,
+        mut GpuRWTexture2DArray<f32x4> opaqueHistoryOut,
+        mut GpuRWTexture2DArray<f32x4> opaqueMomentsOut,
         mut GpuRWTexture2DArray<f32x4> transparentHistoryOut,
-        mut GpuRWTexture2DArray<f32x4> transparentMomentsOut,
-        in NwbShadowCombinedTemporalParams params
+        mut GpuRWTexture2DArray<f32x4> transparentMomentsOut
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32x2u h = u32x2u(dispatchThreadID.x, dispatchThreadID.y);

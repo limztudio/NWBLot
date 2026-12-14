@@ -26,7 +26,7 @@ namespace __hidden_gpu_command_ir_compute{
 
 
 [[nodiscard]] static GpuCommandIrReplayError::Enum ValidateIndirectBuffer(const GpuPhysicalQueueInfo& queue, Buffer& buffer, CommandList& commandList)noexcept{
-    if(!GraphicsBackend::IsBufferReadyForState(commandList.getDevice(), &buffer, ResourceStates::IndirectArgument))
+    if(!GraphicsBackend::IsBufferReadyForState(commandList.getDevice(), ResourceStates::IndirectArgument, &buffer))
         return GpuCommandIrReplayError::BackendResourceNotReady;
     if(!ResourceQueueAdmissionAdmitsQueue(buffer.getQueueAdmissionSnapshot(), queue))
         return GpuCommandIrReplayError::BackendResourceNotReady;

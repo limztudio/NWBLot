@@ -17,11 +17,11 @@ class MaterialTypedStager : NoCopy{
     private MaterialTypedByteContentRangeMap m_mutableRanges;
 
     public MaterialTypedStager(
+        in RendererResourceLookupMode lookupMode,
+        in usize capacity,
         mut RendererMaterialSystem system,
         mut World world,
-        in RendererResourceLookupMode lookupMode,
-        mut MaterialTypedByteDataVector bytes,
-        in usize capacity
+        mut MaterialTypedByteDataVector bytes
     ){
         this.m_system = system;
         this.m_world = world;
@@ -103,15 +103,8 @@ class MaterialPipelineBuildInputs{
     public b8 avboitCsgClipPipeline;
 
     public MaterialPipelineBuildInputs(
-        mut RendererMaterialSystem system,
-        mut RendererShaderSystem shaderSystem,
-        mut RendererMaterialState materialState,
-        mut MaterialPipelineResources resources,
         in MaterialSurfaceInfo materialInfo,
         in MaterialPipelineKey pipelineKey,
-        mut Framebuffer framebuffer,
-        mut Device device,
-        mut GpuDescriptorHeap heap,
         in RenderState renderState,
         in Name materialKey,
         in Name sharedMeshShaderAssetName,
@@ -121,7 +114,14 @@ class MaterialPipelineBuildInputs{
         in StringView meshShaderVariant,
         in StringView avboitCsgShaderVariant,
         in MaterialPipelinePass pass,
-        in b8 avboitCsgClipPipeline
+        in b8 avboitCsgClipPipeline,
+        mut RendererMaterialSystem system,
+        mut RendererShaderSystem shaderSystem,
+        mut RendererMaterialState materialState,
+        mut MaterialPipelineResources resources,
+        mut Framebuffer framebuffer,
+        mut Device device,
+        mut GpuDescriptorHeap heap
     ){
         this.system = system;
         this.shaderSystem = shaderSystem;

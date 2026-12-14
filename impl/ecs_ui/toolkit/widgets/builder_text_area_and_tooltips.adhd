@@ -95,7 +95,7 @@ b8 ShouldDismissPaintedTooltip(
         || !UiRectIntersectionContainsPoint(anchorRect, clip, pointer);
 }
 
-b8 Builder::tooltip(in StringView stableKey, in StringView anchorKey, in StringView text, mut TooltipState state, in TooltipOptions options){
+b8 Builder::tooltip(in StringView stableKey, in StringView anchorKey, in StringView text, in TooltipOptions options, mut TooltipState state){
     const auto anchorIndex = this.annotationAnchorIndex(anchorKey);
     if(this.panelDeclarationBlocked() || !anchorIndex.has_value() || this.m_scope.value().m_tooltips.size() >= s_LayoutMaxNodes){
         this.m_context.fail();
@@ -227,7 +227,7 @@ b8 Builder::paintTooltips(){
     return true;
 }
 
-EditBoxResult Builder::textArea(in StringView stableKey, mut EditModel model, mut TextAreaState state, in TextAreaOptions options){
+EditBoxResult Builder::textArea(in StringView stableKey, in TextAreaOptions options, mut EditModel model, mut TextAreaState state){
     if(
         this.itemDeclarationBlocked()
         || !IsValidTextAreaWheelLines(options.wheelLines)
@@ -336,7 +336,7 @@ EditBoxResult Builder::textArea(in StringView stableKey, mut EditModel model, mu
         prepareWrapWidth = state.m_wrapWidth;
         preparePreserveWrapSpaces = true;
     }
-    if(!this.prepareEditBox(result, model, state.m_visual, item, editFrame, prepareWrapMode, prepareWrapWidth, options.tabStopSpaces, preparePreserveWrapSpaces) || !this.textAreaMatches(frame)){
+    if(!this.prepareEditBox(result, prepareWrapMode, prepareWrapWidth, options.tabStopSpaces, preparePreserveWrapSpaces, model, state.m_visual, item, editFrame) || !this.textAreaMatches(frame)){
         result.valid = false;
         this.m_context.fail();
         return result;

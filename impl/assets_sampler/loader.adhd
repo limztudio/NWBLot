@@ -79,7 +79,7 @@ b8 CreateSamplerGpuResource(in Sampler samplerAsset, in Name debugName, in Strin
     return true;
 }
 
-b8 LoadSamplerGpuResource(in AssetRef<Sampler> samplerAsset, in Name debugName, in StringView ownerName, mut GraphicsRuntime graphics, in AssetManager assetManager, mut SamplerGpuResource outResource){
+b8 LoadSamplerGpuResource(in AssetRef<Sampler> samplerAsset, in Name debugName, in StringView ownerName, in AssetManager assetManager, mut GraphicsRuntime graphics, mut SamplerGpuResource outResource){
     if(!CheckAssetLoaderEnter(samplerAsset, outResource, ownerName))
         return outResource.valid();
 

@@ -28,7 +28,7 @@ extern class GpuResourceImportPublication{
 [cpp_name("::NWB::Core::GpuGraphResourceImportIndex")]
 extern class GpuGraphResourceImportIndex{
     void prepareResourceIndexes(in Span<GpuGraphResourceNode> resources, in GpuResourcePointerKey pointer);
-    b8 publishResource(in NameHash identity, in GpuResourcePointerKey pointer, in u32 index, mut GpuResourceImportPublication publication);
+    b8 publishResource(mut GpuResourceImportPublication publication, in NameHash identity, in GpuResourcePointerKey pointer, in u32 index);
     void rollbackResource(in NameHash identity, in GpuResourcePointerKey pointer, in GpuResourceImportPublication publication);
     u32 findResourceIdentity(in Span<GpuGraphResourceNode> resources, in Name name)const;
     GpuResourceImportMatch findPointerMatch(in Span<GpuGraphResourceNode> resources, in GpuResourcePointerKey pointer)const;

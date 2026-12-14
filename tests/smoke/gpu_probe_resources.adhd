@@ -75,7 +75,7 @@ GpuTaskResourceUse ProbeReadWriteUse(in GpuGraphResourceId resource, in Resource
     return ProbeResourceUse(resource, state, GpuTaskResourceAccess::ReadWrite);
 }
 
-b8 ImportProbeBufferUses(mut GpuTaskGraph graph, in Span<ProbeBufferImport> buffers, mut Span<GpuTaskResourceUse> uses){
+b8 ImportProbeBufferUses(in Span<ProbeBufferImport> buffers, mut GpuTaskGraph graph, mut Span<GpuTaskResourceUse> uses){
     if(uses.size() < buffers.size())
         return false;
     for(usize i = 0u; i < buffers.size(); ++i){

@@ -151,7 +151,7 @@ Optional<ArenaMemoryStats> AtlasValidationMemory(){
     return Optional<ArenaMemoryStats>();
 }
 
-b8 CopyDocumentVariable(mut MetascriptDocument document, in StringView name, mut MetascriptValue outValue){
+b8 CopyDocumentVariable(in StringView name, mut MetascriptDocument document, mut MetascriptValue outValue){
     return document.visitVariable(name, lambda[mut outValue](mut MetascriptValue variable) -> b8{
         outValue = variable;
         return true;
@@ -253,7 +253,7 @@ void VerifyAssetsFontAtlas_EmptyGlyphRetainsAdvanceAndFirstOutOfRangeLookupMisse
     EXPECT_FALSE(loaded.tryGlyph(5u).has_value());
 }
 
-void CheckBuiltAtlas(in Expected<FontAtlas> result, mut FontAtlasCookEntry entry, in HeapStorage resultArena, in Vector<u8> expected){
+void CheckBuiltAtlas(in Expected<FontAtlas> result, in HeapStorage resultArena, in Vector<u8> expected, mut FontAtlasCookEntry entry){
     ASSERT_TRUE(result.has_value());
     in FontAtlas built = result.value();
     EXPECT_EQ(built.virtualPath(), entry.virtualPath);
@@ -285,7 +285,7 @@ void VerifyAssetsFontAtlas_BuildOwnsGlyphsGroupsAndPositioningInCallerArena(){
 
     TestValueSlot<AtlasBuilder> builderSlot;
     mut AtlasBuilder builder = builderSlot.constructIn(resultArena);
-    CheckBuiltAtlas(builder.build(entry), entry, resultArena, expected);
+    CheckBuiltAtlas(builder.build(entry), resultArena, expected, entry);
 }
 
 void VerifyAssetsFontAtlas_FontIdentityPreservesUpperHashLanesAndRejectsOldVersion(){
@@ -687,7 +687,7 @@ void VerifyAssetsFontMetadata_FieldlessAndEmptyFontDeclarationsRejectNonmapValue
     EXPECT_FALSE(rejectedAccepted);
     EXPECT_TRUE(visitedExisting);
     MetascriptValue asset(testArena);
-    ASSERT_TRUE(CopyDocumentVariable(document, "asset", asset));
+    ASSERT_TRUE(CopyDocumentVariable("asset", document, asset));
     ASSERT_TRUE(asset.isNull());
     const Path path = directory / s_LatinMetadataFilename;
     ASSERT_TRUE(ParseFontCookMetadata(directory, s_FontVirtualRoot, path, document).has_value());
@@ -718,8 +718,8 @@ void VerifyAssetsFontMetadata_UnsupportedAndCorruptVisibleMetadataAreRejected(){
 
     MetascriptValue face(testArena);
     MetascriptValue atlas(testArena);
-    ASSERT_TRUE(CopyDocumentVariable(document, s_FaceVariable, face));
-    ASSERT_TRUE(CopyDocumentVariable(document, s_AtlasVariable, atlas));
+    ASSERT_TRUE(CopyDocumentVariable(s_FaceVariable, document, face));
+    ASSERT_TRUE(CopyDocumentVariable(s_AtlasVariable, document, atlas));
     atlas.field(s_FontField).setString(s_LatinFacePath);
     const Path path = directory / s_LatinMetadataFilename;
     const Expected<FontCookEntry> fontEntryParseResult = ParseFontCookMetadataValue(Name(s_LatinFacePath), path, face);
@@ -820,7 +820,7 @@ void VerifyAssetsFontMetadata_IncompleteAndInvalidGlyphMappingsAreRejected(){
     ASSERT_TRUE(LoadMetadata(document));
 
     MetascriptValue metadata(testArena);
-    ASSERT_TRUE(CopyDocumentVariable(document, s_AtlasVariable, metadata));
+    ASSERT_TRUE(CopyDocumentVariable(s_AtlasVariable, document, metadata));
     metadata.field(s_FontField).setString(s_LatinFacePath);
     const Path path = directory / s_LatinMetadataFilename;
     const Expected<FontAtlasCookEntry> entryParseResult = ParseFontAtlasCookMetadataValue(Name(s_LatinAtlasPath), path, metadata);
@@ -921,8 +921,8 @@ void VerifyAssetsFontMetadata_MissingTruncatedCorruptAndMismatchedFontSourcesAre
 
     MetascriptValue face(testArena);
     MetascriptValue metadata(testArena);
-    ASSERT_TRUE(CopyDocumentVariable(document, s_FaceVariable, face));
-    ASSERT_TRUE(CopyDocumentVariable(document, s_AtlasVariable, metadata));
+    ASSERT_TRUE(CopyDocumentVariable(s_FaceVariable, document, face));
+    ASSERT_TRUE(CopyDocumentVariable(s_AtlasVariable, document, metadata));
     metadata.field(s_FontField).setString(s_LatinFacePath);
     const Path path = directory / s_LatinMetadataFilename;
     ASSERT_TRUE(ParseFontCookMetadataValue(Name(s_LatinFacePath), path, face).has_value());

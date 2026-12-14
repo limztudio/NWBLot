@@ -137,7 +137,7 @@ Expected<GpuTaskId> DeclareGpuTargetInitialization(in GpuVersion<GpuTargetVersio
     return graph.addClearTextureTask(clearTask, clear);
 }
 
-Expected<GpuVersion<GpuTargetVersion>> CreateGpuTargetNamed(in SharedPool versions, mut GraphicsRuntime graphics, in u32 width, in u32 height, in Name textureName){
+Expected<GpuVersion<GpuTargetVersion>> CreateGpuTargetNamed(in SharedPool versions, in u32 width, in u32 height, in Name textureName, mut GraphicsRuntime graphics){
     const Expected<GpuVersion<GpuTargetVersion>> created = versions.make<GpuTargetVersion>(graphics);
     if(!created.has_value())
         return MakeUnexpected(created.error());
@@ -184,8 +184,8 @@ Expected<GpuVersion<GpuTargetVersion>> CreateGpuTargetNamed(in SharedPool versio
     return target;
 }
 
-Expected<GpuVersion<GpuTargetVersion>> CreateGpuTarget(in SharedPool versions, mut GraphicsRuntime graphics, in u32 width, in u32 height){
-    return CreateGpuTargetNamed(versions, graphics, width, height, s_GpuLayerTextureName);
+Expected<GpuVersion<GpuTargetVersion>> CreateGpuTarget(in SharedPool versions, in u32 width, in u32 height, mut GraphicsRuntime graphics){
+    return CreateGpuTargetNamed(versions, width, height, s_GpuLayerTextureName, graphics);
 }
 
 

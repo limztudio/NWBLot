@@ -270,12 +270,12 @@ Array<InputKeyBinding, 1u> MakeUiSingleKeyBindingArray(in InputKeyBinding bindin
     return bindings;
 }
 
-b8 DeclareUiComboLoanPair(mut UiComboLoanTests self, in u64 generation, in IListDataSource secondSource, mut ComboState secondState){
+b8 DeclareUiComboLoanPair(in u64 generation, in IListDataSource secondSource, mut UiComboLoanTests self, mut ComboState secondState){
     if(!self.begin(generation) || !self.m_builder.beginPanel(s_UiComboLoanPanelKey, Rect(10.0f, 10.0f, 320.0f, 240.0f)))
         return false;
     const ComboOptions options = MakeComboFixtureOptions();
-    return self.m_builder.comboBox(s_UiComboLoanKey, self.m_source, self.m_state, options).valid
-        && self.m_builder.comboBox(s_UiComboLoanSecondKey, secondSource, secondState, options).valid;
+    return self.m_builder.comboBox(s_UiComboLoanKey, self.m_source, options, self.m_state).valid
+        && self.m_builder.comboBox(s_UiComboLoanSecondKey, secondSource, options, secondState).valid;
 }
 
 void VerifyUiComboLoanTests_SameValueApplicationSelectionAfterDeclarationRejectsDeferredPaint(mut UiComboLoanTests self){
@@ -413,10 +413,10 @@ void VerifyUiComboLoanTests_ClosedUserPopupSuppressesLaterComboBeforeSourceOrMod
     self.m_state.select(1u);
     const u64 inputGeneration = self.m_state.inputGeneration();
     ASSERT_TRUE(self.begin(1u));
-    ASSERT_TRUE(self.m_builder.beginPopup("owner", popupState, options));
+    ASSERT_TRUE(self.m_builder.beginPopup("owner", options, popupState));
     popupState.close();
     self.m_callbacks.arm(UiComboLoanMutationKind::RevisionSelect, 8u);
-    const ComboResult result = self.m_builder.comboBox(s_UiComboLoanKey, self.m_callbacks, self.m_state, MakeComboFixtureOptions());
+    const ComboResult result = self.m_builder.comboBox(s_UiComboLoanKey, self.m_callbacks, MakeComboFixtureOptions(), self.m_state);
     EXPECT_TRUE(result.valid);
     EXPECT_FALSE(self.m_context.failed());
     EXPECT_EQ(self.m_callbacks.mutations(), 0u);
@@ -433,11 +433,11 @@ void VerifyUiComboLoanTests_LaterPopupTextCannotChangeAnEarlierComboAfterItsPain
     ComboState other = ComboState();
     other.select(2u);
     other.open();
-    ASSERT_TRUE(DeclareUiComboLoanPair(self, 1u, self.m_callbacks, other));
+    ASSERT_TRUE(DeclareUiComboLoanPair(1u, self.m_callbacks, self, other));
     ASSERT_TRUE(self.finishPanel());
     ASSERT_TRUE(self.m_context.commitFrame(1u));
     const UiComboLoanAcceptedState displayed = self.accepted();
-    ASSERT_TRUE(DeclareUiComboLoanPair(self, 2u, self.m_callbacks, other));
+    ASSERT_TRUE(DeclareUiComboLoanPair(2u, self.m_callbacks, self, other));
     self.m_callbacks.arm(UiComboLoanMutationKind::TextSelect, 8u);
     EXPECT_FALSE(self.m_builder.endPanel());
     EXPECT_TRUE(self.m_context.failed());
@@ -457,12 +457,12 @@ void VerifyUiComboLoanTests_LaterPopupTextCannotChangeTheEarlierSourceAfterItsLo
     other.select(2u);
     other.open();
     UiComboLoanForeignRevisionSource source = UiComboLoanForeignRevisionSource(self.m_source);
-    ASSERT_TRUE(DeclareUiComboLoanPair(self, 1u, source, other));
+    ASSERT_TRUE(DeclareUiComboLoanPair(1u, source, self, other));
     ASSERT_TRUE(self.finishPanel());
     ASSERT_TRUE(self.m_context.commitFrame(1u));
     const UiComboLoanAcceptedState displayed = self.accepted();
     const u64 revision = self.m_source.contentRevision;
-    ASSERT_TRUE(DeclareUiComboLoanPair(self, 2u, source, other));
+    ASSERT_TRUE(DeclareUiComboLoanPair(2u, source, self, other));
     source.arm();
     EXPECT_FALSE(self.m_builder.endPanel());
     EXPECT_TRUE(self.m_context.failed());

@@ -131,7 +131,7 @@ struct ParentChain{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 FormatNormalizedAdhdDeclName(MetaArena& arena, CXCursor declCursor, MStringView& outName, MStringView& outNamespace, MStringView& outCppExportName, b8& outIsDirectEnum, b8& outIsFlag){
+b8 FormatNormalizedAdhdDeclName(CXCursor declCursor, MetaArena& arena, MStringView& outName, MStringView& outNamespace, MStringView& outCppExportName, b8& outIsDirectEnum, b8& outIsFlag){
     const CXCursorKind kind = ::clang_getCursorKind(declCursor);
     const MString leafStr = ConsumeClangString(arena, ::clang_getCursorSpelling(declCursor));
     if(CppImporterSemantics::IsInternalIdentifierName(leafStr) || ::clang_Cursor_isAnonymous(declCursor))
@@ -251,7 +251,7 @@ MethodDecl* ImporterContext::buildMethodDecl(CXCursor cursor, const MStringView 
         }
     }
     else{
-        CollectCallableParamCursors(m_arena, cursor, false, paramCursors);
+        CollectCallableParamCursors(cursor, false, m_arena, paramCursors);
     }
 
     if(isOperator){
@@ -324,7 +324,7 @@ MethodDecl* ImporterContext::buildMethodDecl(CXCursor cursor, const MStringView 
     return decl;
 }
 
-void ImporterContext::inspectBaseAndSpecialMembers(CXCursor classCursor, ClassTraits& traits, HashSet<CursorKey, MetaArena, CursorKeyHash>& visitedTraitBases, const b8 isBasePass){
+void ImporterContext::inspectBaseAndSpecialMembers(CXCursor classCursor, const b8 isBasePass, ClassTraits& traits, HashSet<CursorKey, MetaArena, CursorKeyHash>& visitedTraitBases){
     if(isBasePass){
         if(!visitedTraitBases.insert(MakeCursorKey(classCursor)).second)
             return;
@@ -347,7 +347,7 @@ void ImporterContext::inspectBaseAndSpecialMembers(CXCursor classCursor, ClassTr
                 continue;
 
             if(acc == CX_CXXPublic && !::clang_Cursor_isNull(baseDecl) && ::clang_getCursorKind(baseDecl) != CXCursor_NoDeclFound){
-                inspectBaseAndSpecialMembers(baseDecl, traits, visitedTraitBases, true);
+                inspectBaseAndSpecialMembers(baseDecl, true, traits, visitedTraitBases);
                 traits.publicBaseRecords.push_back(baseDecl);
             }
             continue;
@@ -391,7 +391,7 @@ void ImporterContext::addUniqueMethod(ClassDecl& target, MethodDecl* method, Cla
     target.methods.push_back(method);
 }
 
-void ImporterContext::tryAddClassField(ClassDecl& targetClass, CXCursor child, CXType recordType, const b8 isStatic, ClassImportDedupe& dedupe){
+void ImporterContext::tryAddClassField(CXCursor child, CXType recordType, const b8 isStatic, ClassDecl& targetClass, ClassImportDedupe& dedupe){
     const MString fieldNameStr = ConsumeClangString(m_arena, ::clang_getCursorSpelling(child));
     const MStringView fieldNameView(fieldNameStr.data(), fieldNameStr.size());
     if(!IsAsciiIdentifier(fieldNameView) || CppImporterSemantics::IsInternalIdentifierName(fieldNameView))
@@ -428,7 +428,7 @@ void ImporterContext::tryAddClassField(ClassDecl& targetClass, CXCursor child, C
     targetClass.orderedFields.push_back(field);
 }
 
-void ImporterContext::importClassMethodsFromCursor(CXCursor classCursor, ClassDecl& targetClass, const b8 isBasePass, ClassImportDedupe& dedupe){
+void ImporterContext::importClassMethodsFromCursor(CXCursor classCursor, const b8 isBasePass, ClassDecl& targetClass, ClassImportDedupe& dedupe){
     if(isBasePass){
         if(!dedupe.visitedBaseRecords.insert(MakeCursorKey(classCursor)).second)
             return;
@@ -463,7 +463,7 @@ void ImporterContext::importClassMethodsFromCursor(CXCursor classCursor, ClassDe
             if(::clang_Cursor_isNull(baseDecl))
                 baseDecl = ::clang_getCursorReferenced(child);
             if(!::clang_Cursor_isNull(baseDecl))
-                importClassMethodsFromCursor(baseDecl, targetClass, true, dedupe);
+                importClassMethodsFromCursor(baseDecl, true, targetClass, dedupe);
             continue;
         }
 
@@ -471,12 +471,12 @@ void ImporterContext::importClassMethodsFromCursor(CXCursor classCursor, ClassDe
             continue;
 
         if(ck == CXCursor_FieldDecl && !isBasePass){
-            tryAddClassField(targetClass, child, recordType, false, dedupe);
+            tryAddClassField(child, recordType, false, targetClass, dedupe);
             continue;
         }
 
         if(ck == CXCursor_VarDecl && !isBasePass){
-            tryAddClassField(targetClass, child, recordType, true, dedupe);
+            tryAddClassField(child, recordType, true, targetClass, dedupe);
             continue;
         }
 
@@ -534,7 +534,7 @@ void ImporterContext::extractClass(CXCursor classCursor){
 
     ClassTraits traits(m_arena);
     HashSet<CursorKey, MetaArena, CursorKeyHash> visitedTraitBases(m_arena);
-    inspectBaseAndSpecialMembers(classCursor, traits, visitedTraitBases, false);
+    inspectBaseAndSpecialMembers(classCursor, false, traits, visitedTraitBases);
     cls->isPolymorphicBase = traits.hasVirtualMethod && !traits.isFinal;
     cls->isEmptyBase = !cls->isAbstract && !cls->isPolymorphicBase && !traits.isFinal && !traits.hasNonStaticField;
     cls->isCopyConstructible = !cls->isAbstract && traits.isCopyConstructible;
@@ -552,11 +552,11 @@ void ImporterContext::extractClass(CXCursor classCursor){
     }
 
     ClassImportDedupe dedupe(m_arena, *cls);
-    importClassMethodsFromCursor(classCursor, *cls, false, dedupe);
+    importClassMethodsFromCursor(classCursor, false, *cls, dedupe);
     for(const CXCursor baseRec : traits.publicBaseRecords){
         const CXCursor def = ::clang_getCursorDefinition(baseRec);
         const CXCursor resolvedBase = ::clang_Cursor_isNull(def) ? baseRec : def;
-        importClassMethodsFromCursor(resolvedBase, *cls, true, dedupe);
+        importClassMethodsFromCursor(resolvedBase, true, *cls, dedupe);
     }
 }
 

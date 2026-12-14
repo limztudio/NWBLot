@@ -659,7 +659,7 @@ void VerifyUiPopupToolsBuilderTests_FullyClippedReplacementGeometrySuppressesPre
 void VerifyUiPopupToolsBuilderTests_MissingTooltipAnchorRejectsTheCandidate(mut UiPopupToolsBuilderTests self){
     ASSERT_TRUE(self.begin(1u));
     ASSERT_TRUE(self.m_builder.beginPanel("panel", Rect(10.0f, 10.0f, 360.0f, 280.0f)));
-    EXPECT_FALSE(self.m_builder.tooltip("tip", "missing", "Help", self.m_tooltip, self.m_tooltipOptions));
+    EXPECT_FALSE(self.m_builder.tooltip("tip", "missing", "Help", self.m_tooltipOptions, self.m_tooltip));
     EXPECT_TRUE(self.m_context.failed());
 }
 
@@ -672,7 +672,7 @@ void VerifyUiPopupToolsBuilderTests_InvalidTooltipSizeRejectsBeforeScopeEnd(mut 
 void VerifyUiPopupToolsBuilderTests_OneTooltipStateCannotOwnTwoAttachmentsInTheSameFrame(mut UiPopupToolsBuilderTests self){
     ASSERT_TRUE(self.declareTools(1u, true, false));
     EXPECT_FALSE(self.m_builder.button("second", "Second", self.m_anchorOptions));
-    EXPECT_FALSE(self.m_builder.tooltip("other", "second", "Other help", self.m_tooltip, self.m_tooltipOptions));
+    EXPECT_FALSE(self.m_builder.tooltip("other", "second", "Other help", self.m_tooltipOptions, self.m_tooltip));
     EXPECT_TRUE(self.m_context.failed());
 }
 
@@ -758,7 +758,7 @@ void VerifyUiPopupToolsBuilderTests_RecreatedMenuAttachmentClosesOldPopupWhileIt
 void VerifyUiPopupToolsBuilderTests_OneMenuStateCannotOwnTwoAttachmentsInTheSameFrame(mut UiPopupToolsBuilderTests self){
     ASSERT_TRUE(self.declareTools(1u, false));
     EXPECT_FALSE(self.m_builder.button("second", "Second", self.m_anchorOptions));
-    const ContextMenuResult second = self.m_builder.contextMenu("other", "second", self.m_source, self.m_menu, self.m_menuOptions);
+    const ContextMenuResult second = self.m_builder.contextMenu("other", "second", self.m_source, self.m_menuOptions, self.m_menu);
     EXPECT_FALSE(second.valid);
     EXPECT_TRUE(self.m_context.failed());
 }
@@ -766,7 +766,7 @@ void VerifyUiPopupToolsBuilderTests_OneMenuStateCannotOwnTwoAttachmentsInTheSame
 void VerifyUiPopupToolsBuilderTests_MissingMenuAnchorRejectsTheCandidate(mut UiPopupToolsBuilderTests self){
     ASSERT_TRUE(self.begin(1u));
     ASSERT_TRUE(self.m_builder.beginPanel("panel", Rect(10.0f, 10.0f, 360.0f, 280.0f)));
-    const ContextMenuResult result = self.m_builder.contextMenu("menu", "missing", self.m_source, self.m_menu, self.m_menuOptions);
+    const ContextMenuResult result = self.m_builder.contextMenu("menu", "missing", self.m_source, self.m_menuOptions, self.m_menu);
     EXPECT_FALSE(result.valid);
     EXPECT_TRUE(self.m_context.failed());
 }
@@ -828,9 +828,9 @@ void VerifyUiPopupToolsLoanTests_ClosingAUserPopupAfterTooltipDeclarationHidesHe
     PopupOptions options = PopupOptions();
     options.anchor = Rect(40.0f, 40.0f, 40.0f, 24.0f);
     options.size = Point(320.0f, 220.0f);
-    ASSERT_TRUE(self.m_builder.beginPopup("plain", self.m_plainPopup, options));
+    ASSERT_TRUE(self.m_builder.beginPopup("plain", options, self.m_plainPopup));
     EXPECT_FALSE(self.m_builder.button("anchor", "Popup anchor", self.m_anchorOptions));
-    ASSERT_TRUE(self.m_builder.tooltip("tip", "anchor", "Overlay help", self.m_tooltip, self.m_tooltipOptions));
+    ASSERT_TRUE(self.m_builder.tooltip("tip", "anchor", "Overlay help", self.m_tooltipOptions, self.m_tooltip));
     ASSERT_TRUE(self.m_tooltip.visible());
     EXPECT_EQ(self.m_context.input().layoutGeneration(), 2u);
     self.m_plainPopup.close();
@@ -862,9 +862,9 @@ void VerifyUiPopupToolsLoanTests_MenuRowCallbackCannotReplaceAnAlreadyPaintedOrd
     options.width.value = 220.0f;
     options.height.policy = LayoutSizePolicy::Fixed;
     options.height.value = 168.0f;
-    ASSERT_TRUE(self.m_builder.virtualList("ordinary", ordinarySource, ordinary, options).valid);
+    ASSERT_TRUE(self.m_builder.virtualList("ordinary", ordinarySource, options, ordinary).valid);
     EXPECT_FALSE(self.m_builder.button("anchor", "Anchor", self.m_anchorOptions));
-    ASSERT_TRUE(self.m_builder.contextMenu("menu", "anchor", self.m_source, self.m_menu, self.m_menuOptions).valid);
+    ASSERT_TRUE(self.m_builder.contextMenu("menu", "anchor", self.m_source, self.m_menuOptions, self.m_menu).valid);
     const u64 inputGeneration = ordinary.inputGeneration();
     self.armSelectListOnText(ordinary, 4u);
     EXPECT_FALSE(self.m_builder.endPanel());
@@ -886,14 +886,14 @@ void VerifyUiPopupToolsLoanTests_LateMenuMetadataCallbackCannotCloseAPaintedComb
     ASSERT_TRUE(self.begin(2u));
     ASSERT_TRUE(self.m_builder.beginPanel("panel", Rect(10.0f, 10.0f, 360.0f, 360.0f)));
     EXPECT_FALSE(self.m_builder.button("anchor", "Anchor", self.m_anchorOptions));
-    ASSERT_TRUE(self.m_builder.contextMenu("menu", "anchor", self.m_source, self.m_menu, self.m_menuOptions).valid);
+    ASSERT_TRUE(self.m_builder.contextMenu("menu", "anchor", self.m_source, self.m_menuOptions, self.m_menu).valid);
     ComboOptions options = ComboOptions();
     options.width.policy = LayoutSizePolicy::Fixed;
     options.width.value = 220.0f;
     options.height.policy = LayoutSizePolicy::Fixed;
     options.height.value = 32.0f;
     options.popupHeight = 176.0f;
-    ASSERT_TRUE(self.m_builder.comboBox("combo", comboSource, combo, options).valid);
+    ASSERT_TRUE(self.m_builder.comboBox("combo", comboSource, options, combo).valid);
     ASSERT_EQ(comboSource.textCalls.value(), 0u);
     ASSERT_FALSE(self.hasCloseComboOnRevision());
     const u64 inputGeneration = combo.inputGeneration();

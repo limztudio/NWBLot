@@ -240,7 +240,7 @@ namespace BinaryScalarType{
     return view;
 }
 
-[[nodiscard]] b8 ReadNextAsciiLine(const char*& cur, const char* const end, AStringView& outLine)noexcept{
+[[nodiscard]] b8 ReadNextAsciiLine(const char* const end, const char*& cur, AStringView& outLine)noexcept{
     if(cur >= end)
         return false;
     const char* lineEnd = cur;
@@ -255,9 +255,9 @@ namespace BinaryScalarType{
     return true;
 }
 
-[[nodiscard]] b8 ReadNextNonEmptyAsciiLine(const char*& cur, const char* const end, AStringView& outLine)noexcept{
+[[nodiscard]] b8 ReadNextNonEmptyAsciiLine(const char* const end, const char*& cur, AStringView& outLine)noexcept{
     AStringView raw;
-    while(ReadNextAsciiLine(cur, end, raw)){
+    while(ReadNextAsciiLine(end, cur, raw)){
         const AStringView trimmed = TrimAsciiView(raw);
         if(!trimmed.empty()){
             outLine = trimmed;
@@ -341,7 +341,7 @@ struct Base64DecodeLut{
 
 inline constexpr Base64DecodeLut s_Base64DecodeLut = MakeBase64DecodeLut();
 
-[[nodiscard]] b8 ParseAsciiFloatToken(const char*& cur, const char* end, f32& outVal)noexcept{
+[[nodiscard]] b8 ParseAsciiFloatToken(const char* end, const char*& cur, f32& outVal)noexcept{
     while(cur < end && IsAsciiSpace(*cur))
         ++cur;
     if(cur >= end)
@@ -378,7 +378,7 @@ inline constexpr Base64DecodeLut s_Base64DecodeLut = MakeBase64DecodeLut();
     return true;
 }
 
-[[nodiscard]] b8 ParseAsciiI64Token(const char*& cur, const char* end, i64& outVal)noexcept{
+[[nodiscard]] b8 ParseAsciiI64Token(const char* end, const char*& cur, i64& outVal)noexcept{
     while(cur < end && IsAsciiSpace(*cur))
         ++cur;
     if(cur >= end)
@@ -389,15 +389,15 @@ inline constexpr Base64DecodeLut s_Base64DecodeLut = MakeBase64DecodeLut();
     return ParseAsciiI64Slice(tokStart, cur, outVal);
 }
 
-[[nodiscard]] b8 ParseAsciiU64Token(const char*& cur, const char* end, u64& outVal)noexcept{
+[[nodiscard]] b8 ParseAsciiU64Token(const char* end, const char*& cur, u64& outVal)noexcept{
     i64 signedVal = 0;
-    if(!ParseAsciiI64Token(cur, end, signedVal) || signedVal < 0)
+    if(!ParseAsciiI64Token(end, cur, signedVal) || signedVal < 0)
         return false;
     outVal = static_cast<u64>(signedVal);
     return true;
 }
 
-[[nodiscard]] b8 ParseAsciiStringToken(const char*& cur, const char* end, AStringView& outTok)noexcept{
+[[nodiscard]] b8 ParseAsciiStringToken(const char* end, const char*& cur, AStringView& outTok)noexcept{
     while(cur < end && IsAsciiSpace(*cur))
         ++cur;
     if(cur >= end)
@@ -585,7 +585,7 @@ void LoadObjMtlMaterials(
     const char* cur = reinterpret_cast<const char*>(mtlBytes.data());
     const char* end = cur + mtlBytes.size();
     AStringView line;
-    while(ReadNextAsciiLine(cur, end, line)){
+    while(ReadNextAsciiLine(end, cur, line)){
         const AStringView trimmed = TrimAsciiView(line);
         if(trimmed.size() >= 7u && FOUNDATION_MEMCMP(trimmed.data(), "newmtl", 6) == 0 && IsAsciiSpace(trimmed[6u])){
             const AStringView matName = StripHashCommentAndTrim(trimmed.substr(7u));
@@ -608,7 +608,7 @@ template<typename Fn>
     const char* me = mp + mtlLibs.size();
     while(mp < me){
         AStringView libTok;
-        if(!ParseAsciiStringToken(mp, me, libTok))
+        if(!ParseAsciiStringToken(me, mp, libTok))
             break;
         if(!onLibTok(libTok))
             return false;
@@ -621,7 +621,7 @@ template<typename Fn>
     const char* cur = reinterpret_cast<const char*>(bytes.data());
     const char* end = cur + bytes.size();
     AStringView line;
-    while(ReadNextAsciiLine(cur, end, line)){
+    while(ReadNextAsciiLine(end, cur, line)){
         const char* p = line.data();
         const char* lineEnd = p + line.size();
         while(p < lineEnd && IsAsciiSpace(*p))
@@ -641,7 +641,7 @@ template<typename Fn>
     const char* end = p + groupList.size();
     while(p < end){
         AStringView tok;
-        if(!ParseAsciiStringToken(p, end, tok))
+        if(!ParseAsciiStringToken(end, p, tok))
             break;
         if(tok == target)
             return true;
@@ -694,7 +694,7 @@ template<typename Fn>
 
     const char* cur = data;
     AStringView line;
-    while(ReadNextAsciiLine(cur, end, line)){
+    while(ReadNextAsciiLine(end, cur, line)){
         const char* lineEnd = line.data() + line.size();
         const char* p = line.data();
         while(p < lineEnd && IsAsciiSpace(*p))
@@ -705,7 +705,7 @@ template<typename Fn>
             f32 x = 0.0f;
             f32 y = 0.0f;
             f32 z = 0.0f;
-            if(!ParseAsciiFloatToken(p, lineEnd, x) || !ParseAsciiFloatToken(p, lineEnd, y) || !ParseAsciiFloatToken(p, lineEnd, z))
+            if(!ParseAsciiFloatToken(lineEnd, p, x) || !ParseAsciiFloatToken(lineEnd, p, y) || !ParseAsciiFloatToken(lineEnd, p, z))
                 return false;
             if(outVerts.size() >= static_cast<usize>(Limit<u32>::s_Max))
                 return false;
@@ -1046,12 +1046,12 @@ struct StlVertexKeyHash{
     b8 inSolid = submeshName.empty();
     const char* cur = data;
     AStringView trimmed;
-    while(ReadNextNonEmptyAsciiLine(cur, end, trimmed)){
+    while(ReadNextNonEmptyAsciiLine(end, cur, trimmed)){
 
         const char* lp = trimmed.data();
         const char* le = lp + trimmed.size();
         AStringView kw;
-        if(!ParseAsciiStringToken(lp, le, kw))
+        if(!ParseAsciiStringToken(le, lp, kw))
             continue;
         if(kw == "solid"){
             const AStringView solidName = TrimAsciiView(AStringView(lp, static_cast<usize>(le - lp)));
@@ -1064,7 +1064,7 @@ struct StlVertexKeyHash{
             f32 x = 0.0f;
             f32 y = 0.0f;
             f32 z = 0.0f;
-            if(!ParseAsciiFloatToken(lp, le, x) || !ParseAsciiFloatToken(lp, le, y) || !ParseAsciiFloatToken(lp, le, z))
+            if(!ParseAsciiFloatToken(le, lp, x) || !ParseAsciiFloatToken(le, lp, y) || !ParseAsciiFloatToken(le, lp, z))
                 return false;
             if(inSolid && !AppendWeldedStlVertex(x, y, z, vertMap, outVerts, outIndices))
                 return false;
@@ -1119,7 +1119,7 @@ struct StlVertexKeyHash{
     const char* cur = data;
 
     AStringView firstLine;
-    if(!ReadNextAsciiLine(cur, end, firstLine) || TrimAsciiView(firstLine) != "ply")
+    if(!ReadNextAsciiLine(end, cur, firstLine) || TrimAsciiView(firstLine) != "ply")
         return false;
 
     struct PlyFormat{ enum Enum : u8{ Unknown = 0u, Ascii, BinaryLE, BinaryBE }; };
@@ -1129,15 +1129,15 @@ struct StlVertexKeyHash{
     b8 seenEndHeader = false;
 
     AStringView line;
-    while(ReadNextAsciiLine(cur, end, line)){
+    while(ReadNextAsciiLine(end, cur, line)){
         const char* lp = line.data();
         const char* le = lp + line.size();
         AStringView tok;
-        if(!ParseAsciiStringToken(lp, le, tok))
+        if(!ParseAsciiStringToken(le, lp, tok))
             continue;
         if(tok == "comment" || tok == "obj_info"){
             AStringView keyTok;
-            if(ParseAsciiStringToken(lp, le, keyTok) && (keyTok == "name" || keyTok == "object")){
+            if(ParseAsciiStringToken(le, lp, keyTok) && (keyTok == "name" || keyTok == "object")){
                 const AStringView objName = TrimAsciiView(AStringView(lp, static_cast<usize>(le - lp)));
                 if(!objName.empty()){
                     headerObjectNames.emplace_back(scratch);
@@ -1153,7 +1153,7 @@ struct StlVertexKeyHash{
         if(tok == "format"){
             AStringView fmtName;
             AStringView fmtVer;
-            if(!ParseAsciiStringToken(lp, le, fmtName) || !ParseAsciiStringToken(lp, le, fmtVer))
+            if(!ParseAsciiStringToken(le, lp, fmtName) || !ParseAsciiStringToken(le, lp, fmtVer))
                 return false;
             if(fmtVer != "1.0")
                 return false;
@@ -1169,7 +1169,7 @@ struct StlVertexKeyHash{
         else if(tok == "element"){
             AStringView elemName;
             u64 elemCount = 0u;
-            if(!ParseAsciiStringToken(lp, le, elemName) || !ParseAsciiU64Token(lp, le, elemCount))
+            if(!ParseAsciiStringToken(le, lp, elemName) || !ParseAsciiU64Token(le, lp, elemCount))
                 return false;
             if(elemCount > static_cast<u64>(Limit<usize>::s_Max))
                 return false;
@@ -1181,14 +1181,14 @@ struct StlVertexKeyHash{
             if(elements.empty())
                 return false;
             AStringView typeTok;
-            if(!ParseAsciiStringToken(lp, le, typeTok))
+            if(!ParseAsciiStringToken(le, lp, typeTok))
                 return false;
             PlyProperty prop(scratch);
             if(typeTok == "list"){
                 AStringView cntTok;
                 AStringView valTok;
                 AStringView nameTok;
-                if(!ParseAsciiStringToken(lp, le, cntTok) || !ParseAsciiStringToken(lp, le, valTok) || !ParseAsciiStringToken(lp, le, nameTok))
+                if(!ParseAsciiStringToken(le, lp, cntTok) || !ParseAsciiStringToken(le, lp, valTok) || !ParseAsciiStringToken(le, lp, nameTok))
                     return false;
                 if(!ParsePlyScalarType(cntTok, prop.countType, prop.countBytes) || !ParsePlyScalarType(valTok, prop.valueType, prop.valueBytes))
                     return false;
@@ -1197,7 +1197,7 @@ struct StlVertexKeyHash{
             }
             else{
                 AStringView nameTok;
-                if(!ParseAsciiStringToken(lp, le, nameTok))
+                if(!ParseAsciiStringToken(le, lp, nameTok))
                     return false;
                 if(!ParsePlyScalarType(typeTok, prop.valueType, prop.valueBytes))
                     return false;
@@ -1301,14 +1301,14 @@ struct StlVertexKeyHash{
                     const PlyProperty& prop = elem.properties[pi];
                     if(prop.isList){
                         u64 listLen = 0u;
-                        if(!ParseAsciiU64Token(cur, end, listLen))
+                        if(!ParseAsciiU64Token(end, cur, listLen))
                             return false;
                         if(isFace && pi == faceListIdx){
                             faceVerts.clear();
                             faceVerts.reserve(static_cast<usize>(listLen));
                             for(u64 li = 0u; li < listLen; ++li){
                                 i64 idxVal = 0;
-                                if(!ParseAsciiI64Token(cur, end, idxVal) || idxVal < 0 || static_cast<u64>(idxVal) >= static_cast<u64>(outVerts.size()))
+                                if(!ParseAsciiI64Token(end, cur, idxVal) || idxVal < 0 || static_cast<u64>(idxVal) >= static_cast<u64>(outVerts.size()))
                                     return false;
                                 faceVerts.push_back(static_cast<u32>(idxVal));
                             }
@@ -1318,14 +1318,14 @@ struct StlVertexKeyHash{
                         else{
                             AStringView dummy;
                             for(u64 li = 0u; li < listLen; ++li){
-                                if(!ParseAsciiStringToken(cur, end, dummy))
+                                if(!ParseAsciiStringToken(end, cur, dummy))
                                     return false;
                             }
                         }
                     }
                     else if(isVertex && (pi == xIdx || pi == yIdx || pi == zIdx)){
                         f32 fv = 0.0f;
-                        if(!ParseAsciiFloatToken(cur, end, fv))
+                        if(!ParseAsciiFloatToken(end, cur, fv))
                             return false;
                         if(pi == xIdx) vx = fv;
                         else if(pi == yIdx) vy = fv;
@@ -1333,7 +1333,7 @@ struct StlVertexKeyHash{
                     }
                     else{
                         AStringView dummy;
-                        if(!ParseAsciiStringToken(cur, end, dummy))
+                        if(!ParseAsciiStringToken(end, cur, dummy))
                             return false;
                     }
                 }
@@ -1437,12 +1437,12 @@ struct StlVertexKeyHash{
 
 [[nodiscard]] b8 DecodeBase64Impl(
     const AStringView encoded,
+    const b8 stopOnPadding,
+    const usize targetBytes,
     usize& inOutPos,
     u32& inOutAccum,
     i32& inOutBits,
     b8& inOutInPadding,
-    const b8 stopOnPadding,
-    const usize targetBytes,
     Vector<u8, Core::Alloc::ScratchArena>& outBytes
 )noexcept{
     if(targetBytes != Limit<usize>::s_Max && outBytes.capacity() < targetBytes)
@@ -1483,7 +1483,7 @@ struct StlVertexKeyHash{
     u32 accum = 0u;
     i32 bits = -8;
     b8 inPadding = false;
-    return DecodeBase64Impl(encoded, pos, accum, bits, inPadding, true, Limit<usize>::s_Max, outBytes);
+    return DecodeBase64Impl(encoded, true, Limit<usize>::s_Max, pos, accum, bits, inPadding, outBytes);
 }
 
 [[nodiscard]] b8 ReadJsonF32(const nlohmann::json& val, f32& outVal)noexcept{
@@ -2482,9 +2482,9 @@ void SetMaskBit(u8* dst, const usize idx)noexcept{
     const u8 filterType,
     const u8* inRow,
     const u8* prevRow,
-    u8* currRow,
     const usize rowBytes,
-    const usize step
+    const usize step,
+    u8* currRow
 )noexcept{
     if(filterType == 0u){
         FOUNDATION_MEMCPY(currRow, rowBytes, inRow, rowBytes);
@@ -2955,9 +2955,9 @@ void DecodePng16RowToMaskBits(
 
 template<typename RowFn>
 [[nodiscard]] b8 ProcessPng16Rows(
+    Core::Alloc::ScratchArena& scratch,
     const ParsedPng16& png,
     const u32 rowCount,
-    Core::Alloc::ScratchArena& scratch,
     RowFn&& onRow
 )noexcept{
     const usize step = static_cast<usize>(png.channels) * 2u;
@@ -2971,7 +2971,7 @@ template<typename RowFn>
     if(png.interlaceMethod == 0u){
         for(u32 y = 0u; y < rowCount; ++y){
             const u8* rowSrc = src + static_cast<usize>(y) * (1u + rowBytes);
-            if(!UnfilterPng16Scanline(rowSrc[0], rowSrc + 1u, prevPtr, currPtr, rowBytes, step))
+            if(!UnfilterPng16Scanline(rowSrc[0], rowSrc + 1u, prevPtr, rowBytes, step, currPtr))
                 return false;
             onRow(y, currPtr);
             Swap(prevPtr, currPtr);
@@ -2998,7 +2998,7 @@ template<typename RowFn>
 
         for(u32 py = 0u; py < passH; ++py){
             const u8* rowSrc = src + srcOffset + static_cast<usize>(py) * (1u + passRowBytes);
-            if(!UnfilterPng16Scanline(rowSrc[0], rowSrc + 1u, prevPtr, currPtr, passRowBytes, step))
+            if(!UnfilterPng16Scanline(rowSrc[0], rowSrc + 1u, prevPtr, passRowBytes, step, currPtr))
                 return false;
             const u32 dstY = p.y0 + py * p.dy;
             u8* dstRowPtr = fullImage.data() + static_cast<usize>(dstY) * rowBytes;
@@ -3023,7 +3023,7 @@ void SplitNonEmptyAsciiLines(
 )noexcept{
     const char* cur = data;
     AStringView line;
-    while(ReadNextAsciiLine(cur, end, line)){
+    while(ReadNextAsciiLine(end, cur, line)){
         const AStringView trimmed = StripHashCommentAndTrim(line);
         if(!trimmed.empty())
             outLines.push_back(trimmed);
@@ -3045,7 +3045,7 @@ void SplitNonEmptyAsciiLines(
     const char* lp0 = lines[0u].data();
     const char* le0 = lp0 + lines[0u].size();
     AStringView firstTok;
-    if(!ParseAsciiStringToken(lp0, le0, firstTok))
+    if(!ParseAsciiStringToken(le0, lp0, firstTok))
         return false;
     if(firstTok != "v" && firstTok != "t"){
         if(lines.size() < 2u)
@@ -3056,7 +3056,7 @@ void SplitNonEmptyAsciiLines(
         const char* e0 = p0 + lines[0u].size();
         const char* p1 = lines[1u].data();
         const char* e1 = p1 + lines[1u].size();
-        if(!ParseAsciiU64Token(p0, e0, numVerts) || !ParseAsciiU64Token(p1, e1, numTets))
+        if(!ParseAsciiU64Token(e0, p0, numVerts) || !ParseAsciiU64Token(e1, p1, numTets))
             return false;
         if(numVerts < 4u || numTets == 0u || lines.size() < 2u + static_cast<usize>(numVerts) + static_cast<usize>(numTets))
             return false;
@@ -3068,7 +3068,7 @@ void SplitNonEmptyAsciiLines(
             f32 x = 0.0f;
             f32 y = 0.0f;
             f32 z = 0.0f;
-            if(!ParseAsciiFloatToken(vp, ve, x) || !ParseAsciiFloatToken(vp, ve, y) || !ParseAsciiFloatToken(vp, ve, z))
+            if(!ParseAsciiFloatToken(ve, vp, x) || !ParseAsciiFloatToken(ve, vp, y) || !ParseAsciiFloatToken(ve, vp, z))
                 return false;
             outVerts.push_back(Float4(x, y, z, 0.0f));
         }
@@ -3077,11 +3077,11 @@ void SplitNonEmptyAsciiLines(
             const char* tp = lines[tetBase + ti].data();
             const char* te = tp + lines[tetBase + ti].size();
             i64 countOrFirst = 0;
-            if(!ParseAsciiI64Token(tp, te, countOrFirst) || countOrFirst != 4)
+            if(!ParseAsciiI64Token(te, tp, countOrFirst) || countOrFirst != 4)
                 return false;
             for(u32 k = 0u; k < 4u; ++k){
                 i64 idx = 0;
-                if(!ParseAsciiI64Token(tp, te, idx) || idx < 0 || static_cast<u64>(idx) >= numVerts)
+                if(!ParseAsciiI64Token(te, tp, idx) || idx < 0 || static_cast<u64>(idx) >= numVerts)
                     return false;
                 outTets.push_back(static_cast<u32>(idx));
             }
@@ -3095,20 +3095,20 @@ void SplitNonEmptyAsciiLines(
         const char* lp = lines[li].data();
         const char* le = lp + lines[li].size();
         AStringView kw;
-        if(!ParseAsciiStringToken(lp, le, kw))
+        if(!ParseAsciiStringToken(le, lp, kw))
             continue;
         if(kw == "v"){
             f32 x = 0.0f;
             f32 y = 0.0f;
             f32 z = 0.0f;
-            if(!ParseAsciiFloatToken(lp, le, x) || !ParseAsciiFloatToken(lp, le, y) || !ParseAsciiFloatToken(lp, le, z))
+            if(!ParseAsciiFloatToken(le, lp, x) || !ParseAsciiFloatToken(le, lp, y) || !ParseAsciiFloatToken(le, lp, z))
                 return false;
             outVerts.push_back(Float4(x, y, z, 0.0f));
         }
         else if(kw == "t"){
             for(u32 k = 0u; k < 4u; ++k){
                 i64 idx = 0;
-                if(!ParseAsciiI64Token(lp, le, idx) || idx < 0 || static_cast<usize>(idx) >= outVerts.size())
+                if(!ParseAsciiI64Token(le, lp, idx) || idx < 0 || static_cast<usize>(idx) >= outVerts.size())
                     return false;
                 outTets.push_back(static_cast<u32>(idx));
             }
@@ -3170,7 +3170,7 @@ void SplitNonEmptyAsciiLines(
     const char* end = reinterpret_cast<const char*>(endBytes);
 
     const auto nextNonEmptyLine = [&](AStringView& outLine) -> b8{
-        return ReadNextNonEmptyAsciiLine(cur, end, outLine);
+        return ReadNextNonEmptyAsciiLine(end, cur, outLine);
     };
     const auto skipTrailingNewlineBinary = [&](){
         if(cur < end && *cur == '\r')
@@ -3197,9 +3197,9 @@ void SplitNonEmptyAsciiLines(
             const char* fe = fp + fmtLine.size();
             i64 fileType = 0;
             u64 rawDataSize = 8u;
-            if(!ParseAsciiFloatToken(fp, fe, mshVer) || !ParseAsciiI64Token(fp, fe, fileType))
+            if(!ParseAsciiFloatToken(fe, fp, mshVer) || !ParseAsciiI64Token(fe, fp, fileType))
                 return false;
-            if(ParseAsciiU64Token(fp, fe, rawDataSize))
+            if(ParseAsciiU64Token(fe, fp, rawDataSize))
                 dataSize = static_cast<usize>(rawDataSize);
             if(fileType != 0 && fileType != 1)
                 return false;
@@ -3240,7 +3240,7 @@ void SplitNonEmptyAsciiLines(
                 const char* cp = cntLine.data();
                 const char* ce = cp + cntLine.size();
                 u64 numNodes = 0u;
-                if(!ParseAsciiU64Token(cp, ce, numNodes))
+                if(!ParseAsciiU64Token(ce, cp, numNodes))
                     return false;
                 if(isBinary){
                     const usize rem = static_cast<usize>(end - cur);
@@ -3278,7 +3278,7 @@ void SplitNonEmptyAsciiLines(
                         f32 x = 0.0f;
                         f32 y = 0.0f;
                         f32 z = 0.0f;
-                        if(!ParseAsciiU64Token(np, ne, nid) || !ParseAsciiFloatToken(np, ne, x) || !ParseAsciiFloatToken(np, ne, y) || !ParseAsciiFloatToken(np, ne, z))
+                        if(!ParseAsciiU64Token(ne, np, nid) || !ParseAsciiFloatToken(ne, np, x) || !ParseAsciiFloatToken(ne, np, y) || !ParseAsciiFloatToken(ne, np, z))
                             return false;
                         nodeTags.push_back(nid);
                         outVerts.push_back(Float4(x, y, z, 0.0f));
@@ -3339,7 +3339,7 @@ void SplitNonEmptyAsciiLines(
                 const char* he = hp + hdrLine.size();
                 u64 numBlocks = 0u;
                 u64 numNodes = 0u;
-                if(!ParseAsciiU64Token(hp, he, numBlocks) || !ParseAsciiU64Token(hp, he, numNodes))
+                if(!ParseAsciiU64Token(he, hp, numBlocks) || !ParseAsciiU64Token(he, hp, numNodes))
                     return false;
                 const usize safeNodeReserve = Min(static_cast<usize>(numNodes), static_cast<usize>(end - cur) / 8u + 1u);
                 nodeTags.reserve(nodeTags.size() + safeNodeReserve);
@@ -3354,7 +3354,7 @@ void SplitNonEmptyAsciiLines(
                     [[maybe_unused]] u64 eTag = 0u;
                     [[maybe_unused]] u64 parametric = 0u;
                     u64 countInBlock = 0u;
-                    if(!ParseAsciiU64Token(bp, be, eDim) || !ParseAsciiU64Token(bp, be, eTag) || !ParseAsciiU64Token(bp, be, parametric) || !ParseAsciiU64Token(bp, be, countInBlock))
+                    if(!ParseAsciiU64Token(be, bp, eDim) || !ParseAsciiU64Token(be, bp, eTag) || !ParseAsciiU64Token(be, bp, parametric) || !ParseAsciiU64Token(be, bp, countInBlock))
                         return false;
                     for(u64 k = 0u; k < countInBlock; ++k){
                         AStringView tLine;
@@ -3363,7 +3363,7 @@ void SplitNonEmptyAsciiLines(
                         const char* tp = tLine.data();
                         const char* te = tp + tLine.size();
                         u64 nodeId = 0u;
-                        if(!ParseAsciiU64Token(tp, te, nodeId))
+                        if(!ParseAsciiU64Token(te, tp, nodeId))
                             return false;
                         nodeTags.push_back(nodeId);
                     }
@@ -3376,7 +3376,7 @@ void SplitNonEmptyAsciiLines(
                         f32 x = 0.0f;
                         f32 y = 0.0f;
                         f32 z = 0.0f;
-                        if(!ParseAsciiFloatToken(vp, ve, x) || !ParseAsciiFloatToken(vp, ve, y) || !ParseAsciiFloatToken(vp, ve, z))
+                        if(!ParseAsciiFloatToken(ve, vp, x) || !ParseAsciiFloatToken(ve, vp, y) || !ParseAsciiFloatToken(ve, vp, z))
                             return false;
                         outVerts.push_back(Float4(x, y, z, 0.0f));
                     }
@@ -3416,7 +3416,7 @@ void SplitNonEmptyAsciiLines(
                 const char* cp = cntLine.data();
                 const char* ce = cp + cntLine.size();
                 u64 numElems = 0u;
-                if(!ParseAsciiU64Token(cp, ce, numElems))
+                if(!ParseAsciiU64Token(ce, cp, numElems))
                     return false;
                 reserveTetElements(numElems);
                 if(isBinary){
@@ -3468,11 +3468,11 @@ void SplitNonEmptyAsciiLines(
                         [[maybe_unused]] u64 elemId = 0u;
                         i64 elemType = 0;
                         u64 numTags = 0u;
-                        if(!ParseAsciiU64Token(lp, le, elemId) || !ParseAsciiI64Token(lp, le, elemType) || !ParseAsciiU64Token(lp, le, numTags))
+                        if(!ParseAsciiU64Token(le, lp, elemId) || !ParseAsciiI64Token(le, lp, elemType) || !ParseAsciiU64Token(le, lp, numTags))
                             return false;
                         for(u64 ti = 0u; ti < numTags; ++ti){
                             u64 dummyTag = 0u;
-                            if(!ParseAsciiU64Token(lp, le, dummyTag))
+                            if(!ParseAsciiU64Token(le, lp, dummyTag))
                                 return false;
                         }
                         if(elemType != 4 && elemType != 11)
@@ -3480,7 +3480,7 @@ void SplitNonEmptyAsciiLines(
                         for(u32 vk = 0u; vk < 4u; ++vk){
                             u64 nTag = 0u;
                             u32 vIdx = 0u;
-                            if(!ParseAsciiU64Token(lp, le, nTag) || !resolveNodeTag(nTag, vIdx))
+                            if(!ParseAsciiU64Token(le, lp, nTag) || !resolveNodeTag(nTag, vIdx))
                                 return false;
                             outTets.push_back(vIdx);
                         }
@@ -3534,7 +3534,7 @@ void SplitNonEmptyAsciiLines(
                 const char* he = hp + hdrLine.size();
                 u64 numBlocks = 0u;
                 u64 numElems = 0u;
-                if(!ParseAsciiU64Token(hp, he, numBlocks) || !ParseAsciiU64Token(hp, he, numElems))
+                if(!ParseAsciiU64Token(he, hp, numBlocks) || !ParseAsciiU64Token(he, hp, numElems))
                     return false;
                 reserveTetElements(numElems);
                 for(u64 bi = 0u; bi < numBlocks; ++bi){
@@ -3547,7 +3547,7 @@ void SplitNonEmptyAsciiLines(
                     [[maybe_unused]] u64 eTag = 0u;
                     i64 elemType = 0;
                     u64 countInBlock = 0u;
-                    if(!ParseAsciiU64Token(bp, be, eDim) || !ParseAsciiU64Token(bp, be, eTag) || !ParseAsciiI64Token(bp, be, elemType) || !ParseAsciiU64Token(bp, be, countInBlock))
+                    if(!ParseAsciiU64Token(be, bp, eDim) || !ParseAsciiU64Token(be, bp, eTag) || !ParseAsciiI64Token(bp, be, elemType) || !ParseAsciiU64Token(be, bp, countInBlock))
                         return false;
                     for(u64 k = 0u; k < countInBlock; ++k){
                         AStringView eLine;
@@ -3558,12 +3558,12 @@ void SplitNonEmptyAsciiLines(
                         const char* lp = eLine.data();
                         const char* le = lp + eLine.size();
                         [[maybe_unused]] u64 elemId = 0u;
-                        if(!ParseAsciiU64Token(lp, le, elemId))
+                        if(!ParseAsciiU64Token(le, lp, elemId))
                             return false;
                         for(u32 vk = 0u; vk < 4u; ++vk){
                             u64 nTag = 0u;
                             u32 vIdx = 0u;
-                            if(!ParseAsciiU64Token(lp, le, nTag) || !resolveNodeTag(nTag, vIdx))
+                            if(!ParseAsciiU64Token(le, lp, nTag) || !resolveNodeTag(nTag, vIdx))
                                 return false;
                             outTets.push_back(vIdx);
                         }
@@ -3628,7 +3628,7 @@ void SplitNonEmptyAsciiLines(
     const char* ne0 = np0 + nodeLines[0u].size();
     u64 numPts = 0u;
     u64 dim = 0u;
-    if(!ParseAsciiU64Token(np0, ne0, numPts) || !ParseAsciiU64Token(np0, ne0, dim) || dim != 3u || numPts < 4u)
+    if(!ParseAsciiU64Token(ne0, np0, numPts) || !ParseAsciiU64Token(ne0, np0, dim) || dim != 3u || numPts < 4u)
         return false;
     if(nodeLines.size() < 1u + static_cast<usize>(numPts))
         return false;
@@ -3643,7 +3643,7 @@ void SplitNonEmptyAsciiLines(
         f32 x = 0.0f;
         f32 y = 0.0f;
         f32 z = 0.0f;
-        if(!ParseAsciiI64Token(lp, le, nid) || !ParseAsciiFloatToken(lp, le, x) || !ParseAsciiFloatToken(lp, le, y) || !ParseAsciiFloatToken(lp, le, z))
+        if(!ParseAsciiI64Token(le, lp, nid) || !ParseAsciiFloatToken(le, lp, x) || !ParseAsciiFloatToken(le, lp, y) || !ParseAsciiFloatToken(le, lp, z))
             return false;
         idToVert.insert_or_assign(nid, static_cast<u32>(vi));
         outVerts.push_back(Float4(x, y, z, 0.0f));
@@ -3653,7 +3653,7 @@ void SplitNonEmptyAsciiLines(
     const char* ee0 = ep0 + eleLines[0u].size();
     u64 numTets = 0u;
     u64 nodesPerTet = 0u;
-    if(!ParseAsciiU64Token(ep0, ee0, numTets) || !ParseAsciiU64Token(ep0, ee0, nodesPerTet) || nodesPerTet < 4u || numTets == 0u)
+    if(!ParseAsciiU64Token(ee0, ep0, numTets) || !ParseAsciiU64Token(ee0, ep0, nodesPerTet) || nodesPerTet < 4u || numTets == 0u)
         return false;
     if(eleLines.size() < 1u + static_cast<usize>(numTets))
         return false;
@@ -3662,11 +3662,11 @@ void SplitNonEmptyAsciiLines(
         const char* lp = eleLines[1u + ti].data();
         const char* le = lp + eleLines[1u + ti].size();
         [[maybe_unused]] i64 eid = 0;
-        if(!ParseAsciiI64Token(lp, le, eid))
+        if(!ParseAsciiI64Token(le, lp, eid))
             return false;
         for(u32 k = 0u; k < 4u; ++k){
             i64 nid = 0;
-            if(!ParseAsciiI64Token(lp, le, nid))
+            if(!ParseAsciiI64Token(le, lp, nid))
                 return false;
             const auto it = idToVert.find(nid);
             if(it == idToVert.end())
@@ -3707,14 +3707,14 @@ void SplitNonEmptyAsciiLines(
         if(!nextToken(tok))
             return false;
         const char* p = tok.data();
-        return ParseAsciiFloatToken(p, p + tok.size(), outVal);
+        return ParseAsciiFloatToken(p + tok.size(), p, outVal);
     };
     const auto nextU64 = [&](u64& outVal) -> b8{
         AStringView tok;
         if(!nextToken(tok))
             return false;
         const char* p = tok.data();
-        return ParseAsciiU64Token(p, p + tok.size(), outVal);
+        return ParseAsciiU64Token(p + tok.size(), p, outVal);
     };
 
     AStringView kw;
@@ -3776,18 +3776,18 @@ void SplitNonEmptyAsciiLines(
     const AStringView expectedKw,
     const u64 count,
     const b8 isBinary,
-    const char*& cur,
     const char* const end,
+    const char*& cur,
     Vector<u32, Core::Alloc::ScratchArena>& outArr
 )noexcept{
     AStringView hdr;
-    if(!ReadNextNonEmptyAsciiLine(cur, end, hdr))
+    if(!ReadNextNonEmptyAsciiLine(end, cur, hdr))
         return false;
     const char* p = hdr.data();
     const char* pe = p + hdr.size();
     AStringView kw;
     AStringView typeTok;
-    if(!ParseAsciiStringToken(p, pe, kw) || kw != expectedKw || !ParseAsciiStringToken(p, pe, typeTok))
+    if(!ParseAsciiStringToken(pe, p, kw) || kw != expectedKw || !ParseAsciiStringToken(pe, p, typeTok))
         return false;
     const usize elemSz = (typeTok == "vtktypeint64" || typeTok == "long" || typeTok == "unsigned_long") ? 8u : 4u;
     outArr.reserve(static_cast<usize>(count));
@@ -3803,7 +3803,7 @@ void SplitNonEmptyAsciiLines(
     }
     for(u64 i = 0u; i < count; ++i){
         u64 v = 0u;
-        if(!ParseAsciiU64Token(cur, end, v))
+        if(!ParseAsciiU64Token(end, cur, v))
             return false;
         outArr.push_back(static_cast<u32>(v));
     }
@@ -3855,10 +3855,10 @@ void SplitNonEmptyAsciiLines(
     const char* cur = reinterpret_cast<const char*>(dataBytes);
     const char* end = reinterpret_cast<const char*>(endBytes);
     const auto nextLine = [&](AStringView& outLine) -> b8{
-        return ReadNextAsciiLine(cur, end, outLine);
+        return ReadNextAsciiLine(end, cur, outLine);
     };
     const auto nextNonEmptyLine = [&](AStringView& outLine) -> b8{
-        return ReadNextNonEmptyAsciiLine(cur, end, outLine);
+        return ReadNextNonEmptyAsciiLine(end, cur, outLine);
     };
 
     AStringView verLine;
@@ -3885,13 +3885,13 @@ void SplitNonEmptyAsciiLines(
         const char* lp = line.data();
         const char* le = lp + line.size();
         AStringView secTok;
-        if(!ParseAsciiStringToken(lp, le, secTok))
+        if(!ParseAsciiStringToken(le, lp, secTok))
             continue;
 
         if(secTok == "POINTS"){
             u64 numPts = 0u;
             AStringView dataType;
-            if(!ParseAsciiU64Token(lp, le, numPts) || !ParseAsciiStringToken(lp, le, dataType) || numPts < 4u)
+            if(!ParseAsciiU64Token(le, lp, numPts) || !ParseAsciiStringToken(le, lp, dataType) || numPts < 4u)
                 return false;
             const b8 isDouble = (dataType == "double");
             if(!isDouble && dataType != "float")
@@ -3918,7 +3918,7 @@ void SplitNonEmptyAsciiLines(
                     f32 x = 0.0f;
                     f32 y = 0.0f;
                     f32 z = 0.0f;
-                    if(!ParseAsciiFloatToken(cur, end, x) || !ParseAsciiFloatToken(cur, end, y) || !ParseAsciiFloatToken(cur, end, z))
+                    if(!ParseAsciiFloatToken(end, cur, x) || !ParseAsciiFloatToken(end, cur, y) || !ParseAsciiFloatToken(end, cur, z))
                         return false;
                     outVerts.push_back(Float4(x, y, z, 0.0f));
                 }
@@ -3927,7 +3927,7 @@ void SplitNonEmptyAsciiLines(
         else if(secTok == "CELLS"){
             u64 valA = 0u;
             u64 valB = 0u;
-            if(!ParseAsciiU64Token(lp, le, valA) || !ParseAsciiU64Token(lp, le, valB) || valA == 0u)
+            if(!ParseAsciiU64Token(le, lp, valA) || !ParseAsciiU64Token(le, lp, valB) || valA == 0u)
                 return false;
             cellVertOffsets.clear();
             cellVertIds.clear();
@@ -3937,9 +3937,9 @@ void SplitNonEmptyAsciiLines(
                 ++peekCur;
             const b8 isVtk51Offsets = (peekCur + 7 <= end && FOUNDATION_MEMCMP(peekCur, "OFFSETS", 7) == 0);
             if(isVtk51Offsets){
-                if(!ReadVtk51UintArray("OFFSETS", valA, isBinary, cur, end, cellVertOffsets))
+                if(!ReadVtk51UintArray("OFFSETS", valA, isBinary, end, cur, cellVertOffsets))
                     return false;
-                if(!ReadVtk51UintArray("CONNECTIVITY", valB, isBinary, cur, end, cellVertIds))
+                if(!ReadVtk51UintArray("CONNECTIVITY", valB, isBinary, end, cur, cellVertIds))
                     return false;
             }
             else{
@@ -3969,11 +3969,11 @@ void SplitNonEmptyAsciiLines(
                 else{
                     for(u64 ci = 0u; ci < valA; ++ci){
                         u64 cnt = 0u;
-                        if(!ParseAsciiU64Token(cur, end, cnt))
+                        if(!ParseAsciiU64Token(end, cur, cnt))
                             return false;
                         for(u64 k = 0u; k < cnt; ++k){
                             u64 vid = 0u;
-                            if(!ParseAsciiU64Token(cur, end, vid))
+                            if(!ParseAsciiU64Token(end, cur, vid))
                                 return false;
                             cellVertIds.push_back(static_cast<u32>(vid));
                         }
@@ -3984,7 +3984,7 @@ void SplitNonEmptyAsciiLines(
         }
         else if(secTok == "CELL_TYPES"){
             u64 nTypes = 0u;
-            if(!ParseAsciiU64Token(lp, le, nTypes))
+            if(!ParseAsciiU64Token(le, lp, nTypes))
                 return false;
             cellTypes.reserve(static_cast<usize>(nTypes));
             if(isBinary){
@@ -3998,7 +3998,7 @@ void SplitNonEmptyAsciiLines(
             else{
                 for(u64 ti = 0u; ti < nTypes; ++ti){
                     i64 ctype = 0;
-                    if(!ParseAsciiI64Token(cur, end, ctype))
+                    if(!ParseAsciiI64Token(end, cur, ctype))
                         return false;
                     cellTypes.push_back(static_cast<i32>(ctype));
                 }
@@ -4020,14 +4020,14 @@ void SplitNonEmptyAsciiLines(
 
 [[nodiscard]] b8 DecodeBase64StreamPrefix(
     const AStringView encoded,
+    const usize targetBytes,
     usize& inOutPos,
     u32& inOutAccum,
     i32& inOutBits,
     b8& inOutInPadding,
-    const usize targetBytes,
     Vector<u8, Core::Alloc::ScratchArena>& outBytes
 )noexcept{
-    if(!DecodeBase64Impl(encoded, inOutPos, inOutAccum, inOutBits, inOutInPadding, false, targetBytes, outBytes))
+    if(!DecodeBase64Impl(encoded, false, targetBytes, inOutPos, inOutAccum, inOutBits, inOutInPadding, outBytes))
         return false;
     return outBytes.size() >= targetBytes;
 }
@@ -4185,26 +4185,26 @@ void SplitNonEmptyAsciiLines(
             return static_cast<u64>(decoded.size()) + (static_cast<u64>(rawBase64OrBinary.size() - b64Pos) / 4u + 1u) * 3ull;
         };
         if(!isZlib){
-            if(!DecodeBase64StreamPrefix(rawBase64OrBinary, b64Pos, accum, bits, inPadding, headerSize, decoded))
+            if(!DecodeBase64StreamPrefix(rawBase64OrBinary, headerSize, b64Pos, accum, bits, inPadding, decoded))
                 return false;
             const u64 byteCount = ReadUintBySize(decoded.data(), headerSize, bigEndian);
             if(byteCount > maxDecodedBudget() - headerSize)
                 return false;
             const usize totalBytes = headerSize + static_cast<usize>(byteCount);
-            if(!DecodeBase64StreamPrefix(rawBase64OrBinary, b64Pos, accum, bits, inPadding, totalBytes, decoded))
+            if(!DecodeBase64StreamPrefix(rawBase64OrBinary, totalBytes, b64Pos, accum, bits, inPadding, decoded))
                 return false;
             outBytes.assign(decoded.data() + headerSize, decoded.data() + totalBytes);
             return true;
         }
         if(headerSize > static_cast<usize>(Limit<u64>::s_Max / 3u))
             return false;
-        if(!DecodeBase64StreamPrefix(rawBase64OrBinary, b64Pos, accum, bits, inPadding, 3u * headerSize, decoded))
+        if(!DecodeBase64StreamPrefix(rawBase64OrBinary, 3u * headerSize, b64Pos, accum, bits, inPadding, decoded))
             return false;
         const u64 numBlocks = ReadUintBySize(decoded.data(), headerSize, bigEndian);
         if(numBlocks == 0u || numBlocks > (maxDecodedBudget() / headerSize) - 3ull)
             return false;
         const usize hdrEnd = static_cast<usize>((3u + numBlocks) * headerSize);
-        if(!DecodeBase64StreamPrefix(rawBase64OrBinary, b64Pos, accum, bits, inPadding, hdrEnd, decoded))
+        if(!DecodeBase64StreamPrefix(rawBase64OrBinary, hdrEnd, b64Pos, accum, bits, inPadding, decoded))
             return false;
         u64 totalCompBytes = 0u;
         for(u64 bi = 0u; bi < numBlocks; ++bi){
@@ -4216,7 +4216,7 @@ void SplitNonEmptyAsciiLines(
         if(totalCompBytes > maxDecodedBudget() - static_cast<u64>(hdrEnd))
             return false;
         const usize totalZlibBytes = hdrEnd + static_cast<usize>(totalCompBytes);
-        if(!DecodeBase64StreamPrefix(rawBase64OrBinary, b64Pos, accum, bits, inPadding, totalZlibBytes, decoded))
+        if(!DecodeBase64StreamPrefix(rawBase64OrBinary, totalZlibBytes, b64Pos, accum, bits, inPadding, decoded))
             return false;
         return DecompressVtkZlibPayload(Span<const u8>(decoded.data(), totalZlibBytes), headerSize, bigEndian, outBytes);
     }
@@ -4290,7 +4290,7 @@ void SplitNonEmptyAsciiLines(
             const char* tp = rawTag.data();
             const char* te = tp + rawTag.size();
             AStringView tagName;
-            if(!ParseAsciiStringToken(tp, te, tagName) || tagName != "AppendedData" || selfClosing)
+            if(!ParseAsciiStringToken(te, tp, tagName) || tagName != "AppendedData" || selfClosing)
                 continue;
 
             const usize appClose = xml.find("</AppendedData>", appGt + 1u);
@@ -4343,7 +4343,7 @@ void SplitNonEmptyAsciiLines(
                 return false;
             const char* op = offAttr.data();
             u64 offVal = 0u;
-            if(!ParseAsciiU64Token(op, op + offAttr.size(), offVal) || offVal > static_cast<u64>(appendedStream.size()))
+            if(!ParseAsciiU64Token(op + offAttr.size(), op, offVal) || offVal > static_cast<u64>(appendedStream.size()))
                 return false;
             const AStringView slice = appendedStream.substr(static_cast<usize>(offVal));
             if(!UnpackVtuBinaryArray(slice, appendedBase64, isZlib, headerSize, bigEndian, scratch, rawBytes))
@@ -4398,7 +4398,7 @@ void SplitNonEmptyAsciiLines(
         const char* tp = rawTag.data();
         const char* te = tp + rawTag.size();
         AStringView tagName;
-        if(!ParseAsciiStringToken(tp, te, tagName))
+        if(!ParseAsciiStringToken(te, tp, tagName))
             continue;
         const AStringView tagAttrs(tp, static_cast<usize>(te - tp));
 
@@ -4455,8 +4455,8 @@ void SplitNonEmptyAsciiLines(
                         f32 x = 0.0f;
                         f32 y = 0.0f;
                         f32 z = 0.0f;
-                        while(ParseAsciiFloatToken(ap, ae, x)){
-                            if(!ParseAsciiFloatToken(ap, ae, y) || !ParseAsciiFloatToken(ap, ae, z))
+                        while(ParseAsciiFloatToken(ae, ap, x)){
+                            if(!ParseAsciiFloatToken(ae, ap, y) || !ParseAsciiFloatToken(ae, ap, z))
                                 return false;
                             outVerts.push_back(Float4(x, y, z, 0.0f));
                         }
@@ -4500,7 +4500,7 @@ void SplitNonEmptyAsciiLines(
                         const char* ap = txt.data();
                         const char* ae = ap + txt.size();
                         i64 val = 0;
-                        while(ParseAsciiI64Token(ap, ae, val)){
+                        while(ParseAsciiI64Token(ae, ap, val)){
                             if(!pushVal(val))
                                 return false;
                         }
@@ -4543,8 +4543,8 @@ void SplitNonEmptyAsciiLines(
 
 template<typename PngFn, typename HdrFn>
 [[nodiscard]] b8 LoadPng16OrHdrImage(
-    const AStringView filePathUtf8,
     Core::Alloc::ScratchArena& scratch,
+    const AStringView filePathUtf8,
     PngFn&& onPng16,
     HdrFn&& onHdr
 )noexcept{
@@ -4571,8 +4571,8 @@ void DecodeScaledRawSamples4Wide(
     const usize count,
     const f32 scale,
     const f32 baseOffset,
-    f32* dst,
-    SampleFn&& readSample
+    SampleFn&& readSample,
+    f32* dst
 )noexcept{
     const SIMDVectorSingle vScale = VectorReplicate(scale);
     const SIMDVectorSingle vBase = VectorReplicate(baseOffset);
@@ -4819,8 +4819,8 @@ b8 LoadHeightmapImageRaw(
     Core::Alloc::ScratchArena scratch(Name("physics_cook/load_hf_img"));
     const f32 range = heightMax - heightMin;
     return __hidden_physics_cook_io::LoadPng16OrHdrImage(
-        filePathUtf8,
         scratch,
+        filePathUtf8,
         [&](const __hidden_physics_cook_io::ParsedPng16& png) -> b8{
             if(png.width < 2u || png.height < 2u)
                 return false;
@@ -4829,7 +4829,7 @@ b8 LoadHeightmapImageRaw(
             if(!dst)
                 return false;
 
-            const auto processOk = __hidden_physics_cook_io::ProcessPng16Rows(png, png.height, scratch, [&](const u32 y, const u8* currPtr){
+            const auto processOk = __hidden_physics_cook_io::ProcessPng16Rows(scratch, png, png.height, [&](const u32 y, const u8* currPtr){
                 f32* dstRow = dst + static_cast<usize>(y) * static_cast<usize>(png.width);
                 if(channelMode == 0u)
                     __hidden_physics_cook_io::DispatchPng16HeightRowByChannels<0u>(png.channels, currPtr, png.width, heightMin, range, dstRow);
@@ -4914,14 +4914,14 @@ b8 LoadHeightmapRawBinaryRaw(
         constexpr f32 s_InvMax8 = 1.0f / 255.0f;
         const f32 scale8 = s_InvMax8 * range;
         if(isSigned){
-            __hidden_physics_cook_io::DecodeScaledRawSamples4Wide(count, scale8, heightMin + 128.0f * scale8, dst, [rawBytes](const usize idx){
+            __hidden_physics_cook_io::DecodeScaledRawSamples4Wide(count, scale8, heightMin + 128.0f * scale8, [rawBytes](const usize idx){
                 return static_cast<i8>(rawBytes[idx]);
-            });
+            }, dst);
             return true;
         }
-        __hidden_physics_cook_io::DecodeScaledRawSamples4Wide(count, scale8, heightMin, dst, [rawBytes](const usize idx){
+        __hidden_physics_cook_io::DecodeScaledRawSamples4Wide(count, scale8, heightMin, [rawBytes](const usize idx){
             return rawBytes[idx];
-        });
+        }, dst);
         return true;
     }
     const auto writeFloatSample = [dst, heightMin, range](const usize idx, const f32 v)noexcept -> b8{
@@ -4947,14 +4947,14 @@ b8 LoadHeightmapRawBinaryRaw(
         constexpr f32 s_InvMax16 = 1.0f / 65535.0f;
         const f32 scale16 = s_InvMax16 * range;
         if(isSigned){
-            __hidden_physics_cook_io::DecodeScaledRawSamples4Wide(count, scale16, heightMin + 32768.0f * scale16, dst, [rawBytes, bigEndian](const usize idx){
+            __hidden_physics_cook_io::DecodeScaledRawSamples4Wide(count, scale16, heightMin + 32768.0f * scale16, [rawBytes, bigEndian](const usize idx){
                 return static_cast<i16>(__hidden_physics_cook_io::ReadU16Endian(rawBytes + idx * 2u, bigEndian));
-            });
+            }, dst);
             return true;
         }
-        __hidden_physics_cook_io::DecodeScaledRawSamples4Wide(count, scale16, heightMin, dst, [rawBytes, bigEndian](const usize idx){
+        __hidden_physics_cook_io::DecodeScaledRawSamples4Wide(count, scale16, heightMin, [rawBytes, bigEndian](const usize idx){
             return __hidden_physics_cook_io::ReadU16Endian(rawBytes + idx * 2u, bigEndian);
-        });
+        }, dst);
         return true;
     }
     if(!isFloat){
@@ -5072,8 +5072,8 @@ b8 LoadHeightmapHoleMaskRaw(
     }
 
     return __hidden_physics_cook_io::LoadPng16OrHdrImage(
-        filePathUtf8,
         scratch,
+        filePathUtf8,
         [&](const __hidden_physics_cook_io::ParsedPng16& png) -> b8{
             const b8 matchesCells = (png.width == cellCols && png.height == cellRows);
             const b8 matchesVerts = (png.width == expectedCols && png.height == expectedRows);
@@ -5083,7 +5083,7 @@ b8 LoadHeightmapHoleMaskRaw(
             if(!dst)
                 return false;
 
-            const auto processOk = __hidden_physics_cook_io::ProcessPng16Rows(png, cellRows, scratch, [&](const u32 cz, const u8* currPtr){
+            const auto processOk = __hidden_physics_cook_io::ProcessPng16Rows(scratch, png, cellRows, [&](const u32 cz, const u8* currPtr){
                 if(png.channels == 1u)
                     __hidden_physics_cook_io::DecodePng16RowToMaskBits<1u>(currPtr, cz, cellCols, channelMode, threshold, dst);
                 else if(png.channels == 2u)

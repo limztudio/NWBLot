@@ -71,11 +71,11 @@ class ToolCli final : NoCopy{
 public:
     explicit ToolCli(AStringView description) : m_app(AInteropString(description)){}
     void setHelpFlag(AStringView names, AStringView description){ m_app.set_help_flag(AInteropString(names), AInteropString(description)); }
-    ToolCliOption addText(AStringView names, AString<::ArenaBase>& output, AStringView description);
-    ToolCliOption addTexts(AStringView names, Vector<AString<::ArenaBase>, ::ArenaBase>& output, AStringView description);
-    ToolCliOption addFlag(AStringView names, b8& output, AStringView description);
-    ToolCliOption addF64(AStringView names, f64& output, AStringView description);
-    ToolCliOption addU32(AStringView names, u32& output, AStringView description);
+    ToolCliOption addText(AStringView names, AStringView description, AString<::ArenaBase>& output);
+    ToolCliOption addTexts(AStringView names, AStringView description, Vector<AString<::ArenaBase>, ::ArenaBase>& output);
+    ToolCliOption addFlag(AStringView names, AStringView description, b8& output);
+    ToolCliOption addF64(AStringView names, AStringView description, f64& output);
+    ToolCliOption addU32(AStringView names, AStringView description, u32& output);
     [[nodiscard]] ToolCliParseResult parse(const ConsoleArguments& arguments);
     [[nodiscard]] i32 validationExit(AStringView name, AStringView message)const;
     [[nodiscard]] usize count(AStringView name)const{ return m_app.count(AInteropString(name)); }

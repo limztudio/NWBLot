@@ -252,7 +252,7 @@ Expected<BufferHandle> Device::createHandleForNativeBuffer(const ObjectType obje
     bufferInfo.queueFamilyIndexCount = nativeProvenance.queueFamilyIndexCount;
     bufferInfo.pQueueFamilyIndices = nativeProvenance.queueFamilyIndices;
 
-    BufferHandle buffer(NewArenaObject<Buffer>(m_context.objectArena, m_context, m_allocator, desc, bufferInfo, nativeProvenance.initialStateKnown), BufferHandle::deleter_type(&m_context.objectArena), s_AdoptRef);
+    BufferHandle buffer(NewArenaObject<Buffer>(m_context.objectArena, m_context, desc, bufferInfo, nativeProvenance.initialStateKnown, m_allocator), BufferHandle::deleter_type(&m_context.objectArena), s_AdoptRef);
     if(!buffer)
         return MakeUnexpected(Failure{});
     buffer->m_buffer = nativeBuffer;

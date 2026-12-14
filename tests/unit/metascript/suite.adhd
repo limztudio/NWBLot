@@ -149,7 +149,7 @@ void ExpectSlangDirCompileFailsWithMessage(
     badOpts.source = badSource;
     badOpts.virtualFilePath = virtualPath;
     GlobalString dummyExterns(arena);
-    SetSlangImportDirsAndOutput(badOpts, cppDirs, slangDirs, dummyExterns);
+    SetSlangImportDirsAndOutput(cppDirs, slangDirs, badOpts, dummyExterns);
     CompileResult badRes(arena);
     EXPECT_FALSE(CompileOptionsResult(badOpts, arena, badRes));
     b8 matched = false;

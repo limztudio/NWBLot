@@ -108,7 +108,7 @@ static TypeRef* SubstituteAliasTypeOwned(const TypeRef& origType, const Span<con
     return CloneTypeRef(arena, resolved);
 }
 
-[[nodiscard]] MethodDecl* TypeSubstitution::SubstituteInterfaceMethod(const SymbolTable& symbols, MethodDecl* method, const b8 hasSubst, const Span<const TemplateParamDecl> templateParams, const Span<const TypeArg> templateArgs, MetaArena& arena){
+[[nodiscard]] MethodDecl* TypeSubstitution::SubstituteInterfaceMethod(const SymbolTable& symbols, const b8 hasSubst, const Span<const TemplateParamDecl> templateParams, const Span<const TypeArg> templateArgs, MethodDecl* method, MetaArena& arena){
     if(!method || !hasSubst)
         return method;
     MethodDecl* cloned = AllocateAstNode<MethodDecl>(arena);

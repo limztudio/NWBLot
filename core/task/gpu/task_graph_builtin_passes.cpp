@@ -61,7 +61,7 @@ struct ComputePassPayload{
 };
 
 struct ComputePassTask : public GpuTaskGraphBuiltinDetail::SingletonTokenTaskBase<ComputePassPayload>{
-    [[nodiscard]] static b8 Record(const Payload& payload, CommandList& commandList, const GpuTaskRecordContext& context){
+    [[nodiscard]] static b8 Record(const Payload& payload, const GpuTaskRecordContext& context, CommandList& commandList){
         FOUNDATION_ASSERT(payload.pipeline);
         if(context.commandIrCapture){
             GpuCommandIrComputeStateDesc irState;
@@ -160,7 +160,7 @@ public:
 };
 
 struct GraphicsPassTask : public GpuTaskGraphBuiltinDetail::SingletonTokenTaskBase<GraphicsPassPayload>{
-    [[nodiscard]] static b8 Record(const Payload& payload, CommandList& commandList, const GpuTaskRecordContext& context){
+    [[nodiscard]] static b8 Record(const Payload& payload, const GpuTaskRecordContext& context, CommandList& commandList){
         FOUNDATION_ASSERT(payload.pipeline && payload.framebuffer);
         if(context.commandIrCapture){
             if(
@@ -257,7 +257,7 @@ struct MeshletPassPayload : RasterPassPayloadBase{
 };
 
 struct MeshletPassTask : public GpuTaskGraphBuiltinDetail::SingletonTokenTaskBase<MeshletPassPayload>{
-    [[nodiscard]] static b8 Record(const Payload& payload, CommandList& commandList, const GpuTaskRecordContext& context){
+    [[nodiscard]] static b8 Record(const Payload& payload, const GpuTaskRecordContext& context, CommandList& commandList){
         FOUNDATION_ASSERT(payload.pipeline && payload.framebuffer);
         if(context.commandIrCapture)
             return false;
@@ -298,7 +298,7 @@ struct RayTracingPassPayload{
 };
 
 struct RayTracingPassTask : public GpuTaskGraphBuiltinDetail::SingletonTokenTaskBase<RayTracingPassPayload>{
-    [[nodiscard]] static b8 Record(const Payload& payload, CommandList& commandList, const GpuTaskRecordContext& context){
+    [[nodiscard]] static b8 Record(const Payload& payload, const GpuTaskRecordContext& context, CommandList& commandList){
         FOUNDATION_ASSERT(payload.shaderTable);
         if(context.commandIrCapture)
             return false;

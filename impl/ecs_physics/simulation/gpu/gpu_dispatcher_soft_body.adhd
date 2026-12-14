@@ -149,8 +149,8 @@ b8 PhysicsGpuDispatcherState::syncSoftBodyGpuToCpu(in u64 instanceId, mut SoftBo
             GpuGraphResourceId posRes;
             GpuGraphResourceId stateRes;
             if(
-                !this.importPhysicsBufferForGraph(graph, srcPosBuf, "Physics soft body positions", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), posRes)
-                || !this.importPhysicsBufferForGraph(graph, srcStateBuf, "Physics soft body state", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), stateRes)
+                !this.importPhysicsBufferForGraph(srcPosBuf, "Physics soft body positions", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), graph, posRes)
+                || !this.importPhysicsBufferForGraph(srcStateBuf, "Physics soft body state", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), graph, stateRes)
             )
                 return MakeUnexpected(Failure());
 
@@ -159,7 +159,7 @@ b8 PhysicsGpuDispatcherState::syncSoftBodyGpuToCpu(in u64 instanceId, mut SoftBo
             if(waitPrefixRes.has_value())
                 waitPrefix = waitPrefixRes.value();
             Vector<GpuExternalCompletionId> extWaits;
-            if(!this.importPhysicsExternalWaits(device, graph, waitPrefix, Span<QueueSubmissionToken>(extraWaits), extWaits))
+            if(!this.importPhysicsExternalWaits(waitPrefix, Span<QueueSubmissionToken>(extraWaits), device, graph, extWaits))
                 return MakeUnexpected(Failure());
 
             GpuTaskSchedulingHint sched;
@@ -181,15 +181,15 @@ b8 PhysicsGpuDispatcherState::syncSoftBodyGpuToCpu(in u64 instanceId, mut SoftBo
                 this.m_softParticlePosReadback.cancel();
             });
             const Expected<GpuTaskId> posTaskRes = this.m_softParticlePosReadback.scheduleGraphReadback(
-                graph,
                 posDesc,
-                device,
                 posRes,
                 particleCount,
                 0u,
                 ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
                 Name("physics/gpu/soft_particle_pos_rb"),
-                posHooks
+                posHooks,
+                graph,
+                device
             );
             if(!posTaskRes.has_value())
                 return MakeUnexpected(Failure());
@@ -208,15 +208,15 @@ b8 PhysicsGpuDispatcherState::syncSoftBodyGpuToCpu(in u64 instanceId, mut SoftBo
                 this.m_softParticleStateReadback.cancel();
             });
             const Expected<GpuTaskId> stateTaskRes = this.m_softParticleStateReadback.scheduleGraphReadback(
-                graph,
                 stateDesc,
-                device,
                 stateRes,
                 particleCount,
                 0u,
                 ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
                 Name("physics/gpu/soft_particle_state_rb"),
-                stateHooks
+                stateHooks,
+                graph,
+                device
             );
             if(!stateTaskRes.has_value()){
                 this.m_softParticlePosReadback.cancel();
@@ -265,7 +265,6 @@ b8 PhysicsGpuDispatcherState::syncSoftBodyGpuToCpu(in u64 instanceId, mut SoftBo
 }
 
 usize PhysicsGpuDispatcherState::acquireSoftTopoCacheSlot(
-    mut GpuDescriptorHeap heap,
     in u64 topoKey,
     in u64 topoVersion,
     in u32 particleCount,
@@ -275,6 +274,7 @@ usize PhysicsGpuDispatcherState::acquireSoftTopoCacheSlot(
     in u32 surfTriCount,
     in u32 volCount,
     in u32 tetherCount,
+    mut GpuDescriptorHeap heap,
     mut b8 outHit
 ){
     outHit = false;
@@ -342,7 +342,6 @@ usize PhysicsGpuDispatcherState::acquireAndPopulateSoftBodyTopoSlot(
 
     b8 topoCacheHit = false;
     const usize topoSlotIdx = this.acquireSoftTopoCacheSlot(
-        heap,
         softKey,
         softBody.topologyVersion,
         particleCount,
@@ -352,6 +351,7 @@ usize PhysicsGpuDispatcherState::acquireAndPopulateSoftBodyTopoSlot(
         cast<u32>(softBody.surfaceTriangles.size()),
         cast<u32>(softBody.volumeConstraints.size()),
         cast<u32>(softBody.tetherConstraints.size()),
+        heap,
         topoCacheHit
     );
     if(!topoCacheHit){
@@ -406,12 +406,12 @@ usize PhysicsGpuDispatcherState::acquireAndPopulateSoftBodyTopoSlot(
 
 b8 PhysicsGpuDispatcherState::stepSoftBodyGpu(
     in u64 instanceId,
-    mut SoftBody softBody,
     in PhysicsWorld world,
     in Optional<in PhysicsEnvironment> env,
     in f32 dt,
-    mut Aabb3D outWorldAabb,
-    in b8 constraintsPrevalidated
+    in b8 constraintsPrevalidated,
+    mut SoftBody softBody,
+    mut Aabb3D outWorldAabb
 ){
     outWorldAabb = Aabb3D();
     if(dt <= 0.0f)
@@ -574,7 +574,7 @@ b8 PhysicsGpuDispatcherState::stepSoftBodyGpu(
     mut SoftBodyGpuTopoCacheSlot tCache = this.m_softTopoCacheSlots[topoSlotIdx];
     if(wantShapeMatch){
         if(!tCache.restRelValid){
-            BuildSoftBodyShapeMatchingRestRel(softBody, particleCount, tCache.restRel);
+            BuildSoftBodyShapeMatchingRestRel(particleCount, softBody, tCache.restRel);
             tCache.restRelValid = true;
             tCache.restRelGpuValid = false;
         }
@@ -606,10 +606,10 @@ b8 PhysicsGpuDispatcherState::stepSoftBodyGpu(
         }
         AppendFluidGerstnerWaves(
             Span<FluidVolume>(envRef.fluids),
-            this.m_gerstnerWavesScratch,
-            this.m_fluidVolumesScratch,
             true,
-            softBody.collisionFilter
+            softBody.collisionFilter,
+            this.m_gerstnerWavesScratch,
+            this.m_fluidVolumesScratch
         );
     }
     this.m_softGoalsScratch.clear();
@@ -741,117 +741,117 @@ b8 PhysicsGpuDispatcherState::stepSoftBodyGpu(
     b8 stateRealloc = false;
     b8 statsRealloc = false;
     b8 shapeOutRealloc = false;
-    if(!this.ensureSoftInstanceTypedSlot<f32x4>(graphics, device, heap, "physics/gpu/soft_inst_pos0", instanceId, 0u, inst.posBufferGen, inst.lastConsumerToken, particleCount, inst.posSlots[0u], pos0Realloc))
+    if(!this.ensureSoftInstanceTypedSlot<f32x4>("physics/gpu/soft_inst_pos0", instanceId, 0u, inst.lastConsumerToken, particleCount, graphics, device, heap, inst.posBufferGen, inst.posSlots[0u], pos0Realloc))
         return false;
-    if((needPosTmp || startPosIdx == 1u) && !this.ensureSoftInstanceTypedSlot<f32x4>(graphics, device, heap, "physics/gpu/soft_inst_pos1", instanceId, 1u, inst.posBufferGen, inst.lastConsumerToken, particleCount, inst.posSlots[1u], pos1Realloc))
+    if((needPosTmp || startPosIdx == 1u) && !this.ensureSoftInstanceTypedSlot<f32x4>("physics/gpu/soft_inst_pos1", instanceId, 1u, inst.lastConsumerToken, particleCount, graphics, device, heap, inst.posBufferGen, inst.posSlots[1u], pos1Realloc))
         return false;
-    if(!this.ensureSoftInstanceTypedSlot<GpuPhysicsSoftParticleState>(graphics, device, heap, "physics/gpu/soft_inst_state", instanceId, 2u, inst.posBufferGen, inst.lastConsumerToken, particleCount, inst.stateSlot, stateRealloc))
+    if(!this.ensureSoftInstanceTypedSlot<GpuPhysicsSoftParticleState>("physics/gpu/soft_inst_state", instanceId, 2u, inst.lastConsumerToken, particleCount, graphics, device, heap, inst.posBufferGen, inst.stateSlot, stateRealloc))
         return false;
-    if(!this.ensureSoftInstanceTypedSlot<f32x4>(graphics, device, heap, "physics/gpu/soft_inst_stats", instanceId, 3u, inst.posBufferGen, inst.lastConsumerToken, s_GpuSoftStatsVec4Count, inst.statsSlot, statsRealloc))
+    if(!this.ensureSoftInstanceTypedSlot<f32x4>("physics/gpu/soft_inst_stats", instanceId, 3u, inst.lastConsumerToken, s_GpuSoftStatsVec4Count, graphics, device, heap, inst.posBufferGen, inst.statsSlot, statsRealloc))
         return false;
 
     b8 uploadDistCons = false;
     if(distCount > 0u){
-        if(!this.ensureTrackedTypedBuffer<GpuPhysicsSoftConstraint>(graphics, device, heap, Name("physics/gpu/soft_dist_constraints"), distCount, tCache.distGpuValid, tCache.distConSlot, uploadDistCons))
+        if(!this.ensureTrackedTypedBuffer<GpuPhysicsSoftConstraint>(Name("physics/gpu/soft_dist_constraints"), distCount, tCache.distGpuValid, graphics, device, heap, tCache.distConSlot, uploadDistCons))
             return false;
     }
 
     b8 uploadVolCons = false;
     if(volCount > 0u){
-        if(!this.ensureTrackedTypedBuffer<GpuPhysicsSoftConstraint>(graphics, device, heap, Name("physics/gpu/soft_vol_constraints"), volCount, tCache.volGpuValid, tCache.volConSlot, uploadVolCons))
+        if(!this.ensureTrackedTypedBuffer<GpuPhysicsSoftConstraint>(Name("physics/gpu/soft_vol_constraints"), volCount, tCache.volGpuValid, graphics, device, heap, tCache.volConSlot, uploadVolCons))
             return false;
     }
 
     b8 uploadBendCons = false;
     if(bendCount > 0u){
-        if(!this.ensureTrackedTypedBuffer<GpuPhysicsSoftConstraint>(graphics, device, heap, Name("physics/gpu/soft_bend_constraints"), bendCount, tCache.bendGpuValid, tCache.bendConSlot, uploadBendCons))
+        if(!this.ensureTrackedTypedBuffer<GpuPhysicsSoftConstraint>(Name("physics/gpu/soft_bend_constraints"), bendCount, tCache.bendGpuValid, graphics, device, heap, tCache.bendConSlot, uploadBendCons))
             return false;
     }
 
     b8 uploadTetherCons = false;
     if(tetherCount > 0u){
-        if(!this.ensureTrackedTypedBuffer<GpuPhysicsSoftConstraint>(graphics, device, heap, Name("physics/gpu/soft_tether_constraints"), tetherCount, tCache.tetherGpuValid, tCache.tetherConSlot, uploadTetherCons))
+        if(!this.ensureTrackedTypedBuffer<GpuPhysicsSoftConstraint>(Name("physics/gpu/soft_tether_constraints"), tetherCount, tCache.tetherGpuValid, graphics, device, heap, tCache.tetherConSlot, uploadTetherCons))
             return false;
     }
 
     if(goalCount > 0u){
-        if(!this.ensureTypedBuffer<GpuPhysicsSoftGoal>(graphics, device, heap, Name("physics/gpu/soft_goals"), goalCount, false, this.m_softGoalSlot))
+        if(!this.ensureTypedBuffer<GpuPhysicsSoftGoal>(Name("physics/gpu/soft_goals"), goalCount, false, graphics, device, heap, this.m_softGoalSlot))
             return false;
     }
 
     if(backstopCount > 0u){
-        if(!this.ensureTypedBuffer<GpuPhysicsSoftBackstop>(graphics, device, heap, Name("physics/gpu/soft_backstops"), backstopCount, false, this.m_softBackstopSlot))
+        if(!this.ensureTypedBuffer<GpuPhysicsSoftBackstop>(Name("physics/gpu/soft_backstops"), backstopCount, false, graphics, device, heap, this.m_softBackstopSlot))
             return false;
-        if(!this.ensureTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/soft_backstop_ranges"), particleCount * 2u, false, this.m_softBsRangeSlot))
+        if(!this.ensureTypedBuffer<u32>(Name("physics/gpu/soft_backstop_ranges"), particleCount * 2u, false, graphics, device, heap, this.m_softBsRangeSlot))
             return false;
     }
 
     b8 uploadAdj = false;
     u32 scTableSize = 64u;
     if(wantSelfCollide){
-        if(!this.ensureTrackedTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/soft_adj_ranges"), particleCount * 2u, tCache.adjGpuValid, tCache.adjRangeSlot, uploadAdj))
+        if(!this.ensureTrackedTypedBuffer<u32>(Name("physics/gpu/soft_adj_ranges"), particleCount * 2u, tCache.adjGpuValid, graphics, device, heap, tCache.adjRangeSlot, uploadAdj))
             return false;
         if(!tCache.adjList.empty()){
-            if(!this.ensureTrackedTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/soft_adj_list"), cast<u32>(tCache.adjList.size()), tCache.adjGpuValid, tCache.adjListSlot, uploadAdj))
+            if(!this.ensureTrackedTypedBuffer<u32>(Name("physics/gpu/soft_adj_list"), cast<u32>(tCache.adjList.size()), tCache.adjGpuValid, graphics, device, heap, tCache.adjListSlot, uploadAdj))
                 return false;
         }
         scTableSize = ComputeNextPow2AtLeast2(Max(particleCount * 2u, 64u));
-        if(!this.ensureTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/soft_sc_head"), scTableSize, false, this.m_softScHeadSlot))
+        if(!this.ensureTypedBuffer<u32>(Name("physics/gpu/soft_sc_head"), scTableSize, false, graphics, device, heap, this.m_softScHeadSlot))
             return false;
-        if(!this.ensureTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/soft_sc_next"), particleCount, false, this.m_softScNextSlot))
+        if(!this.ensureTypedBuffer<u32>(Name("physics/gpu/soft_sc_next"), particleCount, false, graphics, device, heap, this.m_softScNextSlot))
             return false;
     }
 
     b8 uploadAero = false;
     b8 uploadSurfTris = false;
     if(wantAeroOrPressure){
-        if(!this.ensureTrackedTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/soft_aero_ranges"), particleCount * 2u, tCache.aeroGpuValid, tCache.aeroRangeSlot, uploadAero))
+        if(!this.ensureTrackedTypedBuffer<u32>(Name("physics/gpu/soft_aero_ranges"), particleCount * 2u, tCache.aeroGpuValid, graphics, device, heap, tCache.aeroRangeSlot, uploadAero))
             return false;
         if(!tCache.aeroList.empty()){
-            if(!this.ensureTrackedTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/soft_aero_list"), cast<u32>(tCache.aeroList.size()), tCache.aeroGpuValid, tCache.aeroListSlot, uploadAero))
+            if(!this.ensureTrackedTypedBuffer<u32>(Name("physics/gpu/soft_aero_list"), cast<u32>(tCache.aeroList.size()), tCache.aeroGpuValid, graphics, device, heap, tCache.aeroListSlot, uploadAero))
                 return false;
         }
-        if(!this.ensureTrackedTypedBuffer<GpuPhysicsSoftSurfaceTri>(graphics, device, heap, Name("physics/gpu/soft_surf_tris"), surfTriCount, tCache.surfTriGpuValid, tCache.surfTriSlot, uploadSurfTris))
+        if(!this.ensureTrackedTypedBuffer<GpuPhysicsSoftSurfaceTri>(Name("physics/gpu/soft_surf_tris"), surfTriCount, tCache.surfTriGpuValid, graphics, device, heap, tCache.surfTriSlot, uploadSurfTris))
             return false;
     }
 
     b8 uploadRestRel = false;
     if(wantShapeMatch){
-        if(!this.ensureTrackedTypedBuffer<f32x4>(graphics, device, heap, Name("physics/gpu/soft_rest_rel"), particleCount, tCache.restRelGpuValid, tCache.restRelSlot, uploadRestRel))
+        if(!this.ensureTrackedTypedBuffer<f32x4>(Name("physics/gpu/soft_rest_rel"), particleCount, tCache.restRelGpuValid, graphics, device, heap, tCache.restRelSlot, uploadRestRel))
             return false;
     }
     if(wantShapeMatch || wantPressure){
-        if(!this.ensureSoftInstanceTypedSlot<f32x4>(graphics, device, heap, "physics/gpu/soft_inst_shape_out", instanceId, 4u, inst.posBufferGen, inst.lastConsumerToken, s_GpuSoftReduceTotalVec4Count, inst.shapeOutSlot, shapeOutRealloc))
+        if(!this.ensureSoftInstanceTypedSlot<f32x4>("physics/gpu/soft_inst_shape_out", instanceId, 4u, inst.lastConsumerToken, s_GpuSoftReduceTotalVec4Count, graphics, device, heap, inst.posBufferGen, inst.shapeOutSlot, shapeOutRealloc))
             return false;
     }
     const b8 initShapeOutNow = (wantShapeMatch || wantPressure) && (!inst.shapeOutInitialized || shapeOutRealloc || needUploadParticles);
     if(wantPressure){
-        if(!this.ensureTypedBuffer<f32x4>(graphics, device, heap, Name("physics/gpu/soft_pressure_grads"), particleCount, false, this.m_softPressureGradSlot))
+        if(!this.ensureTypedBuffer<f32x4>(Name("physics/gpu/soft_pressure_grads"), particleCount, false, graphics, device, heap, this.m_softPressureGradSlot))
             return false;
     }
 
     if(fieldCount > 0u){
-        if(!this.ensureTypedBuffer<GpuPhysicsForceField>(graphics, device, heap, Name("physics/gpu/force_fields"), fieldCount, false, this.m_forceFieldSlot))
+        if(!this.ensureTypedBuffer<GpuPhysicsForceField>(Name("physics/gpu/force_fields"), fieldCount, false, graphics, device, heap, this.m_forceFieldSlot))
             return false;
         if(vecGridVec4Count > 0u){
-            if(!this.ensureTypedBuffer<f32x4>(graphics, device, heap, Name("physics/gpu/force_field_vec_grids"), vecGridVec4Count, false, this.m_forceFieldVecGridSlot))
+            if(!this.ensureTypedBuffer<f32x4>(Name("physics/gpu/force_field_vec_grids"), vecGridVec4Count, false, graphics, device, heap, this.m_forceFieldVecGridSlot))
                 return false;
         }
     }
     if(fluidCount > 0u){
-        if(!this.ensureTypedBuffer<GpuPhysicsFluidVolume>(graphics, device, heap, Name("physics/gpu/fluid_volumes"), fluidCount, false, this.m_fluidVolumeSlot))
+        if(!this.ensureTypedBuffer<GpuPhysicsFluidVolume>(Name("physics/gpu/fluid_volumes"), fluidCount, false, graphics, device, heap, this.m_fluidVolumeSlot))
             return false;
     }
     if(waveVec4Count > 0u){
-        if(!this.ensureTypedBuffer<GpuPhysicsFluidGerstnerWave>(graphics, device, heap, Name("physics/gpu/gerstner_waves"), waveVec4Count, false, this.m_gerstnerWaveSlot))
+        if(!this.ensureTypedBuffer<GpuPhysicsFluidGerstnerWave>(Name("physics/gpu/gerstner_waves"), waveVec4Count, false, graphics, device, heap, this.m_gerstnerWaveSlot))
             return false;
     }
     if(worldShapeCount > 0u){
-        if(!this.ensureTypedBuffer<GpuPhysicsBodyPose>(graphics, device, heap, Name("physics/gpu/soft_world_poses"), cast<u32>(this.m_softWorldPosesScratch.size()), false, this.m_softWorldPoseSlot))
+        if(!this.ensureTypedBuffer<GpuPhysicsBodyPose>(Name("physics/gpu/soft_world_poses"), cast<u32>(this.m_softWorldPosesScratch.size()), false, graphics, device, heap, this.m_softWorldPoseSlot))
             return false;
-        if(!this.ensureTypedBuffer<GpuPhysicsShapeProxy>(graphics, device, heap, Name("physics/gpu/soft_world_shapes"), worldShapeCount, false, this.m_softWorldShapeSlot))
+        if(!this.ensureTypedBuffer<GpuPhysicsShapeProxy>(Name("physics/gpu/soft_world_shapes"), worldShapeCount, false, graphics, device, heap, this.m_softWorldShapeSlot))
             return false;
-        if(!this.ensureTypedBuffer<GpuPhysicsShapeAabb>(graphics, device, heap, Name("physics/gpu/soft_world_aabbs"), worldShapeCount, false, this.m_softWorldAabbSlot))
+        if(!this.ensureTypedBuffer<GpuPhysicsShapeAabb>(Name("physics/gpu/soft_world_aabbs"), worldShapeCount, false, graphics, device, heap, this.m_softWorldAabbSlot))
             return false;
     }
 
@@ -1230,11 +1230,11 @@ b8 PhysicsGpuDispatcherState::stepSoftBodyGpu(
 
 b8 PhysicsGpuDispatcherState::collideSoftBodiesGpu(
     in u64 idA,
-    mut SoftBody sbA,
     in u64 idB,
-    mut SoftBody sbB,
     in f32 friction,
-    in f32 stiffness
+    in f32 stiffness,
+    mut SoftBody sbA,
+    mut SoftBody sbB
 ){
     if(idA == idB)
         return false;
@@ -1295,18 +1295,18 @@ b8 PhysicsGpuDispatcherState::collideSoftBodiesGpu(
         return false;
 
     b8 unusedPosRealloc = false;
-    if(!this.ensureSoftInstanceTypedSlot<f32x4>(graphics, device, heap, "physics/gpu/soft_inst_pos_out_a", idA, outIdxA, instA.posBufferGen, instA.lastConsumerToken, pCountA, instA.posSlots[outIdxA], unusedPosRealloc))
+    if(!this.ensureSoftInstanceTypedSlot<f32x4>("physics/gpu/soft_inst_pos_out_a", idA, outIdxA, instA.lastConsumerToken, pCountA, graphics, device, heap, instA.posBufferGen, instA.posSlots[outIdxA], unusedPosRealloc))
         return false;
-    if(!this.ensureSoftInstanceTypedSlot<f32x4>(graphics, device, heap, "physics/gpu/soft_inst_pos_out_b", idB, outIdxB, instB.posBufferGen, instB.lastConsumerToken, pCountB, instB.posSlots[outIdxB], unusedPosRealloc))
+    if(!this.ensureSoftInstanceTypedSlot<f32x4>("physics/gpu/soft_inst_pos_out_b", idB, outIdxB, instB.lastConsumerToken, pCountB, graphics, device, heap, instB.posBufferGen, instB.posSlots[outIdxB], unusedPosRealloc))
         return false;
 
     const u32 maxParticles = Max(pCountA, pCountB);
     const u32 scTableSize = ComputeNextPow2AtLeast2(Max(maxParticles * 2u, 64u));
     if(
-        !this.ensureTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/soft_sc_head"), scTableSize, false, this.m_softScHeadSlot)
-        || !this.ensureTypedBuffer<u32>(graphics, device, heap, Name("physics/gpu/soft_sc_next"), maxParticles, false, this.m_softScNextSlot)
-        || !this.ensureTypedBuffer<i32>(graphics, device, heap, Name("physics/gpu/soft_pair_delta_a"), pCountA * 4u, false, this.m_softPairDeltaASlot)
-        || !this.ensureTypedBuffer<i32>(graphics, device, heap, Name("physics/gpu/soft_pair_delta_b"), pCountB * 4u, false, this.m_softPairDeltaBSlot)
+        !this.ensureTypedBuffer<u32>(Name("physics/gpu/soft_sc_head"), scTableSize, false, graphics, device, heap, this.m_softScHeadSlot)
+        || !this.ensureTypedBuffer<u32>(Name("physics/gpu/soft_sc_next"), maxParticles, false, graphics, device, heap, this.m_softScNextSlot)
+        || !this.ensureTypedBuffer<i32>(Name("physics/gpu/soft_pair_delta_a"), pCountA * 4u, false, graphics, device, heap, this.m_softPairDeltaASlot)
+        || !this.ensureTypedBuffer<i32>(Name("physics/gpu/soft_pair_delta_b"), pCountB * 4u, false, graphics, device, heap, this.m_softPairDeltaBSlot)
     )
         return false;
 
@@ -1324,11 +1324,11 @@ b8 PhysicsGpuDispatcherState::collideSoftBodiesGpu(
     b8 uploadDistA = false;
     b8 uploadSurfA = false;
     if(edgeCountA > 0u){
-        if(!this.ensureTrackedTypedBuffer<GpuPhysicsSoftConstraint>(graphics, device, heap, Name("physics/gpu/soft_dist_constraints"), edgeCountA, tCacheA.distGpuValid, tCacheA.distConSlot, uploadDistA))
+        if(!this.ensureTrackedTypedBuffer<GpuPhysicsSoftConstraint>(Name("physics/gpu/soft_dist_constraints"), edgeCountA, tCacheA.distGpuValid, graphics, device, heap, tCacheA.distConSlot, uploadDistA))
             return false;
     }
     if(surfTriCountA > 0u){
-        if(!this.ensureTrackedTypedBuffer<GpuPhysicsSoftSurfaceTri>(graphics, device, heap, Name("physics/gpu/soft_surf_tris"), surfTriCountA, tCacheA.surfTriGpuValid, tCacheA.surfTriSlot, uploadSurfA))
+        if(!this.ensureTrackedTypedBuffer<GpuPhysicsSoftSurfaceTri>(Name("physics/gpu/soft_surf_tris"), surfTriCountA, tCacheA.surfTriGpuValid, graphics, device, heap, tCacheA.surfTriSlot, uploadSurfA))
             return false;
     }
 
@@ -1336,11 +1336,11 @@ b8 PhysicsGpuDispatcherState::collideSoftBodiesGpu(
     b8 uploadSurfB = false;
     if(!sameTopo){
         if(edgeCountB > 0u){
-            if(!this.ensureTrackedTypedBuffer<GpuPhysicsSoftConstraint>(graphics, device, heap, Name("physics/gpu/soft_dist_constraints"), edgeCountB, tCacheB.distGpuValid, tCacheB.distConSlot, uploadDistB))
+            if(!this.ensureTrackedTypedBuffer<GpuPhysicsSoftConstraint>(Name("physics/gpu/soft_dist_constraints"), edgeCountB, tCacheB.distGpuValid, graphics, device, heap, tCacheB.distConSlot, uploadDistB))
                 return false;
         }
         if(surfTriCountB > 0u){
-            if(!this.ensureTrackedTypedBuffer<GpuPhysicsSoftSurfaceTri>(graphics, device, heap, Name("physics/gpu/soft_surf_tris"), surfTriCountB, tCacheB.surfTriGpuValid, tCacheB.surfTriSlot, uploadSurfB))
+            if(!this.ensureTrackedTypedBuffer<GpuPhysicsSoftSurfaceTri>(Name("physics/gpu/soft_surf_tris"), surfTriCountB, tCacheB.surfTriGpuValid, graphics, device, heap, tCacheB.surfTriSlot, uploadSurfB))
                 return false;
         }
     }

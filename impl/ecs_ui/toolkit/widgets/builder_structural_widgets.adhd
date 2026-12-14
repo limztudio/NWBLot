@@ -187,7 +187,7 @@ b8 PaintSpinBoxStepButton(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 Builder::beginSplitter(in StringView stableKey, mut SplitterState state, in SplitterOptions options){
+b8 Builder::beginSplitter(in StringView stableKey, in SplitterOptions options, mut SplitterState state){
     if(
         this.itemDeclarationBlocked()
         || this.m_scope.value().m_stack.size() + 2u > s_ContextMaxScopeDepth
@@ -602,7 +602,7 @@ b8 Builder::finishSpinBoxContainer(
     return true;
 }
 
-NumericEditBoxResult Builder::integerSpinBox(in StringView stableKey, mut IntegerEditModel model, mut EditBoxState state, in IntegerSpinBoxOptions options){
+NumericEditBoxResult Builder::integerSpinBox(in StringView stableKey, in IntegerSpinBoxOptions options, mut IntegerEditModel model, mut EditBoxState state){
     NumericEditBoxResult result;
     WidgetState widget;
     ControlToken token;
@@ -690,7 +690,7 @@ NumericEditBoxResult Builder::integerSpinBox(in StringView stableKey, mut Intege
     innerEdit.edit.width = LayoutSize(LayoutSizePolicy::Stretch, 1.0f);
     if(options.height.policy != LayoutSizePolicy::Content)
         innerEdit.edit.height = LayoutSize(LayoutSizePolicy::Stretch, 1.0f);
-    result = this.integerEdit("edit", model, state, innerEdit);
+    result = this.integerEdit("edit", innerEdit, model, state);
     BuilderSpinBoxFrame frame;
     frame.widget = widget;
     frame.integerModel = Optional<mut IntegerEditModel>(model);
@@ -704,7 +704,7 @@ NumericEditBoxResult Builder::integerSpinBox(in StringView stableKey, mut Intege
     return result;
 }
 
-NumericEditBoxResult Builder::floatSpinBox(in StringView stableKey, mut FloatEditModel model, mut EditBoxState state, in FloatSpinBoxOptions options){
+NumericEditBoxResult Builder::floatSpinBox(in StringView stableKey, in FloatSpinBoxOptions options, mut FloatEditModel model, mut EditBoxState state){
     NumericEditBoxResult result;
     WidgetState widget;
     ControlToken token;
@@ -769,7 +769,7 @@ NumericEditBoxResult Builder::floatSpinBox(in StringView stableKey, mut FloatEdi
     innerEdit.edit.width = LayoutSize(LayoutSizePolicy::Stretch, 1.0f);
     if(options.height.policy != LayoutSizePolicy::Content)
         innerEdit.edit.height = LayoutSize(LayoutSizePolicy::Stretch, 1.0f);
-    result = this.floatEdit("edit", model, state, innerEdit);
+    result = this.floatEdit("edit", innerEdit, model, state);
     BuilderSpinBoxFrame frame;
     frame.widget = widget;
     frame.floatModel = Optional<mut FloatEditModel>(model);

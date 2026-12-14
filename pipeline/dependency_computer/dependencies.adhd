@@ -350,7 +350,7 @@ Expected<DependencyInputSelection> DependencyProviderCatalog::selectInputs(in As
         result.selected[provider.value()] = 1u;
         result.order.push_back(provider.value());
     }
-    else if(!this.catalog.select(options.inputs, result.selected, result.order, lambda[](in CookInputSelectionError failure) -> void{ LogCookInputSelectionFailure(failure, s_DiagnosticPrefix); }))
+    else if(!this.catalog.select(options.inputs, lambda[](in CookInputSelectionError failure) -> void{ LogCookInputSelectionFailure(failure, s_DiagnosticPrefix); }, result.selected, result.order))
         return MakeUnexpected(Failure());
     return result;
 }

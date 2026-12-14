@@ -13,7 +13,7 @@
 
 
 using NameSymbolRecordCallback = void(*)(const NameHash& hash, AStringView text, void* userData);
-using NameSymbolResolveCallback = b8(*)(char* outText, usize outTextSize, const NameHash& hash, void* userData);
+using NameSymbolResolveCallback = b8(*)(void* userData, char* outText, usize outTextSize, const NameHash& hash);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -137,7 +137,7 @@ inline void SetNameSymbolResolveCallback(const NameSymbolResolveCallback callbac
     const NameSymbolResolverState& state = SymbolResolverState();
     if(!state.callback)
         return false;
-    return state.callback(outText, outTextSize, hash, state.userData);
+    return state.callback(state.userData, outText, outTextSize, hash);
 }
 
 template<typename CharT>

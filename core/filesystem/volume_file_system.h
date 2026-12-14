@@ -166,7 +166,7 @@ public:
     virtual b8 flush()override{ return compact(true); }
     virtual void reserveFileCapacity(usize fileCount)override;
 
-    [[nodiscard]] virtual Expected<usize> readFile(const Name& virtualPath, u64 offset, void* data, usize bytes)const override;
+    [[nodiscard]] virtual Expected<usize> readFile(const Name& virtualPath, u64 offset, usize bytes, void* data)const override;
     [[nodiscard]] virtual Expected<usize> readWholeFile(const Name& virtualPath, void* context, u8* (*prepareBuffer)(void* context, usize size))const override;
     [[nodiscard]] virtual Optional<b8> visitWholeFile(const Name& virtualPath, void* context, b8 (*visitor)(void* context, Span<const u8> bytes))const override;
     virtual b8 seekFile(FileCursor& cursor, i64 offset, FileSeekOrigin::Enum origin)const noexcept(!FOUNDATION_OCCUR_WARNING)override;
@@ -190,7 +190,7 @@ private:
     [[nodiscard]] Expected<FileRecord> readFileRecordLocked(const Name& virtualPath)const noexcept(!FOUNDATION_OCCUR_WARNING);
     Expected<u64, ErrorCode> computePhysicalCapacityLocked()const noexcept(!FOUNDATION_OCCUR_WARNING);
 
-    b8 readBytesLocked(u64 offset, void* data, u64 byteCount)const;
+    b8 readBytesLocked(u64 offset, u64 byteCount, void* data)const;
     b8 writeBytesLocked(u64 offset, const void* data, u64 byteCount);
     b8 trimSegmentsForNextFreeOffsetLocked();
     void openReadMappingsLocked()noexcept;

@@ -164,10 +164,10 @@ f32 MeshTriCentroidAxis(in Aabb3D box, in usize axis){
 
 void PartitionMeshBvhMedian(
     in Span<Aabb3D> triAabbs,
-    mut Vector<u32> triOrder,
     in usize beginIdx,
     in usize endIdx,
-    in usize axis
+    in usize axis,
+    mut Vector<u32> triOrder
 ){
     const usize count = endIdx - beginIdx;
     if(count <= 2u)
@@ -224,13 +224,13 @@ f32 MeshBvhBoxHalfArea(in VectorSingle bMin, in VectorSingle bMax){
 }
 
 u32 BuildAabbBvhRecursive(
-    mut Vector<MeshBvhNode> outNodes,
     in Span<Aabb3D> itemAabbs,
     in usize maxLeafItems,
-    mut Vector<u32> itemOrder,
     in usize beginIdx,
     in usize endIdx,
-    in u32 depth
+    in u32 depth,
+    mut Vector<MeshBvhNode> outNodes,
+    mut Vector<u32> itemOrder
 ){
     const u32 nodeIdx = cast<u32>(outNodes.size());
     outNodes.push_back(MeshBvhNode());
@@ -367,12 +367,12 @@ u32 BuildAabbBvhRecursive(
             splitAxis = 1u;
         else if(ext.z > ext.x && ext.z > ext.y)
             splitAxis = 2u;
-        PartitionMeshBvhMedian(itemAabbs, itemOrder, beginIdx, endIdx, splitAxis);
+        PartitionMeshBvhMedian(itemAabbs, beginIdx, endIdx, splitAxis, itemOrder);
         midIdx = beginIdx + (itemCount / 2u);
     }
 
-    const u32 leftIdx = BuildAabbBvhRecursive(outNodes, itemAabbs, maxLeafItems, itemOrder, beginIdx, midIdx, depth + 1u);
-    const u32 rightIdx = BuildAabbBvhRecursive(outNodes, itemAabbs, maxLeafItems, itemOrder, midIdx, endIdx, depth + 1u);
+    const u32 leftIdx = BuildAabbBvhRecursive(itemAabbs, maxLeafItems, beginIdx, midIdx, depth + 1u, outNodes, itemOrder);
+    const u32 rightIdx = BuildAabbBvhRecursive(itemAabbs, maxLeafItems, midIdx, endIdx, depth + 1u, outNodes, itemOrder);
     outNodes[nodeIdx].setChildren(leftIdx, rightIdx, false);
     return nodeIdx;
 }
@@ -777,7 +777,7 @@ Expected<MeshShape> MakeMeshShapeWithMaterials(
     for(usize i = 0u; i < triOrder.size(); ++i)
         triOrder[i] = cast<u32>(i);
 
-    BuildAabbBvhRecursive(mesh.nodes, Span<Aabb3D>(rawTriAabbs), 4u, triOrder, 0u, triOrder.size(), 0u);
+    BuildAabbBvhRecursive(Span<Aabb3D>(rawTriAabbs), 4u, 0u, triOrder.size(), 0u, mesh.nodes, triOrder);
 
     const u32 bvhCount = cast<u32>(mesh.nodes.size());
     u32 meta = bvhCount & 0x3fffffffu;

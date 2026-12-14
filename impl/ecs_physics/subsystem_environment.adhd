@@ -482,12 +482,12 @@ void StepEcsTransformedFluidVolume(
     const b8 canSwapWaveGrid = !targetIsEnvScratch;
     PrepareEcsTransformedFluidVolumeCached(ent, hasAnyPhysicsParents, collisionLayerMatrix, targetIsEnvScratch, canSwapWaveGrid, fvc, world, scratch.writeBackPoseCache, slotCache, targetFluid);
     StepFluidVolumeWithEvents(
-        physicsWorld,
-        targetFluid,
         ent.id,
         activeTimeSec,
         dt,
         envScratch.splashImpulseThreshold,
+        physicsWorld,
+        targetFluid,
         scratch.ecsFluidSamplesScratch,
         scratch.ecsFluidImmersionState,
         scratch.ecsFluidSplashScratch,
@@ -735,12 +735,12 @@ void StepEcsCollectedEnvironment(
         scratch.seenFluidIdsThisStep.insert(fEnt.id);
         scratch.activeFluidEntitiesById.insert_or_assign(fEnt.id, fEnt);
         StepFluidVolumeWithEvents(
-            physicsWorld,
-            envScratch.fluids[fi],
             fEnt.id,
             envScratch.elapsedTimeSec,
             dt,
             envScratch.splashImpulseThreshold,
+            physicsWorld,
+            envScratch.fluids[fi],
             scratch.ecsFluidSamplesScratch,
             scratch.ecsFluidImmersionState,
             scratch.ecsFluidSplashScratch,

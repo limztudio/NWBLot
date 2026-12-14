@@ -15,9 +15,9 @@ void SoftBodyDeformNormalsKernel(
     in GpuBuffer<u32> vertTriList,
     in GpuBuffer<u32> triIndices,
     in GpuBuffer<f32x4> uv0Padded,
+    in u32 hasUv0,
     out GpuSpan<u32x2u> outNormals,
-    out GpuSpan<u32x2u> outTangents,
-    in u32 hasUv0
+    out GpuSpan<u32x2u> outTangents
 ){
     const u32 tid = GpuIndex();
     const u32 tStart = vertTriRange[tid * 2u + 0u];

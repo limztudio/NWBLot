@@ -111,7 +111,6 @@ Expected<GpuTaskId> PhysicsSystem::declareBatchInstanceTransformPatches(
 
     GpuTaskId outTaskId;
     if(!this.m_gpuDispatcher.declareBatchExportRenderTransformsTasks(
-        graph,
         this.m_physicsWorld,
         Span<GpuPhysicsRenderTransformBinding>(this.m_exportBindingsScratch.data(), this.m_exportBindingsScratch.size()),
         Span<GpuPhysicsExportPose>(this.m_exportCustomPosesScratch.data(), this.m_exportCustomPosesScratch.size()),
@@ -121,6 +120,7 @@ Expected<GpuTaskId> PhysicsSystem::declareBatchInstanceTransformPatches(
         allowMergeAcrossConsumerFrontier,
         exportInterpAlpha,
         dependency,
+        graph,
         outTaskId
     ))
         return MakeUnexpected(Failure());

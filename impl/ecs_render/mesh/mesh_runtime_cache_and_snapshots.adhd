@@ -44,12 +44,12 @@ b8 ValidateRawBufferLogicalByteCount(
 
 
 b8 CreateUploadedMeshBuffer(
-    mut GraphicsRuntime graphics,
     in Name meshName,
     in StringView suffix,
     in StringView label,
     in BufferFlags flags,
     in Func<64u, Expected<BufferHandle, BufferSetupFailure>(mut GraphicsRuntime, in Name, in BufferFlags)> createBuffer,
+    mut GraphicsRuntime graphics,
     mut BufferHandle destination
 ){
     const auto bufferName = DeriveMeshBufferName(meshName, suffix, label);
@@ -64,11 +64,10 @@ b8 CreateUploadedMeshBuffer(
     return true;
 }
 
-b8 UploadMeshStream<T>(mut GraphicsRuntime graphics, in Name meshName, in StringView suffix, in Span<T> payload, in StringView label, mut BufferHandle destination, in b8 rawViews, in b8 buildInput){
+b8 UploadMeshStream<T>(in Name meshName, in StringView suffix, in Span<T> payload, in StringView label, in b8 rawViews, in b8 buildInput, mut GraphicsRuntime graphics, mut BufferHandle destination){
     const Span<T> payloadRef = payload;
     const BufferFlags flags(false, rawViews, buildInput, ResourceQueueSharing::GraphicsAndAsyncCompute, false);
     return CreateUploadedMeshBuffer(
-        graphics,
         meshName,
         suffix,
         label,
@@ -76,15 +75,15 @@ b8 UploadMeshStream<T>(mut GraphicsRuntime graphics, in Name meshName, in String
         lambda[in payloadRef](mut GraphicsRuntime targetGraphics, in Name bufferName, in BufferFlags bufferFlags) -> Expected<BufferHandle, BufferSetupFailure>{
             return SetupRequiredBuffer<T>(targetGraphics, bufferName, payloadRef, bufferFlags);
         },
+        graphics,
         destination
     );
 }
 
-b8 UploadMeshBytes(mut GraphicsRuntime graphics, in Name meshName, in StringView suffix, in Span<u8> payload, in StringView label, mut BufferHandle destination){
+b8 UploadMeshBytes(in Name meshName, in StringView suffix, in Span<u8> payload, in StringView label, mut GraphicsRuntime graphics, mut BufferHandle destination){
     const Span<u8> payloadRef = payload;
     const BufferFlags flags(false, true, false, ResourceQueueSharing::GraphicsAndAsyncCompute, false);
     return CreateUploadedMeshBuffer(
-        graphics,
         meshName,
         suffix,
         label,
@@ -92,6 +91,7 @@ b8 UploadMeshBytes(mut GraphicsRuntime graphics, in Name meshName, in StringView
         lambda[in payloadRef](mut GraphicsRuntime targetGraphics, in Name bufferName, in BufferFlags bufferFlags) -> Expected<BufferHandle, BufferSetupFailure>{
             return SetupRequiredPaddedRawByteBuffer(targetGraphics, bufferName, payloadRef, bufferFlags);
         },
+        graphics,
         destination
     );
 }
@@ -154,17 +154,17 @@ Expected<mut MeshResources> RendererMeshSystem::createMeshResources(in AssetRef<
     const b8 rayQuerySupported = this.m_graphics.queryFeatureSupport(Feature::RayQuery);
 
     b8 uploaded = true;
-    uploaded = UploadMeshStream<f32x3u>(this.m_graphics, meshPath, s_PositionsBufferName, mesh.positionStream(), s_MeshPositionBufferLabel, createdMesh.buffers.positionBuffer, true, rayQuerySupported) && uploaded;
-    uploaded = UploadMeshStream<f16x4u>(this.m_graphics, meshPath, s_NormalsBufferName, mesh.normalStream(), s_MeshNormalBufferLabel, createdMesh.buffers.normalBuffer, false, false) && uploaded;
-    uploaded = UploadMeshStream<f16x4u>(this.m_graphics, meshPath, s_TangentsBufferName, mesh.tangentStream(), s_MeshTangentBufferLabel, createdMesh.buffers.tangentBuffer, false, false) && uploaded;
-    uploaded = UploadMeshStream<f32x2u>(this.m_graphics, meshPath, s_Uv0BufferName, mesh.uv0Stream(), s_MeshUv0BufferLabel, createdMesh.buffers.uv0Buffer, false, false) && uploaded;
-    uploaded = UploadMeshStream<f16x4u>(this.m_graphics, meshPath, s_ColorsBufferName, mesh.colorStream(), s_MeshColorBufferLabel, createdMesh.buffers.colorBuffer, false, false) && uploaded;
-    uploaded = UploadMeshStream<MeshletDesc>(this.m_graphics, meshPath, s_MeshletsBufferName, mesh.meshlets(), s_MeshletDescriptorBufferLabel, createdMesh.buffers.meshletDescBuffer, false, false) && uploaded;
-    uploaded = UploadMeshStream<MeshletBounds>(this.m_graphics, meshPath, s_MeshletBoundsBufferName, mesh.meshletBounds(), s_MeshletBoundsBufferLabel, createdMesh.buffers.meshletBoundsBuffer, true, false) && uploaded;
-    uploaded = UploadMeshBytes(this.m_graphics, meshPath, s_MeshletPositionRefDeltasBufferName, mesh.meshletPositionRefDeltas(), s_MeshletPositionRefDeltaBufferLabel, createdMesh.buffers.meshletPositionRefDeltaBuffer) && uploaded;
-    uploaded = UploadMeshBytes(this.m_graphics, meshPath, s_MeshletAttributeRefDeltasBufferName, mesh.meshletAttributeRefDeltas(), s_MeshletAttributeRefDeltaBufferLabel, createdMesh.buffers.meshletAttributeRefDeltaBuffer) && uploaded;
-    uploaded = UploadMeshStream<MeshletLocalVertexRef>(this.m_graphics, meshPath, s_MeshletLocalVertexRefsBufferName, mesh.meshletLocalVertexRefs(), s_MeshletLocalVertexRefBufferLabel, createdMesh.buffers.meshletLocalVertexRefBuffer, false, false) && uploaded;
-    uploaded = UploadMeshBytes(this.m_graphics, meshPath, s_MeshletPrimitiveIndicesBufferName, mesh.meshletPrimitiveIndices(), s_MeshletPrimitiveIndexBufferLabel, createdMesh.buffers.meshletPrimitiveIndexBuffer) && uploaded;
+    uploaded = UploadMeshStream<f32x3u>(meshPath, s_PositionsBufferName, mesh.positionStream(), s_MeshPositionBufferLabel, true, rayQuerySupported, this.m_graphics, createdMesh.buffers.positionBuffer) && uploaded;
+    uploaded = UploadMeshStream<f16x4u>(meshPath, s_NormalsBufferName, mesh.normalStream(), s_MeshNormalBufferLabel, false, false, this.m_graphics, createdMesh.buffers.normalBuffer) && uploaded;
+    uploaded = UploadMeshStream<f16x4u>(meshPath, s_TangentsBufferName, mesh.tangentStream(), s_MeshTangentBufferLabel, false, false, this.m_graphics, createdMesh.buffers.tangentBuffer) && uploaded;
+    uploaded = UploadMeshStream<f32x2u>(meshPath, s_Uv0BufferName, mesh.uv0Stream(), s_MeshUv0BufferLabel, false, false, this.m_graphics, createdMesh.buffers.uv0Buffer) && uploaded;
+    uploaded = UploadMeshStream<f16x4u>(meshPath, s_ColorsBufferName, mesh.colorStream(), s_MeshColorBufferLabel, false, false, this.m_graphics, createdMesh.buffers.colorBuffer) && uploaded;
+    uploaded = UploadMeshStream<MeshletDesc>(meshPath, s_MeshletsBufferName, mesh.meshlets(), s_MeshletDescriptorBufferLabel, false, false, this.m_graphics, createdMesh.buffers.meshletDescBuffer) && uploaded;
+    uploaded = UploadMeshStream<MeshletBounds>(meshPath, s_MeshletBoundsBufferName, mesh.meshletBounds(), s_MeshletBoundsBufferLabel, true, false, this.m_graphics, createdMesh.buffers.meshletBoundsBuffer) && uploaded;
+    uploaded = UploadMeshBytes(meshPath, s_MeshletPositionRefDeltasBufferName, mesh.meshletPositionRefDeltas(), s_MeshletPositionRefDeltaBufferLabel, this.m_graphics, createdMesh.buffers.meshletPositionRefDeltaBuffer) && uploaded;
+    uploaded = UploadMeshBytes(meshPath, s_MeshletAttributeRefDeltasBufferName, mesh.meshletAttributeRefDeltas(), s_MeshletAttributeRefDeltaBufferLabel, this.m_graphics, createdMesh.buffers.meshletAttributeRefDeltaBuffer) && uploaded;
+    uploaded = UploadMeshStream<MeshletLocalVertexRef>(meshPath, s_MeshletLocalVertexRefsBufferName, mesh.meshletLocalVertexRefs(), s_MeshletLocalVertexRefBufferLabel, false, false, this.m_graphics, createdMesh.buffers.meshletLocalVertexRefBuffer) && uploaded;
+    uploaded = UploadMeshBytes(meshPath, s_MeshletPrimitiveIndicesBufferName, mesh.meshletPrimitiveIndices(), s_MeshletPrimitiveIndexBufferLabel, this.m_graphics, createdMesh.buffers.meshletPrimitiveIndexBuffer) && uploaded;
     if(!uploaded)
         return MakeUnexpected(Failure());
 
@@ -232,7 +232,7 @@ Expected<mut MeshResources> RendererMeshSystem::createMeshResources(in AssetRef<
     if(!this.createMeshRenderBindings(createdMesh))
         return MakeUnexpected(Failure());
 
-    auto result = TryEmplaceOwned<MeshResources>(this.m_meshState.m_meshes, meshPath, createdMesh);
+    auto result = TryEmplaceOwned<MeshResources>(meshPath, this.m_meshState.m_meshes, createdMesh);
     if(result)
         retireUnpublished.release();
 
@@ -304,7 +304,7 @@ Expected<mut MeshResources> RendererMeshSystem::createRuntimeMeshResources(in Ru
     if(!this.createMeshRenderBindings(createdMesh))
         return MakeUnexpected(Failure());
 
-    auto result = TryEmplaceOwned<MeshResources>(this.m_meshState.m_meshes, desc.meshKey, createdMesh);
+    auto result = TryEmplaceOwned<MeshResources>(desc.meshKey, this.m_meshState.m_meshes, createdMesh);
     if(result){
         retireUnpublished.release();
         ++this.m_meshState.m_runtimeMeshCount;

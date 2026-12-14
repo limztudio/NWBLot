@@ -208,9 +208,9 @@ template<typename AssetT, typename WriterFn>
 [[nodiscard]] inline b8 InvokeAssetCodecSerialize(
     const IAssetCodec& codec,
     const IAsset& asset,
-    AssetBytes& outBinary,
     const TStringView failureContext,
-    WriterFn&& writer
+    WriterFn&& writer,
+    AssetBytes& outBinary
 ){
     if(!codec.checkSerializeAssetType(asset, failureContext))
         return false;
@@ -222,9 +222,9 @@ template<typename AssetT, typename WriterFn>
         return ::NWB::Core::Assets::InvokeAssetCodecSerialize<assetType>( \
             *this, \
             asset, \
-            outBinary, \
             FOUNDATION_TEXT(#codecType "::serialize"), \
-            [](const assetType& value, ::NWB::Core::Assets::AssetBytes& bytes){ return writerFn(value, bytes); } \
+            [](const assetType& value, ::NWB::Core::Assets::AssetBytes& bytes){ return writerFn(value, bytes); }, \
+            outBinary \
         ); \
     }
 #endif

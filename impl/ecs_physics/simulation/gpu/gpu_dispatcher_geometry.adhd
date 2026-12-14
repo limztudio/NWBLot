@@ -78,7 +78,7 @@ b8 PhysicsGpuDispatcherState::completePendingBodyOutReadback(mut Device device, 
     }
     if(!this.m_resBodyOutCopyPending){
         this.m_outBodiesScratch.clear();
-        return this.copySlotToReadbackAndRead<GpuPhysicsBodyOut>(device, Name("physics/gpu/body_outputs_rb"), this.m_gpuResidentBodyCount, this.m_bodyOutSlot, this.m_bodyOutReadback, this.m_outBodiesScratch);
+        return this.copySlotToReadbackAndRead<GpuPhysicsBodyOut>(Name("physics/gpu/body_outputs_rb"), this.m_gpuResidentBodyCount, this.m_bodyOutSlot, device, this.m_bodyOutReadback, this.m_outBodiesScratch);
     }
     this.m_resBodyOutCopyPending = false;
     const QueueSubmissionToken pendingTok = this.m_bodyOutReadback.token();
@@ -536,11 +536,11 @@ b8 PhysicsGpuDispatcherState::ensureStaticGeometry(
     const u32 prevTriCap = this.m_meshTriSlot.capacity;
 
     mut Device device = graphics.getDevice();
-    if(!this.ensureRawBuffer<GpuRawBuffer>(graphics, device, heap, Name("physics/gpu/geom_arena"), Max(cast<u32>(this.m_cachedGeomArenaBytes.size()), 64u), false, this.m_geomArenaSlot))
+    if(!this.ensureRawBuffer<GpuRawBuffer>(Name("physics/gpu/geom_arena"), Max(cast<u32>(this.m_cachedGeomArenaBytes.size()), 64u), false, graphics, device, heap, this.m_geomArenaSlot))
         return false;
-    if(!this.ensureTypedBuffer<GpuPhysicsMeshBvhNode>(graphics, device, heap, Name("physics/gpu/mesh_nodes"), Max(cast<u32>(this.m_cachedMeshNodes.size()), 1u), false, this.m_meshNodeSlot))
+    if(!this.ensureTypedBuffer<GpuPhysicsMeshBvhNode>(Name("physics/gpu/mesh_nodes"), Max(cast<u32>(this.m_cachedMeshNodes.size()), 1u), false, graphics, device, heap, this.m_meshNodeSlot))
         return false;
-    if(!this.ensureTypedBuffer<GpuPhysicsMeshTriangle>(graphics, device, heap, Name("physics/gpu/mesh_tris"), Max(cast<u32>(this.m_cachedMeshTris.size()), 1u), false, this.m_meshTriSlot))
+    if(!this.ensureTypedBuffer<GpuPhysicsMeshTriangle>(Name("physics/gpu/mesh_tris"), Max(cast<u32>(this.m_cachedMeshTris.size()), 1u), false, graphics, device, heap, this.m_meshTriSlot))
         return false;
 
     if(!prevGeomValid || this.m_geomArenaSlot.byteCapacity != prevGeomCap)

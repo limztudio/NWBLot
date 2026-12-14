@@ -52,12 +52,12 @@ b8 DispatchSolverIntegrateVelocitiesKernel(
         SolverIntegrateVelocitiesKernel,
         count,
         sims,
-        states,
         deltaTime,
         maxLinVel,
         gravity.x,
         gravity.y,
-        gravity.z
+        gravity.z,
+        states
     );
 }
 
@@ -71,7 +71,7 @@ b8 DispatchSolverIntegratePositionsKernel(
 ){
     const GpuSpan<GpuPhysicsBodySim> sims(bodySimBuf, count, bodyOffset * cast<u32>(size_of<GpuPhysicsBodySim>()));
     const GpuSpan<GpuPhysicsBodyState> states(bodyStateBuf, count, bodyOffset * cast<u32>(size_of<GpuPhysicsBodyState>()));
-    return GpuDispatch(ctx, SolverIntegratePositionsKernel, count, sims, states, deltaTime);
+    return GpuDispatch(ctx, SolverIntegratePositionsKernel, count, sims, deltaTime, states);
 }
 
 b8 DispatchSolverFinalizeBodiesKernel(
@@ -95,13 +95,13 @@ b8 DispatchSolverFinalizeBodiesKernel(
         count,
         sims,
         states,
-        outs,
         subStepCount,
         deltaTime,
         maxLinVel,
         gravity.x,
         gravity.y,
-        gravity.z
+        gravity.z,
+        outs
     );
 }
 
@@ -185,13 +185,13 @@ b8 RecordGpuBroadphaseAndNarrowphaseCore(
                 buffers.shapes,
                 buffers.lbvhNodes,
                 buffers.nonCollideHash,
-                buffers.pairs,
-                buffers.surfacePairs,
-                buffers.countersRaw,
                 awakeShapeOffset,
                 shapeCount,
                 buffers.nonCollideHashMask,
-                maxPairs
+                maxPairs,
+                buffers.pairs,
+                buffers.surfacePairs,
+                buffers.countersRaw
             ))
                 return false;
         }
@@ -216,19 +216,19 @@ b8 RecordGpuBroadphaseAndNarrowphaseCore(
                 buffers.grid,
                 buffers.largeList,
                 buffers.nonCollideHash,
-                buffers.pairs,
-                buffers.surfacePairs,
-                buffers.countersRaw,
                 awakeShapeCount,
                 awakeShapeOffset,
                 shapeCount,
                 gridTableSize,
                 invCellSize,
                 buffers.nonCollideHashMask,
-                maxPairs
+                maxPairs,
+                buffers.pairs,
+                buffers.surfacePairs,
+                buffers.countersRaw
             ))
                 return false;
-            if(!GpuDispatch(ctx, BroadphaseFinalizeLargeIndirectKernel, 1u, buffers.largeList, buffers.indirectArgs, shapeCount, awakeShapeCount))
+            if(!GpuDispatch(ctx, BroadphaseFinalizeLargeIndirectKernel, 1u, buffers.largeList, shapeCount, awakeShapeCount, buffers.indirectArgs))
                 return false;
             if(!GpuDispatchIndirect(
                 ctx,
@@ -239,14 +239,14 @@ b8 RecordGpuBroadphaseAndNarrowphaseCore(
                 buffers.shapes,
                 buffers.largeList,
                 buffers.nonCollideHash,
-                buffers.pairs,
-                buffers.surfacePairs,
-                buffers.countersRaw,
                 awakeShapeCount,
                 awakeShapeOffset,
                 shapeCount,
                 buffers.nonCollideHashMask,
-                maxPairs
+                maxPairs,
+                buffers.pairs,
+                buffers.surfacePairs,
+                buffers.countersRaw
             ))
                 return false;
         }
@@ -259,13 +259,13 @@ b8 RecordGpuBroadphaseAndNarrowphaseCore(
             buffers.shapeAabbs,
             buffers.shapes,
             buffers.nonCollideHash,
-            buffers.pairs,
-            buffers.surfacePairs,
-            buffers.countersRaw,
             awakeShapeOffset,
             shapeCount,
             buffers.nonCollideHashMask,
-            maxPairs
+            maxPairs,
+            buffers.pairs,
+            buffers.surfacePairs,
+            buffers.countersRaw
         ))
             return false;
     }
@@ -302,8 +302,8 @@ b8 RecordGpuBulletToiCompute(mut GpuKernelCommandContext ctx, in PhysicsBulletTo
         params.buffers.meshTris,
         params.buffers.toiPairs,
         params.buffers.geomArena,
-        params.buffers.toiManifolds,
-        GpuBuffer<GpuPhysicsToiCounters>(s_NullIndex)
+        GpuBuffer<GpuPhysicsToiCounters>(s_NullIndex),
+        params.buffers.toiManifolds
     );
 }
 
@@ -334,11 +334,11 @@ b8 RecordGpuResidentFreeStepCompute(mut GpuKernelCommandContext ctx, in PhysicsR
             ResidentPatchKinematicVelocitiesKernel,
             params.kinematicPatchCount,
             patchSpan,
-            params.resBodyStates,
-            noPoses,
             params.bodyCount,
             0u,
-            params.dt
+            params.dt,
+            params.resBodyStates,
+            noPoses
         ))
             return false;
     }
@@ -390,12 +390,12 @@ b8 DispatchSolverContactsIndirectImpl<const b8 BlockSolver>(
         restitutionThreshold,
         colorSlice,
         bodySims,
+        colorMeta,
+        contactAux,
         bodyStates,
         constraints,
         impulseOuts,
-        colorMeta,
-        totalImpulses,
-        contactAux
+        totalImpulses
     );
 }
 
@@ -632,10 +632,10 @@ class PhysicsResidentFullStepComputeParams{
                 this.restitutionThreshold,
                 0u,
                 bodySims,
+                refreshMeta,
                 bodyStates,
                 this.jointConstraintsHandle,
                 jointOuts,
-                refreshMeta,
                 jointAux,
                 events,
                 prepCounters
@@ -659,10 +659,10 @@ class PhysicsResidentFullStepComputeParams{
                 this.restitutionThreshold,
                 0u,
                 bodySims,
+                refreshMeta,
                 bodyStates,
                 this.jointConstraintsHandle,
                 jointOuts,
-                refreshMeta,
                 jointAux,
                 events,
                 prepCounters
@@ -699,13 +699,13 @@ class PhysicsResidentFullStepComputeParams{
                 ResidentSleepInitKernel,
                 this.awakeCount,
                 this.bodyOuts,
-                this.bodyMaskWakeRaw,
-                this.prepCountersRaw,
-                this.colorIndirect,
                 this.awakeCount,
                 pairsCap,
                 this.jointCount,
-                hasConstraintsVal
+                hasConstraintsVal,
+                this.bodyMaskWakeRaw,
+                this.prepCountersRaw,
+                this.colorIndirect
             ))
                 return false;
         }
@@ -793,10 +793,10 @@ b8 RecordGpuResidentFullStepCompute(mut GpuKernelCommandContext ctx, in PhysicsR
             params.awakeCount,
             params.solverBodySims,
             params.bodyOuts,
-            params.colBufs.bodyPoses,
             0u,
             params.awakeBodyOffset,
-            params.dt
+            params.dt,
+            params.colBufs.bodyPoses
         ))
             return false;
     }
@@ -810,11 +810,11 @@ b8 RecordGpuResidentFullStepCompute(mut GpuKernelCommandContext ctx, in PhysicsR
             ResidentPatchKinematicVelocitiesKernel,
             params.kinematicPatchCount,
             patchSpan,
-            params.bodyStates,
-            kinBodyPoses,
             params.awakeCount,
             params.awakeBodyOffset,
-            params.dt
+            params.dt,
+            params.bodyStates,
+            kinBodyPoses
         ))
             return false;
     }
@@ -943,11 +943,11 @@ b8 RecordGpuResidentFullStepCompute(mut GpuKernelCommandContext ctx, in PhysicsR
             params.prepCounters,
             params.colorMeta,
             params.rawConstraints,
-            params.constraints,
             params.rawMetaFeats,
+            params.resRawContactAux,
+            params.constraints,
             params.sortedMetaFeats,
             params.contactTotalImp,
-            params.resRawContactAux,
             params.resContactAux
         ))
             return false;
@@ -963,13 +963,13 @@ b8 RecordGpuResidentFullStepCompute(mut GpuKernelCommandContext ctx, in PhysicsR
                 ResidentWakeBodiesKernel,
                 params.colorIndirectBuffer,
                 GpuIndirectSlotByteOffset(s_GpuResIndirectWakeBodiesSlot),
+                params.bodyMaskWake,
+                params.awakeCount,
+                params.maxEvents,
                 params.solverBodySims,
                 params.bodyStates,
-                params.bodyMaskWake,
                 params.prepCountersRaw,
-                params.eventRing,
-                params.awakeCount,
-                params.maxEvents
+                params.eventRing
             ))
                 return false;
         }
@@ -978,13 +978,13 @@ b8 RecordGpuResidentFullStepCompute(mut GpuKernelCommandContext ctx, in PhysicsR
                 ctx,
                 ResidentWakeBodiesKernel,
                 params.awakeCount,
+                params.bodyMaskWake,
+                params.awakeCount,
+                params.maxEvents,
                 params.solverBodySims,
                 params.bodyStates,
-                params.bodyMaskWake,
                 params.prepCountersRaw,
-                params.eventRing,
-                params.awakeCount,
-                params.maxEvents
+                params.eventRing
             ))
                 return false;
         }
@@ -1012,10 +1012,10 @@ b8 RecordGpuResidentFullStepCompute(mut GpuKernelCommandContext ctx, in PhysicsR
             0.0f,
             0u,
             params.solverBodySims,
+            params.jointRefreshMetaHandle,
             params.bodyStates,
             params.jointConstraintsHandle,
             jointOuts,
-            params.jointRefreshMetaHandle,
             jointAux,
             params.eventRing,
             params.prepCountersRaw
@@ -1147,15 +1147,15 @@ b8 RecordGpuResidentFullStepCompute(mut GpuKernelCommandContext ctx, in PhysicsR
                 params.constraints,
                 params.contactImpOut,
                 params.sortedMetaFeats,
-                params.warmNextRaw,
-                params.prepCountersRaw,
-                params.eventRing,
                 params.shapeMats,
                 params.solverBodySims,
                 params.warmCap,
                 params.maxEvents,
                 warmFlags,
-                params.hitEventThreshold
+                params.hitEventThreshold,
+                params.warmNextRaw,
+                params.prepCountersRaw,
+                params.eventRing
             ))
                 return false;
         }
@@ -1189,10 +1189,10 @@ b8 RecordGpuResidentFullStepCompute(mut GpuKernelCommandContext ctx, in PhysicsR
             0.0f,
             params.maxEvents,
             bodySims,
+            params.jointRefreshMetaHandle,
             bodyStates,
             params.jointConstraintsHandle,
             params.jointImpulseOutHandle,
-            params.jointRefreshMetaHandle,
             jointAux,
             params.eventRing,
             params.prepCountersRaw
@@ -1233,20 +1233,20 @@ b8 RecordGpuResidentFullStepCompute(mut GpuKernelCommandContext ctx, in PhysicsR
             ctx,
             ResidentCommitStepKernel,
             params.awakeCount,
+            commitBodyMaskWake,
+            0u,
+            params.awakeBodyOffset,
+            params.awakeCount,
+            params.maxEvents,
+            params.dt,
+            sleepTimeout,
             params.solverBodySims,
             params.bodyStates,
             params.bodyOuts,
             commitBodyPoses,
             params.eventRing,
             params.prepCountersRaw,
-            commitBodyMaskWake,
-            params.prevPoses,
-            0u,
-            params.awakeBodyOffset,
-            params.awakeCount,
-            params.maxEvents,
-            params.dt,
-            sleepTimeout
+            params.prevPoses
         );
     }
 }
@@ -1289,9 +1289,9 @@ b8 DispatchResidentToiResolvePasses(
         maxEvents,
         bodyOuts,
         toiManifolds,
-        bulletMetas,
         shapeMats,
         shapes,
+        bulletMetas,
         prepCounters,
         events,
         toiCountersRw
@@ -1302,22 +1302,22 @@ b8 DispatchResidentToiResolvePasses(
         ctx,
         ResidentToiApplyKernel,
         bulletCount,
-        bodySims,
-        bodyStates,
-        bodyOuts,
         toiManifolds,
         bulletMetas,
         shapeMats,
         shapes,
-        prepCounters,
-        events,
         prevPoses,
         0u,
         resCount,
         maxEvents,
         dt,
         restitutionThreshold,
-        hitEventThreshold
+        hitEventThreshold,
+        bodySims,
+        bodyStates,
+        bodyOuts,
+        prepCounters,
+        events
     ))
         return false;
 
@@ -1332,10 +1332,10 @@ b8 DispatchResidentToiResolvePasses(
                 bulletMetas,
                 shapeMats,
                 shapes,
-                claims,
                 toiCounters,
                 0u,
-                resCount
+                resCount,
+                claims
             ))
                 return false;
             if(!GpuDispatch(
@@ -1346,34 +1346,34 @@ b8 DispatchResidentToiResolvePasses(
                 bulletMetas,
                 shapeMats,
                 shapes,
-                claims,
                 toiCounters,
                 0u,
-                resCount
+                resCount,
+                claims
             ))
                 return false;
             if(!GpuDispatch(
                 ctx,
                 ResidentToiDynApplyKernel,
                 bulletCount,
-                bodySims,
-                bodyStates,
-                bodyOuts,
                 toiManifolds,
-                bulletMetas,
                 shapeMats,
                 shapes,
-                prepCounters,
-                events,
                 claims,
-                toiCountersRw,
                 prevPoses,
                 0u,
                 resCount,
                 maxEvents,
                 dt,
                 restitutionThreshold,
-                hitEventThreshold
+                hitEventThreshold,
+                bodySims,
+                bodyStates,
+                bodyOuts,
+                bulletMetas,
+                prepCounters,
+                events,
+                toiCountersRw
             ))
                 return false;
         }
@@ -1392,18 +1392,18 @@ b8 DispatchResidentToiResolvePasses(
         dt,
         restitutionThreshold,
         hitEventThreshold,
+        toiManifolds,
+        shapeMats,
+        shapes,
+        toiCounters,
+        prevPoses,
         bodySims,
         bodyStates,
         bodyOuts,
-        toiManifolds,
         bulletMetas,
-        shapeMats,
-        shapes,
         prepCounters,
         events,
-        claims,
-        toiCounters,
-        prevPoses
+        claims
     );
 }
 
@@ -1460,9 +1460,9 @@ b8 RecordGpuResidentBulletToiFastCompute(mut GpuKernelCommandContext ctx, in Phy
         params.bodyPoses,
         params.prevPoses,
         params.bodyMaxRadius,
-        params.toiBodySweeps,
         params.awakeBodyOffset,
-        params.dt
+        params.dt,
+        params.toiBodySweeps
     ))
         return false;
 
@@ -1482,14 +1482,14 @@ b8 RecordGpuResidentBulletToiFastCompute(mut GpuKernelCommandContext ctx, in Phy
         params.shapes,
         params.shapeAabbs,
         params.lbvhNodes,
-        params.toiPairs,
         params.bulletInputs,
         params.bulletShapeIndices,
-        params.toiCountersRw,
-        params.prepCountersRw,
         params.nonCollideHash,
         params.bodyMaxRadius,
         params.toiBodySweeps,
+        params.toiCountersRw,
+        params.prepCountersRw,
+        params.toiPairs,
         params.bulletMetas
     ))
         return false;
@@ -1517,8 +1517,8 @@ b8 RecordGpuResidentBulletToiFastCompute(mut GpuKernelCommandContext ctx, in Phy
         params.meshTris,
         params.toiPairs,
         params.geomArena,
-        params.toiManifolds,
-        params.toiCounters
+        params.toiCounters,
+        params.toiManifolds
     ))
         return false;
 
@@ -1552,10 +1552,10 @@ b8 RecordGpuResidentBulletToiFastCompute(mut GpuKernelCommandContext ctx, in Phy
         params.resCount,
         params.solverBodySims,
         params.bodyOuts,
-        params.bodyPoses,
         0u,
         params.awakeBodyOffset,
-        params.dt
+        params.dt,
+        params.bodyPoses
     );
 }
 

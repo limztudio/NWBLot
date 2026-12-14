@@ -20,12 +20,12 @@ class SolverContactsPipeline<const b8 EnableBlockSolver>{
         in f32 restitutionThreshold,
         in u32 colorSliceIndex,
         in GpuBuffer<GpuPhysicsBodySim> bodySims,
+        in GpuBuffer<u32> sliceMeta,
+        in GpuBuffer<f32x4> contactAux,
         mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
         mut GpuBuffer<GpuPhysicsContactConstraint> constraints,
         mut GpuBuffer<GpuPhysicsContactImpulseOut> impulseOuts,
-        in GpuBuffer<u32> sliceMeta,
-        mut GpuBuffer<f32x4> totalImpulses,
-        in GpuBuffer<f32x4> contactAux
+        mut GpuBuffer<f32x4> totalImpulses
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32x3u groupThreadID = GpuLocalIndex3();
@@ -42,14 +42,14 @@ class SolverContactsPipeline<const b8 EnableBlockSolver>{
                 if(cCnt == 0u)
                     continue;
                 for(u32 k = localTid; k < cCnt; k += s_GpuWorkgroupSize)
-                    NwbPhysicsSolveSingleContact(cOff + k, mode, bodySims, bodyStates, constraints, impulseOuts, totalImpulses, contactAux, restitutionThreshold, invDeltaTime, parallelFlags, true, EnableBlockSolver);
+                    NwbPhysicsSolveSingleContact(cOff + k, mode, bodySims, contactAux, restitutionThreshold, invDeltaTime, parallelFlags, true, EnableBlockSolver, bodyStates, constraints, impulseOuts, totalImpulses);
                 DeviceMemoryBarrierWithGroupSync();
             }
             const u32 ovOff = sliceMeta[s_ShaderPhysicsOverflowColorIndex * 2u + 0u];
             const u32 ovCnt = sliceMeta[s_ShaderPhysicsOverflowColorIndex * 2u + 1u];
             if(ovCnt > 0u && localTid == 0u){
                 for(u32 k = 0u; k < ovCnt; ++k)
-                    NwbPhysicsSolveSingleContact(ovOff + k, mode, bodySims, bodyStates, constraints, impulseOuts, totalImpulses, contactAux, restitutionThreshold, invDeltaTime, flags | s_GpuSolverFlagSerialLoop, true, EnableBlockSolver);
+                    NwbPhysicsSolveSingleContact(ovOff + k, mode, bodySims, contactAux, restitutionThreshold, invDeltaTime, flags | s_GpuSolverFlagSerialLoop, true, EnableBlockSolver, bodyStates, constraints, impulseOuts, totalImpulses);
             }
             return;
         }
@@ -77,7 +77,7 @@ class SolverContactsPipeline<const b8 EnableBlockSolver>{
             endIdx = itemCount;
         }
         for(u32 k = startIdx; k < endIdx; ++k)
-            NwbPhysicsSolveSingleContact(itemOffset + k, mode, bodySims, bodyStates, constraints, impulseOuts, totalImpulses, contactAux, restitutionThreshold, invDeltaTime, flags, true, EnableBlockSolver);
+            NwbPhysicsSolveSingleContact(itemOffset + k, mode, bodySims, contactAux, restitutionThreshold, invDeltaTime, flags, true, EnableBlockSolver, bodyStates, constraints, impulseOuts, totalImpulses);
     }
 }
 

@@ -34,13 +34,13 @@ void NwbShadowGuidedUpsampleRun(
     in GpuTexture2D<f32x4> normal,
     in GpuTexture2DArray<f32x4> inputColor,
     in GpuTexture2DArray<f32x4> opaqueInputColor,
-    mut GpuRWTexture2DArray<f32x4> visibilityStorage,
     in GpuConstant<NwbSceneShadingBuffer> sceneShading,
     in u32x3u dispatchThreadID,
     in u32x3u groupThreadID,
     in u32x3u groupID,
     in u32 slotStart,
-    in u32 slotEnd
+    in u32 slotEnd,
+    mut GpuRWTexture2DArray<f32x4> visibilityStorage
 ){
 #else
 void NwbShadowGuidedUpsampleRun(
@@ -50,13 +50,13 @@ void NwbShadowGuidedUpsampleRun(
     in GpuTexture2D<f32x4> worldPosition,
     in GpuTexture2D<f32x4> normal,
     in GpuTexture2DArray<f32x4> inputColor,
-    mut GpuRWTexture2DArray<f32x4> visibilityStorage,
     in GpuConstant<NwbSceneShadingBuffer> sceneShading,
     in u32x3u dispatchThreadID,
     in u32x3u groupThreadID,
     in u32x3u groupID,
     in u32 slotStart,
-    in u32 slotEnd
+    in u32 slotEnd,
+    mut GpuRWTexture2DArray<f32x4> visibilityStorage
 ){
 #endif
     const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);

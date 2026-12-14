@@ -156,7 +156,7 @@ b8 Device::isHostSignalSignaled(const GpuHostSignalToken& token)const noexcept{
     return slot.semaphore != VK_NULL_HANDLE && slot.signaledValue >= token.value;
 }
 
-b8 Device::appendHostSignalWaits(const Span<const GpuHostSignalToken> hostSignals, GraphicsVector<Queue::SubmissionWait>& localWaits, const usize waitOffset){
+b8 Device::appendHostSignalWaits(const Span<const GpuHostSignalToken> hostSignals, const usize waitOffset, GraphicsVector<Queue::SubmissionWait>& localWaits){
     if(hostSignals.empty())
         return true;
 

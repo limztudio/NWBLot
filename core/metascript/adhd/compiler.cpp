@@ -76,9 +76,9 @@ struct ModuleRenameMaps{
     return false;
 }
 
-void RewriteExpr(Expr* expr, const ModuleRenameMaps& maps, MVector<MStringView>& shadows, b8 isCallee, MetaArena& arena);
+void RewriteExpr(const ModuleRenameMaps& maps, b8 isCallee, Expr* expr, MVector<MStringView>& shadows, MetaArena& arena);
 
-void RewriteTypeRef(TypeRef* const tr, const ModuleRenameMaps& maps, MVector<MStringView>& shadows, MetaArena& arena){
+void RewriteTypeRef(const ModuleRenameMaps& maps, TypeRef* const tr, MVector<MStringView>& shadows, MetaArena& arena){
     if(!tr)
         return;
     if(!tr->name.empty() && !IsShadowedName(shadows, tr->name)){
@@ -86,57 +86,57 @@ void RewriteTypeRef(TypeRef* const tr, const ModuleRenameMaps& maps, MVector<MSt
             tr->name = it.value();
     }
     for(TypeArg& arg : tr->templateArgs){
-        RewriteTypeRef(arg.type, maps, shadows, arena);
-        RewriteExpr(arg.constantExpr, maps, shadows, false, arena);
+        RewriteTypeRef(maps, arg.type, shadows, arena);
+        RewriteExpr(maps, false, arg.constantExpr, shadows, arena);
     }
-    RewriteTypeRef(tr->funcReturnType, maps, shadows, arena);
+    RewriteTypeRef(maps, tr->funcReturnType, shadows, arena);
     for(FuncParamType& fp : tr->funcParams)
-        RewriteTypeRef(fp.type, maps, shadows, arena);
+        RewriteTypeRef(maps, fp.type, shadows, arena);
 }
 
 void RewriteTemplateParamsAndPushShadows(
-    MVector<TemplateParamDecl>& tparams,
     const ModuleRenameMaps& maps,
+    MVector<TemplateParamDecl>& tparams,
     MVector<MStringView>& shadows,
     MetaArena& arena
 ){
     for(TemplateParamDecl& tp : tparams){
-        RewriteTypeRef(tp.constValueType, maps, shadows, arena);
+        RewriteTypeRef(maps, tp.constValueType, shadows, arena);
         for(TypeRef* bound : tp.interfaceBounds)
-            RewriteTypeRef(bound, maps, shadows, arena);
+            RewriteTypeRef(maps, bound, shadows, arena);
         if(!tp.name.empty())
             shadows.push_back(tp.name);
     }
 }
 
-void RewriteStmt(Stmt* stmt, const ModuleRenameMaps& maps, MVector<MStringView>& shadows, MetaArena& arena);
+void RewriteStmt(const ModuleRenameMaps& maps, Stmt* stmt, MVector<MStringView>& shadows, MetaArena& arena);
 
-void RewriteExpr(Expr* const expr, const ModuleRenameMaps& maps, MVector<MStringView>& shadows, const b8 isCallee, MetaArena& arena){
+void RewriteExpr(const ModuleRenameMaps& maps, const b8 isCallee, Expr* const expr, MVector<MStringView>& shadows, MetaArena& arena){
     if(!expr)
         return;
 
-    RewriteTypeRef(expr->targetType, maps, shadows, arena);
+    RewriteTypeRef(maps, expr->targetType, shadows, arena);
     for(TypeArg& ta : expr->callTemplateArgs){
-        RewriteTypeRef(ta.type, maps, shadows, arena);
-        RewriteExpr(ta.constantExpr, maps, shadows, false, arena);
+        RewriteTypeRef(maps, ta.type, shadows, arena);
+        RewriteExpr(maps, false, ta.constantExpr, shadows, arena);
     }
     for(TypeArg& ta : expr->deducedTemplateArgs){
-        RewriteTypeRef(ta.type, maps, shadows, arena);
-        RewriteExpr(ta.constantExpr, maps, shadows, false, arena);
+        RewriteTypeRef(maps, ta.type, shadows, arena);
+        RewriteExpr(maps, false, ta.constantExpr, shadows, arena);
     }
     for(Expr* arg : expr->arguments)
-        RewriteExpr(arg, maps, shadows, false, arena);
+        RewriteExpr(maps, false, arg, shadows, arena);
 
     switch(expr->kind){
     case ExprKind::Call:
-        RewriteExpr(expr->lhs, maps, shadows, true, arena);
+        RewriteExpr(maps, true, expr->lhs, shadows, arena);
         return;
     case ExprKind::MemberAccess:
-        RewriteExpr(expr->lhs, maps, shadows, false, arena);
+        RewriteExpr(maps, false, expr->lhs, shadows, arena);
         return;
     case ExprKind::ScopeAccess:{
         if(expr->lhs){
-            RewriteExpr(expr->lhs, maps, shadows, false, arena);
+            RewriteExpr(maps, false, expr->lhs, shadows, arena);
         }
         else if(!expr->scopeChain.empty() && !IsShadowedName(shadows, expr->scopeChain[0])){
             if(const auto it = maps.typeRenames.find(expr->scopeChain[0]); it != maps.typeRenames.end()){
@@ -183,99 +183,99 @@ void RewriteExpr(Expr* const expr, const ModuleRenameMaps& maps, MVector<MString
                 shadows.push_back(cap.name);
         }
         for(ParamDecl& lp : expr->lambdaParams){
-            RewriteTypeRef(lp.type, maps, shadows, arena);
+            RewriteTypeRef(maps, lp.type, shadows, arena);
             if(!lp.name.empty())
                 shadows.push_back(lp.name);
         }
-        RewriteTypeRef(expr->lambdaReturnType, maps, shadows, arena);
+        RewriteTypeRef(maps, expr->lambdaReturnType, shadows, arena);
         for(Stmt* st : expr->lambdaBody)
-            RewriteStmt(st, maps, shadows, arena);
+            RewriteStmt(maps, st, shadows, arena);
         shadows.resize(savedShadowCount);
         return;
     }
     default:
-        RewriteExpr(expr->lhs, maps, shadows, false, arena);
-        RewriteExpr(expr->rhs, maps, shadows, false, arena);
+        RewriteExpr(maps, false, expr->lhs, shadows, arena);
+        RewriteExpr(maps, false, expr->rhs, shadows, arena);
         return;
     }
 }
 
-void RewriteStmtList(MVector<Stmt*>& stmts, const ModuleRenameMaps& maps, MVector<MStringView>& shadows, MetaArena& arena){
+void RewriteStmtList(const ModuleRenameMaps& maps, MVector<Stmt*>& stmts, MVector<MStringView>& shadows, MetaArena& arena){
     const usize savedShadowCount = shadows.size();
     for(Stmt* st : stmts)
-        RewriteStmt(st, maps, shadows, arena);
+        RewriteStmt(maps, st, shadows, arena);
     shadows.resize(savedShadowCount);
 }
 
-void RewriteStmt(Stmt* const stmt, const ModuleRenameMaps& maps, MVector<MStringView>& shadows, MetaArena& arena){
+void RewriteStmt(const ModuleRenameMaps& maps, Stmt* const stmt, MVector<MStringView>& shadows, MetaArena& arena){
     if(!stmt)
         return;
     if(stmt->kind == StmtKind::VarDecl){
-        RewriteTypeRef(stmt->varType, maps, shadows, arena);
-        RewriteExpr(stmt->expr, maps, shadows, false, arena);
+        RewriteTypeRef(maps, stmt->varType, shadows, arena);
+        RewriteExpr(maps, false, stmt->expr, shadows, arena);
         for(Expr* arg : stmt->arguments)
-            RewriteExpr(arg, maps, shadows, false, arena);
+            RewriteExpr(maps, false, arg, shadows, arena);
         if(!stmt->name.empty())
             shadows.push_back(stmt->name);
         return;
     }
     if(stmt->kind == StmtKind::ForRange || stmt->kind == StmtKind::ParallelForRange){
-        RewriteTypeRef(stmt->varType, maps, shadows, arena);
-        RewriteExpr(stmt->expr, maps, shadows, false, arena);
+        RewriteTypeRef(maps, stmt->varType, shadows, arena);
+        RewriteExpr(maps, false, stmt->expr, shadows, arena);
         const usize savedShadowCount = shadows.size();
         if(!stmt->name.empty())
             shadows.push_back(stmt->name);
-        RewriteStmtList(stmt->statements, maps, shadows, arena);
+        RewriteStmtList(maps, stmt->statements, shadows, arena);
         shadows.resize(savedShadowCount);
         return;
     }
 
     const usize savedShadowCount = shadows.size();
-    RewriteTypeRef(stmt->varType, maps, shadows, arena);
-    RewriteTypeRef(stmt->gpuForRangeElemType, maps, shadows, arena);
-    RewriteExpr(stmt->gpuCommandExpr, maps, shadows, false, arena);
-    RewriteExpr(stmt->gpuCpuThresholdExpr, maps, shadows, false, arena);
-    RewriteExpr(stmt->gpuShaderVariantExpr, maps, shadows, false, arena);
-    RewriteExpr(stmt->gpuForIndirectBuf, maps, shadows, false, arena);
-    RewriteExpr(stmt->gpuForIndirectOffset, maps, shadows, false, arena);
-    RewriteExpr(stmt->gpuForRangeExpr, maps, shadows, false, arena);
+    RewriteTypeRef(maps, stmt->varType, shadows, arena);
+    RewriteTypeRef(maps, stmt->gpuForRangeElemType, shadows, arena);
+    RewriteExpr(maps, false, stmt->gpuCommandExpr, shadows, arena);
+    RewriteExpr(maps, false, stmt->gpuCpuThresholdExpr, shadows, arena);
+    RewriteExpr(maps, false, stmt->gpuShaderVariantExpr, shadows, arena);
+    RewriteExpr(maps, false, stmt->gpuForIndirectBuf, shadows, arena);
+    RewriteExpr(maps, false, stmt->gpuForIndirectOffset, shadows, arena);
+    RewriteExpr(maps, false, stmt->gpuForRangeExpr, shadows, arena);
     for(Expr* arg : stmt->arguments)
-        RewriteExpr(arg, maps, shadows, false, arena);
+        RewriteExpr(maps, false, arg, shadows, arena);
 
     if(stmt->initStmt)
-        RewriteStmt(stmt->initStmt, maps, shadows, arena);
+        RewriteStmt(maps, stmt->initStmt, shadows, arena);
     for(Stmt* gs : stmt->gpuForInitStmts)
-        RewriteStmt(gs, maps, shadows, arena);
+        RewriteStmt(maps, gs, shadows, arena);
 
-    RewriteExpr(stmt->expr, maps, shadows, false, arena);
-    RewriteExpr(stmt->condition, maps, shadows, false, arena);
-    RewriteExpr(stmt->stepExpr, maps, shadows, false, arena);
+    RewriteExpr(maps, false, stmt->expr, shadows, arena);
+    RewriteExpr(maps, false, stmt->condition, shadows, arena);
+    RewriteExpr(maps, false, stmt->stepExpr, shadows, arena);
     for(Expr* e : stmt->gpuForCounts)
-        RewriteExpr(e, maps, shadows, false, arena);
+        RewriteExpr(maps, false, e, shadows, arena);
     for(Expr* e : stmt->gpuForStarts)
-        RewriteExpr(e, maps, shadows, false, arena);
+        RewriteExpr(maps, false, e, shadows, arena);
     for(Expr* e : stmt->gpuForSteps)
-        RewriteExpr(e, maps, shadows, false, arena);
+        RewriteExpr(maps, false, e, shadows, arena);
     for(Expr* e : stmt->gpuForConditions)
-        RewriteExpr(e, maps, shadows, false, arena);
+        RewriteExpr(maps, false, e, shadows, arena);
     for(Expr* e : stmt->gpuForStepExprs)
-        RewriteExpr(e, maps, shadows, false, arena);
+        RewriteExpr(maps, false, e, shadows, arena);
     for(TypeRef* axisType : stmt->gpuForAxisTypes)
-        RewriteTypeRef(axisType, maps, shadows, arena);
+        RewriteTypeRef(maps, axisType, shadows, arena);
     for(Expr* e : stmt->gpuNumThreadExprs)
-        RewriteExpr(e, maps, shadows, false, arena);
-    RewriteExpr(stmt->gpuWaveSizeExpr, maps, shadows, false, arena);
+        RewriteExpr(maps, false, e, shadows, arena);
+    RewriteExpr(maps, false, stmt->gpuWaveSizeExpr, shadows, arena);
 
-    RewriteStmtList(stmt->statements, maps, shadows, arena);
-    RewriteStmtList(stmt->elseStatements, maps, shadows, arena);
+    RewriteStmtList(maps, stmt->statements, shadows, arena);
+    RewriteStmtList(maps, stmt->elseStatements, shadows, arena);
     for(SwitchCase& sc : stmt->switchCases){
-        RewriteExpr(sc.matchExpr, maps, shadows, false, arena);
-        RewriteStmtList(sc.statements, maps, shadows, arena);
+        RewriteExpr(maps, false, sc.matchExpr, shadows, arena);
+        RewriteStmtList(maps, sc.statements, shadows, arena);
     }
     shadows.resize(savedShadowCount);
 }
 
-void RewriteMethodDecl(MethodDecl& method, const ClassDecl* const ownerClass, const ModuleRenameMaps& maps, MVector<MStringView>& shadows, MetaArena& arena){
+void RewriteMethodDecl(const ClassDecl* const ownerClass, const ModuleRenameMaps& maps, MethodDecl& method, MVector<MStringView>& shadows, MetaArena& arena){
     const usize savedShadowCount = shadows.size();
     if(ownerClass){
         for(const TemplateParamDecl& tp : ownerClass->templateParams){
@@ -292,32 +292,32 @@ void RewriteMethodDecl(MethodDecl& method, const ClassDecl* const ownerClass, co
         }
     }
     else{
-        RewriteTemplateParamsAndPushShadows(method.ownerTemplateParamDecls, maps, shadows, arena);
+        RewriteTemplateParamsAndPushShadows(maps, method.ownerTemplateParamDecls, shadows, arena);
     }
-    RewriteTemplateParamsAndPushShadows(method.templateParams, maps, shadows, arena);
-    RewriteTypeRef(method.returnType, maps, shadows, arena);
+    RewriteTemplateParamsAndPushShadows(maps, method.templateParams, shadows, arena);
+    RewriteTypeRef(maps, method.returnType, shadows, arena);
     for(ParamDecl& p : method.params){
-        RewriteTypeRef(p.type, maps, shadows, arena);
+        RewriteTypeRef(maps, p.type, shadows, arena);
         if(!p.name.empty())
             shadows.push_back(p.name);
     }
     for(Expr* e : method.numThreadExprs)
-        RewriteExpr(e, maps, shadows, false, arena);
-    RewriteExpr(method.waveSizeExpr, maps, shadows, false, arena);
-    RewriteExpr(method.outputControlPointsExpr, maps, shadows, false, arena);
-    RewriteExpr(method.maxTessFactorExpr, maps, shadows, false, arena);
-    RewriteExpr(method.maxVertexCountExpr, maps, shadows, false, arena);
-    RewriteExpr(method.geometryInstanceCountExpr, maps, shadows, false, arena);
-    RewriteStmtList(method.body, maps, shadows, arena);
+        RewriteExpr(maps, false, e, shadows, arena);
+    RewriteExpr(maps, false, method.waveSizeExpr, shadows, arena);
+    RewriteExpr(maps, false, method.outputControlPointsExpr, shadows, arena);
+    RewriteExpr(maps, false, method.maxTessFactorExpr, shadows, arena);
+    RewriteExpr(maps, false, method.maxVertexCountExpr, shadows, arena);
+    RewriteExpr(maps, false, method.geometryInstanceCountExpr, shadows, arena);
+    RewriteStmtList(maps, method.body, shadows, arena);
     shadows.resize(savedShadowCount);
 }
 
 [[nodiscard]] b8 IsolateInjectedModulesAndBuildBindings(
     const Compiler::CompileOptions& options,
     Span<const u8> activeDispatchTableFlags,
-    TranslationUnit& unit,
     const HashMap<MStringView, MStringView, MetaArena, MStringViewHash>& origPathToResolvedKey,
     const Span<const FreshInjectedModule> freshInjectedModules,
+    TranslationUnit& unit,
     MetaArena& arena,
     Alloc::ScratchArena& scratchArena,
     MVector<ParseError>& errors
@@ -567,18 +567,18 @@ void RewriteMethodDecl(MethodDecl& method, const ClassDecl* const ownerClass, co
                 if(!ed || !ed->isImported || ed->importedSourceFile != fim.resolvedKey)
                     continue;
                 for(EnumEntry& ee : ed->entries)
-                    RewriteExpr(ee.valueExpr, maps, shadows, false, arena);
+                    RewriteExpr(maps, false, ee.valueExpr, shadows, arena);
             }
             for(InterfaceDecl* id : unit.interfaces){
                 if(!id || !id->isImported || id->importedSourceFile != fim.resolvedKey)
                     continue;
                 const usize savedShadowCount = shadows.size();
-                RewriteTemplateParamsAndPushShadows(id->templateParams, maps, shadows, arena);
+                RewriteTemplateParamsAndPushShadows(maps, id->templateParams, shadows, arena);
                 for(TypeRef* base : id->baseInterfaces)
-                    RewriteTypeRef(base, maps, shadows, arena);
+                    RewriteTypeRef(maps, base, shadows, arena);
                 for(MethodDecl* m : id->methods){
                     if(m)
-                        RewriteMethodDecl(*m, nullptr, maps, shadows, arena);
+                        RewriteMethodDecl(nullptr, maps, *m, shadows, arena);
                 }
                 shadows.resize(savedShadowCount);
             }
@@ -590,76 +590,76 @@ void RewriteMethodDecl(MethodDecl& method, const ClassDecl* const ownerClass, co
                         fc = it.value();
                 }
                 const usize savedShadowCount = shadows.size();
-                RewriteTemplateParamsAndPushShadows(cls->templateParams, maps, shadows, arena);
+                RewriteTemplateParamsAndPushShadows(maps, cls->templateParams, shadows, arena);
                 for(TypeRef* implIface : cls->implementedInterfaces)
-                    RewriteTypeRef(implIface, maps, shadows, arena);
-                RewriteExpr(cls->gpuCpuThresholdExpr, maps, shadows, false, arena);
+                    RewriteTypeRef(maps, implIface, shadows, arena);
+                RewriteExpr(maps, false, cls->gpuCpuThresholdExpr, shadows, arena);
                 {
                     GpuPipelineStateDesc& ps = cls->pipelineState;
-                    RewriteExpr(ps.patchControlPointsExpr, maps, shadows, false, arena);
-                    RewriteExpr(ps.frontCounterClockwiseExpr, maps, shadows, false, arena);
-                    RewriteExpr(ps.depthClipEnableExpr, maps, shadows, false, arena);
-                    RewriteExpr(ps.depthBiasExpr, maps, shadows, false, arena);
-                    RewriteExpr(ps.depthBiasClampExpr, maps, shadows, false, arena);
-                    RewriteExpr(ps.slopeScaledDepthBiasExpr, maps, shadows, false, arena);
-                    RewriteExpr(ps.depthTestEnableExpr, maps, shadows, false, arena);
-                    RewriteExpr(ps.depthWriteEnableExpr, maps, shadows, false, arena);
-                    RewriteExpr(ps.stencilEnableExpr, maps, shadows, false, arena);
-                    RewriteExpr(ps.stencilReadMaskExpr, maps, shadows, false, arena);
-                    RewriteExpr(ps.stencilWriteMaskExpr, maps, shadows, false, arena);
-                    RewriteExpr(ps.stencilRefValueExpr, maps, shadows, false, arena);
-                    RewriteExpr(ps.dynamicStencilRefExpr, maps, shadows, false, arena);
-                    RewriteExpr(ps.alphaToCoverageEnableExpr, maps, shadows, false, arena);
-                    RewriteExpr(ps.sampleCountExpr, maps, shadows, false, arena);
-                    RewriteExpr(ps.maxRecursionDepthExpr, maps, shadows, false, arena);
-                    RewriteExpr(ps.allowOpacityMicromapsExpr, maps, shadows, false, arena);
-                    RewriteExpr(ps.allowClusterAccelerationStructuresExpr, maps, shadows, false, arena);
-                    RewriteExpr(ps.allowSpheresExpr, maps, shadows, false, arena);
-                    RewriteExpr(ps.allowLinearSweptSpheresExpr, maps, shadows, false, arena);
+                    RewriteExpr(maps, false, ps.patchControlPointsExpr, shadows, arena);
+                    RewriteExpr(maps, false, ps.frontCounterClockwiseExpr, shadows, arena);
+                    RewriteExpr(maps, false, ps.depthClipEnableExpr, shadows, arena);
+                    RewriteExpr(maps, false, ps.depthBiasExpr, shadows, arena);
+                    RewriteExpr(maps, false, ps.depthBiasClampExpr, shadows, arena);
+                    RewriteExpr(maps, false, ps.slopeScaledDepthBiasExpr, shadows, arena);
+                    RewriteExpr(maps, false, ps.depthTestEnableExpr, shadows, arena);
+                    RewriteExpr(maps, false, ps.depthWriteEnableExpr, shadows, arena);
+                    RewriteExpr(maps, false, ps.stencilEnableExpr, shadows, arena);
+                    RewriteExpr(maps, false, ps.stencilReadMaskExpr, shadows, arena);
+                    RewriteExpr(maps, false, ps.stencilWriteMaskExpr, shadows, arena);
+                    RewriteExpr(maps, false, ps.stencilRefValueExpr, shadows, arena);
+                    RewriteExpr(maps, false, ps.dynamicStencilRefExpr, shadows, arena);
+                    RewriteExpr(maps, false, ps.alphaToCoverageEnableExpr, shadows, arena);
+                    RewriteExpr(maps, false, ps.sampleCountExpr, shadows, arena);
+                    RewriteExpr(maps, false, ps.maxRecursionDepthExpr, shadows, arena);
+                    RewriteExpr(maps, false, ps.allowOpacityMicromapsExpr, shadows, arena);
+                    RewriteExpr(maps, false, ps.allowClusterAccelerationStructuresExpr, shadows, arena);
+                    RewriteExpr(maps, false, ps.allowSpheresExpr, shadows, arena);
+                    RewriteExpr(maps, false, ps.allowLinearSweptSpheresExpr, shadows, arena);
                     for(GpuPipelineBlendTargetState& bt : ps.blendTargets){
-                        RewriteExpr(bt.targetIndexExpr, maps, shadows, false, arena);
-                        RewriteExpr(bt.blendEnableExpr, maps, shadows, false, arena);
-                        RewriteExpr(bt.alphaToCoverageEnableExpr, maps, shadows, false, arena);
+                        RewriteExpr(maps, false, bt.targetIndexExpr, shadows, arena);
+                        RewriteExpr(maps, false, bt.blendEnableExpr, shadows, arena);
+                        RewriteExpr(maps, false, bt.alphaToCoverageEnableExpr, shadows, arena);
                     }
                     for(GpuPipelineRayHitGroupState& hg : ps.rayHitGroups){
-                        RewriteExpr(hg.closestHitExpr, maps, shadows, false, arena);
-                        RewriteExpr(hg.anyHitExpr, maps, shadows, false, arena);
-                        RewriteExpr(hg.intersectionExpr, maps, shadows, false, arena);
+                        RewriteExpr(maps, false, hg.closestHitExpr, shadows, arena);
+                        RewriteExpr(maps, false, hg.anyHitExpr, shadows, arena);
+                        RewriteExpr(maps, false, hg.intersectionExpr, shadows, arena);
                     }
                 }
                 for(FieldDecl* f : cls->fields){
                     if(!f)
                         continue;
-                    RewriteTypeRef(f->type, maps, shadows, arena);
-                    RewriteExpr(f->defaultExpr, maps, shadows, false, arena);
+                    RewriteTypeRef(maps, f->type, shadows, arena);
+                    RewriteExpr(maps, false, f->defaultExpr, shadows, arena);
                     for(Expr* arg : f->ctorArgs)
-                        RewriteExpr(arg, maps, shadows, false, arena);
+                        RewriteExpr(maps, false, arg, shadows, arena);
                 }
                 for(MethodDecl* m : cls->methods){
                     if(m)
-                        RewriteMethodDecl(*m, cls, maps, shadows, arena);
+                        RewriteMethodDecl(cls, maps, *m, shadows, arena);
                 }
                 shadows.resize(savedShadowCount);
             }
             for(TypeAliasDecl* ta : unit.typeAliases){
                 if(ta && ta->isImported && ta->importedSourceFile == fim.resolvedKey){
                     const usize savedShadowCount = shadows.size();
-                    RewriteTemplateParamsAndPushShadows(ta->templateParams, maps, shadows, arena);
-                    RewriteTypeRef(ta->aliasedType, maps, shadows, arena);
+                    RewriteTemplateParamsAndPushShadows(maps, ta->templateParams, shadows, arena);
+                    RewriteTypeRef(maps, ta->aliasedType, shadows, arena);
                     shadows.resize(savedShadowCount);
                 }
             }
             for(Stmt* st : unit.globalConstants){
                 if(st && st->isImported && st->importedSourceFile == fim.resolvedKey)
-                    RewriteStmt(st, maps, shadows, arena);
+                    RewriteStmt(maps, st, shadows, arena);
             }
             for(ShaderGlobalDecl* sg : unit.shaderGlobals){
                 if(sg && sg->isImported && sg->importedSourceFile == fim.resolvedKey)
-                    RewriteTypeRef(sg->type, maps, shadows, arena);
+                    RewriteTypeRef(maps, sg->type, shadows, arena);
             }
             for(MethodDecl* fn : unit.freeFunctions){
                 if(fn && fn->isImported && fn->importedSourceFile == fim.resolvedKey)
-                    RewriteMethodDecl(*fn, nullptr, maps, shadows, arena);
+                    RewriteMethodDecl(nullptr, maps, *fn, shadows, arena);
             }
             for(MethodDecl* om : unit.outOfLineMethods){
                 if(!om || !om->isImported || om->importedSourceFile != fim.resolvedKey)
@@ -670,7 +670,7 @@ void RewriteMethodDecl(MethodDecl& method, const ClassDecl* const ownerClass, co
                     if(const auto it = maps.typeRenames.find(om->name); it != maps.typeRenames.end())
                         om->name = it.value();
                 }
-                RewriteMethodDecl(*om, nullptr, maps, shadows, arena);
+                RewriteMethodDecl(nullptr, maps, *om, shadows, arena);
             }
             for(GpuTemplateInstantiation* inst : unit.gpuTemplateInstantiations){
                 if(!inst || !inst->isImported || inst->importedSourceFile != fim.resolvedKey)
@@ -680,8 +680,8 @@ void RewriteMethodDecl(MethodDecl& method, const ClassDecl* const ownerClass, co
                 else if(const auto tyIt = maps.typeRenames.find(inst->targetName); tyIt != maps.typeRenames.end())
                     inst->targetName = tyIt.value();
                 for(TypeArg& ta : inst->templateArgs){
-                    RewriteTypeRef(ta.type, maps, shadows, arena);
-                    RewriteExpr(ta.constantExpr, maps, shadows, false, arena);
+                    RewriteTypeRef(maps, ta.type, shadows, arena);
+                    RewriteExpr(maps, false, ta.constantExpr, shadows, arena);
                 }
             }
         }
@@ -714,7 +714,7 @@ void RewriteMethodDecl(MethodDecl& method, const ClassDecl* const ownerClass, co
 
         ScopedAstNodePool astScope(unit.astNodePool);
         const MStringView internedArgList = InternArenaString(arena, MStringView(argListText.data(), argListText.size()));
-        ParserCursor argCursor(internedArgList, arena, scratchArena, errors, nullptr);
+        ParserCursor argCursor(arena, scratchArena, errors, internedArgList, nullptr);
         TypeParser argTypeParser(argCursor);
         MVector<TypeArg> parsedArgs(arena);
         if(!argTypeParser.parseTypeArgList(parsedArgs) || argTypeParser.hasPendingRightAngles())
@@ -739,8 +739,8 @@ void RewriteMethodDecl(MethodDecl& method, const ClassDecl* const ownerClass, co
             else if(const auto tyIt = modMaps->typeRenames.find(targetName); tyIt != modMaps->typeRenames.end())
                 targetName = tyIt.value();
             for(TypeArg& ta : parsedArgs){
-                RewriteTypeRef(ta.type, *modMaps, emptyShadows, arena);
-                RewriteExpr(ta.constantExpr, *modMaps, emptyShadows, false, arena);
+                RewriteTypeRef(*modMaps, ta.type, emptyShadows, arena);
+                RewriteExpr(*modMaps, false, ta.constantExpr, emptyShadows, arena);
             }
         }
 
@@ -971,6 +971,7 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
 
     Preprocessor preprocessor(arena, scratchArena, outResult.errors, options.includeResolver, false);
     preprocessor.defineObjectMacros(options.macroDefinitions);
+    preprocessor.defineObjectMacros(options.shaderVariantDefines);
     if(!preprocessor.process(options.source, outResult.preprocessedSource))
         return false;
 
@@ -1087,9 +1088,13 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
             outResult.unit.resolvedAdhdIncludes.push_back(TranslationUnit::ResolvedAdhdInclude{ resInc, Move(canonical) });
         }
     }
+    const Span<const MString> macroCustomizedFiles = preprocessor.macroCustomizedFiles();
+    outResult.unit.macroCustomizedAdhdFiles.reserve(macroCustomizedFiles.size());
+    for(const MString& customizedFile : macroCustomizedFiles)
+        outResult.unit.macroCustomizedAdhdFiles.push_back(customizedFile);
 
     const MStringView activeSource(outResult.preprocessedSource.data(), outResult.preprocessedSource.size());
-    ParserCursor cursor(activeSource, arena, scratchArena, outResult.errors, &preprocessor);
+    ParserCursor cursor(arena, scratchArena, outResult.errors, activeSource, &preprocessor);
     DeclParser declParser(cursor, activeSource, &preprocessor);
     declParser.setReservedShaderDefines(options.reservedShaderDefines);
 
@@ -1099,9 +1104,9 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
     if(!__hidden_adhd_compiler::IsolateInjectedModulesAndBuildBindings(
         options,
         Span<const u8>(activeDispatchTableFlags.data(), activeDispatchTableFlags.size()),
-        outResult.unit,
         origPathToResolvedKey,
         Span<const __hidden_adhd_compiler::FreshInjectedModule>(freshInjectedModules.data(), freshInjectedModules.size()),
+        outResult.unit,
         arena,
         scratchArena,
         outResult.errors
@@ -1175,7 +1180,7 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
     }
 
     if(options.outEmittedCppExterns)
-        *options.outEmittedCppExterns = CppHeaderImporter::FormatExternAdhd(outResult.unit, arena, options.emittedCppSiblingHeader);
+        *options.outEmittedCppExterns = CppHeaderImporter::FormatExternAdhd(arena, outResult.unit, options.emittedCppSiblingHeader);
 
     {
         MVector<MString> slangSearchDirs(arena);
@@ -1190,6 +1195,8 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
         for(const MString& def : options.slangDefines)
             addSlangDefine(def);
         for(const MString& def : options.macroDefinitions)
+            addSlangDefine(def);
+        for(const MString& def : options.shaderVariantDefines)
             addSlangDefine(def);
 
         SlangExternResolveOptions slangResolveOpts;
@@ -1246,14 +1253,14 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
     if(options.emitCpp){
         const MString headerFilename = DeriveHeaderFilename(options.virtualFilePath, arena);
         if(!CppBackend::Emit(
-            outResult.unit,
-            outResult.symbols,
-            namespacePath,
-            MStringView(headerFilename.data(), headerFilename.size()),
             arena,
             outResult.generatedHeader,
             outResult.generatedSource,
             outResult.errors,
+            outResult.unit,
+            outResult.symbols,
+            namespacePath,
+            MStringView(headerFilename.data(), headerFilename.size()),
             options.namespacePreambles,
             options.subsystemConfig
         )){

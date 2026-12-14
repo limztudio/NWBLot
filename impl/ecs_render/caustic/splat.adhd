@@ -33,9 +33,9 @@ void NwbCausticSplatWrite(
     in u32 height,
     in GpuTexture2D<f32x4> depthTex,
     in GpuTexture2D<f32x4> worldPositionTex,
-    mut GpuRWTexture2DArray<u32> accumulator,
     in VectorSingle worldPos,
-    in VectorHalf flux
+    in VectorHalf flux,
+    mut GpuRWTexture2DArray<u32> accumulator
 ){
     const VectorSingle worldPos3 = VectorSingle(worldPos.xyz, 0.0f);
     const VectorSingle clip = Mul(worldToClip, VectorSingle(worldPos3.xyz, 1.0f));

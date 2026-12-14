@@ -52,10 +52,10 @@ void UpdateCsgFrameReceiverCacheSignature(
 }
 
 void UpdateCsgFrameCutterCacheSignature(
-    mut World world,
     in EntityID entity,
     in CsgCutterComponent cutter,
     in CsgSnapshotIdentityBuilder builder,
+    mut World world,
     mut u64 inOutHash
 ){
     if(cutter.syncFromTransform){
@@ -85,7 +85,7 @@ Expected<CsgFrameStateCacheSignature> BuildCsgFrameCacheSignature(mut World worl
     u64 hash = s_Fnv64OffsetBasis;
     CsgSnapshotIdentityBuilder builder;
     for(in auto row : world.view<CsgCutterComponent>())
-        UpdateCsgFrameCutterCacheSignature(world, Get<0>(row), Get<1>(row), builder, hash);
+        UpdateCsgFrameCutterCacheSignature(Get<0>(row), Get<1>(row), builder, world, hash);
 
     b8 cacheable = true;
     for(in auto row : world.view<StaticCsgMeshComponent>())

@@ -1103,7 +1103,7 @@ void VerifyTelemetry_RecorderActiveEventAliasesRemainStableAcrossStorageGrowth()
             TelemetryBytes ownedPayload(testArena.arena);
             CopyTelemetryBytes(source.value().payload, ownedPayload);
             const usize movedData = TestDataAddress(ownedPayload);
-            ASSERT_TRUE(AppendMovedTelemetryPayload(recorder, source.value().header, ownedPayload));
+            ASSERT_TRUE(AppendMovedTelemetryPayload(source.value().header, recorder, ownedPayload));
             EXPECT_EQ(TestDataAddress(recorder.view().borrowEventAt(recorder.eventCount() - 1u).value().payload), movedData);
             EXPECT_TRUE(ownedPayload.empty());
             EXPECT_EQ(ObjectAddressKey(recorder.view().borrowEventAt(cast<usize>(0u)).value()), ObjectAddressKey(source.value()));
@@ -1131,7 +1131,7 @@ void VerifyTelemetry_RecorderReusedSlotsKeepForeignPayloadsIndependentAndMoveOwn
             TelemetryBytes foreignPayload(foreignArena.arena);
             foreignPayload.resize(64u, 41u);
             const usize sourceData = TestDataAddress(foreignPayload);
-            ASSERT_TRUE(RecordMovedPayload(recorder, EventKind::PerfFrame, 1u, foreignPayload));
+            ASSERT_TRUE(RecordMovedPayload(EventKind::PerfFrame, 1u, recorder, foreignPayload));
             const auto event = recorder.view().borrowEventAt(cast<usize>(0u));
             ASSERT_TRUE(event.has_value());
             EXPECT_NE(TestDataAddress(event.value().payload), sourceData);
@@ -1145,7 +1145,7 @@ void VerifyTelemetry_RecorderReusedSlotsKeepForeignPayloadsIndependentAndMoveOwn
         TelemetryBytes ownedPayload(testArena.arena);
         ownedPayload.resize(128u, 67u);
         const usize ownedData = TestDataAddress(ownedPayload);
-        ASSERT_TRUE(RecordMovedPayload(recorder, EventKind::PerfFrame, 2u, ownedPayload));
+        ASSERT_TRUE(RecordMovedPayload(EventKind::PerfFrame, 2u, recorder, ownedPayload));
         EXPECT_EQ(TestDataAddress(recorder.view().borrowEventAt(cast<usize>(0u)).value().payload), ownedData);
         EXPECT_TRUE(ownedPayload.empty());
         recorder.clear();
@@ -1172,18 +1172,18 @@ void VerifyTelemetry_RecorderRejectsInvalidInputsWithoutConsumingPayloadsOrReuse
             EventHeader header;
             header.kind = kind;
             header.payloadBytes = payload.size();
-            EXPECT_FALSE(AppendMovedTelemetryPayload(recorder, header, payload));
+            EXPECT_FALSE(AppendMovedTelemetryPayload(header, recorder, payload));
             EXPECT_FALSE(recorder.append(header, TestArrayData<u8>(payload), payload.size()));
         }
         EventHeader header;
         header.kind = EventKind::PerfFrame;
         header.payloadBytes = payload.size();
         header.magic = 0u;
-        EXPECT_FALSE(AppendMovedTelemetryPayload(recorder, header, payload));
+        EXPECT_FALSE(AppendMovedTelemetryPayload(header, recorder, payload));
         header.magic = s_EventMagic;
         EXPECT_FALSE(recorder.append(header, TestArrayData<u8>(), payload.size()));
         ++header.payloadBytes;
-        EXPECT_FALSE(AppendMovedTelemetryPayload(recorder, header, payload));
+        EXPECT_FALSE(AppendMovedTelemetryPayload(header, recorder, payload));
         EXPECT_FALSE(builderCalled);
         EXPECT_EQ(recorder.eventCount(), 0u);
         EXPECT_EQ(TestDataAddress(payload), payloadData);

@@ -38,9 +38,9 @@ class BvhTopologyPipeline{
     [numthreads(s_ShaderBvhBuildGroupSize)]
     public void compute(
         in GpuBuffer<u32> keys,
+        in u32 primitiveCount,
         mut GpuBuffer<NwbBvhNode> nodes,
-        out GpuBuffer<u32> parents,
-        in u32 primitiveCount
+        out GpuBuffer<u32> parents
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32 internalIndex = dispatchThreadID.x;

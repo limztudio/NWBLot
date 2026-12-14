@@ -468,13 +468,13 @@ class SoftBodyGpuStatsReadbackRing{
 
     public b8 scheduleGraphReadbackSlot(
         in u32 chosen,
-        mut Device device,
-        mut GpuTaskGraph graph,
         in GpuGraphResourceId statsRes,
         in Name taskIdentity,
         in borrow GpuTaskId dependency,
         in Name debugName,
         in GpuTaskLifecycleHooks hooks,
+        mut Device device,
+        mut GpuTaskGraph graph,
         mut GpuTaskId outTask
     ){
         if(chosen >= s_SoftBodyStatsRingSize || !statsRes.valid())
@@ -492,15 +492,15 @@ class SoftBodyGpuStatsReadbackRing{
         if(dependency.valid())
             taskDesc.setDependency(dependency);
         const Expected<GpuTaskId> rbTaskRes = this.handles[chosen].scheduleGraphReadback(
-            graph,
             taskDesc,
-            device,
             statsRes,
             2u,
             0u,
             ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
             debugName,
-            hooks
+            hooks,
+            graph,
+            device
         );
         if(!rbTaskRes.has_value()){
             this.discardSlot(chosen);

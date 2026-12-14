@@ -50,7 +50,7 @@ class FramebufferReadbackTask{
     public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
         if(!this.source.valid() || !this.destination.valid() || !this.completion.valid() || context.hasCommandIrCapture())
             return false;
-        commandList.copyTexture(this.destination.deref(), TextureSlice(), this.source.deref(), TextureSlice());
+        commandList.copyTexture(this.destination.deref(), this.source.deref(), TextureSlice(), TextureSlice());
         return !commandList.commandRecordingFailed();
     }
 
@@ -90,7 +90,7 @@ class FramebufferCapture : IRenderPass, IGpuTaskGraphPresentationContributor{
     private b8 m_quitRequested = false;
     private b8 m_stopped = false;
 
-    public FramebufferCapture(mut GraphicsRuntime graphics, in StringView outputPath, in u32 captureFrameCount, mut ProjectRuntimeContext context, in FramebufferCaptureOptions options){
+    public FramebufferCapture(in StringView outputPath, in u32 captureFrameCount, in FramebufferCaptureOptions options, mut GraphicsRuntime graphics, mut ProjectRuntimeContext context){
         this.m_context = context;
         this.m_outputPath = Path(outputPath);
         this.m_options = options;
@@ -468,7 +468,7 @@ class SmokeCaptureFactory{
 
     public Expected<UniquePtr<FramebufferCapture>> configure(in StringView projectName, in u32 defaultFrameCount, in FramebufferCaptureOptions options){
         UniquePtr<FramebufferCapture> capture;
-        if(!ConfigureSmokeFramebufferCapture(this.m_context, projectName, defaultFrameCount, options, capture))
+        if(!ConfigureSmokeFramebufferCapture(projectName, defaultFrameCount, options, this.m_context, capture))
             return MakeUnexpected(Failure());
         return capture;
     }
@@ -502,7 +502,7 @@ class SmokeCaptureFactory{
         }
 
         const StringView firstPath = StringView(outPaths[0u]);
-        return StartNewSmokeFramebufferCapture(firstPath, 1u, this.m_context, options, outCapture);
+        return StartNewSmokeFramebufferCapture(firstPath, 1u, options, this.m_context, outCapture);
     }
 
     private mut ProjectRuntimeContext m_context;
@@ -512,8 +512,8 @@ class SmokeCaptureFactory{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 StartNewSmokeFramebufferCapture(in StringView outputPath, in u32 count, mut ProjectRuntimeContext context, in FramebufferCaptureOptions options, mut UniquePtr<FramebufferCapture> outCapture){
-    auto capture = MakeUnique<FramebufferCapture>(context.graphics, outputPath, count, context, options);
+b8 StartNewSmokeFramebufferCapture(in StringView outputPath, in u32 count, in FramebufferCaptureOptions options, mut ProjectRuntimeContext context, mut UniquePtr<FramebufferCapture> outCapture){
+    auto capture = MakeUnique<FramebufferCapture>(outputPath, count, options, context.graphics, context);
     if(!capture.valid() || !capture.deref().start())
         return false;
     outCapture = capture;
@@ -583,10 +583,10 @@ Expected<u32> ReadSmokeCaptureFrameCount(in u32 defaultFrameCount){
 }
 
 b8 ConfigureSmokeFramebufferCapture(
-    mut ProjectRuntimeContext context,
     in StringView projectName,
     in u32 defaultFrameCount,
     in FramebufferCaptureOptions options,
+    mut ProjectRuntimeContext context,
     mut UniquePtr<FramebufferCapture> outCapture
 ){
     const Expected<String> outputPath = ReadSmokeEnvironmentString("NWB_SMOKE_FRAMEBUFFER_CAPTURE_PATH");
@@ -598,16 +598,16 @@ b8 ConfigureSmokeFramebufferCapture(
         error("{}: capture frame count must be a positive u32", projectName);
         return false;
     }
-    return StartNewSmokeFramebufferCapture(StringView(outputPath.value()), frameCount.value(), context, options, outCapture);
+    return StartNewSmokeFramebufferCapture(StringView(outputPath.value()), frameCount.value(), options, context, outCapture);
 }
 
 b8 ConfigureSmokeFramebufferCapture(
-    mut ProjectRuntimeContext context,
     in StringView projectName,
     in u32 defaultFrameCount,
+    mut ProjectRuntimeContext context,
     mut UniquePtr<FramebufferCapture> outCapture
 ){
-    return ConfigureSmokeFramebufferCapture(context, projectName, defaultFrameCount, FramebufferCaptureOptions(), outCapture);
+    return ConfigureSmokeFramebufferCapture(projectName, defaultFrameCount, FramebufferCaptureOptions(), context, outCapture);
 }
 
 b8 TickSmokeWorld(in f32 delta, mut World world){

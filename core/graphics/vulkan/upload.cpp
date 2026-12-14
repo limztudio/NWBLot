@@ -16,7 +16,7 @@ NWB_VULKAN_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-UploadManagerChunk::UploadManagerChunk(CpuTaskScheduler& pool, BufferHandle buf, UploadManager* chunkManager, TrackedCommandBuffer& chunkOwner, u64 chunkNativeRecordingID, GpuPhysicalQueueId queue, u64 sz)noexcept
+UploadManagerChunk::UploadManagerChunk(BufferHandle buf, u64 chunkNativeRecordingID, GpuPhysicalQueueId queue, u64 sz, CpuTaskScheduler& pool, UploadManager* chunkManager, TrackedCommandBuffer& chunkOwner)noexcept
     : RefCounter<GraphicsResource>(pool)
     , buffer(Move(buf))
     , manager(chunkManager)
@@ -65,14 +65,14 @@ void UploadManager::clear()noexcept{
 }
 
 Expected<BufferSuballocation> UploadManager::suballocateBufferSlow(
-    const u64 size,
     TrackedCommandBuffer* const owner,
+    BufferChunk* const cachedChunk,
+    const u64 size,
     const u64 nativeRecordingID,
     const GpuPhysicalQueueId queue,
     const u32 alignment,
     const usize chunkSlot,
-    const u8 slotBit,
-    BufferChunk* const cachedChunk
+    const u8 slotBit
 ){
     if(!m_device.matchesPhysicalQueueIdentity(queue))
         return MakeUnexpected(Failure{});
@@ -188,7 +188,7 @@ Expected<BufferSuballocation> UploadManager::suballocateBufferSlow(
         return MakeUnexpected(Failure{});
     BufferHandle bufferHandle = Move(*bufferHandleResult);
 
-    BufferChunkPtr createdChunk = MakeRefCount<BufferChunk>(m_device.m_context.cpuScheduler, Move(bufferHandle), this, *owner, nativeRecordingID, queue, chunkSize);
+    BufferChunkPtr createdChunk = MakeRefCount<BufferChunk>(Move(bufferHandle), nativeRecordingID, queue, chunkSize, m_device.m_context.cpuScheduler, this, *owner);
     createdChunk->version = 0u;
     createdChunk->ownerStartAllocated = 0u;
     const Expected<BufferSuballocation> result = TrySuballocateFromChunk(*createdChunk, size, alignment);
@@ -221,7 +221,7 @@ void UploadManager::submitChunks(
     retireSubmittedChunksLocked(queue, submittedVersion, submittedCommandLists);
 }
 
-void UploadManager::discardChunks(const GpuPhysicalQueueId queue, TrackedCommandBuffer* const owner, const u64 nativeRecordingID, const u64 reusableVersion)noexcept{
+void UploadManager::discardChunks(const GpuPhysicalQueueId queue, const u64 nativeRecordingID, const u64 reusableVersion, TrackedCommandBuffer* const owner)noexcept{
     if(!m_device.matchesPhysicalQueueIdentity(queue) || !owner || nativeRecordingID == 0u)
         return;
 
@@ -230,7 +230,7 @@ void UploadManager::discardChunks(const GpuPhysicalQueueId queue, TrackedCommand
     trimRetiredChunksLocked(queue, reusableVersion);
 }
 
-void UploadManager::abandonChunks(const GpuPhysicalQueueId queue, TrackedCommandBuffer* const owner, const u64 nativeRecordingID)noexcept{
+void UploadManager::abandonChunks(const GpuPhysicalQueueId queue, const u64 nativeRecordingID, TrackedCommandBuffer* const owner)noexcept{
     if(!m_device.matchesPhysicalQueueIdentity(queue) || !owner || nativeRecordingID == 0u)
         return;
 

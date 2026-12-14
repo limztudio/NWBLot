@@ -222,10 +222,10 @@ void AppendEcsForceFieldDebugLabel(
 }
 
 void BuildEcsPhysicsDebugLabels(
-    mut World ecsWorld,
     in PhysicsSystem physicsSystem,
     in PhysicsDebugDrawOptions options,
     in PhysicsDebugScreenProjector projector,
+    mut World ecsWorld,
     mut PhysicsDebugDrawScratch scratch,
     mut Vector<PhysicsDebugLabel> outLabels
 ){
@@ -399,11 +399,12 @@ void BuildEcsPhysicsDebugLabels(
             WithDebugResolvedFluidVolume(
                 entity,
                 fvc,
-                ecsWorld,
-                scratch,
                 lambda[in projector, in useProjector, mut outLabels](in FluidVolume resolvedVol) -> void{
                     AppendEcsFluidDebugLabel(resolvedVol, projector, useProjector, outLabels);
-                });
+                },
+                ecsWorld,
+                scratch
+            );
         });
     const auto fieldView = ecsWorld.view<ForceFieldComponent>();
     fieldView.each(
@@ -413,11 +414,12 @@ void BuildEcsPhysicsDebugLabels(
             WithDebugResolvedForceField(
                 entity,
                 ffc,
-                ecsWorld,
-                scratch,
                 lambda[in projector, in useProjector, mut outLabels](in ForceField resolvedField) -> void{
                     AppendEcsForceFieldDebugLabel(resolvedField, projector, useProjector, outLabels);
-                });
+                },
+                ecsWorld,
+                scratch
+            );
         });
     const auto fracView = ecsWorld.view<FractureComponent>();
     fracView.each(

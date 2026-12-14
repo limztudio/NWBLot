@@ -38,11 +38,11 @@ using VulkanDetail::IsBufferRangeInBounds;
     return lhs != ResourceStates::Unknown && rhs != ResourceStates::Unknown && ((lhs | rhs) & ~s_ReadStates) == ResourceStates::Unknown;
 }
 
-[[nodiscard]] inline b8 IsBufferReadyForState(const Device& device, Buffer* buffer, const ResourceStates::Mask state)noexcept{
+[[nodiscard]] inline b8 IsBufferReadyForState(const Device& device, const ResourceStates::Mask state, Buffer* buffer)noexcept{
     return device.isBufferReadyForGpuUse(buffer, buffer ? VulkanBufferDetail::RequiredBufferUsageForResourceStates(buffer->getCreationDescription(), state) : 0u);
 }
 
-[[nodiscard]] inline b8 IsTextureReadyForState(const Device& device, Texture* texture, const ResourceStates::Mask state)noexcept{ return device.isTextureReadyForGpuUse(texture, VulkanTextureDetail::TextureImagePolicy::RequiredImageUsageForResourceStates(state)); }
+[[nodiscard]] inline b8 IsTextureReadyForState(const Device& device, const ResourceStates::Mask state, Texture* texture)noexcept{ return device.isTextureReadyForGpuUse(texture, VulkanTextureDetail::TextureImagePolicy::RequiredImageUsageForResourceStates(state)); }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

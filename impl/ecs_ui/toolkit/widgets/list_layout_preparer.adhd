@@ -16,7 +16,7 @@ class ListLayoutPreparer{
     private mut TextService m_text;
     private in PaintBuilder m_paint;
 
-    public ListLayoutPreparer(in BuilderScopeFrame scope, in Context context, mut TextService text, in PaintBuilder paint){
+    public ListLayoutPreparer(in BuilderScopeFrame scope, in Context context, in PaintBuilder paint, mut TextService text){
         this.m_scope = scope;
         this.m_context = context;
         this.m_text = text;

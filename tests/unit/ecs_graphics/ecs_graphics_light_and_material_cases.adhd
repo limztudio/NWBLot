@@ -291,8 +291,8 @@ MeshSkinningRuntimeInstance MakeTriangleInstance(){
     }
     for(in u32 index : s_TriangleIndices)
         instance.meshletPrimitiveIndices.push_back(cast<u8>(index));
-    const b8 encoded = EncodeMeshletRefDeltas(positions, attributes, true, lambda[](in usize index, in auto reason) -> b8{ return false; },
-        unpackedMeshlets, instance.meshlets, instance.meshletPositionRefDeltas, instance.meshletAttributeRefDeltas);
+    const b8 encoded = EncodeMeshletRefDeltas(positions, attributes, true, unpackedMeshlets, lambda[](in usize index, in auto reason) -> b8{ return false; },
+        instance.meshlets, instance.meshletPositionRefDeltas, instance.meshletAttributeRefDeltas);
     assert(encoded, "Triangle fixture must encode meshlet references");
     EXPECT_TRUE(encoded);
     instance.meshletPositionRefCount = cast<u32>(positions.size());
@@ -469,8 +469,8 @@ b8 ApplyMaterialInstanceOverridesToPrefix(
     in Name interfaceName,
     in u64 materialTypedLayoutHash,
     in MaterialInstanceComponent instance,
-    mut Span<u8> bytes,
-    in usize count
+    in usize count,
+    mut Span<u8> bytes
 ){
     return applier.apply(entity, material, interfaceName, materialTypedLayoutHash, instance, bytes.first(count));
 }
@@ -1185,7 +1185,7 @@ void VerifyMaterialInstanceOverrideApplierTests_RejectsTruncatedStorageWithoutWr
         value = 0xABu;
     const MaterialInstanceOverrideApplier applier = MaterialInstanceOverrideApplier();
 
-    EXPECT_FALSE(ApplyMaterialInstanceOverridesToPrefix(applier, 1u, Name(s_EcsGraphicsOverrideMaterial), interfaceName, layoutHash, instance, bytes, bytes.size() - 1u));
+    EXPECT_FALSE(ApplyMaterialInstanceOverridesToPrefix(applier, 1u, Name(s_EcsGraphicsOverrideMaterial), interfaceName, layoutHash, instance, bytes.size() - 1u, bytes));
     for(in u8 value : bytes)
         EXPECT_EQ(value, 0xABu);
     EXPECT_EQ(logger.errorCount(), 1u);
@@ -1195,7 +1195,7 @@ void VerifyMaterialInstanceOverrideApplierTests_RejectsTruncatedStorageWithoutWr
     for(in u8 value : bytes)
         EXPECT_EQ(value, 0xABu);
 
-    ASSERT_TRUE(ApplyMaterialInstanceOverridesToPrefix(applier, 1u, Name(s_EcsGraphicsOverrideMaterial), interfaceName, layoutHash, instance, bytes, bytes.size()));
+    ASSERT_TRUE(ApplyMaterialInstanceOverridesToPrefix(applier, 1u, Name(s_EcsGraphicsOverrideMaterial), interfaceName, layoutHash, instance, bytes.size(), bytes));
     EXPECT_EQ(bytes[0u], 0xABu);
     EXPECT_EQ(bytes[3u], 0xABu);
     EXPECT_EQ(bytes[4u], 0x78u);

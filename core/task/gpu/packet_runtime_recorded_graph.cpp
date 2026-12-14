@@ -224,7 +224,7 @@ GpuRecordedGraph::~GpuRecordedGraph()noexcept{
     u32 operationState = m_operationState.load(MemoryOrder::acquire);
     for(;;){
         if((operationState & s_ArtifactOperationWriterBit) != 0u){
-            GpuPacketRuntimeDetail::WaitAtomicStateValue(m_operationState, m_operationWaiters, operationState);
+            GpuPacketRuntimeDetail::WaitAtomicStateValue(m_operationState, operationState, m_operationWaiters);
             operationState = m_operationState.load(MemoryOrder::acquire);
             continue;
         }
@@ -234,7 +234,7 @@ GpuRecordedGraph::~GpuRecordedGraph()noexcept{
         }
     }
     while((operationState & s_ArtifactOperationReaderMask) != 0u){
-        GpuPacketRuntimeDetail::WaitAtomicStateValue(m_operationState, m_operationWaiters, operationState);
+        GpuPacketRuntimeDetail::WaitAtomicStateValue(m_operationState, operationState, m_operationWaiters);
         operationState = m_operationState.load(MemoryOrder::acquire);
     }
     FOUNDATION_ASSERT(operationState == s_ArtifactOperationWriterBit);

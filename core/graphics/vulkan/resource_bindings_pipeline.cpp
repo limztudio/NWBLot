@@ -152,10 +152,10 @@ Expected<PipelineBindingState> Device::buildPipelineBindings(const Span<const Bi
 b8 Device::appendPipelineShaderStage(
     const Shader& shader,
     const VkShaderStageFlagBits stage,
+    const TStringView operationName,
     PipelineSpecializationInfoVector& specializationInfos,
     PipelineRequiredSubgroupSizeInfoVector& subgroupSizeInfos,
-    PipelineShaderStageVector& shaderStages,
-    const TStringView operationName
+    PipelineShaderStageVector& shaderStages
 )const{
     auto stageInfo = VulkanDetail::MakeVkStruct<VkPipelineShaderStageCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO);
     stageInfo.stage = stage;

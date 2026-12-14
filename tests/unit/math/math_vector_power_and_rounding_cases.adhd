@@ -627,7 +627,6 @@ NWB_ADHD_GTEST(Math, SingleSquareRootsPreserveSignedZeroSubnormalsAndInfinityWit
 NWB_ADHD_GTEST(Math, DoubleVectorRetainsPrecisionCancellationSubnormalsAndSignedZero, VerifyMath_DoubleVectorRetainsPrecisionCancellationSubnormalsAndSignedZero)
 NWB_ADHD_GTEST(Math, MultiplySubtractRetainsCancellationDirectionAndSignedZero, VerifyMath_MultiplySubtractRetainsCancellationDirectionAndSignedZero)
 void VerifyMath_ScalarRoundTiesToEvenAndMatrix33Inverse(){
-    // Scalar Round(f32) ties-to-even + signed zero parity across directed rounding modes
     ScopedHeldFloatingPointEnvironment envGuard = ScopedHeldFloatingPointEnvironment();
     ASSERT_TRUE(envGuard.valid());
 
@@ -648,7 +647,6 @@ void VerifyMath_ScalarRoundTiesToEvenAndMatrix33Inverse(){
         EXPECT_EQ(bit_cast<u64>(Round(ObserveValue<f64>(-2.5))), bit_cast<u64>(-2.0));
     }
 
-    // 3x3 matrix Inverse on f32x3x3u, f64x3x3, and f64x3x3u: M = [[2,1,0],[1,3,1],[0,1,2]] (det = 8)
     f32x3x3u mf = f32x3x3u();
     mf._11 = ObserveValue<f32>(2.0f); mf._12 = ObserveValue<f32>(1.0f); mf._13 = ObserveValue<f32>(0.0f);
     mf._21 = ObserveValue<f32>(1.0f); mf._22 = ObserveValue<f32>(3.0f); mf._23 = ObserveValue<f32>(1.0f);

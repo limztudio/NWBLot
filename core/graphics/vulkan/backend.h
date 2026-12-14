@@ -63,7 +63,7 @@ inline Expected<BufferSuballocation> UploadManager::TrySuballocateFromChunk(Buff
     return BufferSuballocation{ MakeNotNull(&buffer), alignedOffset, cpuAddress };
 }
 
-inline Expected<BufferSuballocation> UploadManager::suballocateBuffer(const u64 size, TrackedCommandBuffer* const owner, const u64 nativeRecordingID, const GpuPhysicalQueueId queue, const u32 alignment){
+inline Expected<BufferSuballocation> UploadManager::suballocateBuffer(TrackedCommandBuffer* const owner, const u64 size, const u64 nativeRecordingID, const GpuPhysicalQueueId queue, const u32 alignment){
     if(!owner || nativeRecordingID == 0u)
         return MakeUnexpected(Failure{});
     const usize chunkSlot = static_cast<usize>(m_chunkKind);
@@ -79,7 +79,7 @@ inline Expected<BufferSuballocation> UploadManager::suballocateBuffer(const u64 
         }
     }
 
-    return suballocateBufferSlow(size, owner, nativeRecordingID, queue, alignment, chunkSlot, slotBit, cachedChunk);
+    return suballocateBufferSlow(owner, cachedChunk, size, nativeRecordingID, queue, alignment, chunkSlot, slotBit);
 }
 
 

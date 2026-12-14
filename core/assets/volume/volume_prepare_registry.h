@@ -52,7 +52,7 @@ struct CookVolumeWriteContext{
 
     [[nodiscard]] b8 claim(const Name& path){ return seenPaths.insert(path.hash()).second; }
     [[nodiscard]] b8 appendPayload(const Name& path, const Span<const u8> bytes, const u64 cookKey){
-        return AppendPayloadBytesToManifest(path, bytes, manifest, cookKey);
+        return AppendPayloadBytesToManifest(manifest, path, bytes, cookKey);
     }
     template<typename Encoder>
     [[nodiscard]] b8 appendEncodedPayload(const Name& path, Encoder&& encode){

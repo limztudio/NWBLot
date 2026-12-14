@@ -229,7 +229,7 @@ void AppendRichTextHardLine(
     }
 }
 
-DragDropResult Builder::dragSource(in StringView stableKey, in StringView anchorKey, in DragDropPayload payload, mut DragDropState state, in DragDropOptions options){
+DragDropResult Builder::dragSource(in StringView stableKey, in StringView anchorKey, in DragDropPayload payload, in DragDropOptions options, mut DragDropState state){
     DragDropResult result;
     const auto anchorIndex = this.annotationAnchorIndex(anchorKey);
     if(
@@ -342,7 +342,7 @@ DragDropResult Builder::dragSource(in StringView stableKey, in StringView anchor
     return result;
 }
 
-DragDropResult Builder::dropTarget(in StringView stableKey, in StringView anchorKey, in Name acceptType, mut DragDropState state, in DragDropOptions options){
+DragDropResult Builder::dropTarget(in StringView stableKey, in StringView anchorKey, in Name acceptType, in DragDropOptions options, mut DragDropState state){
     DragDropResult result;
     const auto anchorIndex = this.annotationAnchorIndex(anchorKey);
     if(
@@ -1240,7 +1240,7 @@ b8 Builder::paintPlot(in BuilderItem item, in LayoutBox box){
     return true;
 }
 
-CanvasResult Builder::canvas(in StringView stableKey, mut ICanvasPainter painter, in CanvasOptions options){
+CanvasResult Builder::canvas(in StringView stableKey, in CanvasOptions options, mut ICanvasPainter painter){
     CanvasResult result;
     if(this.itemDeclarationBlocked() || !this.m_skin.has_value() || !IsValidCanvasOptions(options)){
         this.m_context.fail();

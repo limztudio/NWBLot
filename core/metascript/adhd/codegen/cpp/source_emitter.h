@@ -181,7 +181,7 @@ private:
     void emitStatementList(MString& out, Span<const Stmt* const> statements, u32 indent)const;
     void emitWaveScopeGuardIfNeeded(MString& out, Span<const Stmt* const> statements, u32 indent)const;
     void emitLoopBodyStatements(MString& out, Span<const Stmt* const> statements, u32 indent)const;
-    void emitWaveLoopBegin(MString& out, const Stmt& loopStmt, u32 indent, u32& outLoopSiteId, u32& outLoopIndent, b8 extraInitOne = false)const;
+    void emitWaveLoopBegin(MString& out, u32& outLoopSiteId, u32& outLoopIndent, const Stmt& loopStmt, u32 indent, b8 extraInitOne = false)const;
     void emitWaveLoopEnd(MString& out, b8 wrapWaveLoop, u32 indent)const;
     void emitWaveLoopCondition(MString& out, b8 wrapWaveLoop, u32 loopSiteId, const Expr* condExpr, b8 advanceAfterCond = false)const;
     void emitCpuRunnerHelperCall(MString& out, usize helperIndex, const MethodDecl& helperFn, MStringView extraArgsText, Span<const Expr* const> argExprs)const;

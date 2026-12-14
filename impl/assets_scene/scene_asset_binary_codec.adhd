@@ -10,11 +10,11 @@
 
 Expected<usize> ValidateScenePayloadSlice(
     in Span<u8> binary,
-    mut usize inOutOffset,
     in u64 rawCount,
     in usize strideBytes,
     in StringView context,
-    in StringView label
+    in StringView label,
+    mut usize inOutOffset
 ){
     if(rawCount > cast<u64>(usize.max / strideBytes)){
         error("{} failed: '{}' payload byte size overflows", context, label);
@@ -32,10 +32,10 @@ Expected<usize> ValidateScenePayloadSlice(
 
 b8 ReadSceneAssetRefList<TAsset>(
     in Span<u8> binary,
-    mut usize cursor,
     in usize count,
     in StringView context,
     in StringView label,
+    mut usize cursor,
     mut Vector<AssetRef<TAsset>> outRefs
 ){
     outRefs.clear();
@@ -181,11 +181,11 @@ class SceneAssetBinaryCodec{
         usize payloadEnd = cursor;
         const Expected<usize> componentCount = ValidateScenePayloadSlice(
             binary,
-            payloadEnd,
             header.componentCount,
             s_NameHashBinaryBytes,
             "EntityAsset::loadBinary",
-            "components"
+            "components",
+            payloadEnd
         );
         if(!componentCount.has_value())
             return false;
@@ -196,7 +196,7 @@ class SceneAssetBinaryCodec{
         if(!ReadCompletePayload(binary, payloadEnd, "EntityAsset::loadBinary"))
             return false;
 
-        if(!ReadSceneAssetRefList(binary, cursor, componentCount.value(), "EntityAsset::loadBinary", "components", outComponents))
+        if(!ReadSceneAssetRefList(binary, componentCount.value(), "EntityAsset::loadBinary", "components", cursor, outComponents))
             return false;
         if(header.entityNameHash == s_NameNone.hash())
             outEntityName = s_NameNone;
@@ -229,11 +229,11 @@ class SceneAssetBinaryCodec{
         usize payloadEnd = cursor;
         const Expected<usize> subsystemCount = ValidateScenePayloadSlice(
             binary,
-            payloadEnd,
             header.subsystemCount,
             s_NameHashBinaryBytes,
             "SceneAsset::loadBinary",
-            "subsystems"
+            "subsystems",
+            payloadEnd
         );
         if(!subsystemCount.has_value())
             return false;
@@ -243,11 +243,11 @@ class SceneAssetBinaryCodec{
         }
         const Expected<usize> entityCount = ValidateScenePayloadSlice(
             binary,
-            payloadEnd,
             header.entityCount,
             s_NameHashBinaryBytes,
             "SceneAsset::loadBinary",
-            "entities"
+            "entities",
+            payloadEnd
         );
         if(!entityCount.has_value())
             return false;
@@ -257,20 +257,20 @@ class SceneAssetBinaryCodec{
         }
         const Expected<usize> assetCount = ValidateScenePayloadSlice(
             binary,
-            payloadEnd,
             header.assetCount,
             s_SceneAssetEntryBinaryBytes,
             "SceneAsset::loadBinary",
-            "assets"
+            "assets",
+            payloadEnd
         );
         if(!assetCount.has_value())
             return false;
         if(!ReadCompletePayload(binary, payloadEnd, "SceneAsset::loadBinary"))
             return false;
 
-        if(!ReadSceneAssetRefList(binary, cursor, subsystemCount.value(), "SceneAsset::loadBinary", "subsystems", outSubsystems))
+        if(!ReadSceneAssetRefList(binary, subsystemCount.value(), "SceneAsset::loadBinary", "subsystems", cursor, outSubsystems))
             return false;
-        if(!ReadSceneAssetRefList(binary, cursor, entityCount.value(), "SceneAsset::loadBinary", "entities", outEntities))
+        if(!ReadSceneAssetRefList(binary, entityCount.value(), "SceneAsset::loadBinary", "entities", cursor, outEntities))
             return false;
 
         outAssets.clear();

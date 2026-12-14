@@ -219,9 +219,9 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
     in Path file,
     in MetascriptValue mapVal,
     in StringView prefix,
-    mut SoftBody outSb,
     in Func<64u, b8(in StringView, in MetascriptValue, mut b8)> onExtraField,
-    in Func<64u, b8(in usize, in usize, in StringView, in MetascriptValue, mut b8)> onAttachmentExtraField
+    in Func<64u, b8(in usize, in usize, in StringView, in MetascriptValue, mut b8)> onAttachmentExtraField,
+    mut SoftBody outSb
 ){
     StringView meshMode = "cloth";
     f32 tetCellSize = 0.25f;
@@ -1154,7 +1154,6 @@ Expected<SoftBodyCookEntry> ParseSoftBodyCookMetadata(in Name virtualPath, in Pa
         file,
         value,
         s_SoftBodyDiagnosticPrefix,
-        entry.softBody,
         lambda[](in StringView key, in MetascriptValue fieldVal, mut b8 outHandled) -> b8{
             outHandled = false;
             return true;
@@ -1162,7 +1161,8 @@ Expected<SoftBodyCookEntry> ParseSoftBodyCookMetadata(in Name virtualPath, in Pa
         lambda[](in usize attachIdx, in usize attachCount, in StringView key, in MetascriptValue fieldVal, mut b8 outHandled) -> b8{
             outHandled = false;
             return true;
-        }
+        },
+        entry.softBody
     ))
         return MakeUnexpected(Failure());
 

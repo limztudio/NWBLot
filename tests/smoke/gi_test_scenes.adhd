@@ -172,7 +172,7 @@ class CsgGiScene : ISmokeCapturePredicate{
             return MakeUnexpected(Failure());
 
         const FramebufferCaptureOptions options = MakeSmokeCaptureOptions(this, 1280u, 900u, true);
-        if(!ConfigureSmokeFramebufferCapture(this.m_context, "GiTestSmokeProject", s_GiCsgDefaultCaptureFrameCount, options, this.m_capture))
+        if(!ConfigureSmokeFramebufferCapture("GiTestSmokeProject", s_GiCsgDefaultCaptureFrameCount, options, this.m_context, this.m_capture))
             return MakeUnexpected(Failure());
         this.m_active = true;
         [essential] info("GiTestSmokeProject: CSG GI arm={} overlapping_box_cutters=2 accepted_presentations={}", arm, this.m_requiredPresentations);

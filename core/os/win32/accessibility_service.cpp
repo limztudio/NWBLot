@@ -152,7 +152,7 @@ static const AccessibilityNodeData* FindNodeInSnapshot(const SharedUiaState& sta
     return &state.nodes[idx];
 }
 
-static HRESULT ReadNodeTextAsBstr(SharedUiaState& state, const u64 nodeId, const NodeTextField::Enum field, BSTR* const outBstr)noexcept{
+static HRESULT ReadNodeTextAsBstr(const u64 nodeId, const NodeTextField::Enum field, SharedUiaState& state, BSTR* const outBstr)noexcept{
     *outBstr = nullptr;
     char stackUtf8[s_UiaStackTextBytes];
     usize utf8Len = 0u;
@@ -275,7 +275,7 @@ static enum LiveSetting MapUiaLiveSetting(const AccessibilityLiveMode::Enum mode
 class Win32UiaRootProvider;
 class Win32UiaNodeProvider;
 
-static HRESULT MakeNodeFragment(SharedUiaState* shared, u64 nodeId, IRawElementProviderFragment** outFragment)noexcept;
+static HRESULT MakeNodeFragment(const u64 nodeId, SharedUiaState* shared, IRawElementProviderFragment** outFragment)noexcept;
 
 template<typename Derived, typename PrimaryIface, typename... ExtraIfaces>
 class UiaComObjectBase
@@ -406,7 +406,7 @@ public:
         if(propertyId == UIA_NamePropertyId || propertyId == UIA_HelpTextPropertyId){
             BSTR textBstr = nullptr;
             const NodeTextField::Enum field = propertyId == UIA_NamePropertyId ? NodeTextField::Name : NodeTextField::Description;
-            const HRESULT hr = ReadNodeTextAsBstr(*m_shared, m_nodeId, field, &textBstr);
+            const HRESULT hr = ReadNodeTextAsBstr(m_nodeId, field, *m_shared, &textBstr);
             if(FAILED(hr))
                 return hr;
             if(textBstr){
@@ -598,7 +598,7 @@ public:
         if(parentId == 0u)
             return S_OK;
         IRawElementProviderFragment* parentFrag = nullptr;
-        const HRESULT hr = MakeNodeFragment(m_shared, parentId, &parentFrag);
+        const HRESULT hr = MakeNodeFragment(parentId, m_shared, &parentFrag);
         if(FAILED(hr) || !parentFrag)
             return hr;
         *pRetVal = static_cast<Win32UiaNodeProvider*>(parentFrag);
@@ -734,7 +734,7 @@ public:
     virtual HRESULT STDMETHODCALLTYPE get_Value(BSTR* pRetVal)override{
         if(!pRetVal)
             return E_POINTER;
-        return ReadNodeTextAsBstr(*m_shared, m_nodeId, NodeTextField::Value, pRetVal);
+        return ReadNodeTextAsBstr(m_nodeId, NodeTextField::Value, *m_shared, pRetVal);
     }
 
     virtual HRESULT STDMETHODCALLTYPE get_IsReadOnly(BOOL* pRetVal)override{
@@ -817,7 +817,7 @@ public:
                 targetId = m_shared->nodes[childIdx].id;
         }
         if(targetId != 0u)
-            return MakeNodeFragment(m_shared, targetId, pRetVal);
+            return MakeNodeFragment(targetId, m_shared, pRetVal);
         return S_OK;
     }
 
@@ -909,7 +909,7 @@ public:
             }
         }
         if(targetId != 0u)
-            return MakeNodeFragment(m_shared, targetId, pRetVal);
+            return MakeNodeFragment(targetId, m_shared, pRetVal);
         return S_OK;
     }
 
@@ -926,7 +926,7 @@ public:
                 targetId = m_shared->focusedId;
         }
         if(targetId != 0u)
-            return MakeNodeFragment(m_shared, targetId, pRetVal);
+            return MakeNodeFragment(targetId, m_shared, pRetVal);
         return S_OK;
     }
 
@@ -934,7 +934,7 @@ public:
 private:
 };
 
-static HRESULT MakeNodeFragment(SharedUiaState* const shared, const u64 nodeId, IRawElementProviderFragment** const outFragment)noexcept{
+static HRESULT MakeNodeFragment(const u64 nodeId, SharedUiaState* const shared, IRawElementProviderFragment** const outFragment)noexcept{
     Win32UiaNodeProvider* const node = new (s_NoThrow) Win32UiaNodeProvider(shared, nodeId);
     if(!node)
         return E_OUTOFMEMORY;
@@ -1340,7 +1340,7 @@ void Win32AccessibilityService::onAnnouncement(const AStringView text, const Acc
 void Win32AccessibilityService::raiseFocusChangedEvent(const u64 previousFocus, const u64 focusedId)noexcept{
     if(previousFocus != focusedId && focusedId != 0u && m_raiseAutomationEventProc){
         IRawElementProviderFragment* focusedFragment = nullptr;
-        if(SUCCEEDED(Win32AccessibilityDetail::MakeNodeFragment(m_shared, focusedId, &focusedFragment)) && focusedFragment){
+        if(SUCCEEDED(Win32AccessibilityDetail::MakeNodeFragment(focusedId, m_shared, &focusedFragment)) && focusedFragment){
             const auto raiseEvent = reinterpret_cast<Win32AccessibilityDetail::UiaRaiseAutomationEventFn>(m_raiseAutomationEventProc);
             IRawElementProviderSimple* const simple = static_cast<Win32AccessibilityDetail::Win32UiaNodeProvider*>(focusedFragment);
             raiseEvent(simple, UIA_AutomationFocusChangedEventId);

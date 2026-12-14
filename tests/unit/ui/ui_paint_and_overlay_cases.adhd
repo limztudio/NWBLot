@@ -281,8 +281,8 @@ void VerifyPaintImageFixture_NullThirdKindRejectsEarlierCandidatesAtomicallyAndA
     invalidImages[1u] = SharedImageSource();
     PaintBuilder reference = PaintBuilder();
     for(u64 pass = 0u; pass < 2u; ++pass){
-        self.beginPaint(self.m_builder, pass + 1u);
-        self.beginPaint(reference, pass + 1u);
+        self.beginPaint(pass + 1u, self.m_builder);
+        self.beginPaint(pass + 1u, reference);
         RecordUiPaintImageNullThirdPassInitial(self.m_builder, glyph, image);
         RecordUiPaintImageNullThirdPassInitial(reference, glyph, image);
         EXPECT_FALSE(UiPaintOverlayPrepareOneGlyphOneSdfAndImageSpan(self.m_builder, upgrade, sdf, invalidImages));
@@ -329,7 +329,7 @@ void VerifyPaintImageFixture_FrozenAndMovedSnapshotsRetainExactSourceVersionsAcr
         TestMoveAssign<DrawSnapshot>(retained, moved);
     }
     original.reset();
-    self.beginPaint(self.m_builder, 2u);
+    self.beginPaint(2u, self.m_builder);
     auto replacementResult = self.makeImage(s_UiPaintOverlayReplacementImagePath, 73u, 4u, 4u);
     ASSERT_TRUE(replacementResult.has_value());
     SharedImageSource replacement = SharedImageSource();

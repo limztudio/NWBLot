@@ -128,10 +128,10 @@ void VerifyAssetsGraphics_DuplicateMaterialInterfaceIdentityIsRejectedBeforeMate
 
     MaterialInterfaceEntryVector interfaceEntries(testArena.arena);
     for(usize index = 0u; index < 2u; ++index)
-        AppendDuplicateInterfaceTestEntry(testArena, s_ProjectMaterialInterfacesTestSurface, interfaceEntries);
+        AppendDuplicateInterfaceTestEntry(s_ProjectMaterialInterfacesTestSurface, testArena, interfaceEntries);
 
     MaterialShaderCookEntryVector materialEntries(testArena.arena);
-    AppendMaterialInterfaceTestEntry(testArena, s_ProjectMaterialInterfacesTestSurface, 0xF091u, 0x2Au, materialEntries);
+    AppendMaterialInterfaceTestEntry(s_ProjectMaterialInterfacesTestSurface, 0xF091u, 0x2Au, testArena, materialEntries);
 
     EXPECT_FALSE(ValidateMaterialCookInterfaces(interfaceEntries, materialEntries));
     EXPECT_TRUE(SawCapturedError(logger, "Material interface 'project/material_interfaces/test_surface' is duplicated"));

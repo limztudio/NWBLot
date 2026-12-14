@@ -129,19 +129,10 @@ class SoftShadowSplitTaskChainInputs{
     public GpuTaskId prefixTask;
 
     public SoftShadowSplitTaskChainInputs(
-        mut DeferredFrameTargets targets,
         in borrow DeferredLightingGraphResources deferredLightingResources,
         in borrow RayTracingDeferredGraphResourceSnapshot rayTracingResources,
         in borrow RayTracingShadowVisibilityGraphPlanSnapshot rayTracingPlan,
         in borrow b8 shadowPrepared,
-        mut GpuTimingSubmissionTicket timingTicket,
-        mut Optional<GpuTimingMeasure> asyncTiming,
-        mut Optional<GpuTimingMeasure> shadowVisibilityTiming,
-        mut Optional<GpuTimingMeasure> opaqueResolveTiming,
-        mut Optional<GpuTimingMeasure> transparentResolveTiming,
-        mut b8 opaqueProduced,
-        mut b8 transparentTraceProduced,
-        mut u32 opaqueFrameIndex,
         in SoftShadowSplitRoute route,
         in Span<GpuGraphResourceId> traceGeometryResources,
         in Span<GpuTaskResourceSetUse> traceResourceSetUses,
@@ -151,7 +142,16 @@ class SoftShadowSplitTaskChainInputs{
         in GpuGraphResourceId sceneShading,
         in GpuGraphResourceId lights,
         in GpuGraphResourceId materialContextSlots,
-        in GpuTaskId prefixTask
+        in GpuTaskId prefixTask,
+        mut DeferredFrameTargets targets,
+        mut GpuTimingSubmissionTicket timingTicket,
+        mut Optional<GpuTimingMeasure> asyncTiming,
+        mut Optional<GpuTimingMeasure> shadowVisibilityTiming,
+        mut Optional<GpuTimingMeasure> opaqueResolveTiming,
+        mut Optional<GpuTimingMeasure> transparentResolveTiming,
+        mut b8 opaqueProduced,
+        mut b8 transparentTraceProduced,
+        mut u32 opaqueFrameIndex
     ){
         this.targets = targets;
         this.deferredLightingResources = deferredLightingResources;

@@ -113,7 +113,7 @@ void SolveSingleComponentBatchCpu(
     ComputeRangeSolverIterations(world, sims, compBodyIndices, cast<usize>(bodyStart), cast<usize>(bodyEnd), velIters, projIters, contactPosIters);
     for(u32 subStep = 0u; subStep < subStepCount; ++subStep){
         for(u32 bi = bodyStart; bi < bodyEnd; ++bi)
-            IntegrateBodyVelocitiesRange(Span<Body>(world.m_bodies), sims, states, gravity, h, maxLinVel, defaultMaxAngSpeed, cast<usize>(compBodyIndices[bi]));
+            IntegrateBodyVelocitiesRange(Span<Body>(world.m_bodies), gravity, h, maxLinVel, defaultMaxAngSpeed, cast<usize>(compBodyIndices[bi]), sims, states);
 
         if(enableWarmStarting){
             for(u32 ci = contactStart; ci < contactEnd; ++ci){
@@ -151,7 +151,7 @@ void SolveSingleComponentBatchCpu(
                 SolveContactConstraintCachedWithKinematics(states, extraConstraints[ei], extraCaches[ei], invH, true, true, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, movingKinSlots, movingKinStates, kinStride, subStep);
             for(u32 ji = jointStart; ji < jointEnd; ++ji){
                 const u32 jointIdx = compJointIndices[ji];
-                SolveJointConstraintCachedWithExtraWithKinematics(states, jointConstraints[jointIdx], jointCaches[jointIdx], h, true, jointExtraData, movingKinSlots, movingKinStates, kinStride, subStep);
+                SolveJointConstraintCachedWithExtraWithKinematics(h, true, movingKinSlots, movingKinStates, kinStride, subStep, states, jointConstraints[jointIdx], jointCaches[jointIdx], jointExtraData);
             }
         }
 
@@ -169,7 +169,7 @@ void SolveSingleComponentBatchCpu(
                 SolveContactConstraintCachedWithKinematics(states, extraConstraints[ei], extraCaches[ei], invH, false, postReuseSep, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, movingKinSlots, movingKinStates, kinStride, postStage);
             for(u32 ji = jointStart; ji < jointEnd; ++ji){
                 const u32 jointIdx = compJointIndices[ji];
-                SolveJointConstraintCachedWithExtraWithKinematics(states, jointConstraints[jointIdx], jointCaches[jointIdx], h, false, jointExtraData, movingKinSlots, movingKinStates, kinStride, postStage);
+                SolveJointConstraintCachedWithExtraWithKinematics(h, false, movingKinSlots, movingKinStates, kinStride, postStage, states, jointConstraints[jointIdx], jointCaches[jointIdx], jointExtraData);
             }
         }
     }
@@ -205,7 +205,7 @@ void SolveSingleComponentBatchCpu(
 
     if(world.m_def.enableShockPropagation){
         const Span<CpuContactSlotRef> compSlotSlice = Span<CpuContactSlotRef>(compContactSlots.data() + cast<usize>(contactStart), cast<usize>(contactEnd - contactStart));
-        ApplyShockPropagationColorPass(gravity, invH, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, subStepCount, movingKinSlots, movingKinStates, kinStride, states, colorConstraints, colorCaches, extraConstraints, extraCaches, extraStart, extraEnd, compSlotSlice, bucketScratch.shockDynLevels, bucketScratch.shockCandidates, bucketScratch.shockCandidatePairs, bucketScratch.shockGroundedRefs, bucketScratch.shockConstraints, bucketScratch.shockCaches);
+        ApplyShockPropagationColorPass(gravity, invH, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, subStepCount, movingKinSlots, movingKinStates, kinStride, colorCaches, extraCaches, extraStart, extraEnd, compSlotSlice, states, colorConstraints, extraConstraints, bucketScratch.shockDynLevels, bucketScratch.shockCandidates, bucketScratch.shockCandidatePairs, bucketScratch.shockGroundedRefs, bucketScratch.shockConstraints, bucketScratch.shockCaches);
     }
 
     for(usize ei = extraStart; ei < extraEnd; ++ei)
@@ -236,7 +236,7 @@ void SolveSingleComponentBatchCpu(
         const u32 jointIdx = compJointIndices[ji];
         mut JointConstraint jc = jointConstraints[jointIdx];
         mut Joint joint = world.m_joints[jc.jointId];
-        StoreJointConstraintImpulsesWithExtraCached(jc, invH, world.m_jointExtraData, jointCaches[jointIdx], joint);
+        StoreJointConstraintImpulsesWithExtraCached(invH, world.m_jointExtraData, jointCaches[jointIdx], jc, joint);
         if(checkBreakJoints && (joint.breakForce > 0.0f || joint.breakTorque > 0.0f)){
             const VectorSingle peakVec = Max(
                 VectorSingle(Length(joint.lastConstraintForce().xyz), Length(joint.lastConstraintTorque().xyz), 0.0f, 0.0f),
@@ -331,7 +331,6 @@ void RecordComponentCrossIslandEdge(
 }
 
 b8 DispatchComponentBatchBucketsCpu(
-    mut PhysicsWorld world,
     in Span<u32> bodyOffSpan,
     in Span<u32> bodyIdxSpan,
     in Span<u32> contactOffSpan,
@@ -341,11 +340,12 @@ b8 DispatchComponentBatchBucketsCpu(
     in Span<u32> kinAwakeSpan,
     in Vector<Vector<usize>> buckets,
     in usize bucketCount,
-    mut Array<Vector<ContactConstraint>, s_GraphColorCount> colorConstraints,
-    mut Vector<JointConstraint> jointConstraints,
     in f32 dt,
     in u32 subStepCount,
-    in b8 contactCachesPrebuilt
+    in b8 contactCachesPrebuilt,
+    mut PhysicsWorld world,
+    mut Array<Vector<ContactConstraint>, s_GraphColorCount> colorConstraints,
+    mut Vector<JointConstraint> jointConstraints
 ){
     const f32 h = dt / cast<f32>(subStepCount);
     const f32 invH = 1.0f / h;
@@ -437,13 +437,13 @@ b8 DispatchComponentBatchBucketsCpu(
 }
 
 b8 TrySolvePartitionComponentsParallelCpu(
-    mut PhysicsWorld world,
     in Vector<u32> awakeIndices,
-    mut Array<Vector<ContactConstraint>, s_GraphColorCount> colorConstraints,
-    mut Vector<JointConstraint> jointConstraints,
     in f32 dt,
     in u32 subStepCount,
-    in b8 contactCachesPrebuilt
+    in b8 contactCachesPrebuilt,
+    mut PhysicsWorld world,
+    mut Array<Vector<ContactConstraint>, s_GraphColorCount> colorConstraints,
+    mut Vector<JointConstraint> jointConstraints
 ){
     if(world.m_cpuScratch.parSkipComponentPartition || world.m_def.deterministicMode)
         return false;
@@ -757,7 +757,6 @@ b8 TrySolvePartitionComponentsParallelCpu(
     AssignComponentsToBucketsLpt(Span<u32>(compScores), compCount, bucketCount, compOrder, world.m_cpuScratch.parLptOverflowOrder, buckets, bucketLoads);
 
     if(!DispatchComponentBatchBucketsCpu(
-        world,
         Span<u32>(compBodyOffsets),
         Span<u32>(compBodyIndices),
         Span<u32>(compContactOffsets),
@@ -767,11 +766,12 @@ b8 TrySolvePartitionComponentsParallelCpu(
         Span<u32>(kinAwakeIndices),
         buckets,
         bucketCount,
-        colorConstraints,
-        jointConstraints,
         dt,
         subStepCount,
-        contactCachesPrebuilt
+        contactCachesPrebuilt,
+        world,
+        colorConstraints,
+        jointConstraints
     ))
         return false;
 
@@ -780,20 +780,20 @@ b8 TrySolvePartitionComponentsParallelCpu(
 }
 
 b8 SolvePartitionSubStepsCpuImpl(
-    mut PhysicsWorld world,
     in Vector<u32> awakeIndices,
-    mut Array<Vector<ContactConstraint>, s_GraphColorCount> colorConstraints,
-    mut Vector<JointConstraint> jointConstraints,
     in f32 dt,
     in u32 subStepCount,
-    in b8 contactCachesPrebuilt
+    in b8 contactCachesPrebuilt,
+    mut PhysicsWorld world,
+    mut Array<Vector<ContactConstraint>, s_GraphColorCount> colorConstraints,
+    mut Vector<JointConstraint> jointConstraints
 ){
     world.m_cpuScratch.parImpulsesStored = false;
     const usize bodyCount = awakeIndices.size();
     if(bodyCount == 0u || dt <= 0.0f || subStepCount == 0u)
         return true;
 
-    if(TrySolvePartitionComponentsParallelCpu(world, awakeIndices, colorConstraints, jointConstraints, dt, subStepCount, contactCachesPrebuilt))
+    if(TrySolvePartitionComponentsParallelCpu(awakeIndices, dt, subStepCount, contactCachesPrebuilt, world, colorConstraints, jointConstraints))
         return true;
 
     const b8 isParEnabled = IsPhysicsCpuParallelEnabled(world);
@@ -870,12 +870,12 @@ b8 SolvePartitionSubStepsCpuImpl(
         if(isParEnabled && bodyCount >= s_CpuColorParallelThreshold){
             const usize grain = ComputePhysicsGrain(bodyCount, cast<usize>(64u));
             parallel_for(usize idx = 0u; idx < bodyCount; idx += grain){
-                IntegrateBodyVelocitiesRange(bodiesSpan, simsSpan, statesSpan, gravity, h, maxLinVel, defaultMaxAngSpeed, cast<usize>(awakeSpan[idx]));
+                IntegrateBodyVelocitiesRange(bodiesSpan, gravity, h, maxLinVel, defaultMaxAngSpeed, cast<usize>(awakeSpan[idx]), simsSpan, statesSpan);
             }
         }
         else{
             for(usize idx = 0u; idx < bodyCount; ++idx)
-                IntegrateBodyVelocitiesRange(bodiesSpan, sims, states, gravity, h, maxLinVel, defaultMaxAngSpeed, cast<usize>(awakeIndices[idx]));
+                IntegrateBodyVelocitiesRange(bodiesSpan, gravity, h, maxLinVel, defaultMaxAngSpeed, cast<usize>(awakeIndices[idx]), sims, states);
         }
 
         if(world.m_enableWarmStarting){
@@ -944,7 +944,7 @@ b8 SolvePartitionSubStepsCpuImpl(
                 SolveContactConstraintCachedWithMode(states, extraConstraints[ei], extraCaches[ei], invH, true, true, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha);
 
             for(usize ji = 0u; ji < jointConstraints.size(); ++ji)
-                SolveJointConstraintCachedWithExtra(states, jointConstraints[ji], jointCaches[ji], h, true, world.m_jointExtraData);
+                SolveJointConstraintCachedWithExtra(h, true, states, jointConstraints[ji], jointCaches[ji], world.m_jointExtraData);
         }
 
         if(isParEnabled && bodyCount >= s_CpuColorParallelThreshold){
@@ -983,7 +983,7 @@ b8 SolvePartitionSubStepsCpuImpl(
                 SolveContactConstraintCachedWithMode(states, extraConstraints[ei], extraCaches[ei], invH, false, postReuseSep, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha);
 
             for(usize ji = 0u; ji < jointConstraints.size(); ++ji)
-                SolveJointConstraintCachedWithExtra(states, jointConstraints[ji], jointCaches[ji], h, false, world.m_jointExtraData);
+                SolveJointConstraintCachedWithExtra(h, false, states, jointConstraints[ji], jointCaches[ji], world.m_jointExtraData);
         }
     }
 
@@ -1052,7 +1052,7 @@ b8 SolvePartitionSubStepsCpuImpl(
     }
 
     if(world.m_def.enableShockPropagation){
-        ApplyShockPropagationColorPass(gravity, invH, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, 0u, Span<u32>(), Span<BodyState>(), 0u, states, colorConstraints, colorCaches, extraConstraints, extraCaches, 0u, extraConstraints.size(), Span<CpuContactSlotRef>(), world.m_cpuScratch.shockDynLevels, world.m_cpuScratch.shockCandidates, world.m_cpuScratch.shockCandidatePairs, world.m_cpuScratch.shockGroundedRefs, world.m_cpuScratch.shockConstraints, world.m_cpuScratch.shockCaches);
+        ApplyShockPropagationColorPass(gravity, invH, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, 0u, Span<u32>(), Span<BodyState>(), 0u, colorCaches, extraCaches, 0u, extraConstraints.size(), Span<CpuContactSlotRef>(), states, colorConstraints, extraConstraints, world.m_cpuScratch.shockDynLevels, world.m_cpuScratch.shockCandidates, world.m_cpuScratch.shockCandidatePairs, world.m_cpuScratch.shockGroundedRefs, world.m_cpuScratch.shockConstraints, world.m_cpuScratch.shockCaches);
     }
 
     for(usize c = 0u; c < s_OverflowColorIndex; ++c){

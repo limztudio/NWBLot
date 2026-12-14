@@ -35,8 +35,8 @@ Expected<ScratchString> EncodeAssetInputList(const Span<const AssetString> input
 }
 
 
-template<typename PathArena, typename Strings>
-static b8 ReadInputList(const ::Path<PathArena>& path, Alloc::ScratchArena& scratchArena, Strings& inputs, const b8 resolveRelativePaths){
+template<typename Strings, typename PathArena>
+static b8 ReadInputList(Strings& inputs, Alloc::ScratchArena& scratchArena, const ::Path<PathArena>& path, const b8 resolveRelativePaths){
     AString<Alloc::ScratchArena> text(scratchArena);
     if(!ReadTextFile(path, text) || HasEmbeddedNull(AStringView(text))){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("AssetInputList: failed to read input list '{}'"), PathToString<tchar>(path));
@@ -71,13 +71,13 @@ static b8 ReadInputList(const ::Path<PathArena>& path, Alloc::ScratchArena& scra
     return true;
 }
 
-b8 ReadAssetInputList(const Path& path, Alloc::ScratchArena& scratchArena, AssetVector<AssetString>& inputs, const b8 resolveRelativePaths){
-    return ReadInputList(path, scratchArena, inputs, resolveRelativePaths);
+b8 ReadAssetInputList(AssetVector<AssetString>& inputs, Alloc::ScratchArena& scratchArena, const Path& path, const b8 resolveRelativePaths){
+    return ReadInputList(inputs, scratchArena, path, resolveRelativePaths);
 }
 
-b8 ReadAssetInputList(const ::Path<::ArenaBase>& path, Vector<AString<::ArenaBase>, ::ArenaBase>& inputs, const b8 resolveRelativePaths){
+b8 ReadAssetInputList(Vector<AString<::ArenaBase>, ::ArenaBase>& inputs, const ::Path<::ArenaBase>& path, const b8 resolveRelativePaths){
     Alloc::ScratchArena scratch(Name("assets/input_list"));
-    return ReadInputList(path, scratch, inputs, resolveRelativePaths);
+    return ReadInputList(inputs, scratch, path, resolveRelativePaths);
 }
 
 

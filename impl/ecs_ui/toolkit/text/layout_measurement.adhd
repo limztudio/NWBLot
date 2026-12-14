@@ -228,8 +228,8 @@ b8 PlaceShapedRunClustersInto<TFace>(
 
 TextLayoutStatus FinalizePlacedShapedLine(
     in f32 pen,
-    mut TextLine line,
     in usize clusterCount,
+    mut TextLine line,
     mut Vector<TextLine> inOutLines,
     mut Point inOutMeasure
 ){
@@ -289,7 +289,7 @@ TextLayoutStatus PlaceValidatedShapedLineInto<TFace>(
         inOutHasInk
     ))
         return TextLayoutStatus::InvalidParameters;
-    return FinalizePlacedShapedLine(pen, line, inOutClusters.size(), inOutLines, inOutMeasure);
+    return FinalizePlacedShapedLine(pen, inOutClusters.size(), line, inOutLines, inOutMeasure);
 }
 
 TextLayoutStatus PlaceShapedLineInto<TFace>(
@@ -385,7 +385,7 @@ TextLayoutStatus PlaceShapedBidiLineInto<TFace>(
         ))
             return TextLayoutStatus::InvalidParameters;
     }
-    return FinalizePlacedShapedLine(pen, line, inOutClusters.size(), inOutLines, inOutMeasure);
+    return FinalizePlacedShapedLine(pen, inOutClusters.size(), line, inOutLines, inOutMeasure);
 }
 
 Rect StoreTextLayoutInkBounds(in VectorDouble inkBounds){

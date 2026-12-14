@@ -27,7 +27,7 @@ namespace __hidden_gpu_command_ir_raster_lowering{
 
 
 [[nodiscard]] static GpuCommandIrReplayError::Enum ValidateBuffer(const ResourceStates::Mask state, const GpuPhysicalQueueInfo& queue, Buffer& buffer, CommandList& commandList)noexcept{
-    if(!GraphicsBackend::IsBufferReadyForState(commandList.getDevice(), &buffer, state))
+    if(!GraphicsBackend::IsBufferReadyForState(commandList.getDevice(), state, &buffer))
         return GpuCommandIrReplayError::BackendResourceNotReady;
     if(!ResourceQueueAdmissionAdmitsQueue(buffer.getQueueAdmissionSnapshot(), queue))
         return GpuCommandIrReplayError::BackendResourceNotReady;
@@ -38,7 +38,7 @@ namespace __hidden_gpu_command_ir_raster_lowering{
 }
 
 [[nodiscard]] static GpuCommandIrReplayError::Enum ValidateColorAttachment(const GpuPhysicalQueueInfo& queue, Texture& texture, CommandList& commandList)noexcept{
-    if(!GraphicsBackend::IsTextureReadyForState(commandList.getDevice(), &texture, ResourceStates::RenderTarget))
+    if(!GraphicsBackend::IsTextureReadyForState(commandList.getDevice(), ResourceStates::RenderTarget, &texture))
         return GpuCommandIrReplayError::BackendResourceNotReady;
     if(!ResourceQueueAdmissionAdmitsQueue(texture.getQueueAdmissionSnapshot(), queue))
         return GpuCommandIrReplayError::BackendResourceNotReady;

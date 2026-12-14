@@ -313,10 +313,10 @@ RendererAvboitTaskGraphValidation RendererAvboitSystem::validateTaskGraphStage(i
 
 b8 RendererAvboitSystem::appendTaskGraphTimingTickets(
     in RendererAvboitTaskGraphValidation validation,
-    mut RendererAvboitTaskGraphTimingTickets timingTickets,
     in usize currentBindingCount,
     in usize maxBindingCount,
-    in Func<64u, b8(in GpuTaskId, mut GpuTimingSubmissionTicket)> appendTicket
+    in Func<64u, b8(in GpuTaskId, mut GpuTimingSubmissionTicket)> appendTicket,
+    mut RendererAvboitTaskGraphTimingTickets timingTickets
 )const{
     const Expected<usize> requiredBindingCount = TryResolveAvboitRequiredTimingBindingCount(
         validation.valid(),

@@ -41,7 +41,7 @@ struct UploadBufferPayload{
 };
 
 struct UploadBufferTask : public GpuTaskGraphBuiltinDetail::HookedSingletonTokenTaskBase<UploadBufferPayload>{
-    [[nodiscard]] static b8 Record(const Payload& payload, CommandList& commandList, const GpuTaskRecordContext& context){
+    [[nodiscard]] static b8 Record(const Payload& payload, const GpuTaskRecordContext& context, CommandList& commandList){
         if(payload.hooks.record && !payload.hooks.record(commandList, context))
             return false;
 
@@ -88,7 +88,7 @@ struct UploadTexturePayload{
 };
 
 struct UploadTextureTask : public GpuTaskGraphBuiltinDetail::SingletonTokenTaskBase<UploadTexturePayload>{
-    [[nodiscard]] static b8 Record(const Payload& payload, CommandList& commandList, const GpuTaskRecordContext& context){
+    [[nodiscard]] static b8 Record(const Payload& payload, const GpuTaskRecordContext& context, CommandList& commandList){
         const auto bytes = context.declarations.uploadBlobData(payload.source);
         FOUNDATION_ASSERT(payload.destination && bytes && payload.requiredBytes != 0u && bytes->size() >= payload.requiredBytes && payload.finalState != ResourceStates::Unknown);
 

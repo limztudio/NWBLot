@@ -348,7 +348,7 @@ void VerifyUiNumericEditBuilderTests_ReadOnlySubmitDoesNotCommitOrAdvanceNumeric
     IntegerEditOptions options = IntegerEditOptions();
     options.edit.readOnly = true;
     ASSERT_TRUE(self.beginNumeric(1u));
-    const auto result = self.m_builder.integerEdit(s_UiNumericEditIntegerKey, self.m_integer, self.m_integerState, options);
+    const auto result = self.m_builder.integerEdit(s_UiNumericEditIntegerKey, options, self.m_integer, self.m_integerState);
     ASSERT_TRUE(result.edit.valid && result.numeric.valid);
     EXPECT_TRUE(result.edit.submitted);
     EXPECT_FALSE(result.numeric.committed || result.numeric.cancelled || result.numeric.restored);
@@ -366,7 +366,7 @@ void VerifyUiNumericEditBuilderTests_ReadOnlyBlurRestoresWithoutACommitOrUserCan
     IntegerEditOptions options = IntegerEditOptions();
     options.edit.readOnly = true;
     ASSERT_TRUE(self.beginNumeric(1u));
-    const auto result = self.m_builder.integerEdit(s_UiNumericEditIntegerKey, self.m_integer, self.m_integerState, options);
+    const auto result = self.m_builder.integerEdit(s_UiNumericEditIntegerKey, options, self.m_integer, self.m_integerState);
     ASSERT_TRUE(result.edit.valid && result.numeric.valid);
     EXPECT_TRUE(result.numeric.restored);
     EXPECT_FALSE(result.numeric.committed || result.numeric.cancelled || result.numeric.rejected);
@@ -384,7 +384,7 @@ void VerifyUiNumericEditBuilderTests_DisabledAbandonRestoresBeforeIgnoredInput(m
     IntegerEditOptions options = IntegerEditOptions();
     options.edit.enabled = false;
     ASSERT_TRUE(self.beginNumeric(1u));
-    const auto result = self.m_builder.integerEdit(s_UiNumericEditIntegerKey, self.m_integer, self.m_integerState, options);
+    const auto result = self.m_builder.integerEdit(s_UiNumericEditIntegerKey, options, self.m_integer, self.m_integerState);
     ASSERT_TRUE(result.edit.valid && result.numeric.valid);
     EXPECT_TRUE(result.edit.abandoned && result.numeric.restored);
     EXPECT_FALSE(result.edit.focused || result.numeric.committed || result.numeric.cancelled);
@@ -470,7 +470,7 @@ void VerifyUiNumericEditBuilderTests_InvalidBoundsRejectBeforeBorrowingTheHost(m
     options.bounds.minimum = 20;
     options.bounds.maximum = 10;
     ASSERT_TRUE(self.beginNumeric(1u));
-    const auto result = self.m_builder.integerEdit(s_UiNumericEditIntegerKey, self.m_integer, self.m_integerState, options);
+    const auto result = self.m_builder.integerEdit(s_UiNumericEditIntegerKey, options, self.m_integer, self.m_integerState);
     EXPECT_FALSE(result.edit.valid || result.numeric.valid);
     EXPECT_EQ(self.m_host.loans, 0u);
     EXPECT_TRUE(self.m_context.failed());
@@ -555,7 +555,7 @@ void VerifyUiNumericEditLoanTests_LaterVirtualListCallbackRejectsAnAlreadyPainte
     ListState list = ListState();
     ASSERT_TRUE(self.beginNumeric(1u));
     ASSERT_TRUE(self.m_builder.integerEdit(s_UiNumericEditIntegerKey, self.m_integer, self.m_integerState).edit.valid);
-    ASSERT_TRUE(self.m_builder.virtualList("list", source, list, MakeLargeLoanListOptions()).valid);
+    ASSERT_TRUE(self.m_builder.virtualList("list", source, MakeLargeLoanListOptions(), list).valid);
     source.armTextModel(self.m_integer);
     EXPECT_FALSE(self.m_builder.endPanel());
     EXPECT_TRUE(source.mutationApplied.value());
@@ -569,7 +569,7 @@ void VerifyUiNumericEditLoanTests_NumericLoanRemainsLiveAfterItsChildPopupEnds(m
     self.m_parent.open();
     self.m_child.open();
     ASSERT_TRUE(self.beginParent(1u));
-    ASSERT_TRUE(self.m_builder.beginPopup("child", self.m_child, MakeLargeLoanChildPopupOptions()));
+    ASSERT_TRUE(self.m_builder.beginPopup("child", MakeLargeLoanChildPopupOptions(), self.m_child));
     ASSERT_TRUE(self.m_builder.integerEdit(s_UiNumericEditIntegerKey, self.m_integer, self.m_integerState).edit.valid);
     ASSERT_TRUE(self.m_builder.endPopup());
     EXPECT_EQ(self.m_host.publishes, 0u);
@@ -590,9 +590,9 @@ void VerifyUiNumericEditLoanTests_FinalSourceValidationCannotMutateAParentNumeri
     self.m_child.open();
     ASSERT_TRUE(self.beginParent(1u));
     ASSERT_TRUE(self.m_builder.integerEdit(s_UiNumericEditIntegerKey, self.m_integer, self.m_integerState).edit.valid);
-    ASSERT_TRUE(self.m_builder.virtualList("list", parentSource, parentList, MakeLargeLoanListOptions()).valid);
-    ASSERT_TRUE(self.m_builder.beginPopup("child", self.m_child, MakeLargeLoanChildPopupOptions()));
-    ASSERT_TRUE(self.m_builder.virtualList("list", childSource, childList, MakeLargeLoanListOptions()).valid);
+    ASSERT_TRUE(self.m_builder.virtualList("list", parentSource, MakeLargeLoanListOptions(), parentList).valid);
+    ASSERT_TRUE(self.m_builder.beginPopup("child", MakeLargeLoanChildPopupOptions(), self.m_child));
+    ASSERT_TRUE(self.m_builder.virtualList("list", childSource, MakeLargeLoanListOptions(), childList).valid);
     ASSERT_TRUE(self.m_builder.endPopup());
     childSource.armRevisionOnSource(parentSource, self.m_integer);
     EXPECT_FALSE(self.m_builder.endPopup());
@@ -610,9 +610,9 @@ void VerifyUiNumericEditLoanTests_ClosedAncestorSuppressesNumericPublicationAndH
     self.m_parent.open();
     self.m_child.open();
     ASSERT_TRUE(self.beginParent(1u));
-    ASSERT_TRUE(self.m_builder.beginPopup("child", self.m_child, MakeLargeLoanChildPopupOptions()));
+    ASSERT_TRUE(self.m_builder.beginPopup("child", MakeLargeLoanChildPopupOptions(), self.m_child));
     ASSERT_TRUE(self.m_builder.integerEdit(s_UiNumericEditIntegerKey, self.m_integer, self.m_integerState).edit.valid);
-    ASSERT_TRUE(self.m_builder.virtualList("list", source, list, MakeLargeLoanListOptions()).valid);
+    ASSERT_TRUE(self.m_builder.virtualList("list", source, MakeLargeLoanListOptions(), list).valid);
     ASSERT_TRUE(self.m_builder.endPopup());
     const usize loans = self.m_host.loans;
     source.resetCounters();
@@ -1106,7 +1106,7 @@ void VerifyUiNumericSelectionEpochTests_LaterSourceRejectsIntegerSelectionRoundT
     ListState list = ListState();
     ASSERT_TRUE(self.beginNumeric(1u));
     ASSERT_TRUE(self.m_builder.integerEdit(s_UiNumericEditIntegerKey, self.m_integer, self.m_integerState).edit.valid);
-    ASSERT_TRUE(self.m_builder.virtualList("list", source, list, MakeLargeLoanListOptions()).valid);
+    ASSERT_TRUE(self.m_builder.virtualList("list", source, MakeLargeLoanListOptions(), list).valid);
     const u64 numericRevision = self.m_integer.revision();
     const u64 draftRevision = self.m_integer.draft().revision();
     const u64 externalRevision = self.m_integer.draft().externalRevision();
@@ -1136,7 +1136,7 @@ void VerifyUiNumericSelectionEpochTests_LaterSourceRejectsAcceptedIdenticalSelec
     ListState list = ListState();
     ASSERT_TRUE(self.beginNumeric(1u));
     ASSERT_TRUE(self.m_builder.integerEdit(s_UiNumericEditIntegerKey, self.m_integer, self.m_integerState).edit.valid);
-    ASSERT_TRUE(self.m_builder.virtualList("list", source, list, MakeLargeLoanListOptions()).valid);
+    ASSERT_TRUE(self.m_builder.virtualList("list", source, MakeLargeLoanListOptions(), list).valid);
     const u64 selectionGeneration = self.m_integer.draft().selectionGeneration();
     source.armTextDraft(self.m_integer.lendDraft());
     EXPECT_FALSE(self.m_builder.endPanel());
@@ -1156,7 +1156,7 @@ void VerifyUiNumericSelectionEpochTests_LaterSourceRejectsCompositionRoundTripWi
     ListState list = ListState();
     ASSERT_TRUE(self.beginNumeric(1u));
     ASSERT_TRUE(self.m_builder.integerEdit(s_UiNumericEditIntegerKey, self.m_integer, self.m_integerState).edit.valid);
-    ASSERT_TRUE(self.m_builder.virtualList("list", source, list, MakeLargeLoanListOptions()).valid);
+    ASSERT_TRUE(self.m_builder.virtualList("list", source, MakeLargeLoanListOptions(), list).valid);
     const u64 compositionGeneration = self.m_integer.draft().compositionGeneration();
     source.armTextDraft(self.m_integer.lendDraft());
     EXPECT_FALSE(self.m_builder.endPanel());

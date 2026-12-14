@@ -35,7 +35,6 @@ class OpaqueComputeEmulationPlanner : NoCopy{
     }
 
     public void capture(
-        mut GpuTaskGraph graph,
         in MaterialPassDrawItemPartitions opaqueDrawItems,
         in CsgFrameGpuData csgFrameData,
         in MeshFrameBindingSnapshot frameBindings,
@@ -44,6 +43,7 @@ class OpaqueComputeEmulationPlanner : NoCopy{
         in b8 hasOpaqueCsgFrameWork,
         in b8 hasCsgFrameGpuWork,
         in b8 gbufferMaterialSampledTexturesCollected,
+        mut GpuTaskGraph graph,
         mut GbufferGraphTask gbufferPayload,
         mut Optional<GpuTimingMeasure> opaqueRegularSharedComputeEmulationTiming
     ){

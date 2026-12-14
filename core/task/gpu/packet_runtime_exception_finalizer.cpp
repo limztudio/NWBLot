@@ -80,13 +80,13 @@ GpuTaskScheduler::SubmissionAttemptExceptionFinalizer::~SubmissionAttemptExcepti
     if(m_transaction.submissionExceptionClosingResolved(m_compiledGraph, m_recordingAttemptGeneration, m_submissionBinding))
         return;
     GpuGraphSubmissionTransaction::SubmissionOperation submissionOperation(m_transaction, GpuGraphSubmissionTransaction::SubmissionOperationMode::ExceptionFinalizer, &artifactOperation);
-    if(!GpuGraphSubmissionTransaction::AcquireExceptionClosingStep(submissionOperation.valid(), m_transaction, m_compiledGraph, m_recordingAttemptGeneration, m_submissionBinding))
+    if(!GpuGraphSubmissionTransaction::AcquireExceptionClosingStep(m_transaction, submissionOperation.valid(), m_compiledGraph, m_recordingAttemptGeneration, m_submissionBinding))
         return;
     GpuCompiledGraph::ReadView planAccess(m_compiledGraph);
-    if(!GpuGraphSubmissionTransaction::AcquireExceptionClosingStep(planAccess.valid(), m_transaction, m_compiledGraph, m_recordingAttemptGeneration, m_submissionBinding))
+    if(!GpuGraphSubmissionTransaction::AcquireExceptionClosingStep(m_transaction, planAccess.valid(), m_compiledGraph, m_recordingAttemptGeneration, m_submissionBinding))
         return;
     GpuTaskGraph::DeclarationReadView declarationAccess = GpuTaskGraph::DeclarationReadView::TryAcquire(m_graph);
-    if(!GpuGraphSubmissionTransaction::AcquireExceptionClosingStep(planAccess.validFor(declarationAccess), m_transaction, m_compiledGraph, m_recordingAttemptGeneration, m_submissionBinding))
+    if(!GpuGraphSubmissionTransaction::AcquireExceptionClosingStep(m_transaction, planAccess.validFor(declarationAccess), m_compiledGraph, m_recordingAttemptGeneration, m_submissionBinding))
         return;
 
     const b8 artifactMatchesAttempt = m_recordedGraph.validForWithinArtifactOperation(m_graph, declarationAccess, m_compiledGraph, planAccess, artifactOperation);

@@ -42,7 +42,7 @@ namespace CppHeaderImporter{
     MVector<ParseError>& outErrors
 );
 
-[[nodiscard]] MString FormatExternAdhd(const TranslationUnit& unit, MetaArena& arena, MStringView siblingHeader = {});
+[[nodiscard]] MString FormatExternAdhd(MetaArena& arena, const TranslationUnit& unit, MStringView siblingHeader = {});
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

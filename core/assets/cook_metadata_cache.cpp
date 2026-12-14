@@ -86,8 +86,8 @@ template<typename PathArenaT>
     const DiscoveredNwbFile& discoveredNwbFile,
     const AStringView metaText,
     const Span<const NotNull<CookExternalSourceCollectorFunction>> externalSourceCollectors,
-    CookMetadataDetail::CookExternalSourceDigestCache* const externalDigestCache,
     const CookMetadataDetail::EnsureCookParsedDocumentFunction ensureParsedDocument,
+    CookMetadataDetail::CookExternalSourceDigestCache* const externalDigestCache,
     void* const ensureParsedDocumentUser,
     ScratchArena& scratchArena,
     Vector<u8, ScratchArena>& shaInput
@@ -203,8 +203,8 @@ template<typename PathArenaT>
     const Sha256Digest& producerDigest,
     const Span<const AssetPairedSidecarRule> pairedSidecarRules,
     const Span<const NotNull<CookExternalSourceCollectorFunction>> externalSourceCollectors,
-    CookMetadataDetail::CookExternalSourceDigestCache* const externalDigestCache,
     const CookMetadataDetail::EnsureCookParsedDocumentFunction ensureParsedDocument,
+    CookMetadataDetail::CookExternalSourceDigestCache* const externalDigestCache,
     void* const ensureParsedDocumentUser,
     ScratchArena& scratchArena,
     b8& outCanUseCache
@@ -237,7 +237,7 @@ template<typename PathArenaT>
     AppendPOD(shaInput, metaSha256);
     if(!AppendPairedSidecarChecksums(discoveredNwbFile.filePath, pairedSidecarRules, scratchArena, shaInput))
         outCanUseCache = false;
-    if(!AppendExternalSourceChecksums(discoveredNwbFile, metaText, externalSourceCollectors, externalDigestCache, ensureParsedDocument, ensureParsedDocumentUser, scratchArena, shaInput))
+    if(!AppendExternalSourceChecksums(discoveredNwbFile, metaText, externalSourceCollectors, ensureParsedDocument, externalDigestCache, ensureParsedDocumentUser, scratchArena, shaInput))
         outCanUseCache = false;
 
     return ComputeSha256(BinaryByteView{ shaInput.data(), shaInput.size() });
@@ -277,17 +277,17 @@ void CookExternalSourceDigestCache::insert(const AStringView canonicalPathText, 
 }
 
 b8 ComputeNwbFileAssetCacheData(
-    const DiscoveredNwbFile& discoveredNwbFile,
-    const AStringView metaText,
-    const Sha256Digest& producerDigest,
-    const CookMetadataRegistrySnapshot& registrySnapshot,
     ScratchArena& scratchArena,
     ScratchString& outSourcePathText,
     ScratchString& outCacheFileName,
     Sha256Digest& outParamSha256,
     CookExternalSourceDigestCache* const externalDigestCache,
-    const EnsureCookParsedDocumentFunction ensureParsedDocument,
-    void* const ensureParsedDocumentUser
+    void* const ensureParsedDocumentUser,
+    const DiscoveredNwbFile& discoveredNwbFile,
+    const AStringView metaText,
+    const Sha256Digest& producerDigest,
+    const CookMetadataRegistrySnapshot& registrySnapshot,
+    const EnsureCookParsedDocumentFunction ensureParsedDocument
 ){
     const b8 canonicalPathOk = __hidden_cook_metadata_cache::BuildCanonicalAbsolutePathText(discoveredNwbFile.filePath, scratchArena, outSourcePathText);
     const Sha1Digest pathSha1 = ComputeSha1Text(AStringView(outSourcePathText));
@@ -304,8 +304,8 @@ b8 ComputeNwbFileAssetCacheData(
         producerDigest,
         Span<const AssetPairedSidecarRule>(registrySnapshot.pairedSidecarRules.data(), registrySnapshot.pairedSidecarRules.size()),
         Span<const NotNull<CookExternalSourceCollectorFunction>>(registrySnapshot.externalSourceCollectors.data(), registrySnapshot.externalSourceCollectors.size()),
-        externalDigestCache,
         ensureParsedDocument,
+        externalDigestCache,
         ensureParsedDocumentUser,
         scratchArena,
         canUseCache
@@ -330,32 +330,32 @@ void PopulateNwbFileAssetCacheRecord(
 }
 
 void PrepareNwbFileAssetCacheRecord(
-    const Path& assetCacheDirectory,
-    const DiscoveredNwbFile& discoveredNwbFile,
-    const AStringView metaText,
-    const Sha256Digest& producerDigest,
-    const CookMetadataRegistrySnapshot& registrySnapshot,
     ScratchArena& scratchArena,
     ScratchString& inOutSourcePathText,
     ScratchString& inOutCacheFileName,
     NwbFileAssetCacheRecord& outRecord,
     CookExternalSourceDigestCache* const externalDigestCache,
-    const EnsureCookParsedDocumentFunction ensureParsedDocument,
-    void* const ensureParsedDocumentUser
+    void* const ensureParsedDocumentUser,
+    const Path& assetCacheDirectory,
+    const DiscoveredNwbFile& discoveredNwbFile,
+    const AStringView metaText,
+    const Sha256Digest& producerDigest,
+    const CookMetadataRegistrySnapshot& registrySnapshot,
+    const EnsureCookParsedDocumentFunction ensureParsedDocument
 ){
     Sha256Digest paramSha256 = {};
     const b8 canUseCache = ComputeNwbFileAssetCacheData(
-        discoveredNwbFile,
-        metaText,
-        producerDigest,
-        registrySnapshot,
         scratchArena,
         inOutSourcePathText,
         inOutCacheFileName,
         paramSha256,
         externalDigestCache,
-        ensureParsedDocument,
-        ensureParsedDocumentUser
+        ensureParsedDocumentUser,
+        discoveredNwbFile,
+        metaText,
+        producerDigest,
+        registrySnapshot,
+        ensureParsedDocument
     );
     PopulateNwbFileAssetCacheRecord(assetCacheDirectory, AStringView(inOutSourcePathText), AStringView(inOutCacheFileName), paramSha256, canUseCache, outRecord);
 }

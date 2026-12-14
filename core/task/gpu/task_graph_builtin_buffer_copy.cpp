@@ -41,7 +41,7 @@ struct CopyBufferTask : public GpuTaskGraphBuiltinDetail::CopiesTaskBase<CopyBuf
 
 
 public:
-    [[nodiscard]] static b8 Record(const Payload& payload, CommandList& commandList, const GpuTaskRecordContext& context){
+    [[nodiscard]] static b8 Record(const Payload& payload, const GpuTaskRecordContext& context, CommandList& commandList){
         return GpuTaskGraphBuiltinDetail::RecordCopies(
             payload, commandList, context,
             [](const GpuTaskRecordContext& captureContext, const Copy& copy){
@@ -50,7 +50,7 @@ public:
             [](CommandList& emitCommandList, const Copy& copy){
                 FOUNDATION_ASSERT(copy.source && copy.destination && copy.dataSizeBytes != 0u);
                 emitCommandList.endRenderPass();
-                emitCommandList.copyBuffer(*copy.destination, copy.destinationOffsetBytes, *copy.source, copy.sourceOffsetBytes, copy.dataSizeBytes);
+                emitCommandList.copyBuffer(*copy.destination, *copy.source, copy.destinationOffsetBytes, copy.sourceOffsetBytes, copy.dataSizeBytes);
                 return true;
             });
     }

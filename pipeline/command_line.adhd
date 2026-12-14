@@ -71,25 +71,25 @@ Optional<i32> ParsePipelineOptions(in ConsoleArguments arguments, in PipelineToo
     String configuration;
     String assetType;
     ToolCli app("NWB asset pipeline");
-    app.addTexts("input,--input", options.inputs, "Input assets; accepts multiple paths and repeated options");
-    app.addText("--input-list", inputList, "UTF-8 newline-separated input paths");
+    app.addTexts("input,--input", "Input assets; accepts multiple paths and repeated options", options.inputs);
+    app.addText("--input-list", "UTF-8 newline-separated input paths", inputList);
     StringView outputDescription = "Output directory";
     if(tool == PipelineTool::DependencyComputer)
         outputDescription = "Output dependency list file";
-    auto outputOption = app.addText("-o,--output", options.outputPath, outputDescription);
+    auto outputOption = app.addText("-o,--output", outputDescription, options.outputPath);
     outputOption.required();
     if(tool != PipelineTool::AssetGatherer){
-        app.addText("--repo-root", options.repoRoot, "Repository root; defaults to the working directory");
-        app.addTexts("--asset-root", options.assetRoots, "Asset root directories used to resolve virtual paths");
+        app.addText("--repo-root", "Repository root; defaults to the working directory", options.repoRoot);
+        app.addTexts("--asset-root", "Asset root directories used to resolve virtual paths", options.assetRoots);
     }
     if(tool == PipelineTool::AssetBuilder){
-        app.addText("--asset-type", assetType, "Asset build domain; graphics is currently supported");
-        app.addTexts("--shader-list", shaderLists, "UTF-8 newline-separated code-owned ADHD shader source paths");
+        app.addText("--asset-type", "Asset build domain; graphics is currently supported", assetType);
+        app.addTexts("--shader-list", "UTF-8 newline-separated code-owned ADHD shader source paths", shaderLists);
     }
     if(tool == PipelineTool::AssetGatherer)
-        app.addText("--shader-composition-manifest", options.shaderCompositionManifest, "Optional shader composition manifest file to copy into the output directory");
+        app.addText("--shader-composition-manifest", "Optional shader composition manifest file to copy into the output directory", options.shaderCompositionManifest);
     if(tool != PipelineTool::DependencyComputer)
-        app.addText("--configuration", configuration, "Build configuration label");
+        app.addText("--configuration", "Build configuration label", configuration);
 
     const auto parsed = app.parse(arguments);
     if(!parsed.ok()){
@@ -120,10 +120,10 @@ Optional<i32> ParsePipelineOptions(in ConsoleArguments arguments, in PipelineToo
         error("Pipeline: configuration or asset type exceeds ACompactString capacity");
         return Optional<i32>(s_PipelineExitFailure);
     }
-    if(!inputList.empty() && (!ValidPipelineText(inputList) || !ReadAssetInputPaths(Path(inputList), options.inputs, tool == PipelineTool::AssetGatherer)))
+    if(!inputList.empty() && (!ValidPipelineText(inputList) || !ReadAssetInputPaths(options.inputs, Path(inputList), tool == PipelineTool::AssetGatherer)))
         return Optional<i32>(s_PipelineExitFailure);
     for(in String listPath : shaderLists){
-        if(!ReadAssetInputPaths(Path(listPath), options.shaderSources, false))
+        if(!ReadAssetInputPaths(options.shaderSources, Path(listPath), false))
             return Optional<i32>(s_PipelineExitFailure);
     }
     return Optional<i32>();

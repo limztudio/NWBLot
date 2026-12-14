@@ -83,7 +83,7 @@ public:
         SetNameSymbolRecordCallback([](const NameHash&, AStringView, void* context){
             static_cast<Probe*>(context)->record();
         }, &probe);
-        SetNameSymbolResolveCallback([](char* text, usize capacity, const NameHash&, void* context){
+        SetNameSymbolResolveCallback([](void* context, char* text, usize capacity, const NameHash&){
             MutableSymbolText output(Span<char>(text, capacity));
             return static_cast<Probe*>(context)->resolve(output);
         }, &probe);

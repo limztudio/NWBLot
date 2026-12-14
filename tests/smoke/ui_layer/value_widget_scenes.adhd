@@ -401,7 +401,7 @@ b8 UiProgressSmokeScene::paintPopups(mut Builder ui, in f32 right){
     PopupOptions parent();
     parent.anchor = Rect(right, 330.0f, 8.0f, 24.0f);
     parent.size = MakeSmokePoint(280.0f, 120.0f);
-    if(!ui.beginPopup("progress_parent", this.m_parent, parent))
+    if(!ui.beginPopup("progress_parent", parent, this.m_parent))
         return !ui.failed();
     const WidgetOptions button = MakeStretchWidthSmokeWidget(28.0f);
     if(ui.button("parent_action", "Parent action", button))
@@ -411,7 +411,7 @@ b8 UiProgressSmokeScene::paintPopups(mut Builder ui, in f32 right){
     PopupOptions child();
     child.anchor = Rect(right + 100.0f, 392.0f, 8.0f, 16.0f);
     child.size = MakeSmokePoint(240.0f, 120.0f);
-    if(ui.beginPopup("progress_child", this.m_child, child)){
+    if(ui.beginPopup("progress_child", child, this.m_child)){
         if(!ui.progress("child_value", 0.75))
             return false;
         if(ui.button("child_action", "Child action", button))
@@ -520,7 +520,7 @@ b8 UiRadioGroupSmokeScene::paintMain(mut Builder ui){
         ++this.m_beforeClicks;
     RadioGroupOptions options();
     options.enabled = this.m_enabled;
-    const RadioGroupResult result = ui.radioGroup(s_UiRadioGroupChoicesKey, this.m_source, this.m_state, options);
+    const RadioGroupResult result = ui.radioGroup(s_UiRadioGroupChoicesKey, this.m_source, options, this.m_state);
     if(!result.valid)
         return false;
     this.m_changes += cast<u32>(result.selectionChanged);
@@ -540,7 +540,7 @@ b8 UiRadioGroupSmokeScene::paintDisabled(mut Builder ui){
         return false;
     RadioGroupOptions options();
     options.enabled = false;
-    const RadioGroupResult result = ui.radioGroup(s_UiRadioGroupChoicesKey, this.m_source, this.m_disabled, options);
+    const RadioGroupResult result = ui.radioGroup(s_UiRadioGroupChoicesKey, this.m_source, options, this.m_disabled);
     return result.valid && ui.endPanel();
 }
 
@@ -549,7 +549,7 @@ b8 UiRadioGroupSmokeScene::paintPopup(mut Builder ui){
     options.anchor = Rect(360.0f, 52.0f, 8.0f, 28.0f);
     options.side = PopupPlacementSide::Right;
     options.size = MakeSmokePoint(300.0f, 272.0f);
-    if(!ui.beginPopup("radio_parent", this.m_parent, options))
+    if(!ui.beginPopup("radio_parent", options, this.m_parent))
         return !ui.failed();
     const WidgetOptions caption = MakeFixedHeightSmokeWidget(16.0f);
     if(!ui.label(s_UiRadioGroupTitleKey, "Radio inside a parent popup", caption))
@@ -670,7 +670,7 @@ b8 UiSearchComboSmokeScene::paint(mut UiPaintContext context){
     options.combo.height.value = 36.0f;
     options.combo.popupHeight = 280.0f;
     options.combo.enabled = this.m_enabled;
-    const SearchComboResult result = context.ui.searchComboBox("choice", this.m_source, this.m_state, options);
+    const SearchComboResult result = context.ui.searchComboBox("choice", options, this.m_source, this.m_state);
     if(!result.combo.valid)
         return false;
     this.m_focused = result.combo.focused;
@@ -876,7 +876,7 @@ b8 UiSliderSmokeScene::paintMain(mut Builder ui, in Rect bounds){
     if(this.m_coarseStep)
         settings.keyStep = 0.25;
     settings.enabled = this.m_enabled;
-    if(!ui.slider(s_UiSliderValueKey, this.m_state, settings))
+    if(!ui.slider(s_UiSliderValueKey, settings, this.m_state))
         return false;
     if(ui.button("after", "After slider", button))
         ++this.m_afterClicks;
@@ -896,14 +896,14 @@ b8 UiSliderSmokeScene::paintOther(mut Builder ui, in Rect bounds){
         return false;
     SliderOptions disabled();
     disabled.enabled = false;
-    if(!ui.slider("disabled", this.m_disabled, disabled))
+    if(!ui.slider("disabled", disabled, this.m_disabled))
         return false;
     if(!ui.label("constant_title", "Constant range has no interaction", caption))
         return false;
     SliderOptions constant();
     constant.minimum = 0.5;
     constant.maximum = 0.5;
-    if(!ui.slider("constant", this.m_constant, constant) || !ui.endPanel())
+    if(!ui.slider("constant", constant, this.m_constant) || !ui.endPanel())
         return false;
     return this.m_disabled.result().valid && this.m_constant.result().valid;
 }
@@ -913,14 +913,14 @@ b8 UiSliderSmokeScene::paintPopup(mut Builder ui, in f32 right){
     popup.anchor = Rect(right, 228.0f, 8.0f, 24.0f);
     popup.side = PopupPlacementSide::Below;
     popup.size = MakeSmokePoint(300.0f, 144.0f);
-    if(!ui.beginPopup("slider_parent", this.m_parent, popup))
+    if(!ui.beginPopup("slider_parent", popup, this.m_parent))
         return !ui.failed();
     const WidgetOptions caption = MakeFixedHeightSmokeWidget(16.0f);
     if(!ui.label(s_UiSliderTitleKey, "Slider inside parent popup", caption))
         return false;
     SliderOptions settings();
     settings.keyStep = 0.125;
-    if(!ui.slider(s_UiSliderValueKey, this.m_popupSlider, settings))
+    if(!ui.slider(s_UiSliderValueKey, settings, this.m_popupSlider))
         return false;
     const WidgetOptions button = MakeStretchWidthSmokeWidget(28.0f);
     if(ui.button("close", "Close parent", button))

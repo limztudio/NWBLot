@@ -397,9 +397,9 @@ void VerifyGpuHazardOwner_DuplicatePointerRollsBackOnlyNewIdentity(){
     const Name first = Name(s_TaskGraphImportFirstPointer);
     const Name second = Name(s_TaskGraphImportRejectedPointer);
     GpuResourceImportPublication accepted = GpuResourceImportPublication();
-    ASSERT_TRUE(rig.index.publishResource(first.identityHash(), pointer, 32u, accepted));
+    ASSERT_TRUE(rig.index.publishResource(accepted, first.identityHash(), pointer, 32u));
     GpuResourceImportPublication rejected = GpuResourceImportPublication();
-    EXPECT_FALSE(rig.index.publishResource(second.identityHash(), pointer, 33u, rejected));
+    EXPECT_FALSE(rig.index.publishResource(rejected, second.identityHash(), pointer, 33u));
     EXPECT_TRUE(rejected.identity);
     EXPECT_FALSE(rejected.pointer);
     rig.index.rollbackResource(second.identityHash(), pointer, rejected);
@@ -915,7 +915,7 @@ void GpuHazardOwner_ExpectMissingTypedImport(
     desc.setResourceUses(uses);
 
     u32 recordCount = 0u;
-    const Expected<GpuTaskId> taskResult = AddNativeRecordProbeTask(graph, desc, recordCount);
+    const Expected<GpuTaskId> taskResult = AddNativeRecordProbeTask(desc, graph, recordCount);
     ASSERT_TRUE(taskResult.has_value());
     const GpuTaskId task = taskResult.value();
     ASSERT_TRUE(task.valid());
@@ -982,7 +982,7 @@ void VerifyGpuHazardOwner_RejectsMetadataResourceUsesBeforeNativeRecording(){
     desc.setResourceUses(uses);
 
     u32 recordCount = 0u;
-    const Expected<GpuTaskId> taskResult = AddNativeRecordProbeTask(graph, desc, recordCount);
+    const Expected<GpuTaskId> taskResult = AddNativeRecordProbeTask(desc, graph, recordCount);
     ASSERT_TRUE(taskResult.has_value());
     ASSERT_TRUE(taskResult.value().valid());
 
@@ -1009,7 +1009,7 @@ void VerifyGpuHazardOwner_RejectsMetadataResourceUsesBeforeNativeRecording(){
     invalidTypedDesc.setMarkerLabel("Native Unknown Typed State Task");
     invalidTypedDesc.setResourceUses(invalidTypedUses);
 
-    const Expected<GpuTaskId> invalidTypedTaskResult = AddNativeRecordProbeTask(graph, invalidTypedDesc, recordCount);
+    const Expected<GpuTaskId> invalidTypedTaskResult = AddNativeRecordProbeTask(invalidTypedDesc, graph, recordCount);
     ASSERT_TRUE(invalidTypedTaskResult.has_value());
     const GpuTaskId invalidTypedTask = invalidTypedTaskResult.value();
     ASSERT_TRUE(invalidTypedTask.valid());
@@ -1292,7 +1292,7 @@ void VerifyGpuHazardOwner_CompilesOneTaskPacketsWithDependenciesAndLifecycleBoun
     GpuTaskDesc firstDesc = GpuTaskDesc();
     firstDesc.setIdentity(s_GpuCaseTaskGraphPacketFirst);
     firstDesc.setMarkerLabel("Packet First");
-    const Expected<GpuTaskId> firstResult = AddPacketLifecycleTask(graph, firstDesc, GpuQueueCapability::Compute);
+    const Expected<GpuTaskId> firstResult = AddPacketLifecycleTask(firstDesc, GpuQueueCapability::Compute, graph);
     ASSERT_TRUE(firstResult.has_value());
     const GpuTaskId first = firstResult.value();
     ASSERT_TRUE(first.valid());
@@ -1306,7 +1306,7 @@ void VerifyGpuHazardOwner_CompilesOneTaskPacketsWithDependenciesAndLifecycleBoun
     secondDesc.setMarkerLabel("Packet Second");
     secondDesc.setDependencies(secondTaskDeps);
     secondDesc.setExternalDependencies(secondExternalDeps);
-    const Expected<GpuTaskId> secondResult = AddPacketLifecycleTask(graph, secondDesc, GpuQueueCapability::Graphics);
+    const Expected<GpuTaskId> secondResult = AddPacketLifecycleTask(secondDesc, GpuQueueCapability::Graphics, graph);
     ASSERT_TRUE(secondResult.has_value());
     const GpuTaskId second = secondResult.value();
     ASSERT_TRUE(second.valid());
@@ -1314,7 +1314,7 @@ void VerifyGpuHazardOwner_CompilesOneTaskPacketsWithDependenciesAndLifecycleBoun
     GpuTaskDesc transferDesc = GpuTaskDesc();
     transferDesc.setIdentity(s_GpuCaseTaskGraphPacketTransfer);
     transferDesc.setMarkerLabel("Packet Transfer");
-    const Expected<GpuTaskId> transferResult = AddPacketLifecycleTask(graph, transferDesc, GpuQueueCapability::Transfer);
+    const Expected<GpuTaskId> transferResult = AddPacketLifecycleTask(transferDesc, GpuQueueCapability::Transfer, graph);
     ASSERT_TRUE(transferResult.has_value());
     const GpuTaskId transfer = transferResult.value();
     ASSERT_TRUE(transfer.valid());
@@ -1333,7 +1333,7 @@ void VerifyGpuHazardOwner_CompilesOneTaskPacketsWithDependenciesAndLifecycleBoun
     recoveryDesc.setMarkerLabel("Frame Recovery");
     recoveryDesc.setScheduling(recoveryScheduling);
     recoveryDesc.setResourceUses(recoveryUses);
-    const Expected<GpuTaskId> recoveryResult = AddPacketLifecycleTask(graph, recoveryDesc, GpuQueueCapability::Graphics);
+    const Expected<GpuTaskId> recoveryResult = AddPacketLifecycleTask(recoveryDesc, GpuQueueCapability::Graphics, graph);
     ASSERT_TRUE(recoveryResult.has_value());
     const GpuTaskId recovery = recoveryResult.value();
     ASSERT_TRUE(recovery.valid());

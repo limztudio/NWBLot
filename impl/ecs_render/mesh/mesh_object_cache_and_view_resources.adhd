@@ -80,7 +80,7 @@ b8 RendererMeshSystem::prepareObjectGeometryCache(mut MeshResources mesh, in Com
     mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
     if(!heap.isInitialized())
         return false;
-    const Expected<GpuDescriptorHandle> descriptor = AllocateAndWriteGpuDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemStructuredBufferUav(0u, cache.buffer.deref()));
+    const Expected<GpuDescriptorHandle> descriptor = AllocateAndWriteGpuDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemStructuredBufferUav(cache.buffer.deref(), 0u));
     if(!descriptor.has_value())
         return false;
     cache.heapHandle = descriptor.value();

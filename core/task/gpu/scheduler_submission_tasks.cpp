@@ -189,13 +189,13 @@ b8 GpuTaskScheduler::submitPacketRangeWithinSubmissionOperation(
                 batchQueue,
                 bindings,
                 acceptedCallbacks,
+                true,
                 cpuHostSignalCache,
                 taskCompletionBindings,
                 scratchArena,
                 graph,
                 transaction,
-                &batchFailedPacket,
-                true
+                &batchFailedPacket
             )){
                 if(outFailedPacket)
                     *outFailedPacket = batchFailedPacket;

@@ -72,15 +72,15 @@ class GpuPartitionAnalyzer final{
 public:
     static constexpr usize s_MaxGpuPushConstantBytes = 128u;
 
-    static void Analyze(TranslationUnit& unit, const SymbolTable& symbols, MetaArena& arena);
-    static void CollectCppIncludes(TranslationUnit& unit, const SymbolTable& symbols, MetaArena& arena);
+    static void Analyze(TranslationUnit& unit, MetaArena& arena, const SymbolTable& symbols);
+    static void CollectCppIncludes(TranslationUnit& unit, MetaArena& arena, const SymbolTable& symbols);
 
     [[nodiscard]] static b8 ComputeGpuTypeLayout(
+        usize& outSize,
+        usize& outAlign,
         const TypeRef& typeRef,
         const SymbolTable& symbols,
         GpuDataLayoutKind::Enum layoutKind,
-        usize& outSize,
-        usize& outAlign,
         u32 depth = 0u
     )noexcept;
 
@@ -98,10 +98,10 @@ public:
     [[nodiscard]] static u8 ComputeThreadgroupDim(const MethodDecl& method)noexcept;
 
     [[nodiscard]] static b8 ValidateGpuTypeAbiLayout(
+        MString& outReason,
         const TypeRef& typeRef,
         const SymbolTable& symbols,
         GpuDataLayoutKind::Enum layoutKind,
-        MString& outReason,
         b8 checkTailStride = true,
         u32 depth = 0u
     );
@@ -122,21 +122,74 @@ public:
         const SymbolTable& symbols
     )noexcept;
 
+    [[nodiscard]] static b8 ContainsGpuHandleFieldWithOptions(
+        const TypeRef& typeRef,
+        const SymbolTable& symbols,
+        GpuHandleLeafOptions opts,
+        u32 depth = 0u
+    )noexcept;
+
+    [[nodiscard]] static b8 ContainsGpuHandleField(
+        const TypeRef& typeRef,
+        const SymbolTable& symbols,
+        b8 writableOnly,
+        u32 depth = 0u
+    )noexcept;
+
+    [[nodiscard]] static b8 ContainsGpuBufferOrSpanHandle(
+        const TypeRef& typeRef,
+        const SymbolTable& symbols,
+        u32 depth = 0u
+    )noexcept;
+
+    [[nodiscard]] static b8 IsGpuHandleStructType(
+        const TypeRef& typeRef,
+        const SymbolTable& symbols
+    )noexcept;
+
+    [[nodiscard]] static b8 GpuHelperReturnsMutable(const MethodDecl& helper, const ClassDecl* ownerPipeline, const SymbolTable& symbols)noexcept;
+    [[nodiscard]] static b8 NeedsCpuRunnerStruct(
+        const TypeRef& typeRef,
+        const SymbolTable& symbols
+    )noexcept;
+
+    [[nodiscard]] static b8 AreAllGpuHandleFieldsCpuCompatible(
+        const TypeRef& typeRef,
+        const SymbolTable& symbols,
+        u32 depth = 0u
+    )noexcept;
+
+    [[nodiscard]] static b8 HasCpuRunnerTemplatedStructParam(
+        const MethodDecl& kernel,
+        const SymbolTable& symbols
+    )noexcept;
+
+    [[nodiscard]] static b8 HasCpuRunnerTemplatedStructParam(
+        const ClassDecl& pipeline,
+        const SymbolTable& symbols
+    )noexcept;
+
+    [[nodiscard]] static u32 CountGpuHandleLeaves(
+        const TypeRef& typeRef,
+        const SymbolTable& symbols,
+        u32 depth = 0u
+    )noexcept;
+
     [[nodiscard]] static b8 SupportsCpuKernelRun(
         const MethodDecl& kernel,
         const SymbolTable& symbols,
-        MVector<CpuRunnerHelperSpec>* outCpuHelpers = nullptr,
         Span<const TemplateParamDecl> activeTemplateParams = {},
         Span<const TypeArg> activeTemplateArgs = {},
+        MVector<CpuRunnerHelperSpec>* outCpuHelpers = nullptr,
         MString* failure = nullptr
     )noexcept;
 
     [[nodiscard]] static b8 SupportsCpuPipelineComputeRun(
         const ClassDecl& pipeline,
         const SymbolTable& symbols,
-        MVector<CpuRunnerHelperSpec>* outCpuHelpers = nullptr,
         Span<const TemplateParamDecl> activeTemplateParams = {},
         Span<const TypeArg> activeTemplateArgs = {},
+        MVector<CpuRunnerHelperSpec>* outCpuHelpers = nullptr,
         MString* failure = nullptr
     )noexcept;
 
@@ -218,63 +271,10 @@ public:
         const SymbolTable& symbols
     )noexcept;
 
-    [[nodiscard]] static b8 ContainsGpuHandleFieldWithOptions(
-        const TypeRef& typeRef,
-        const SymbolTable& symbols,
-        GpuHandleLeafOptions opts,
-        u32 depth = 0u
-    )noexcept;
-
-    [[nodiscard]] static b8 ContainsGpuHandleField(
-        const TypeRef& typeRef,
-        const SymbolTable& symbols,
-        b8 writableOnly,
-        u32 depth = 0u
-    )noexcept;
-
-    [[nodiscard]] static b8 ContainsGpuBufferOrSpanHandle(
-        const TypeRef& typeRef,
-        const SymbolTable& symbols,
-        u32 depth = 0u
-    )noexcept;
-
-    [[nodiscard]] static b8 IsGpuHandleStructType(
-        const TypeRef& typeRef,
-        const SymbolTable& symbols
-    )noexcept;
-
-    [[nodiscard]] static b8 GpuHelperReturnsMutable(const MethodDecl& helper, const ClassDecl* ownerPipeline, const SymbolTable& symbols)noexcept;
-    [[nodiscard]] static b8 NeedsCpuRunnerStruct(
-        const TypeRef& typeRef,
-        const SymbolTable& symbols
-    )noexcept;
-
-    [[nodiscard]] static b8 AreAllGpuHandleFieldsCpuCompatible(
-        const TypeRef& typeRef,
-        const SymbolTable& symbols,
-        u32 depth = 0u
-    )noexcept;
-
-    [[nodiscard]] static b8 HasCpuRunnerTemplatedStructParam(
-        const MethodDecl& kernel,
-        const SymbolTable& symbols
-    )noexcept;
-
-    [[nodiscard]] static b8 HasCpuRunnerTemplatedStructParam(
-        const ClassDecl& pipeline,
-        const SymbolTable& symbols
-    )noexcept;
-
-    [[nodiscard]] static u32 CountGpuHandleLeaves(
-        const TypeRef& typeRef,
-        const SymbolTable& symbols,
-        u32 depth = 0u
-    )noexcept;
-
     [[nodiscard]] static b8 IsGpuPushConstantPassableType(
+        MStringView& outError,
         const TypeRef& typeRef,
         const SymbolTable& symbols,
-        MStringView& outError,
         u32 depth = 0u
     )noexcept;
 
@@ -367,11 +367,11 @@ public:
     );
 
     static void CollectGpuLaunchParams(
+        MVector<GpuPipelineMergedParam>& outParams,
         const MethodDecl* kernel,
         const ClassDecl* pipeline,
         Expr::GpuKernelCallKind::Enum kind,
         const SymbolTable& symbols,
-        MVector<GpuPipelineMergedParam>& outParams,
         Span<const TemplateParamDecl> templateParams = {},
         Span<const TypeArg> templateArgs = {}
     );

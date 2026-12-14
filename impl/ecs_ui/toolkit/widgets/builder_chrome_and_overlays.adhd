@@ -25,7 +25,7 @@ const Color s_ToastCloseIconColor = Color(0.85f, 0.88f, 0.94f, 0.95f);
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 Builder::beginModalDialog(in StringView stableKey, in StringView title, mut DialogState state, in DialogOptions options){
+b8 Builder::beginModalDialog(in StringView stableKey, in StringView title, in DialogOptions options, mut DialogState state){
     if(!IsValidDialogOptions(options) || !IsValidDialogStyle(this.m_dialogStyle)){
         this.m_context.fail();
         return false;
@@ -42,7 +42,7 @@ b8 Builder::beginModalDialog(in StringView stableKey, in StringView title, mut D
     popupOptions.dismissOutside = options.dismissOutside;
     popupOptions.dismissCancel = options.dismissCancel;
     popupOptions.autofocus = options.autofocus;
-    if(!this.beginPopup(stableKey, state.m_popup, popupOptions)){
+    if(!this.beginPopup(stableKey, popupOptions, state.m_popup)){
         if(wasOpenBefore && !state.isOpen() && !this.m_context.failed())
             state.m_closedThisFrame = true;
         return false;
@@ -121,7 +121,7 @@ b8 Builder::endModalDialog(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-MenuBarResult Builder::menuBar(in StringView stableKey, in Span<MenuBarMenu> menus, mut MenuBarState state, in MenuBarOptions options){
+MenuBarResult Builder::menuBar(in StringView stableKey, in Span<MenuBarMenu> menus, in MenuBarOptions options, mut MenuBarState state){
     MenuBarResult result;
     if(
         this.itemDeclarationBlocked()
@@ -383,7 +383,7 @@ MenuBarResult Builder::menuBar(in StringView stableKey, in Span<MenuBarMenu> men
             listOptions.selectOnNavigate = false;
             const b8 focusOnCommit = frame.options.enabled && previouslyListFocused && this.m_context.input().focus() != frame.rows.id;
             auto list = this.makeListFrame();
-            if(!this.prepareListFrame(openSource, state.m_list, listOptions, frame.listToken, frame.rowCount, focusOnCommit, WidgetId(), list).has_value() || !this.menuBarMatches(frame)){
+            if(!this.prepareListFrame(openSource, listOptions, frame.listToken, frame.rowCount, focusOnCommit, WidgetId(), state.m_list, list).has_value() || !this.menuBarMatches(frame)){
                 this.m_context.fail();
                 return result;
             }
@@ -451,8 +451,8 @@ class PopupMenuListActionHandler : IListActionHandler{
     public PopupMenuListActionHandler(
         in borrow IListDataSource source,
         in ListOptions options,
-        mut ListState listState,
         in ListInputMatches matches,
+        mut ListState listState,
         mut b8 outActivated,
         mut u64 outActivatedKey
     ){
@@ -486,8 +486,8 @@ b8 Builder::applyPopupMenuListInput(
     in PopupToken popupToken,
     in u32 wheelRows,
     in borrow IListDataSource source,
-    mut ListState listState,
     in ListInputMatches matches,
+    mut ListState listState,
     mut b8 outActivated,
     mut u64 outActivatedKey
 ){
@@ -497,7 +497,7 @@ b8 Builder::applyPopupMenuListInput(
     options.wheelRows = wheelRows;
     options.selectOnNavigate = false;
     ListInput inputs(this.m_context);
-    PopupMenuListActionHandler handler(source, options, listState, matches, outActivated, outActivatedKey);
+    PopupMenuListActionHandler handler(source, options, matches, listState, outActivated, outActivatedKey);
     if(!inputs.consume(rows, listToken, true, popupToken, listState, handler))
         return false;
     if(outActivated)
@@ -579,8 +579,8 @@ b8 Builder::applyMenuBarListInput(mut BuilderMenuBarFrame frame, mut MenuBarResu
         frame.popupToken,
         frame.options.wheelRows,
         frame.source.value(),
-        frame.state.value().m_list,
         matches,
+        frame.state.value().m_list,
         activated,
         itemKey
     ))
@@ -809,7 +809,7 @@ b8 Builder::toolbarButton(in StringView stableKey, in StringView text, in Widget
     return this.button(stableKey, text, options);
 }
 
-b8 Builder::toolbarToggle(in StringView stableKey, in StringView text, mut b8 active, in WidgetOptions options){
+b8 Builder::toolbarToggle(in StringView stableKey, in StringView text, in WidgetOptions options, mut b8 active){
     const auto item = this.addItem(stableKey, text, WidgetKind::Button, options);
     if(!item.has_value())
         return false;
@@ -871,7 +871,7 @@ b8 Builder::endStatusBar(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-ToastResult Builder::toastStack(in StringView stableKey, mut ToastState state, in ToastOptions options){
+ToastResult Builder::toastStack(in StringView stableKey, in ToastOptions options, mut ToastState state){
     ToastResult result;
     if(this.itemDeclarationBlocked() || !this.m_skin.has_value() || !IsValidToastOptions(options) || !IsValidToastStyle(this.m_toastStyle)){
         this.m_context.fail();
@@ -923,12 +923,12 @@ ToastResult Builder::toastStack(in StringView stableKey, mut ToastState state, i
     }
 
     AdvanceToastTimers(
-        state,
         this.m_deltaSeconds,
         options.pauseOnHover,
         inputRef.pointerKnown(),
         inputRef.pointerPosition(),
         options.maxVisible,
+        state,
         result.dismissedCount,
         result.lastDismissedId
     );
@@ -1165,7 +1165,7 @@ b8 Builder::paintToasts(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-ColorPickerResult Builder::colorPicker(in StringView stableKey, mut ColorPickerState state, in ColorPickerOptions options){
+ColorPickerResult Builder::colorPicker(in StringView stableKey, in ColorPickerOptions options, mut ColorPickerState state){
     ColorPickerResult result;
     if(
         this.itemDeclarationBlocked()

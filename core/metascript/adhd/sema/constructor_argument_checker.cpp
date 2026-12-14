@@ -17,7 +17,7 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ConstructorArgumentChecker::markRetainedParameters(const ClassDecl& owner, MethodDecl& ctor, const Span<const Stmt* const> statements, MVector<ParseError>& errors)const{
+b8 ConstructorArgumentChecker::markRetainedParameters(const ClassDecl& owner, const Span<const Stmt* const> statements, MethodDecl& ctor, MVector<ParseError>& errors)const{
     b8 ok = true;
     for(const Stmt* stmt : statements){
         if(!stmt)
@@ -42,12 +42,12 @@ b8 ConstructorArgumentChecker::markRetainedParameters(const ClassDecl& owner, Me
                 }
             }
         }
-        if(!markRetainedParameters(owner, ctor, stmt->statements, errors))
+        if(!markRetainedParameters(owner, stmt->statements, ctor, errors))
             ok = false;
-        if(!markRetainedParameters(owner, ctor, stmt->elseStatements, errors))
+        if(!markRetainedParameters(owner, stmt->elseStatements, ctor, errors))
             ok = false;
         for(const SwitchCase& arm : stmt->switchCases){
-            if(!markRetainedParameters(owner, ctor, arm.statements, errors))
+            if(!markRetainedParameters(owner, arm.statements, ctor, errors))
                 ok = false;
         }
     }
@@ -63,7 +63,16 @@ const TypeRef* ConstructorArgumentChecker::defaultClassType(const TypeRef* type,
     return element;
 }
 
-b8 ConstructorArgumentChecker::check(ClassDecl* ownerClass, const TypeRef* targetType, const Span<ScopedVarInfo> scope, const SourceSpan errorSpan, MethodDecl& method, MVector<Expr*>& arguments, MVector<ParseError>& errors, const MethodDecl** outConstructor){
+b8 ConstructorArgumentChecker::check(
+    const TypeRef* targetType,
+    const SourceSpan errorSpan,
+    ClassDecl* ownerClass,
+    const Span<ScopedVarInfo> scope,
+    MethodDecl& method,
+    MVector<Expr*>& arguments,
+    MVector<ParseError>& errors,
+    const MethodDecl** outConstructor
+){
     b8 ok = true;
     const TypeRef* resolvedTargetType = targetType ? m_checker.m_symbols.unwrapTypeAlias(targetType) : nullptr;
     if(resolvedTargetType && resolvedTargetType->name == "Array" && arguments.empty()){
@@ -88,7 +97,7 @@ b8 ConstructorArgumentChecker::check(ClassDecl* ownerClass, const TypeRef* targe
         }
     }
     else if(resolvedTargetType && !baseTargetName.empty()){
-        if(!m_checker.checkBuiltinVectorOrMatrixCtorCall(ownerClass, method, baseTargetName, arguments, scope, errorSpan, errors, true))
+        if(!m_checker.checkBuiltinVectorOrMatrixCtorCall(ownerClass, method, baseTargetName, scope, errorSpan, true, arguments, errors))
             ok = false;
     }
     if(outConstructor)
@@ -96,6 +105,9 @@ b8 ConstructorArgumentChecker::check(ClassDecl* ownerClass, const TypeRef* targe
     if(!CallableArgumentChecker(m_checker).check(
         ownerClass,
         scope,
+        method,
+        arguments,
+        errors,
         matchedCtor,
         ctorCls,
         resolvedTargetType,
@@ -105,15 +117,12 @@ b8 ConstructorArgumentChecker::check(ClassDecl* ownerClass, const TypeRef* targe
         {},
         nullptr,
         nullptr,
-        MStringView{},
-        method,
-        arguments,
-        errors
+        MStringView{}
     )){
         ok = false;
     }
     if(resolvedTargetType && m_checker.wrappedReferenceType(resolvedTargetType) && arguments.size() == 1u && arguments[0]){
-        if(!m_checker.checkWrappedReferenceArgument(ownerClass, method, *resolvedTargetType, *arguments[0], scope, errors))
+        if(!m_checker.checkWrappedReferenceArgument(ownerClass, method, *resolvedTargetType, scope, *arguments[0], errors))
             ok = false;
     }
     return ok;

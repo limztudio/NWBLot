@@ -222,12 +222,12 @@ void VerifyMetadataDiscoveryAdmission_DuplicateRootsKeepFirstOwnerAndPaths(){
     const GraphicsTestPath smokeAssets = JoinGraphicsPath3(GetGraphicsTestRepoRoot(testArena), "tests", "smoke", "assets");
     const GraphicsTestPath root = JoinGraphicsPath(smokeAssets, "textures");
     ResolvedAssetRootVector roots(testArena.arena);
-    AppendResolvedAssetRoot(testArena, root, s_ProjectVirtualRoot, roots);
+    AppendResolvedAssetRoot(root, s_ProjectVirtualRoot, testArena, roots);
     const Expected<DiscoveredNwbFileVector> single = DiscoverTestAssetFiles(roots, s_NwbExtension, testArena, scratch);
     ASSERT_TRUE(single.has_value());
     ASSERT_FALSE(single.value().empty());
 
-    AppendResolvedAssetRoot(testArena, root, s_EngineVirtualRoot, roots);
+    AppendResolvedAssetRoot(root, s_EngineVirtualRoot, testArena, roots);
     const Expected<DiscoveredNwbFileVector> duplicate = DiscoverTestAssetFiles(roots, s_NwbExtension, testArena, scratch);
     ASSERT_TRUE(duplicate.has_value());
     ASSERT_EQ(duplicate.value().size(), single.value().size());
@@ -262,8 +262,8 @@ void VerifyMetadataDiscoveryAdmission_CaseDistinctNativeFilesBothReachMetadataAd
     }
 
     ResolvedAssetRootVector roots(testArena.arena);
-    AppendResolvedAssetRoot(testArena, root, s_ProjectVirtualRoot, roots);
-    AppendResolvedAssetRoot(testArena, root, s_ProjectVirtualRoot, roots);
+    AppendResolvedAssetRoot(root, s_ProjectVirtualRoot, testArena, roots);
+    AppendResolvedAssetRoot(root, s_ProjectVirtualRoot, testArena, roots);
     const Expected<DiscoveredNwbFileVector> files = DiscoverTestAssetFiles(roots, s_NwbExtension, testArena, scratch);
     ASSERT_TRUE(files.has_value());
     ASSERT_EQ(files.value().size(), 2u);
@@ -285,8 +285,8 @@ void VerifyMetadataDiscoveryAdmission_VirtualPathDoesNotSkipAnUninspectableEarli
     ASSERT_TRUE(validFile.value());
 
     ResolvedAssetRootVector roots(testArena.arena);
-    AppendResolvedAssetRoot(testArena, invalidRoot, s_ProjectVirtualRoot, roots);
-    AppendResolvedAssetRoot(testArena, repo, s_ProjectVirtualRoot, roots);
+    AppendResolvedAssetRoot(invalidRoot, s_ProjectVirtualRoot, testArena, roots);
+    AppendResolvedAssetRoot(repo, s_ProjectVirtualRoot, testArena, roots);
     EXPECT_FALSE(CanResolveVirtualAssetPath(roots, "project/CMakeLists.txt", testArena, scratch));
 
     roots[0u].path = JoinGraphicsPath(repo, "__nwb_missing_virtual_path_root_31c68263");
@@ -393,14 +393,14 @@ void VerifyMetadataExtensionOwnership_MapMoveAndReplacementUseEachOriginalObject
         ErasedExtension first = NewExtension<AlignedExtension>(firstOwnerArena, firstState, false);
         const usize firstAddress = ExtensionAddress(first);
         ASSERT_NE(firstAddress, 0u);
-        ASSERT_TRUE(InsertExtension(firstMap, firstName, first));
+        ASSERT_TRUE(InsertExtension(firstName, firstMap, first));
         TestValueSlot<PlainExtensionMap> movedSlot;
         mut PlainExtensionMap movedMap = movedSlot.take(firstMap);
         EXPECT_EQ(ExtensionAddress(movedMap.at(firstName)), firstAddress);
         EXPECT_TRUE(firstMap.empty());
         PlainExtensionMap secondMap = NewExtensionMap(secondMapArena);
         ErasedExtension other = NewExtension<TextExtension>(secondOwnerArena, secondState);
-        ASSERT_TRUE(InsertExtension(secondMap, otherName, other));
+        ASSERT_TRUE(InsertExtension(otherName, secondMap, other));
         TestMoveAssign(secondMap, movedMap);
         EXPECT_EQ(secondState.destructions, 1u);
         EXPECT_EQ(secondOwnerArena.memoryStats().usedBytes, 0u);
@@ -489,7 +489,7 @@ void VerifyMetadataExtensionOwnership_ReentrantInsertionReturnsTheActualStoredVa
     {
         TestValueSlot<ParsedAssetMetadata> metadataSlot;
         mut ParsedAssetMetadata metadata = metadataSlot.constructIn(arena);
-        in ReentrantExtension result = RequireExtension<ReentrantExtension>(metadata, name, metadata, name, state, true);
+        in ReentrantExtension result = RequireExtension<ReentrantExtension>(metadata, name, name, true, metadata, state);
         EXPECT_EQ(result.identity, 2u);
         EXPECT_EQ(result.nested, 0u);
         EXPECT_EQ(TestValueAddress(result), FindExtensionAddress<ReentrantExtension>(metadata, name));
@@ -513,7 +513,7 @@ void VerifyMetadataExtensionOwnership_InsertionUnwindDestroysThePendingErasedOwn
         hash.fail = true;
         EXPECT_TRUE(ThrowsException<ExtensionInsertionFailure>(lambda[mut values, mut ownerArena, mut state]() -> void{
             ErasedExtension pending = NewExtension<AlignedExtension>(ownerArena, state, false);
-            EXPECT_TRUE(InsertExtension(values, s_AssetFixtureNameTestsMetadataExtensionInsertionUnwind, pending));
+            EXPECT_TRUE(InsertExtension(s_AssetFixtureNameTestsMetadataExtensionInsertionUnwind, values, pending));
         }));
         hash.fail = false;
         EXPECT_TRUE(values.empty());
@@ -556,7 +556,7 @@ void VerifyMetadataExtensionOwnership_GraphicsParserFailureReleasesItsActualExte
     const GraphicsTestPath path = JoinGraphicsPath(root, "invalid_shape.nwb");
     const DiscoveredNwbFile file(fixtureArena.arena, root, path, "tests/metadata_extension/assets/invalid_shape.nwb", s_ProjectVirtualRoot);
     for(usize iteration = 0u; iteration < 4u; ++iteration){
-        EXPECT_TRUE(RunGraphicsParserFailureIteration(ownerArena, file, document, scratch));
+        EXPECT_TRUE(RunGraphicsParserFailureIteration(file, document, ownerArena, scratch));
         EXPECT_EQ(ownerArena.arena.memoryStats().usedBytes, 0u);
     }
     EXPECT_TRUE(SawCapturedError(logger, "asset is not a map"));
@@ -579,14 +579,14 @@ void VerifyMetadataRegistryStorage_TypedGrowthPreservesInputOrderAndDoesNotReser
     const StringView samplerFields = "sampler asset;\r\nasset.min_filter = \"linear\";\r\nasset.mag_filter = \"linear\";\r\nasset.mip_filter = \"linear\";\r\nasset.address_u = \"wrap\";\r\nasset.address_v = \"wrap\";\r\nasset.address_w = \"wrap\";\r\nasset.reduction = \"standard\";\r\nasset.max_anisotropy = 1.0;\r\n";
     for(usize index = 0u; index < s_MetadataRegistrySamplerCount; ++index){
         const usize identity = (index * 37u) % s_MetadataRegistrySamplerCount;
-        AppendMetadataRegistrySamplerFile(fixtureArena, root, samplerFields, identity, files);
+        AppendMetadataRegistrySamplerFile(root, samplerFields, identity, fixtureArena, files);
     }
 
     for(u32 passIndex = 0u; passIndex < 2u; ++passIndex){
         const b8 rejectDuplicate = passIndex == 1u;
         if(rejectDuplicate)
             files.push_back(files[0u]);
-        VerifyMetadataRegistryStoragePass(fixtureArena, parseArena, root, files, cpuScheduler, s_MetadataRegistrySamplerCount, rejectDuplicate);
+        VerifyMetadataRegistryStoragePass(root, files, s_MetadataRegistrySamplerCount, rejectDuplicate, fixtureArena, parseArena, cpuScheduler);
         EXPECT_EQ(parseArena.arena.memoryStats().usedBytes, 0u);
         if(rejectDuplicate)
             EXPECT_TRUE(SawCapturedError(logger, "duplicate property asset virtual path"));

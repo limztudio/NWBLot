@@ -722,7 +722,7 @@ Expected<ChainShape> MakeChainShape(
     chain.bvhSegmentOrder.resize(segCnt);
     for(usize si = 0u; si < segCnt; ++si)
         chain.bvhSegmentOrder[si] = cast<u32>(si);
-    BuildAabbBvhRecursive(chain.nodes, Span<Aabb3D>(segBoxes), 4u, chain.bvhSegmentOrder, 0u, segCnt, 0u);
+    BuildAabbBvhRecursive(Span<Aabb3D>(segBoxes), 4u, 0u, segCnt, 0u, chain.nodes, chain.bvhSegmentOrder);
 
     for(usize mi = 0u; mi < materials.size(); ++mi)
         chain.materials.push_back(materials[mi]);

@@ -85,7 +85,6 @@ b8 FluidRayHitsTriangleStrict(
 
 f32 FluidStepDynamicWaveVelSpan(
     in Vector<f32> waveHeights,
-    mut Span<f32> waveVelocities,
     in usize row,
     in usize rowStride,
     in u32 ixStart,
@@ -94,7 +93,8 @@ f32 FluidStepDynamicWaveVelSpan(
     in f32 dampMul,
     in VectorSingle vC2Dt,
     in VectorSingle vDampMul,
-    in VectorSingle vFour
+    in VectorSingle vFour,
+    mut Span<f32> waveVelocities
 ){
     VectorSingle vPeak(0.0f);
     u32 ix = ixStart;
@@ -129,7 +129,6 @@ f32 FluidStepDynamicWaveVelSpan(
 
 f32 FluidStepDynamicWaveRowVel(
     in Vector<f32> waveHeights,
-    mut Span<f32> waveVelocities,
     in u32 iz,
     in u32 nx,
     in u32 nz,
@@ -140,16 +139,17 @@ f32 FluidStepDynamicWaveRowVel(
     in VectorSingle vC2Dt,
     in VectorSingle vDampInt,
     in VectorSingle vDampEdge,
-    in VectorSingle vFour
+    in VectorSingle vFour,
+    mut Span<f32> waveVelocities
 ){
     const usize row = cast<usize>(iz) * rowStride;
     if(iz == 1u || iz + 2u == nz)
-        return FluidStepDynamicWaveVelSpan(waveHeights, waveVelocities, row, rowStride, 1u, nx - 1u, c2InvH2Dt, dampEdge, vC2Dt, vDampEdge, vFour);
-    f32 rowPeak = FluidStepDynamicWaveVelSpan(waveHeights, waveVelocities, row, rowStride, 1u, 2u, c2InvH2Dt, dampEdge, vC2Dt, vDampEdge, vFour);
+        return FluidStepDynamicWaveVelSpan(waveHeights, row, rowStride, 1u, nx - 1u, c2InvH2Dt, dampEdge, vC2Dt, vDampEdge, vFour, waveVelocities);
+    f32 rowPeak = FluidStepDynamicWaveVelSpan(waveHeights, row, rowStride, 1u, 2u, c2InvH2Dt, dampEdge, vC2Dt, vDampEdge, vFour, waveVelocities);
     if(nx > 4u)
-        rowPeak = Max(rowPeak, FluidStepDynamicWaveVelSpan(waveHeights, waveVelocities, row, rowStride, 2u, nx - 2u, c2InvH2Dt, dampInterior, vC2Dt, vDampInt, vFour));
+        rowPeak = Max(rowPeak, FluidStepDynamicWaveVelSpan(waveHeights, row, rowStride, 2u, nx - 2u, c2InvH2Dt, dampInterior, vC2Dt, vDampInt, vFour, waveVelocities));
     if(nx > 3u)
-        rowPeak = Max(rowPeak, FluidStepDynamicWaveVelSpan(waveHeights, waveVelocities, row, rowStride, nx - 2u, nx - 1u, c2InvH2Dt, dampEdge, vC2Dt, vDampEdge, vFour));
+        rowPeak = Max(rowPeak, FluidStepDynamicWaveVelSpan(waveHeights, row, rowStride, nx - 2u, nx - 1u, c2InvH2Dt, dampEdge, vC2Dt, vDampEdge, vFour, waveVelocities));
     return rowPeak;
 }
 
@@ -819,7 +819,7 @@ class FluidVolume{
         for(u32 stepIdx = 0u; stepIdx < subSteps; ++stepIdx){
             if(useParallel){
                 parallel_for(usize rowIdx = 1u; rowIdx < endRow; rowIdx += 4u){
-                    this.m_waveRowPeaksScratch[rowIdx] = FluidStepDynamicWaveRowVel(this.waveHeights, velSpan, cast<u32>(rowIdx), nx, nz, rowStride, c2InvH2Dt, dampInterior, dampEdge, vC2Dt, vDampInt, vDampEdge, vFour);
+                    this.m_waveRowPeaksScratch[rowIdx] = FluidStepDynamicWaveRowVel(this.waveHeights, cast<u32>(rowIdx), nx, nz, rowStride, c2InvH2Dt, dampInterior, dampEdge, vC2Dt, vDampInt, vDampEdge, vFour, velSpan);
                 }
             }
             f32 velPeakAbs = 0.0f;
@@ -829,7 +829,7 @@ class FluidVolume{
             }
             else{
                 for(u32 iz = 1u; iz + 1u < nz; ++iz)
-                    velPeakAbs = Max(velPeakAbs, FluidStepDynamicWaveRowVel(this.waveHeights, velSpan, iz, nx, nz, rowStride, c2InvH2Dt, dampInterior, dampEdge, vC2Dt, vDampInt, vDampEdge, vFour));
+                    velPeakAbs = Max(velPeakAbs, FluidStepDynamicWaveRowVel(this.waveHeights, iz, nx, nz, rowStride, c2InvH2Dt, dampInterior, dampEdge, vC2Dt, vDampInt, vDampEdge, vFour, velSpan));
             }
 
             if(useParallel){

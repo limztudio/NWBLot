@@ -344,10 +344,10 @@ public:
 
     [[nodiscard]] b8 buildFanIn(const CommandListResourceStateHandoff& base, const CommandListResourceStateHandoff* const* branches, usize branchCount, Alloc::ScratchArena& scratchArena);
 
-    [[nodiscard]] b8 buildResourceSubset(const CommandListResourceStateHandoff& source, Texture* const* textures, usize textureCount, Buffer* const* buffers, usize bufferCount, Alloc::ScratchArena& scratchArena);
+    [[nodiscard]] b8 buildResourceSubset(Alloc::ScratchArena& scratchArena, Texture* const* textures, Buffer* const* buffers, const CommandListResourceStateHandoff& source, usize textureCount, usize bufferCount);
     [[nodiscard]] b8 buildResourceSubset(const CommandListResourceStateHandoff& source, const CommandListResourceSelection& selection);
-    [[nodiscard]] b8 buildTextureRangeSubset(const CommandListResourceStateHandoff& source, Texture* texture, TextureSubresourceSet subresources);
-    [[nodiscard]] b8 buildBufferRangeSubset(const CommandListResourceStateHandoff& source, Buffer* buffer, BufferRange range);
+    [[nodiscard]] b8 buildTextureRangeSubset(const CommandListResourceStateHandoff& source, TextureSubresourceSet subresources, Texture* texture);
+    [[nodiscard]] b8 buildBufferRangeSubset(const CommandListResourceStateHandoff& source, BufferRange range, Buffer* buffer);
     [[nodiscard]] b8 coversTextureRangeWithOwnership(Texture* texture, TextureSubresourceSet subresources, GpuPhysicalQueueId expectedOwnerQueue, GpuPhysicalQueueId expectedReleaseDestinationQueue)const noexcept;
     [[nodiscard]] b8 coversBufferWithOwnership(Buffer* buffer, GpuPhysicalQueueId expectedOwnerQueue, GpuPhysicalQueueId expectedReleaseDestinationQueue, BufferRange range = s_EntireBuffer)const noexcept;
     [[nodiscard]] b8 coversBufferWithOwnership(Buffer& buffer, GpuPhysicalQueueId expectedOwnerQueue, GpuPhysicalQueueId expectedReleaseDestinationQueue, BufferRange range = s_EntireBuffer)const noexcept{

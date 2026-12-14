@@ -146,14 +146,14 @@ void NwbPhysicsStoreBodyVelocity(mut GpuBuffer<GpuPhysicsBodyState> bodyStates, 
 }
 
 void NwbPhysicsWakeResidentBody(
-    mut GpuBuffer<GpuPhysicsBodySim> bodySims,
-    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
-    mut GpuRWRawBuffer prepCounters,
-    mut GpuBuffer<GpuPhysicsEvent> events,
     in u32 maxEvents,
     in u32 bodyIdx,
     in VectorSingle eventPos,
     in u32 eventBodyB,
+    mut GpuBuffer<GpuPhysicsBodySim> bodySims,
+    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
+    mut GpuRWRawBuffer prepCounters,
+    mut GpuBuffer<GpuPhysicsEvent> events,
     mut u32 flags
 ){
     if((flags & cast<u32>(BodyFlags::GpuSleeping)) == 0u)
@@ -279,14 +279,14 @@ void NwbPhysicsResolveContactFrictionBasisAndSurfaceVel(
 GpuPhysicsBodyOut NwbPhysicsSolveFreeBodyAndReturnOut(
     in GpuBuffer<GpuPhysicsBodySim> bodySims,
     in GpuBuffer<GpuPhysicsBodyState> bodyStates,
-    out GpuBuffer<GpuPhysicsBodyOut> bodyOuts,
     in u32 idx,
     in f32 dt,
     in u32 subStepCount,
     in f32 h,
     in f32 maxLinearVelocity,
     in VectorSingle gravity,
-    mut GpuPhysicsBodySim outSim
+    mut GpuPhysicsBodySim outSim,
+    out GpuBuffer<GpuPhysicsBodyOut> bodyOuts
 ){
     outSim = bodySims[idx];
     const GpuPhysicsBodyState state = NwbPhysicsReadBodyState(bodyStates, idx);

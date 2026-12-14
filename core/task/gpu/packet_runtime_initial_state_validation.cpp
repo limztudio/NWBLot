@@ -53,7 +53,7 @@ template<typename States, typename ResourceGetter>
 }
 
 template<typename States, typename Resource, typename ResourceGetter>
-[[nodiscard]] static ResourceStates::Mask FindPermanentState(const States& states, const Span<const usize> index, Resource* const resource, const ResourceGetter resourceGetter)noexcept{
+[[nodiscard]] static ResourceStates::Mask FindPermanentState(const States& states, const Span<const usize> index, const ResourceGetter resourceGetter, Resource* const resource)noexcept{
     usize begin = 0u;
     usize end = index.size();
     while(begin < end){
@@ -196,7 +196,7 @@ b8 GpuInitialStateHandoffValidation::validate(){
 Expected<ResourceStates::Mask> GpuInitialStateHandoffValidation::permanentTextureState(Texture* const texture)const noexcept{
     ResourceStates::Mask result = ResourceStates::Unknown;
     if(m_permanentTexturesIndexed && texture){
-        return __hidden_gpu_packet_runtime_initial_state_validation::FindPermanentState(m_states.m_permanentTextureStates, *m_permanentTextureIndex, texture, [](const auto& state)noexcept{ return state.texture; }
+        return __hidden_gpu_packet_runtime_initial_state_validation::FindPermanentState(m_states.m_permanentTextureStates, *m_permanentTextureIndex, [](const auto& state)noexcept{ return state.texture; }, texture
         );
     }
     for(const auto& state : m_states.m_permanentTextureStates){
@@ -214,7 +214,7 @@ Expected<ResourceStates::Mask> GpuInitialStateHandoffValidation::permanentTextur
 Expected<ResourceStates::Mask> GpuInitialStateHandoffValidation::permanentBufferState(Buffer* const buffer)const noexcept{
     ResourceStates::Mask result = ResourceStates::Unknown;
     if(m_permanentBuffersIndexed && buffer){
-        return __hidden_gpu_packet_runtime_initial_state_validation::FindPermanentState(m_states.m_permanentBufferStates, *m_permanentBufferIndex, buffer, [](const auto& state)noexcept{ return state.buffer; }
+        return __hidden_gpu_packet_runtime_initial_state_validation::FindPermanentState(m_states.m_permanentBufferStates, *m_permanentBufferIndex, [](const auto& state)noexcept{ return state.buffer; }, buffer
         );
     }
     for(const auto& state : m_states.m_permanentBufferStates){

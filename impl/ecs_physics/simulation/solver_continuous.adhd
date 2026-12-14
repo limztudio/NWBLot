@@ -484,7 +484,7 @@ void ResolveSortedBulletToiResultsForStep(mut PhysicsWorld world, in Span<Bullet
             b8 canContinue = false;
             u32 resolvedBodyB = s_NullIndex;
             FixedVector<u32, 64u> coupledBodyIds;
-            ApplyBulletContinuousToiResultWithBounce(world, activeHit, remFracs[idxA], dt, nextRemFrac, canContinue, resolvedBodyB, coupledBodyIds);
+            ApplyBulletContinuousToiResultWithBounce(activeHit, remFracs[idxA], dt, world, nextRemFrac, canContinue, resolvedBodyB, coupledBodyIds);
             const usize curAwakeCount = world.m_solverSets[s_AwakeSetIndex].sims.size();
             if(curAwakeCount > awakeCount){
                 awakeCount = curAwakeCount;

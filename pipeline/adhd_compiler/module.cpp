@@ -209,7 +209,7 @@ static int RunAdhdCompilerTool(const int argc, char** argv){
                 NWB_LOGGER_ERROR(FOUNDATION_TEXT("Pipeline: paths must not contain nulls or newlines"));
                 return s_ExitFailure;
             }
-            if(!Core::Assets::ReadAssetInputList(Path(arena, listText), scratchArena, inputs, false))
+            if(!Core::Assets::ReadAssetInputList(inputs, scratchArena, Path(arena, listText), false))
                 return s_ExitFailure;
         }
 

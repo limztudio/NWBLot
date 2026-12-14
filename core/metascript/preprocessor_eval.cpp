@@ -37,6 +37,7 @@ public:
 
 
 public:
+    void setOwner(Preprocessor* const owner)noexcept{ m_owner = owner; }
     [[nodiscard]] b8 evaluate(i64& outValue){
         outValue = parseTernary();
         if(m_failed)
@@ -276,7 +277,13 @@ private:
                     }
                     advance();
                 }
-                return m_macros.find(macroName) != m_macros.end() ? 1 : 0;
+                const auto macroIt = m_macros.find(macroName);
+                if(macroIt != m_macros.end()){
+                    if(m_owner)
+                        m_owner->notifyMacroReferenced(macroIt.value());
+                    return 1;
+                }
+                return 0;
             }
             return 0;
         }
@@ -294,6 +301,7 @@ private:
     Token m_current;
     u32 m_line = 1;
     b8 m_failed = false;
+    Preprocessor* m_owner = nullptr;
 };
 
 
@@ -311,6 +319,7 @@ b8 Preprocessor::evaluateCondition(const MStringView exprText, const u32 line, b
 
     MString expanded(m_arena);
     PreprocessorMacroExpander macroExpander(m_arena, m_macros, m_errors);
+    macroExpander.setOwner(this);
     usize i = 0u;
     while(i < exprText.size()){
         if(exprText[i] == '"' || exprText[i] == '\''){
@@ -339,7 +348,7 @@ b8 Preprocessor::evaluateCondition(const MStringView exprText, const u32 line, b
                 usize scan = afterIdent;
                 while(scan < exprText.size()){
                     b8 hitTerminator = false;
-                    if(PreprocessorSemantics::AdvancePreprocessorScanStep(exprText, scan, 0u, false, hitTerminator)){
+                    if(PreprocessorSemantics::AdvancePreprocessorScanStep(exprText, 0u, false, scan, hitTerminator)){
                         if(hitTerminator)
                             break;
                         continue;
@@ -370,6 +379,7 @@ b8 Preprocessor::evaluateCondition(const MStringView exprText, const u32 line, b
     }
 
     ConditionEvaluator evaluator(expanded, m_macros, m_arena, m_errors, line);
+    evaluator.setOwner(this);
     i64 value = 0;
     if(!evaluator.evaluate(value))
         return false;

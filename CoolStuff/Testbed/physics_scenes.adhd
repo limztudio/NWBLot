@@ -103,8 +103,8 @@ void ResetTestbedCameraForPhysicsScene(mut NotNullUniquePtr<World> worldHandle, 
 
 
 void CreateDefaultPhysicsScene(
-    mut NotNullUniquePtr<World> worldHandle,
     in TestbedPhysicsBackendChoice backendChoice,
+    mut NotNullUniquePtr<World> worldHandle,
     mut EntityID outConfigEntity,
     mut Vector<EntityID> outEntities
 ){
@@ -149,8 +149,8 @@ void CreateDefaultPhysicsScene(
 }
 
 void CreateStressPhysicsScene(
-    mut NotNullUniquePtr<World> worldHandle,
     in TestbedPhysicsBackendChoice backendChoice,
+    mut NotNullUniquePtr<World> worldHandle,
     mut EntityID outConfigEntity,
     mut Vector<EntityID> outEntities
 ){
@@ -269,14 +269,14 @@ void CreateStressPhysicsScene(
 
 
 void StepTestbedShowcasePreStep(
-    mut World world,
-    mut PhysicsWorld pw,
     in f32 fixedDt,
     in TestbedControlMode controlMode,
     in VectorSingle controlAxes,
     in b8 actionPressed,
     in VectorSingle camForward,
     in VectorSingle camRight,
+    mut World world,
+    mut PhysicsWorld pw,
     mut TestbedShowcaseRefs refs
 ){
     if(refs.oscKinematicEntity.valid() && world.alive(refs.oscKinematicEntity) && world.hasComponent<RigidBodyComponent>(refs.oscKinematicEntity)){
@@ -356,9 +356,9 @@ void StepTestbedShowcasePreStep(
 }
 
 void SpawnShowcaseAnchorAndBody(
-    mut World world,
     in VectorSingle anchorPos,
     in VectorSingle bodyPos,
+    mut World world,
     mut Vector<EntityID> outEntities,
     mut EntityID outAnchor,
     mut EntityID outBody
@@ -372,8 +372,8 @@ void SpawnShowcaseAnchorAndBody(
 }
 
 void CreateShowcasePhysicsScene(
-    mut NotNullUniquePtr<World> worldHandle,
     in TestbedPhysicsBackendChoice backendChoice,
+    mut NotNullUniquePtr<World> worldHandle,
     mut EntityID outConfigEntity,
     mut Vector<EntityID> outEntities,
     mut TestbedShowcaseRefs outRefs
@@ -553,8 +553,8 @@ void CreateShowcasePhysicsScene(
     {
         EntityID anc = s_InvalidEntityId;
         EntityID bod = s_InvalidEntityId;
-        SpawnShowcaseAnchorAndBody(world, VectorSingle(-2.8f, 2.2f, -4.4f, 0.0f), VectorSingle(-2.8f, 1.6f, -4.4f, 0.0f), outEntities, anc, bod);
-        Entity je = SpawnShowcaseJointEntity(world, anc, bod, JointType::Revolute, outEntities);
+        SpawnShowcaseAnchorAndBody(VectorSingle(-2.8f, 2.2f, -4.4f, 0.0f), VectorSingle(-2.8f, 1.6f, -4.4f, 0.0f), world, outEntities, anc, bod);
+        Entity je = SpawnShowcaseJointEntity(anc, bod, JointType::Revolute, world, outEntities);
         mut JointComponent jc = je.getComponent<JointComponent>();
         jc.primaryJoint.settings.localAxisA = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
         jc.primaryJoint.settings.localAxisB = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
@@ -566,8 +566,8 @@ void CreateShowcasePhysicsScene(
     {
         EntityID anc = s_InvalidEntityId;
         EntityID bod = s_InvalidEntityId;
-        SpawnShowcaseAnchorAndBody(world, VectorSingle(-1.9f, 2.2f, -4.4f, 0.0f), VectorSingle(-1.9f, 1.8f, -4.4f, 0.0f), outEntities, anc, bod);
-        Entity je = SpawnShowcaseJointEntity(world, anc, bod, JointType::Prismatic, outEntities);
+        SpawnShowcaseAnchorAndBody(VectorSingle(-1.9f, 2.2f, -4.4f, 0.0f), VectorSingle(-1.9f, 1.8f, -4.4f, 0.0f), world, outEntities, anc, bod);
+        Entity je = SpawnShowcaseJointEntity(anc, bod, JointType::Prismatic, world, outEntities);
         mut JointComponent jc = je.getComponent<JointComponent>();
         jc.primaryJoint.settings.localAxisA = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
         jc.primaryJoint.settings.enableLimit = true; jc.primaryJoint.settings.lowerLimit = -0.45f; jc.primaryJoint.settings.upperLimit = 0.45f;
@@ -576,8 +576,8 @@ void CreateShowcasePhysicsScene(
     {
         EntityID anc = s_InvalidEntityId;
         EntityID bod = s_InvalidEntityId;
-        SpawnShowcaseAnchorAndBody(world, VectorSingle(-1.0f, 2.2f, -4.4f, 0.0f), VectorSingle(-1.0f, 1.3f, -4.4f, 0.0f), outEntities, anc, bod);
-        Entity je = SpawnShowcaseJointEntity(world, anc, bod, JointType::Distance, outEntities);
+        SpawnShowcaseAnchorAndBody(VectorSingle(-1.0f, 2.2f, -4.4f, 0.0f), VectorSingle(-1.0f, 1.3f, -4.4f, 0.0f), world, outEntities, anc, bod);
+        Entity je = SpawnShowcaseJointEntity(anc, bod, JointType::Distance, world, outEntities);
         mut JointComponent jc = je.getComponent<JointComponent>();
         jc.primaryJoint.settings.length = 0.85f;
         jc.primaryJoint.settings.enableLimit = true; jc.primaryJoint.settings.minLength = 0.45f; jc.primaryJoint.settings.maxLength = 1.25f;
@@ -587,8 +587,8 @@ void CreateShowcasePhysicsScene(
     {
         EntityID anc = s_InvalidEntityId;
         EntityID bod = s_InvalidEntityId;
-        SpawnShowcaseAnchorAndBody(world, VectorSingle(-0.1f, 2.2f, -4.4f, 0.0f), VectorSingle(-0.1f, 1.6f, -4.4f, 0.0f), outEntities, anc, bod);
-        Entity je = SpawnShowcaseJointEntity(world, anc, bod, JointType::Spherical, outEntities);
+        SpawnShowcaseAnchorAndBody(VectorSingle(-0.1f, 2.2f, -4.4f, 0.0f), VectorSingle(-0.1f, 1.6f, -4.4f, 0.0f), world, outEntities, anc, bod);
+        Entity je = SpawnShowcaseJointEntity(anc, bod, JointType::Spherical, world, outEntities);
         mut JointComponent jc = je.getComponent<JointComponent>();
         jc.primaryJoint.settings.localAxisA = f32x4(0.0f, -1.0f, 0.0f, 0.0f);
         jc.primaryJoint.settings.localAxisB = f32x4(0.0f, -1.0f, 0.0f, 0.0f);
@@ -599,8 +599,8 @@ void CreateShowcasePhysicsScene(
     {
         EntityID anc = s_InvalidEntityId;
         EntityID bod = s_InvalidEntityId;
-        SpawnShowcaseAnchorAndBody(world, VectorSingle(0.8f, 2.2f, -4.4f, 0.0f), VectorSingle(0.8f, 1.6f, -4.4f, 0.0f), outEntities, anc, bod);
-        Entity je = SpawnShowcaseJointEntity(world, anc, bod, JointType::SixDof, outEntities);
+        SpawnShowcaseAnchorAndBody(VectorSingle(0.8f, 2.2f, -4.4f, 0.0f), VectorSingle(0.8f, 1.6f, -4.4f, 0.0f), world, outEntities, anc, bod);
+        Entity je = SpawnShowcaseJointEntity(anc, bod, JointType::SixDof, world, outEntities);
         mut JointComponent jc = je.getComponent<JointComponent>();
         jc.primaryJoint.settings.localAxisA = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
         jc.primaryJoint.settings.localAxisB = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
@@ -616,19 +616,19 @@ void CreateShowcasePhysicsScene(
     {
         EntityID gAnc = s_InvalidEntityId;
         EntityID gA = s_InvalidEntityId;
-        SpawnShowcaseAnchorAndBody(world, VectorSingle(1.75f, 2.2f, -4.4f, 0.0f), VectorSingle(1.55f, 1.6f, -4.4f, 0.0f), outEntities, gAnc, gA);
+        SpawnShowcaseAnchorAndBody(VectorSingle(1.75f, 2.2f, -4.4f, 0.0f), VectorSingle(1.55f, 1.6f, -4.4f, 0.0f), world, outEntities, gAnc, gA);
         const EntityID gB = SpawnPhysicsDynamicBox(world, VectorSingle(1.95f, 1.6f, -4.4f, 0.0f), VectorSingle(0.24f, 0.24f, 0.24f, 0.0f), 0.5f, 0.1f);
         outEntities.push_back(gB);
-        Entity revA = SpawnShowcaseJointEntity(world, gAnc, gA, JointType::Revolute, outEntities);
+        Entity revA = SpawnShowcaseJointEntity(gAnc, gA, JointType::Revolute, world, outEntities);
         mut JointComponent jra = revA.getComponent<JointComponent>();
         jra.primaryJoint.settings.localAnchorA = f32x4(-0.20f, -0.6f, 0.0f, 0.0f);
         jra.primaryJoint.settings.localAxisA = f32x4(0.0f, 0.0f, 1.0f, 0.0f); jra.primaryJoint.settings.localAxisB = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
         jra.primaryJoint.settings.enableMotor = true; jra.primaryJoint.settings.motorSpeed = 1.5f; jra.primaryJoint.settings.maxMotorForce = 5.0f;
-        Entity revB = SpawnShowcaseJointEntity(world, gAnc, gB, JointType::Revolute, outEntities);
+        Entity revB = SpawnShowcaseJointEntity(gAnc, gB, JointType::Revolute, world, outEntities);
         mut JointComponent jrb = revB.getComponent<JointComponent>();
         jrb.primaryJoint.settings.localAnchorA = f32x4(0.20f, -0.6f, 0.0f, 0.0f);
         jrb.primaryJoint.settings.localAxisA = f32x4(0.0f, 0.0f, 1.0f, 0.0f); jrb.primaryJoint.settings.localAxisB = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
-        Entity gear = SpawnShowcaseJointEntity(world, gA, gB, JointType::Gear, outEntities);
+        Entity gear = SpawnShowcaseJointEntity(gA, gB, JointType::Gear, world, outEntities);
         mut JointComponent jg = gear.getComponent<JointComponent>();
         jg.primaryJoint.settings.localAxisA = f32x4(0.0f, 0.0f, 1.0f, 0.0f); jg.primaryJoint.settings.localAxisB = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
         jg.primaryJoint.settings.ratio = 2.0f;
@@ -638,7 +638,7 @@ void CreateShowcasePhysicsScene(
         const EntityID pB = SpawnPhysicsDynamicBox(world, VectorSingle(3.1f, 1.5f, -4.4f, 0.0f), VectorSingle(0.24f, 0.24f, 0.24f, 0.0f), 0.5f, 0.1f);
         outEntities.push_back(pA);
         outEntities.push_back(pB);
-        Entity pulley = SpawnShowcaseJointEntity(world, pA, pB, JointType::Pulley, outEntities);
+        Entity pulley = SpawnShowcaseJointEntity(pA, pB, JointType::Pulley, world, outEntities);
         mut JointComponent jp = pulley.getComponent<JointComponent>();
         jp.primaryJoint.settings.groundAnchorA = f32x4(2.5f, 2.7f, -4.4f, 0.0f);
         jp.primaryJoint.settings.groundAnchorB = f32x4(3.1f, 2.7f, -4.4f, 0.0f);
@@ -651,17 +651,17 @@ void CreateShowcasePhysicsScene(
         outEntities.push_back(rpFrame);
         outEntities.push_back(rack);
         outEntities.push_back(pinion);
-        Entity rpPrism = SpawnShowcaseJointEntity(world, rpFrame, rack, JointType::Prismatic, outEntities);
+        Entity rpPrism = SpawnShowcaseJointEntity(rpFrame, rack, JointType::Prismatic, world, outEntities);
         mut JointComponent jPr = rpPrism.getComponent<JointComponent>();
         jPr.primaryJoint.settings.localAnchorA = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
         jPr.primaryJoint.settings.localAxisA = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
         jPr.primaryJoint.settings.enableLimit = true; jPr.primaryJoint.settings.lowerLimit = -0.5f; jPr.primaryJoint.settings.upperLimit = 0.5f;
-        Entity rpRev = SpawnShowcaseJointEntity(world, rpFrame, pinion, JointType::Revolute, outEntities);
+        Entity rpRev = SpawnShowcaseJointEntity(rpFrame, pinion, JointType::Revolute, world, outEntities);
         mut JointComponent jRv = rpRev.getComponent<JointComponent>();
         jRv.primaryJoint.settings.localAnchorA = f32x4(0.0f, -0.85f, 0.0f, 0.0f);
         jRv.primaryJoint.settings.localAxisA = f32x4(0.0f, 0.0f, 1.0f, 0.0f); jRv.primaryJoint.settings.localAxisB = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
         jRv.primaryJoint.settings.enableMotor = true; jRv.primaryJoint.settings.motorSpeed = 1.6f; jRv.primaryJoint.settings.maxMotorForce = 6.0f;
-        Entity rp = SpawnShowcaseJointEntity(world, rack, pinion, JointType::RackAndPinion, outEntities);
+        Entity rp = SpawnShowcaseJointEntity(rack, pinion, JointType::RackAndPinion, world, outEntities);
         mut JointComponent jrp = rp.getComponent<JointComponent>();
         jrp.primaryJoint.settings.localAxisA = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
         jrp.primaryJoint.settings.localAxisB = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
@@ -670,8 +670,8 @@ void CreateShowcasePhysicsScene(
     {
         EntityID pathAnc = s_InvalidEntityId;
         EntityID pathBod = s_InvalidEntityId;
-        SpawnShowcaseAnchorAndBody(world, VectorSingle(-1.3f, 2.1f, -5.8f, 0.0f), VectorSingle(-1.3f, 2.3f, -5.8f, 0.0f), outEntities, pathAnc, pathBod);
-        Entity pe = SpawnShowcaseJointEntity(world, pathAnc, pathBod, JointType::Path, outEntities);
+        SpawnShowcaseAnchorAndBody(VectorSingle(-1.3f, 2.1f, -5.8f, 0.0f), VectorSingle(-1.3f, 2.3f, -5.8f, 0.0f), world, outEntities, pathAnc, pathBod);
+        Entity pe = SpawnShowcaseJointEntity(pathAnc, pathBod, JointType::Path, world, outEntities);
         mut JointComponent jpt = pe.getComponent<JointComponent>();
         jpt.primaryJoint.pathPoints.push_back(f32x4(-0.35f, 0.0f, 0.0f, 0.0f));
         jpt.primaryJoint.pathPoints.push_back(f32x4(0.0f, 0.25f, 0.2f, 0.0f));
@@ -683,15 +683,15 @@ void CreateShowcasePhysicsScene(
     {
         EntityID ropeAnc = s_InvalidEntityId;
         EntityID ropeBod = s_InvalidEntityId;
-        SpawnShowcaseAnchorAndBody(world, VectorSingle(2.5f, 2.3f, -5.8f, 0.0f), VectorSingle(2.8f, 1.4f, -5.8f, 0.0f), outEntities, ropeAnc, ropeBod);
-        Entity re = SpawnShowcaseJointEntity(world, ropeAnc, ropeBod, JointType::Rope, outEntities);
+        SpawnShowcaseAnchorAndBody(VectorSingle(2.5f, 2.3f, -5.8f, 0.0f), VectorSingle(2.8f, 1.4f, -5.8f, 0.0f), world, outEntities, ropeAnc, ropeBod);
+        Entity re = SpawnShowcaseJointEntity(ropeAnc, ropeBod, JointType::Rope, world, outEntities);
         re.getComponent<JointComponent>().primaryJoint.settings.maxLength = 1.05f;
     }
     {
         EntityID fixAnc = s_InvalidEntityId;
         EntityID fixBod = s_InvalidEntityId;
-        SpawnShowcaseAnchorAndBody(world, VectorSingle(3.5f, 2.2f, -4.4f, 0.0f), VectorSingle(3.5f, 1.75f, -4.4f, 0.0f), outEntities, fixAnc, fixBod);
-        Entity fe = SpawnShowcaseJointEntity(world, fixAnc, fixBod, JointType::Fixed, outEntities);
+        SpawnShowcaseAnchorAndBody(VectorSingle(3.5f, 2.2f, -4.4f, 0.0f), VectorSingle(3.5f, 1.75f, -4.4f, 0.0f), world, outEntities, fixAnc, fixBod);
+        Entity fe = SpawnShowcaseJointEntity(fixAnc, fixBod, JointType::Fixed, world, outEntities);
         mut JointComponent jf = fe.getComponent<JointComponent>();
         jf.primaryJoint.settings.localAnchorA = f32x4(0.0f, -0.25f, 0.0f, 0.0f);
         jf.primaryJoint.settings.localAnchorB = f32x4(0.0f, 0.20f, 0.0f, 0.0f);
@@ -699,8 +699,8 @@ void CreateShowcasePhysicsScene(
     {
         EntityID whlAnc = s_InvalidEntityId;
         EntityID whlBod = s_InvalidEntityId;
-        SpawnShowcaseAnchorAndBody(world, VectorSingle(3.6f, 2.2f, -5.8f, 0.0f), VectorSingle(3.6f, 1.55f, -5.8f, 0.0f), outEntities, whlAnc, whlBod);
-        Entity we = SpawnShowcaseJointEntity(world, whlAnc, whlBod, JointType::Wheel, outEntities);
+        SpawnShowcaseAnchorAndBody(VectorSingle(3.6f, 2.2f, -5.8f, 0.0f), VectorSingle(3.6f, 1.55f, -5.8f, 0.0f), world, outEntities, whlAnc, whlBod);
+        Entity we = SpawnShowcaseJointEntity(whlAnc, whlBod, JointType::Wheel, world, outEntities);
         mut JointComponent jw = we.getComponent<JointComponent>();
         jw.primaryJoint.settings.localAxisA = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
         jw.primaryJoint.settings.localAxisB = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
@@ -728,7 +728,7 @@ void CreateShowcasePhysicsScene(
         vc.engine.forwardGearRatios[3u] = 1.1f;
         vc.engine.forwardGearRatios[4u] = 0.9f;
         vc.engine.forwardGearRatios[5u] = 0.75f;
-        BindVehicleWheelVisuals(world, vc, VectorSingle(4.0f, 0.9f, -3.4f, 0.0f), outEntities);
+        BindVehicleWheelVisuals(VectorSingle(4.0f, 0.9f, -3.4f, 0.0f), world, vc, outEntities);
         vc.input.brake = 0.0f;
         outRefs.vehicleEntity = vehEnt.id();
         outEntities.push_back(vehEnt.id());
@@ -765,12 +765,12 @@ void CreateShowcasePhysicsScene(
     }
 
     {
-        SpawnShowcaseForceFieldEntity(world, VectorSingle(3.0f, 1.3f, -8.8f, 0.0f), ForceFieldType::Vortex, true, VectorSingle(1.8f, 1.2f, 1.8f, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), true, 2.0f, 12.0f, outEntities);
+        SpawnShowcaseForceFieldEntity(VectorSingle(3.0f, 1.3f, -8.8f, 0.0f), ForceFieldType::Vortex, true, VectorSingle(1.8f, 1.2f, 1.8f, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), true, 2.0f, 12.0f, world, outEntities);
         outEntities.push_back(SpawnPhysicsDynamicSphere(world, VectorSingle(2.4f, 1.5f, -8.8f, 0.0f), VectorSingle(0.25f, 0.25f, 0.25f, 0.0f), VectorSingle(0.0f, 0.0f, 1.5f, 0.0f), 0.5f, 0.3f, 0.3f));
-        SpawnShowcaseForceFieldEntity(world, VectorSingle(-3.6f, 1.2f, -9.2f, 0.0f), ForceFieldType::PointGravity, false, VectorSingle(0.0f), VectorSingle(0.0f), false, 1.6f, 10.0f, outEntities);
-        SpawnShowcaseForceFieldEntity(world, VectorSingle(-0.6f, 1.2f, -9.8f, 0.0f), ForceFieldType::BoxWind, true, VectorSingle(1.1f, 0.8f, 0.8f, 0.0f), VectorSingle(1.0f, 0.2f, 0.0f, 0.0f), false, 0.0f, 7.0f, outEntities);
-        SpawnShowcaseForceFieldEntity(world, VectorSingle(-5.4f, 0.9f, -5.2f, 0.0f), ForceFieldType::DampingZone, true, VectorSingle(0.8f, 0.7f, 0.8f, 0.0f), VectorSingle(0.0f), false, 0.0f, 3.5f, outEntities);
-        SpawnShowcaseForceFieldEntity(world, VectorSingle(5.4f, 1.0f, -5.8f, 0.0f), ForceFieldType::LocalGravityOverride, true, VectorSingle(0.8f, 0.8f, 0.8f, 0.0f), VectorSingle(0.0f, 3.0f, 0.0f, 0.0f), false, 0.0f, -1.0f, outEntities);
+        SpawnShowcaseForceFieldEntity(VectorSingle(-3.6f, 1.2f, -9.2f, 0.0f), ForceFieldType::PointGravity, false, VectorSingle(0.0f), VectorSingle(0.0f), false, 1.6f, 10.0f, world, outEntities);
+        SpawnShowcaseForceFieldEntity(VectorSingle(-0.6f, 1.2f, -9.8f, 0.0f), ForceFieldType::BoxWind, true, VectorSingle(1.1f, 0.8f, 0.8f, 0.0f), VectorSingle(1.0f, 0.2f, 0.0f, 0.0f), false, 0.0f, 7.0f, world, outEntities);
+        SpawnShowcaseForceFieldEntity(VectorSingle(-5.4f, 0.9f, -5.2f, 0.0f), ForceFieldType::DampingZone, true, VectorSingle(0.8f, 0.7f, 0.8f, 0.0f), VectorSingle(0.0f), false, 0.0f, 3.5f, world, outEntities);
+        SpawnShowcaseForceFieldEntity(VectorSingle(5.4f, 1.0f, -5.8f, 0.0f), ForceFieldType::LocalGravityOverride, true, VectorSingle(0.8f, 0.8f, 0.8f, 0.0f), VectorSingle(0.0f, 3.0f, 0.0f, 0.0f), false, 0.0f, -1.0f, world, outEntities);
     }
 
     {

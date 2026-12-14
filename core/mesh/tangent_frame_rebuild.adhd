@@ -19,7 +19,7 @@ extern class TangentFrameRebuildVertex{
 
 
 [cpp_name("::NWB::Core::Mesh::RebuildTangentFrames")]
-extern Expected<TangentFrameRebuildResult> RebuildTangentFrames(in Span<u32> indices, mut Span<TangentFrameRebuildVertex> vertices, in f64 minimumTriangleAreaLengthSquared);
+extern Expected<TangentFrameRebuildResult> RebuildTangentFrames(mut Span<TangentFrameRebuildVertex> vertices, in Span<u32> indices, in f64 minimumTriangleAreaLengthSquared);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

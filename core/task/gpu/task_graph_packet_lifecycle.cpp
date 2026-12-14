@@ -166,7 +166,7 @@ Expected<GpuCompiledPacketView> GpuTaskGraph::ResolveAttemptPacketView(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<void, GpuTaskGraph::RecordTaskFailure> GpuTaskGraph::recordTask(const GpuTaskId& taskID, CommandList& commandList, const GpuTaskRecordContext& context, const GpuPacketRecordingLease& lease)const{
+Expected<void, GpuTaskGraph::RecordTaskFailure> GpuTaskGraph::recordTask(const GpuTaskId& taskID, const GpuTaskRecordContext& context, const GpuPacketRecordingLease& lease, CommandList& commandList)const{
     const GpuCompiledTaskView compiledTaskView = context.compiledPlan.findTask(taskID);
     const GpuCompiledTask* const compiledTask = compiledTaskView.plan;
     const u64 planGeneration = context.compiledPlan.planGeneration();
@@ -216,7 +216,7 @@ Expected<void, GpuTaskGraph::RecordTaskFailure> GpuTaskGraph::recordTask(const G
     b8 recordThunkInvoked = false;
     if(payload && recordPayload){
         recordThunkInvoked = true;
-        recorded = recordPayload(payload, commandList, context);
+        recorded = recordPayload(payload, context, commandList);
     }
 
     const b8 recordingAttemptValid = !isTeardownInProgress(MemoryOrder::acquire)

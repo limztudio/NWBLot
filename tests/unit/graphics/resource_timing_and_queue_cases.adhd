@@ -125,10 +125,10 @@ Expected<Name> DeriveIndexedScopeName(in Name prefix, in usize scopeIndex){
 }
 
 void RecordCorrelatorTimestampRange(
-    mut GpuTimingMetricCorrelator correlator,
     in Name name,
     in u64 frameIndex,
     in GpuComparableTimestampRange range,
+    mut GpuTimingMetricCorrelator correlator,
     mut ScratchStorage scratch,
     mut GpuTimingSinkSampleVector samples
 ){
@@ -180,7 +180,7 @@ Expected<GpuTimingSampleSubscription> SubscribeCaptureListener(mut GpuTimingReco
 
 void RecordAndPublishTimestampRange(in Name scopeName, in u64 frameIndex, in GpuComparableTimestampRange range, mut TimingMetricContext context){
     GpuTimingSinkSampleVector performanceSamples = GpuTimingSinkSampleVector(context.scratchArena);
-    RecordCorrelatorTimestampRange(context.correlator, scopeName, frameIndex, range, context.scratchArena, performanceSamples);
+    RecordCorrelatorTimestampRange(scopeName, frameIndex, range, context.correlator, context.scratchArena, performanceSamples);
     for(in GpuTimingSinkSample sample : performanceSamples)
         context.timing.recordSample(sample.scope, sample.durationSeconds, sample.sourceFrameIndex);
 }
@@ -221,7 +221,7 @@ void VerifyGpuTimingPacketEnvelopeMetrics_CorrelatesLargeOutOfOrderFrame(){
         const usize scopeIndex = (arrivalIndex * 773u) % scopeCount;
         const GpuPacketEnvelopeMetricScope scope = scopes[scopeIndex];
         const u64 beginTicks = cast<u64>(scopeIndex / 2u) * 20u + cast<u64>(scopeIndex % 2u) * 5u;
-        RecordCorrelatorTimestampRange(context.correlator, scope.scopeName, frameIndex, MakeComparableRange(beginTicks, beginTicks + 10u, 0.25, scope.physicalQueue), context.scratchArena, samples);
+        RecordCorrelatorTimestampRange(scope.scopeName, frameIndex, MakeComparableRange(beginTicks, beginTicks + 10u, 0.25, scope.physicalQueue), context.correlator, context.scratchArena, samples);
         if(arrivalIndex + 1u < scopeCount)
             completedEarly = completedEarly || !samples.empty();
     }
@@ -260,21 +260,21 @@ void VerifyGpuTimingPacketEnvelopeMetrics_ReplacesDuplicateRangesWithoutCompleti
     GpuTimingSinkSampleVector samples = GpuTimingSinkSampleVector(context.scratchArena);
     samples.reserve(1u + outputs.size());
     GpuComparableTimestampRange range = MakeComparableRange(0u, 100u, 0.5, firstQueue);
-    RecordCorrelatorTimestampRange(context.correlator, scopes[0u].scopeName, 73u, range, context.scratchArena, samples);
+    RecordCorrelatorTimestampRange(scopes[0u].scopeName, 73u, range, context.correlator, context.scratchArena, samples);
     ASSERT_TRUE(samples.empty());
     ASSERT_TRUE(context.correlator.preparePacketEnvelopeMetrics(73u, scopes, overlapScope, outputs));
     range.beginTicks = 10u;
     range.endTicks = 20u;
-    RecordCorrelatorTimestampRange(context.correlator, scopes[0u].scopeName, 73u, range, context.scratchArena, samples);
+    RecordCorrelatorTimestampRange(scopes[0u].scopeName, 73u, range, context.correlator, context.scratchArena, samples);
     ASSERT_TRUE(samples.empty());
 
-    RecordCorrelatorTimestampRange(context.correlator, scopes[1u].scopeName, 73u, range, context.scratchArena, samples);
-    RecordCorrelatorTimestampRange(context.correlator, s_GpuTimingCaseUnrelatedEnvelope, 73u, range, context.scratchArena, samples);
+    RecordCorrelatorTimestampRange(scopes[1u].scopeName, 73u, range, context.correlator, context.scratchArena, samples);
+    RecordCorrelatorTimestampRange(s_GpuTimingCaseUnrelatedEnvelope, 73u, range, context.correlator, context.scratchArena, samples);
     ASSERT_TRUE(samples.empty());
     range.beginTicks = 15u;
     range.endTicks = 25u;
     range.physicalQueue = secondQueue;
-    RecordCorrelatorTimestampRange(context.correlator, scopes[1u].scopeName, 73u, range, context.scratchArena, samples);
+    RecordCorrelatorTimestampRange(scopes[1u].scopeName, 73u, range, context.correlator, context.scratchArena, samples);
     ASSERT_EQ(samples.size(), 3u);
     for(in GpuTimingSinkSample sample : samples)
         context.timing.recordSample(sample.scope, sample.durationSeconds, sample.sourceFrameIndex);
@@ -284,7 +284,7 @@ void VerifyGpuTimingPacketEnvelopeMetrics_ReplacesDuplicateRangesWithoutCompleti
     EXPECT_DOUBLE_EQ(context.timing.stats(outputs[1u].internalIdleScopeName).seconds, 0.0);
 
     samples.clear();
-    RecordCorrelatorTimestampRange(context.correlator, scopes[1u].scopeName, 73u, range, context.scratchArena, samples);
+    RecordCorrelatorTimestampRange(scopes[1u].scopeName, 73u, range, context.correlator, context.scratchArena, samples);
     EXPECT_TRUE(samples.empty());
 }
 
@@ -320,7 +320,7 @@ void VerifyGpuTimingPacketEnvelopeMetrics_PreservesPartialFramesAcrossGrowthReje
             ASSERT_TRUE(context.correlator.preparePacketEnvelopeMetrics(frameIndex, reversedScopes, overlapScope, outputs));
         else
             ASSERT_TRUE(context.correlator.preparePacketEnvelopeMetrics(frameIndex, scopes, overlapScope, outputs));
-        RecordCorrelatorTimestampRange(context.correlator, scopes[0u].scopeName, frameIndex, firstRange, context.scratchArena, samples);
+        RecordCorrelatorTimestampRange(scopes[0u].scopeName, frameIndex, firstRange, context.correlator, context.scratchArena, samples);
         ASSERT_TRUE(samples.empty());
         EXPECT_FALSE(context.correlator.preparePacketEnvelopeMetrics(frameIndex, duplicateScopes, overlapScope, outputs));
         if(reverseOrder){
@@ -334,9 +334,9 @@ void VerifyGpuTimingPacketEnvelopeMetrics_PreservesPartialFramesAcrossGrowthReje
     }
     for(usize arrivalIndex = 0u; arrivalIndex < frameCount; ++arrivalIndex){
         const u64 frameIndex = 100u + (arrivalIndex * 5u) % frameCount;
-        RecordCorrelatorTimestampRange(context.correlator, scopes[0u].scopeName, frameIndex, firstRange, context.scratchArena, samples);
+        RecordCorrelatorTimestampRange(scopes[0u].scopeName, frameIndex, firstRange, context.correlator, context.scratchArena, samples);
         ASSERT_TRUE(samples.empty());
-        RecordCorrelatorTimestampRange(context.correlator, scopes[1u].scopeName, frameIndex, secondRange, context.scratchArena, samples);
+        RecordCorrelatorTimestampRange(scopes[1u].scopeName, frameIndex, secondRange, context.correlator, context.scratchArena, samples);
         ASSERT_EQ(samples.size(), 3u);
         EXPECT_DOUBLE_EQ(samples[0u].durationSeconds, 2.5);
         EXPECT_DOUBLE_EQ(samples[1u].durationSeconds, 0.0);
@@ -371,9 +371,9 @@ void VerifyGpuTimingPacketEnvelopeMetrics_PublishesNoPartialFrameWhenOutputRegis
     samples.reserve(3u);
     const GpuComparableTimestampRange firstRange = MakeComparableRange(2u, 8u, 0.5, firstQueue);
     const GpuComparableTimestampRange secondRange = MakeComparableRange(4u, 10u, 0.5, secondQueue);
-    RecordCorrelatorTimestampRange(context.correlator, scopes[0u].scopeName, 73u, firstRange, context.scratchArena, samples);
+    RecordCorrelatorTimestampRange(scopes[0u].scopeName, 73u, firstRange, context.correlator, context.scratchArena, samples);
     EXPECT_TRUE(samples.empty());
-    RecordCorrelatorTimestampRange(context.correlator, scopes[1u].scopeName, 73u, secondRange, context.scratchArena, samples);
+    RecordCorrelatorTimestampRange(scopes[1u].scopeName, 73u, secondRange, context.correlator, context.scratchArena, samples);
     ASSERT_EQ(samples.size(), 3u);
     EXPECT_DOUBLE_EQ(samples[0u].durationSeconds, 2.0);
 }
@@ -698,9 +698,9 @@ void VerifyGpuTimingOverlapRegistration_ReversedDuplicatePublishesOneSample(){
 
     ASSERT_TRUE(context.correlator.prepareOverlapMetric(firstScope, secondScope, outputScope));
     ASSERT_TRUE(context.correlator.prepareOverlapMetric(secondScope, firstScope, outputScope));
-    RecordCorrelatorTimestampRange(context.correlator, firstScope, 41u, firstRange, context.scratchArena, performanceSamples);
+    RecordCorrelatorTimestampRange(firstScope, 41u, firstRange, context.correlator, context.scratchArena, performanceSamples);
     EXPECT_TRUE(performanceSamples.empty());
-    RecordCorrelatorTimestampRange(context.correlator, secondScope, 41u, secondRange, context.scratchArena, performanceSamples);
+    RecordCorrelatorTimestampRange(secondScope, 41u, secondRange, context.correlator, context.scratchArena, performanceSamples);
     ASSERT_EQ(performanceSamples.size(), 1u);
     const GpuTimingSinkSample publishedSample = performanceSamples.front();
     const TimingScopeId outputScopeId = context.timing.scopeAt(0u);
@@ -710,7 +710,7 @@ void VerifyGpuTimingOverlapRegistration_ReversedDuplicatePublishesOneSample(){
     EXPECT_EQ(publishedSample.sourceFrameIndex, 41u);
 
     performanceSamples.clear();
-    RecordCorrelatorTimestampRange(context.correlator, secondScope, 41u, secondRange, context.scratchArena, performanceSamples);
+    RecordCorrelatorTimestampRange(secondScope, 41u, secondRange, context.correlator, context.scratchArena, performanceSamples);
     EXPECT_TRUE(performanceSamples.empty());
     context.timing.recordSample(publishedSample.scope, publishedSample.durationSeconds, publishedSample.sourceFrameIndex);
     context.timing.publishFrame(42u);
@@ -734,10 +734,10 @@ void VerifyGpuTimingOverlapRegistration_CatchUpBatchBoundsSourceFramesAndPreserv
     olderRange.beginTicks = 26u;
     GpuTimingSinkSampleVector samples = GpuTimingSinkSampleVector(context.scratchArena);
     ASSERT_TRUE(context.correlator.prepareOverlapMetric(firstScope, secondScope, outputScope));
-    RecordCorrelatorTimestampRange(context.correlator, firstScope, 50u, firstRange, context.scratchArena, samples);
-    RecordCorrelatorTimestampRange(context.correlator, firstScope, 51u, firstRange, context.scratchArena, samples);
-    RecordCorrelatorTimestampRange(context.correlator, secondScope, 51u, newerRange, context.scratchArena, samples);
-    RecordCorrelatorTimestampRange(context.correlator, secondScope, 50u, olderRange, context.scratchArena, samples);
+    RecordCorrelatorTimestampRange(firstScope, 50u, firstRange, context.correlator, context.scratchArena, samples);
+    RecordCorrelatorTimestampRange(firstScope, 51u, firstRange, context.correlator, context.scratchArena, samples);
+    RecordCorrelatorTimestampRange(secondScope, 51u, newerRange, context.correlator, context.scratchArena, samples);
+    RecordCorrelatorTimestampRange(secondScope, 50u, olderRange, context.correlator, context.scratchArena, samples);
     ASSERT_EQ(samples.size(), 2u);
     EXPECT_EQ(samples[0u].sourceFrameIndex, 51u);
     EXPECT_EQ(samples[1u].sourceFrameIndex, 50u);

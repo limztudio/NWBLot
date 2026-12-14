@@ -311,7 +311,7 @@ void VolumeFileSystem::reserveFileCapacity(const usize fileCount){
         m_files.reserve(fileCount);
 }
 
-Expected<usize> VolumeFileSystem::readFile(const Name& virtualPath, const u64 offset, void* data, const usize bytes)const{
+Expected<usize> VolumeFileSystem::readFile(const Name& virtualPath, const u64 offset, const usize bytes, void* data)const{
     OptionalSharedLockGuard lock(m_mutex, !m_immutableReadOnly.load(MemoryOrder::acquire));
     const auto record = readFileRecordLocked(virtualPath);
     if(!record)
@@ -321,7 +321,7 @@ Expected<usize> VolumeFileSystem::readFile(const Name& virtualPath, const u64 of
         return MakeUnexpected(Failure{});
     }
     const u64 readSize = Min<u64>(static_cast<u64>(bytes), record->size - offset);
-    if(readSize != 0 && !readBytesLocked(record->offset + offset, data, readSize))
+    if(readSize != 0 && !readBytesLocked(record->offset + offset, readSize, data))
         return MakeUnexpected(Failure{});
     return static_cast<usize>(readSize);
 }
@@ -341,7 +341,7 @@ Expected<usize> VolumeFileSystem::readWholeFile(const Name& virtualPath, void* c
     u8* const destination = prepareBuffer(context, byteCount);
     if(byteCount != 0u && !destination)
         return MakeUnexpected(Failure{});
-    if(byteCount != 0u && !readBytesLocked(record->offset, destination, record->size))
+    if(byteCount != 0u && !readBytesLocked(record->offset, record->size, destination))
         return MakeUnexpected(Failure{});
     return byteCount;
 }

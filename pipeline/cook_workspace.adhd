@@ -43,8 +43,8 @@ extern class CookFileCatalog{
     void setCacheDirectory(in Path directory);
     void appendRoot(in Path path, in StringView name);
     b8 discover(in StringView extension);
-    b8 select(in Vector<String> inputs, mut Vector<u8> selected, mut Vector<usize> order, in Func<64u, void(in CookInputSelectionError)> onError)const;
-    b8 selectMask(in Vector<String> inputs, mut Vector<u8> selected, in Func<64u, void(in CookInputSelectionError)> onError)const;
+    b8 select(in Vector<String> inputs, in Func<64u, void(in CookInputSelectionError)> onError, mut Vector<u8> selected, mut Vector<usize> order)const;
+    b8 selectMask(in Vector<String> inputs, in Func<64u, void(in CookInputSelectionError)> onError, mut Vector<u8> selected)const;
     void replace(mut CookFileCatalog source);
     void compact(in Span<u8> selected);
 };

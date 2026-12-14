@@ -212,7 +212,7 @@ void CharacterController::computeCharacterFluidSubmersion(
     }
 }
 
-void CharacterController::applyEnvironment(in PhysicsWorld world, mut PhysicsEnvironment env, in f32 dt){
+void CharacterController::applyEnvironment(in PhysicsWorld world, in f32 dt, mut PhysicsEnvironment env){
     if(dt <= 0.0f)
         return;
     this.ensureCustomLocalBounds(world);

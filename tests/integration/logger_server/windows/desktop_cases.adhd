@@ -54,7 +54,7 @@ void VerifyLogRowPainter_LongTextWrapsWithinHiddenParentClientWidth(){
     child.useDefaultGuiFont();
     const WinLogRow message(NativeLogText(storage, ProtocolText("A long message that must wrap across several narrow rows of the hidden logger window.")), LogType::Info);
     WinMeasureItem item = WinMeasureItem();
-    WinMeasureLogRow(parent.native(), child.native(), item, message);
+    WinMeasureLogRow(parent.native(), child.native(), message, item);
     EXPECT_GT(item.itemHeight, s_WinLogFontHeight);
 }
 

@@ -36,7 +36,7 @@ class RendererTaskTimingFeedbackState : NoCopy{
     }
 
     public RendererTaskTimingFeedbackDrainResult drain(mut GpuTaskTimingHistoryStore history, in u16 deviceGeneration){
-        return DrainRendererTaskTimingPendingSamples(history, deviceGeneration, this.m_pendingSamples);
+        return DrainRendererTaskTimingPendingSamples(deviceGeneration, history, this.m_pendingSamples);
     }
 
     public void reset(){

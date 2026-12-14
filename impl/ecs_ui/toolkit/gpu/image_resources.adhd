@@ -430,9 +430,9 @@ Expected<GpuGraphResourceId> TryDeclareGpuAtlasPage(
 }
 
 Expected<GpuSampledGraphResources> DeclareGpuGlyphPages(
-    mut GpuTaskGraph graph,
     in DrawSnapshot snapshot,
     in Vector<GpuVersion<GpuGlyphVersion>> versions,
+    mut GpuTaskGraph graph,
     mut GpuSampledTextureNameTable nameTable,
     mut GpuRasterResourceUses uses
 ){
@@ -470,9 +470,9 @@ Expected<GpuSampledGraphResources> DeclareGpuGlyphPages(
 }
 
 Expected<GpuSampledGraphResources> DeclareGpuSdfPages(
-    mut GpuTaskGraph graph,
     in DrawSnapshot snapshot,
     in Vector<GpuVersion<GpuSdfAtlasVersion>> versions,
+    mut GpuTaskGraph graph,
     mut GpuSampledTextureNameTable nameTable,
     mut GpuRasterResourceUses uses
 ){
@@ -510,9 +510,9 @@ Expected<GpuSampledGraphResources> DeclareGpuSdfPages(
 }
 
 Expected<GpuSampledGraphResources> DeclareGpuTextureImages(
-    mut GpuTaskGraph graph,
     in DrawSnapshot snapshot,
     in Vector<GpuVersion<GpuTextureImageVersion>> versions,
+    mut GpuTaskGraph graph,
     mut GpuSampledTextureNameTable nameTable,
     mut GpuRasterResourceUses uses
 ){

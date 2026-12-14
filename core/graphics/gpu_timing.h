@@ -118,7 +118,7 @@ public:
         u32 queryCount = 0u;
     };
 
-    [[nodiscard]] b8 prepareScopeQueries(const Name& scopeName, Device& device, u32 queryCount);
+    [[nodiscard]] b8 prepareScopeQueries(const Name& scopeName, u32 queryCount, Device& device);
     [[nodiscard]] b8 requestScopeQueriesBatch(Span<const ScopeRequest> requests);
     [[nodiscard]] b8 prepareOverlapMetric(const Name& firstScope, const Name& secondScope, const Name& outputScope);
     [[nodiscard]] b8 preparePacketEnvelopeMetrics(

@@ -33,13 +33,13 @@ namespace __hidden_vulkan_descriptor_buffer{
 
 template<typename HandleT, typename ResourceT>
 b8 GpuDescriptorHeap::commitDescriptorWriteLocked(
-    ResourceT* const resource,
     const GpuDescriptorHandle handle,
     const DescriptorWriteItem& writeItem,
     const GpuDescriptorClass::Enum descriptorClass,
     const b8 needsDynamicReadiness,
     const b8 needsConcurrentAdmission,
     const b8 alwaysPublishFastVersion,
+    ResourceT* const resource,
     HandleT& retained
 ){
     const b8 hadRetained = static_cast<b8>(retained != nullptr);
@@ -150,7 +150,7 @@ b8 GpuDescriptorHeap::write(const GpuDescriptorHandle handle, const DescriptorWr
         const ResourceQueueAdmissionSnapshot& admission = backingBuffer->getQueueAdmissionSnapshot();
         const b8 needsDynamicReadiness = accelStruct->m_desc.isVirtual || !backingBuffer->m_managed || backingBuffer->m_creationDesc.isVirtual;
         const b8 needsConcurrentAdmission = !admission.valid() || admission.usesConcurrentSharing;
-        return commitDescriptorWriteLocked(accelStruct, handle, writeItem, descriptorClass, needsDynamicReadiness, needsConcurrentAdmission, true, retained);
+        return commitDescriptorWriteLocked(handle, writeItem, descriptorClass, needsDynamicReadiness, needsConcurrentAdmission, true, accelStruct, retained);
     }
 
     if(descriptorClass == GpuDescriptorClass::Sampler){
@@ -168,7 +168,7 @@ b8 GpuDescriptorHeap::write(const GpuDescriptorHandle handle, const DescriptorWr
             NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap::write: live Sampler replacement requires a fresh handle."));
             return false;
         }
-        return commitDescriptorWriteLocked(sampler, handle, writeItem, descriptorClass, false, false, false, retained);
+        return commitDescriptorWriteLocked(handle, writeItem, descriptorClass, false, false, false, sampler, retained);
     }
 
     if(handle.slot() >= m_resourceDescriptorBuffers.size() || handle.slot() >= m_resourceDescriptorTextures.size()){
@@ -198,7 +198,7 @@ b8 GpuDescriptorHeap::write(const GpuDescriptorHandle handle, const DescriptorWr
         const ResourceQueueAdmissionSnapshot& admission = texture->getQueueAdmissionSnapshot();
         const b8 needsDynamicReadiness = !texture->m_managed || texture->m_creationDesc.isVirtual;
         const b8 needsConcurrentAdmission = !admission.valid() || admission.usesConcurrentSharing;
-        if(!commitDescriptorWriteLocked(texture, handle, writeItem, descriptorClass, needsDynamicReadiness, needsConcurrentAdmission, true, retained))
+        if(!commitDescriptorWriteLocked(handle, writeItem, descriptorClass, needsDynamicReadiness, needsConcurrentAdmission, true, texture, retained))
             return false;
         m_resourceDescriptorTextureSubresources[handle.slot()] = writeItem.subresources.resolve(texture->getCreationDescription(), TextureSubresourceMipResolve::Range);
         return true;
@@ -246,7 +246,7 @@ b8 GpuDescriptorHeap::write(const GpuDescriptorHandle handle, const DescriptorWr
     const ResourceQueueAdmissionSnapshot& admission = buffer->getQueueAdmissionSnapshot();
     const b8 needsDynamicReadiness = !buffer->m_managed || buffer->m_creationDesc.isVirtual;
     const b8 needsConcurrentAdmission = !admission.valid() || admission.usesConcurrentSharing;
-    if(!commitDescriptorWriteLocked(buffer, handle, writeItem, descriptorClass, needsDynamicReadiness, needsConcurrentAdmission, false, retained))
+    if(!commitDescriptorWriteLocked(handle, writeItem, descriptorClass, needsDynamicReadiness, needsConcurrentAdmission, false, buffer, retained))
         return false;
     m_resourceDescriptorBufferRanges[handle.slot()] = writeItem.range.resolve(buffer->getCreationDescription());
     return true;
@@ -531,8 +531,10 @@ b8 GpuDescriptorHeap::resourceViewsOverlap(
     }
 
     const TextureHandle& texture = m_resourceDescriptorTextures[a];
-    return texture && texture.get() == m_resourceDescriptorTextures[b].get()
-        && m_resourceDescriptorTextureSubresources[a].overlaps(m_resourceDescriptorTextureSubresources[b]);
+    return
+        texture && texture.get() == m_resourceDescriptorTextures[b].get()
+        && m_resourceDescriptorTextureSubresources[a].overlaps(m_resourceDescriptorTextureSubresources[b])
+    ;
 }
 
 b8 GpuDescriptorHeap::resolveBufferSlot(const u32 slot, BufferHandle& outBuffer, BufferRange& outRange)const noexcept{

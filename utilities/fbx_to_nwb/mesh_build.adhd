@@ -393,8 +393,8 @@ Expected<MeshBuildResult> BuildMesh(in Span<MeshInstance> instances, in Span<usi
         result.mesh.colors,
         result.mesh.skin,
         result.mesh.indices.size(),
-        result.mesh.vertexRefs,
-        PositionSkinRemap::Deduplicate
+        PositionSkinRemap::Deduplicate,
+        result.mesh.vertexRefs
     );
     if(!canonicalized.has_value())
         return MakeUnexpected(Failure());

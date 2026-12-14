@@ -138,11 +138,11 @@ void NwbPhysicsLoadContactBodyPairMasses(
 void NwbPhysicsWarmStartContact(
     in u32 constraintIdx,
     in GpuBuffer<GpuPhysicsBodySim> bodySims,
-    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
-    mut GpuBuffer<GpuPhysicsContactConstraint> constraints,
     in GpuBuffer<f32x4> contactAux,
     in u32 flags,
-    in b8 hasRolling
+    in b8 hasRolling,
+    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
+    mut GpuBuffer<GpuPhysicsContactConstraint> constraints
 ){
     if((flags & s_GpuSolverFlagWarmStart) == 0u){
         NwbPhysicsClearContactWarmStart(constraintIdx, constraints);
@@ -262,11 +262,11 @@ void NwbPhysicsWarmStartContact(
 void NwbPhysicsRestitutionContact(
     in u32 constraintIdx,
     in GpuBuffer<GpuPhysicsBodySim> bodySims,
-    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
-    mut GpuBuffer<GpuPhysicsContactConstraint> constraints,
     in GpuBuffer<f32x4> totalImpulses,
     in GpuBuffer<f32x4> contactAux,
-    in f32 restitutionThreshold
+    in f32 restitutionThreshold,
+    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
+    mut GpuBuffer<GpuPhysicsContactConstraint> constraints
 ){
     GpuPhysicsContactConstraint cc = constraints[constraintIdx];
     const u32x4 meta = cc.indicesCountFlags;
@@ -737,13 +737,13 @@ void NwbPhysicsSolveContactVelocity(
     in u32 constraintIdx,
     in b8 useBias,
     in GpuBuffer<GpuPhysicsBodySim> bodySims,
-    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
-    mut GpuBuffer<GpuPhysicsContactConstraint> constraints,
-    mut GpuBuffer<f32x4> totalImpulses,
     in GpuBuffer<f32x4> contactAux,
     in f32 invH,
     in u32 flags,
-    in b8 enableBlockSolver
+    in b8 enableBlockSolver,
+    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
+    mut GpuBuffer<GpuPhysicsContactConstraint> constraints,
+    mut GpuBuffer<f32x4> totalImpulses
 ){
     GpuPhysicsContactConstraint cc = constraints[constraintIdx];
     const u32x4 meta = cc.indicesCountFlags;
@@ -1042,16 +1042,16 @@ void NwbPhysicsSolveSingleContact(
     in u32 constraintIdx,
     in u32 mode,
     in GpuBuffer<GpuPhysicsBodySim> bodySims,
-    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
-    mut GpuBuffer<GpuPhysicsContactConstraint> constraints,
-    mut GpuBuffer<GpuPhysicsContactImpulseOut> impulseOuts,
-    mut GpuBuffer<f32x4> totalImpulses,
     in GpuBuffer<f32x4> contactAux,
     in f32 restitutionThreshold,
     in f32 invH,
     in u32 flags,
     in b8 hasRolling,
-    in b8 enableBlockSolver
+    in b8 enableBlockSolver,
+    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
+    mut GpuBuffer<GpuPhysicsContactConstraint> constraints,
+    mut GpuBuffer<GpuPhysicsContactImpulseOut> impulseOuts,
+    mut GpuBuffer<f32x4> totalImpulses
 ){
     if(mode == s_GpuSolverModeExportImpulses){
         impulseOuts[constraintIdx] = NwbPhysicsBuildContactImpulseOut(
@@ -1065,14 +1065,14 @@ void NwbPhysicsSolveSingleContact(
         return;
     }
     if(mode == s_GpuSolverModeWarmStart){
-        NwbPhysicsWarmStartContact(constraintIdx, bodySims, bodyStates, constraints, contactAux, flags, hasRolling);
+        NwbPhysicsWarmStartContact(constraintIdx, bodySims, contactAux, flags, hasRolling, bodyStates, constraints);
         return;
     }
     if(mode == s_GpuSolverModeRestitution){
-        NwbPhysicsRestitutionContact(constraintIdx, bodySims, bodyStates, constraints, totalImpulses, contactAux, restitutionThreshold);
+        NwbPhysicsRestitutionContact(constraintIdx, bodySims, totalImpulses, contactAux, restitutionThreshold, bodyStates, constraints);
         return;
     }
-    NwbPhysicsSolveContactVelocity(constraintIdx, mode == s_GpuSolverModeSolveBias, bodySims, bodyStates, constraints, totalImpulses, contactAux, invH, flags, enableBlockSolver);
+    NwbPhysicsSolveContactVelocity(constraintIdx, mode == s_GpuSolverModeSolveBias, bodySims, contactAux, invH, flags, enableBlockSolver, bodyStates, constraints, totalImpulses);
 }
 
 

@@ -44,7 +44,7 @@ The router pins each held source's resolved command and its accepted widget/host
 
 ## Tooltip and context-menu integration
 
-ECS callbacks declare an anchor item, then call `ui.tooltip(key, anchorKey, text, state, options)` or `ui.contextMenu(key, anchorKey, source, state, options)` in the same container scope. The application owns `TooltipState`, `ContextMenuState` and the keyed command source. Keep them alive and unchanged through the enclosing `endPanel()`/`endWindow()` or outermost `endPopup()`. Tooltip return values report declaration success; menu results report stable command keys on explicit activation. Apply command side effects after the enclosing scope ends successfully.
+ECS callbacks declare an anchor item, then call `ui.tooltip(key, anchorKey, text, options, state)` or `ui.contextMenu(key, anchorKey, source, options, state)` in the same container scope. The application owns `TooltipState`, `ContextMenuState` and the keyed command source. Keep them alive and unchanged through the enclosing `endPanel()`/`endWindow()` or outermost `endPopup()`. Tooltip return values report declaration success; menu results report stable command keys on explicit activation. Apply command side effects after the enclosing scope ends successfully.
 
 The adapter supplies frame delta and held native-button or neutral pointer state to Builder. Tooltip delay begins only over accepted enabled geometry in a focused window with a known pointer. Help emits an overlay without a target, Tab stop, popup input scope or native editing session. It preserves existing focus and disappears on leave, pointer activity, disabling, clipping or scope retirement. Closing a plain popup before its end hides its declared tooltips.
 

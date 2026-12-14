@@ -238,12 +238,12 @@ void SeedAcceptedBeforeTextureImageFrame(
 }
 
 void ExpectRejectedTextureImageFramePreservesBeforeTarget(
-    mut UiTextureImageBuilderTests self,
     in SharedImageSource source,
     in ImageOptions options,
     in WidgetId before,
     in HitTarget accepted,
     in usize count,
+    mut UiTextureImageBuilderTests self,
     mut HitTarget outCurrent
 ){
     ASSERT_TRUE(self.panel(2u));
@@ -269,7 +269,7 @@ void VerifyUiTextureImageBuilderTests_ActiveNullSourceRejectsEvenTransparentPoli
     ASSERT_EQ(self.m_context.input().focus(), before);
     ImageOptions options = MakeUiTextureFixedOptions(0.0f, 0.0f);
     options.tint.a = 0.0f;
-    ExpectRejectedTextureImageFramePreservesBeforeTarget(self, SharedImageSource(), options, before, accepted, count, current);
+    ExpectRejectedTextureImageFramePreservesBeforeTarget(SharedImageSource(), options, before, accepted, count, self, current);
     EXPECT_FLOAT_EQ(current.rectangle.x, accepted.rectangle.x);
     EXPECT_EQ(self.m_context.input().focus(), before);
 }
@@ -283,7 +283,7 @@ void VerifyUiTextureImageBuilderTests_InvalidOptionsDoNotReplaceTheAcceptedInput
     SeedAcceptedBeforeTextureImageFrame(self, source, before, accepted, count);
     ImageOptions options = MakeUiTextureFixedOptions();
     options.tint.r = bit_cast<f32>(s_UiTextureQuietNaNF32Bits);
-    ExpectRejectedTextureImageFramePreservesBeforeTarget(self, source, options, before, accepted, count, current);
+    ExpectRejectedTextureImageFramePreservesBeforeTarget(source, options, before, accepted, count, self, current);
     EXPECT_FLOAT_EQ(current.rectangle.width, accepted.rectangle.width);
 }
 
@@ -299,8 +299,8 @@ void VerifyUiTextureImageBuilderTests_AncestorClosureSuppressesEndedChildImageAn
     SharedImageSource source = sourceResult.value();
     ASSERT_TRUE(cast<b8>(source));
     ASSERT_TRUE(self.begin(1u));
-    ASSERT_TRUE(self.m_builder.beginPopup("parent", parent, MakeUiTextureParentOptions()));
-    ASSERT_TRUE(self.m_builder.beginPopup("child", child, MakeUiTextureChildOptions()));
+    ASSERT_TRUE(self.m_builder.beginPopup("parent", MakeUiTextureParentOptions(), parent));
+    ASSERT_TRUE(self.m_builder.beginPopup("child", MakeUiTextureChildOptions(), child));
     ASSERT_TRUE(self.m_builder.image("image", source, MakeUiTextureFixedOptions()));
     ASSERT_TRUE(self.m_builder.tooltip("hint", "image", "Child image", tooltip));
     ASSERT_TRUE(self.m_builder.endPopup());

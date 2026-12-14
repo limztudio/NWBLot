@@ -142,7 +142,7 @@ b8 GpuNativePacketRecorder::preflightPacketResources(
             return m_device.isTextureReadyForGpuUse(texture);
         if(!GraphicsBackend::IsTextureResourceStateMaskValid(state))
             return false;
-        return GraphicsBackend::IsTextureReadyForState(m_device, texture, state);
+        return GraphicsBackend::IsTextureReadyForState(m_device, state, texture);
     };
     const auto validateBufferForState = [&](Buffer* const buffer, const ResourceStates::Mask state)noexcept{
         if(!buffer)
@@ -152,7 +152,7 @@ b8 GpuNativePacketRecorder::preflightPacketResources(
         const BufferDesc& description = buffer->getCreationDescription();
         if(!GraphicsBackend::IsBufferResourceStateMaskValid(state) || !GraphicsBackend::IsBufferDescriptionCompatibleWithResourceStates(description, state))
             return false;
-        return GraphicsBackend::IsBufferReadyForState(m_device, buffer, state);
+        return GraphicsBackend::IsBufferReadyForState(m_device, state, buffer);
     };
 
     if(initialStates){
@@ -285,7 +285,7 @@ b8 GpuNativePacketRecorder::preflightPacketResources(
                 return cached.permanentState;
             if(cached.hasLastValidatedState && cached.lastValidatedState == requiredState)
                 return cached.permanentState;
-            if(!GraphicsBackend::IsTextureResourceStateMaskValid(requiredState) || !GraphicsBackend::IsTextureReadyForState(m_device, texture, requiredState))
+            if(!GraphicsBackend::IsTextureResourceStateMaskValid(requiredState) || !GraphicsBackend::IsTextureReadyForState(m_device, requiredState, texture))
                 return MakeUnexpected(Failure{});
             cached.lastValidatedState = requiredState;
             cached.hasLastValidatedState = true;
@@ -306,7 +306,7 @@ b8 GpuNativePacketRecorder::preflightPacketResources(
                 return cached.permanentState;
             if(cached.hasLastValidatedState && cached.lastValidatedState == requiredState)
                 return cached.permanentState;
-            if(!GraphicsBackend::IsBufferResourceStateMaskValid(requiredState) || !GraphicsBackend::IsBufferDescriptionCompatibleWithResourceStates(buffer->getCreationDescription(), requiredState) || !GraphicsBackend::IsBufferReadyForState(m_device, buffer, requiredState))
+            if(!GraphicsBackend::IsBufferResourceStateMaskValid(requiredState) || !GraphicsBackend::IsBufferDescriptionCompatibleWithResourceStates(buffer->getCreationDescription(), requiredState) || !GraphicsBackend::IsBufferReadyForState(m_device, requiredState, buffer))
                 return MakeUnexpected(Failure{});
             cached.lastValidatedState = requiredState;
             cached.hasLastValidatedState = true;
@@ -340,7 +340,7 @@ b8 GpuNativePacketRecorder::preflightPacketResources(
                 return cached.permanentState;
             if(cached.hasLastValidatedState && cached.lastValidatedState == requiredState)
                 return cached.permanentState;
-            if(!GraphicsBackend::IsBufferResourceStateMaskValid(requiredState) || !GraphicsBackend::IsBufferDescriptionCompatibleWithResourceStates(backingBuffer->getCreationDescription(), requiredState) || !GraphicsBackend::IsBufferReadyForState(m_device, backingBuffer, requiredState))
+            if(!GraphicsBackend::IsBufferResourceStateMaskValid(requiredState) || !GraphicsBackend::IsBufferDescriptionCompatibleWithResourceStates(backingBuffer->getCreationDescription(), requiredState) || !GraphicsBackend::IsBufferReadyForState(m_device, requiredState, backingBuffer))
                 return MakeUnexpected(Failure{});
             cached.lastValidatedState = requiredState;
             cached.hasLastValidatedState = true;

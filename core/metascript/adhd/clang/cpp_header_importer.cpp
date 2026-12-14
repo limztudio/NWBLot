@@ -53,7 +53,7 @@ namespace __hidden_cpp_header_importer{
     return versionText.substr(start, end - start);
 }
 
-[[nodiscard]] b8 TryResourceDirCandidate(MetaArena& arena, const ::Path<MetaArena>& candidate, MString& outDir){
+[[nodiscard]] b8 TryResourceDirCandidate(const ::Path<MetaArena>& candidate, MetaArena& arena, MString& outDir){
     const auto exists = IsDirectory(candidate);
     if(!exists || !*exists)
         return false;
@@ -80,14 +80,14 @@ namespace __hidden_cpp_header_importer{
         if(libDir.empty())
             return false;
 
-        if(TryResourceDirCandidate(arena, libDir / CppImporterSemantics::s_ClangSubdir / major, result))
+        if(TryResourceDirCandidate(libDir / CppImporterSemantics::s_ClangSubdir / major, arena, result))
             return true;
 
         const ::Path<MetaArena> prefixDir = libDir.parentPath();
         if(!prefixDir.empty()){
-            if(TryResourceDirCandidate(arena, prefixDir / CppImporterSemantics::s_LibSubdir / CppImporterSemantics::s_ClangSubdir / major, result))
+            if(TryResourceDirCandidate(prefixDir / CppImporterSemantics::s_LibSubdir / CppImporterSemantics::s_ClangSubdir / major, arena, result))
                 return true;
-            if(TryResourceDirCandidate(arena, prefixDir / CppImporterSemantics::s_Lib64Subdir / CppImporterSemantics::s_ClangSubdir / major, result))
+            if(TryResourceDirCandidate(prefixDir / CppImporterSemantics::s_Lib64Subdir / CppImporterSemantics::s_ClangSubdir / major, arena, result))
                 return true;
         }
         return false;
@@ -98,7 +98,7 @@ namespace __hidden_cpp_header_importer{
         const TString<MetaArena> nativeDefaultRes = ConvertString(arena, AStringView(NWB_LIBCLANG_DEFAULT_RESOURCE_DIR));
         const ::Path<MetaArena> candidate(arena, TStringView(nativeDefaultRes.data(), nativeDefaultRes.size()));
         const auto includeDirExists = IsDirectory(candidate / CppImporterSemantics::s_IncludeSubdir);
-        if(includeDirExists && *includeDirExists && TryResourceDirCandidate(arena, candidate, result))
+        if(includeDirExists && *includeDirExists && TryResourceDirCandidate(candidate, arena, result))
             return result;
     }
 #endif
@@ -114,7 +114,7 @@ namespace __hidden_cpp_header_importer{
         if(*envResource && !(*envResource)->empty()){
             const TString<MetaArena> nativeRes = ConvertString(arena, AStringView((*envResource)->data(), (*envResource)->size()));
             const ::Path<MetaArena> candidate(arena, TStringView(nativeRes.data(), nativeRes.size()));
-            if(TryResourceDirCandidate(arena, candidate, result))
+            if(TryResourceDirCandidate(candidate, arena, result))
                 return result;
         }
     }
@@ -137,7 +137,7 @@ namespace __hidden_cpp_header_importer{
     return MStringView(s_Cache.dir.data(), s_Cache.dir.size());
 }
 
-void AppendFormattedDiagnostic(MetaArena& arena, CXDiagnostic diag, const SourceSpan span, MVector<ParseError>& outErrors){
+void AppendFormattedDiagnostic(CXDiagnostic diag, const SourceSpan span, MetaArena& arena, MVector<ParseError>& outErrors){
     const unsigned opts = CXDiagnostic_DisplaySourceLocation | CXDiagnostic_DisplayColumn | CXDiagnostic_DisplayCategoryName;
     const MString msg = ConsumeClangString(arena, ::clang_formatDiagnostic(diag, opts));
     ReportAdhdDiagnostic(arena, outErrors, span, MStringView(msg.data(), msg.size()));
@@ -251,7 +251,7 @@ struct HeaderImportCache{
     return dst;
 }
 
-void MergeResolvedIncludedFiles(MetaArena& dstArena, const Span<const MString> srcFiles, Adhd::TranslationUnit& dstUnit){
+void MergeResolvedIncludedFiles(const Span<const MString> srcFiles, MetaArena& dstArena, Adhd::TranslationUnit& dstUnit){
     MStringMap<u8> seenFiles(dstArena);
     for(const MString& existing : dstUnit.resolvedIncludedFiles)
         seenFiles.emplace(existing, 1u);
@@ -260,7 +260,7 @@ void MergeResolvedIncludedFiles(MetaArena& dstArena, const Span<const MString> s
 }
 
 void MergeImportedUnitIntoTarget(const Adhd::TranslationUnit& src, MetaArena& dstArena, Adhd::TranslationUnit& dstUnit){
-    MergeResolvedIncludedFiles(dstArena, Span<const MString>(src.resolvedIncludedFiles.data(), src.resolvedIncludedFiles.size()), dstUnit);
+    MergeResolvedIncludedFiles(Span<const MString>(src.resolvedIncludedFiles.data(), src.resolvedIncludedFiles.size()), dstArena, dstUnit);
 
     MStringMap<Adhd::ClassDecl*> classByName(dstArena);
     MStringMap<Adhd::ClassDecl*> classByExportName(dstArena);
@@ -564,7 +564,7 @@ MStringView MapCppOperatorSpelling(MStringView spelling)noexcept{
     return OperatorSemantics::InternOverloadableOperatorSymbol(spelling);
 }
 
-void CollectCallableParamCursors(MetaArena& arena, const CXCursor cursor, const b8 isTemplate, MVector<CXCursor>& outParams){
+void CollectCallableParamCursors(const CXCursor cursor, const b8 isTemplate, MetaArena& arena, MVector<CXCursor>& outParams){
     if(!isTemplate){
         const int numArgs = ::clang_Cursor_getNumArguments(cursor);
         if(numArgs >= 0){
@@ -595,10 +595,10 @@ MString BuildVirtualTuPath(MetaArena& arena){
 }
 
 void CollectTranslationUnitInclusions(
-    MetaArena& arena,
     CXTranslationUnit tu,
     const MStringView projectRootNorm,
     const b8 skipGeneratedHeaders,
+    MetaArena& arena,
     MVector<MString>& outAllFiles,
     MVector<MString>* const outProjectFiles
 ){
@@ -747,8 +747,8 @@ b8 InspectRecordCommonSpecialMemberChild(
 }
 
 void BuildClangArguments(
-    MetaArena& arena,
     const CppHeaderImportOptions& options,
+    MetaArena& arena,
     MVector<MString>& argStorage,
     MVector<MString>& normalizedIncludeRoots,
     MVector<const char*>& outArgPtrs
@@ -927,7 +927,7 @@ b8 ImporterContext::formatDeclName(CXCursor declCursor, MStringView& outName, MS
     }
 
     CachedDeclName entry{};
-    entry.valid = FormatNormalizedAdhdDeclName(m_arena, declCursor, entry.name, entry.cppNamespace, entry.cppExportName, entry.isDirectEnum, entry.isFlag);
+    entry.valid = FormatNormalizedAdhdDeclName(declCursor, m_arena, entry.name, entry.cppNamespace, entry.cppExportName, entry.isDirectEnum, entry.isFlag);
     m_declNameCache.emplace(key, entry);
     outName = entry.name;
     outNamespace = entry.cppNamespace;
@@ -1311,7 +1311,7 @@ b8 CppHeaderImporter::ImportHeaders(
     MVector<MString> argStorage(arena);
     MVector<MString> normalizedRoots(arena);
     MVector<const char*> argPtrs(arena);
-    CppHeaderImportDetail::BuildClangArguments(arena, options, argStorage, normalizedRoots, argPtrs);
+    CppHeaderImportDetail::BuildClangArguments(options, arena, argStorage, normalizedRoots, argPtrs);
 
     const MString cacheKey = __hidden_cpp_header_importer::BuildImportCacheKey(
         arena,
@@ -1387,17 +1387,17 @@ b8 CppHeaderImporter::ImportHeaders(
         const CXDiagnostic diag = ::clang_getDiagnostic(tu, i);
         const CXDiagnosticSeverity sev = ::clang_getDiagnosticSeverity(diag);
         if(sev >= CXDiagnostic_Error){
-            __hidden_cpp_header_importer::AppendFormattedDiagnostic(arena, diag, options.headers[0].span, outErrors);
+            __hidden_cpp_header_importer::AppendFormattedDiagnostic(diag, options.headers[0].span, arena, outErrors);
             hasFatalErrors = true;
         }
         ::clang_disposeDiagnostic(diag);
     }
 
     MVector<MString> collectedIncludedFiles(arena);
-    CppHeaderImportDetail::CollectTranslationUnitInclusions(arena, tu, {}, false, collectedIncludedFiles, nullptr);
+    CppHeaderImportDetail::CollectTranslationUnitInclusions(tu, {}, false, arena, collectedIncludedFiles, nullptr);
 
     if(hasFatalErrors){
-        __hidden_cpp_header_importer::MergeResolvedIncludedFiles(arena, Span<const MString>(collectedIncludedFiles.data(), collectedIncludedFiles.size()), outUnit);
+        __hidden_cpp_header_importer::MergeResolvedIncludedFiles(Span<const MString>(collectedIncludedFiles.data(), collectedIncludedFiles.size()), arena, outUnit);
         ::clang_disposeTranslationUnit(tu);
         ::clang_disposeIndex(index);
         return false;
@@ -1410,7 +1410,7 @@ b8 CppHeaderImporter::ImportHeaders(
         cached->unit.resolvedIncludedFiles.reserve(collectedIncludedFiles.size());
         for(const MString& file : collectedIncludedFiles){
             CppHeaderImportDetail::CachedFileStamp stamp(cached->arena);
-            if(!CppHeaderImportDetail::QueryFileStamp(arena, MStringView(file.data(), file.size()), stamp)){
+            if(!CppHeaderImportDetail::QueryFileStamp(MStringView(file.data(), file.size()), arena, stamp)){
                 allStamped = false;
                 break;
             }
@@ -1438,7 +1438,7 @@ b8 CppHeaderImporter::ImportHeaders(
         return true;
     }
 
-    __hidden_cpp_header_importer::MergeResolvedIncludedFiles(arena, Span<const MString>(collectedIncludedFiles.data(), collectedIncludedFiles.size()), outUnit);
+    __hidden_cpp_header_importer::MergeResolvedIncludedFiles(Span<const MString>(collectedIncludedFiles.data(), collectedIncludedFiles.size()), arena, outUnit);
     ImporterContext importer(arena, arena, outUnit, outErrors, options.headers[0].span);
     importer.run(tu, Span<const MString>(normalizedRoots.data(), normalizedRoots.size()));
 

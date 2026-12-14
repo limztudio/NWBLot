@@ -54,7 +54,7 @@ class RendererShaderSystem : NoCopy{
         in Name debugName,
         mut ShaderHandle outShader
     ){
-        return Load<TShader, ShaderArchivePathResolver>(shaderAssetName, variantName, debugName, s_RendererAssetOwnerName, this.m_graphics, this.m_assetManager, this.m_shaderPathResolver, Optional<Name>(), ShaderLoadOptions(), outShader);
+        return Load<TShader, ShaderArchivePathResolver>(shaderAssetName, variantName, debugName, s_RendererAssetOwnerName, this.m_assetManager, Optional<Name>(), ShaderLoadOptions(), this.m_graphics, this.m_shaderPathResolver, outShader);
     }
 
     public b8 hasShaderArchiveStage(in Name shaderAssetName, in StringView variantName, in Name stageName)const{

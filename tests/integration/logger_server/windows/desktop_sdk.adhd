@@ -158,7 +158,7 @@ extern Expected<WinClipboardText, WinClipboardFailure> WinBuildClipboardText(in 
 extern void WinDrawLogRow(mut WinDrawItem item, in WinLogRow row);
 
 [cpp_header("<logger/server/log_row_painter.h>"), cpp_name("::NWB::Log::FrameDetail::LogRowPainter::Measure")]
-extern void WinMeasureLogRow(in WinWindowHandle parent, in WinWindowHandle child, mut WinMeasureItem item, in WinLogRow row);
+extern void WinMeasureLogRow(in WinWindowHandle parent, in WinWindowHandle child, in WinLogRow row, mut WinMeasureItem item);
 
 [cpp_header("<logger/server/log_row_painter.h>"), cpp_name("::NWB::Log::FrameDetail::LogRowPainter::s_FontHeight")]
 extern const u32 s_WinLogFontHeight;

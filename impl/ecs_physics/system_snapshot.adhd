@@ -96,12 +96,12 @@ void PhysicsSystem::writeBackSubsystemPoses(
     WriteBackEcsRagdollRootPoses(
         this.m_physicsWorld,
         this.m_scopedNames,
-        this.m_activeRagdolls,
         this.m_bodyTransformSnapshots,
         this.m_bodyTransformSnapshotMeta,
         interpolateTransforms,
         alpha,
         hasAnyPhysicsParents,
+        this.m_activeRagdolls,
         world,
         this.m_syncScratch
     );
@@ -130,12 +130,12 @@ void PhysicsSystem::writeBackSubsystemPoses(
     );
     WriteBackEcsFracturePoses(
         this.m_physicsWorld,
-        this.m_activeFractures,
         this.m_bodyTransformSnapshots,
         this.m_bodyTransformSnapshotMeta,
         interpolateTransforms,
         alpha,
         hasAnyPhysicsParents,
+        this.m_activeFractures,
         world,
         this.m_syncScratch
     );
@@ -658,7 +658,7 @@ b8 PhysicsSystem::restoreWorldSnapshot(in Span<u8> bytes){
                 this.m_shapeIndexToEntity,
                 tracked
             );
-            SyncFractureDetachedChunkEntities(this.m_world, this.m_physicsWorld, entity, tracked, fc, this.m_syncScratch.fractureChunkEntityToBody);
+            SyncFractureDetachedChunkEntities(this.m_physicsWorld, entity, this.m_world, tracked, fc, this.m_syncScratch.fractureChunkEntityToBody);
             this.m_activeFractures.insert_or_assign(entity, tracked);
         }
         else{

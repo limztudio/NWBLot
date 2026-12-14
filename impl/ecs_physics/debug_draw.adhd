@@ -813,7 +813,7 @@ void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
                 else if(j.type == JointType::Path && j.extraDataIndex < world.m_jointExtraData.size()){
                     in JointExtraData ex = world.m_jointExtraData[j.extraDataIndex];
                     if(scratch.pathWorldScratch.size() >= 2u)
-                        EmitPhysicsDebugWorldLoop(sink, Span<f32x4>(scratch.pathWorldScratch.data(), scratch.pathWorldScratch.size()), ex.pathClosed, activeJointColor, budget);
+                        EmitPhysicsDebugWorldLoop(Span<f32x4>(scratch.pathWorldScratch.data(), scratch.pathWorldScratch.size()), ex.pathClosed, activeJointColor, sink, budget);
                     if(ex.pathPoints.size() >= 2u){
                         VectorSingle cpLocal(0.0f);
                         VectorSingle tanLocal(1.0f, 0.0f, 0.0f, 0.0f);
@@ -862,7 +862,7 @@ void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
                             const f32 drop = 4.0f * t * (1.0f - t) * sag;
                             sagPts[si] = f32x4(Lerp(aA, aB, VectorSingle(t)) - VectorSingle(0.0f, drop, 0.0f, 0.0f), 0.0f);
                         }
-                        EmitPhysicsDebugWorldLoop(sink, Span<f32x4>(sagPts.data(), 7u), false, ropeCol, budget);
+                        EmitPhysicsDebugWorldLoop(Span<f32x4>(sagPts.data(), 7u), false, ropeCol, sink, budget);
                     }
                     else{
                         AppendPhysicsDebugLine(aA, aB, ropeCol, sink, budget);
@@ -952,13 +952,13 @@ void PruneDeadDebugEntityCaches(in World ecsWorld, mut PhysicsDebugDrawScratch s
 }
 
 void AppendEcsSubsystemDebugLines<TSink : IPhysicsDebugLineSink>(
-    mut World ecsWorld,
     in PhysicsWorld physicsWorld,
     in PhysicsDebugDrawOptions options,
     in PhysicsDebugScreenProjector projector,
     in b8 useProjector,
     in Optional<in PhysicsSystem> physicsSystemOpt,
     in EcsScopedEntityNames scopedNames,
+    mut World ecsWorld,
     mut PhysicsDebugDrawScratch scratch,
     mut TSink sink,
     mut PhysicsDebugPhaseBudget budget
@@ -992,7 +992,7 @@ void AppendEcsSubsystemDebugLines<TSink : IPhysicsDebugLineSink>(
         const VectorSingle ragBoneCol(0.98f, 0.80f, 0.25f, 0.95f);
         const VectorSingle ragJointCol(0.98f, 0.40f, 0.25f, 0.95f);
         for(in auto row : ecsWorld.view<RagdollComponent>()){
-            AppendEcsRagdollDebugLineItem(Get<0>(row), ecsWorld, Get<1>(row), physicsWorld, options, projector, useProjector, physicsSystemOpt, scopedNames, ragBoneCol, ragJointCol, scratch, sink, budget);
+            AppendEcsRagdollDebugLineItem(Get<0>(row), Get<1>(row), physicsWorld, options, projector, useProjector, physicsSystemOpt, scopedNames, ragBoneCol, ragJointCol, ecsWorld, scratch, sink, budget);
             if(IsPhysicsDebugPhaseFull(sink, budget))
                 break;
         }
@@ -1078,10 +1078,10 @@ PhysicsDebugDrawStats BuildPhysicsDebugLinesToSink<TSink : IPhysicsDebugLineSink
 }
 
 PhysicsDebugDrawStats BuildEcsPhysicsDebugLinesToSink<TSink : IPhysicsDebugLineSink>(
-    mut World ecsWorld,
     in PhysicsSystem physicsSystem,
     in PhysicsDebugDrawOptions options,
     in PhysicsDebugScreenProjector projector,
+    mut World ecsWorld,
     mut TSink sink,
     mut PhysicsDebugDrawScratch scratch
 ){
@@ -1098,7 +1098,7 @@ PhysicsDebugDrawStats BuildEcsPhysicsDebugLinesToSink<TSink : IPhysicsDebugLineS
     BuildPhysicsDebugLinesCore(physicsWorld, options, projector, projector.valid(), options.drawSubsystems, physicsSystemOpt, scratch, sink, budget);
     if(options.drawSubsystems){
         budget.setPhaseLimit(options.maxLines);
-        AppendEcsSubsystemDebugLines(ecsWorld, physicsWorld, options, projector, projector.valid(), physicsSystemOpt, physicsSystem.scopedEntityNames(), scratch, sink, budget);
+        AppendEcsSubsystemDebugLines(physicsWorld, options, projector, projector.valid(), physicsSystemOpt, physicsSystem.scopedEntityNames(), ecsWorld, scratch, sink, budget);
     }
 
     return FinalizePhysicsDebugDrawStats(budget);
@@ -1120,7 +1120,7 @@ void PhysicsSystem::refreshDebugWorldLabels(in PhysicsDebugScreenProjector proje
             return;
     }
     this.m_debugDrawScratch.worldLabels.clear();
-    BuildEcsPhysicsDebugLabels(this.m_world, this, this.m_debugDrawOptions, projector, this.m_debugDrawScratch, this.m_debugDrawScratch.worldLabels);
+    BuildEcsPhysicsDebugLabels(this, this.m_debugDrawOptions, projector, this.m_world, this.m_debugDrawScratch, this.m_debugDrawScratch.worldLabels);
     this.m_debugDrawScratch.worldLabelsCacheValid = true;
     this.m_debugDrawScratch.worldLabelsCachePoseVer = this.m_physicsWorld.m_poseMutationVersion;
     this.m_debugDrawScratch.worldLabelsCacheTopoVer = this.m_physicsWorld.m_topologyVersion;
@@ -1156,7 +1156,7 @@ void PhysicsSystem::collectDebugLines(mut GpuDebugLineCollector collector, in Ma
     PhysicsGpuDebugLineSink sink(collector, this.m_debugDrawOptions.maxLines, this.m_debugDrawOptions.depthTest, ResolvePhysicsDebugLineThickness(this.m_debugDrawOptions), viewProj);
     PhysicsDebugScreenProjector projector;
     projector.initFromViewProj(viewProj);
-    this.m_debugDrawStats = BuildEcsPhysicsDebugLinesToSink(this.m_world, this, this.m_debugDrawOptions, projector, sink, this.m_debugDrawScratch);
+    this.m_debugDrawStats = BuildEcsPhysicsDebugLinesToSink(this, this.m_debugDrawOptions, projector, this.m_world, sink, this.m_debugDrawScratch);
     this.m_debugDrawScratch.projectedLabels.clear();
     if(this.m_debugDrawOptions.drawLabels){
         this.refreshDebugWorldLabels(projector, false);

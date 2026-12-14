@@ -565,7 +565,7 @@ void AppendPhysicsDebugSpringCoil<TSink : IPhysicsDebugLineSink>(
     pts[4u] = f32x4(Lerp(p0, p1, VectorSingle(0.67f)) - u * radius, 0.0f);
     pts[5u] = f32x4(Lerp(p0, p1, VectorSingle(0.84f)) + u * radius, 0.0f);
     pts[6u] = f32x4(p1, 0.0f);
-    EmitPhysicsDebugWorldLoop(sink, Span<f32x4>(pts.data(), 7u), false, color, budget);
+    EmitPhysicsDebugWorldLoop(Span<f32x4>(pts.data(), 7u), false, color, sink, budget);
 }
 
 

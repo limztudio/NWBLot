@@ -1157,9 +1157,9 @@ b8 ParseMjcfArticulation(
 }
 
 u32 AttachImportedArticulationProxyShapesWithMeshResolver(
-    mut PhysicsWorld world,
     in ArticulationImportResult imported,
     in Optional<ArticulationMeshGeomResolverCallback> meshResolver,
+    mut PhysicsWorld world,
     mut Articulation art
 ){
     const usize n = art.linkDefs.size();

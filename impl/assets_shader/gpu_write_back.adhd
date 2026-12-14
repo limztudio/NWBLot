@@ -136,7 +136,6 @@ b8 HasOverlappingPendingWriteBack(
 }
 
 b8 CreateAndAppendWriteBackEntry(
-    mut Device device,
     in u64 rawBytes,
     in u32 structStride,
     in u64 hostAddr,
@@ -144,6 +143,7 @@ b8 CreateAndAppendWriteBackEntry(
     in b8 isBoolCell,
     in Func<64u, b8(mut Device, in BufferHandle)> applyFn,
     in Func<64u, Expected<GpuDescriptorHandle>(mut GpuDescriptorHeap, in BufferHandle)> registerDescFn,
+    mut Device device,
     mut Vector<GpuWriteBackPendingEntry> entries,
     out u32 outSlot,
     out u32 outEntryIndex
@@ -193,16 +193,16 @@ b8 CreateAndAppendWriteBackEntry(
 }
 
 b8 AllocateWriteBackCommonEntry(
-    mut Device device,
     in u64 rawBytes,
     in u32 structStride,
     in u64 hostAddr,
     in u32 elemStride,
     in b8 isBool,
     in b8 allowSubspan,
-    mut Vector<GpuWriteBackPendingEntry> entries,
     in Func<64u, b8(mut Device, in BufferHandle)> readFn,
     in Func<64u, Expected<GpuDescriptorHandle>(mut GpuDescriptorHeap, in BufferHandle)> bindFn,
+    mut Device device,
+    mut Vector<GpuWriteBackPendingEntry> entries,
     out u32 outSlot,
     out u32 outEntryIndex,
     out b8 outReused
@@ -221,7 +221,6 @@ b8 AllocateWriteBackCommonEntry(
     if(HasOverlappingPendingWriteBack(entries, hostAddr, WriteBackHostByteSize(rawBytes, isBool)))
         return false;
     return CreateAndAppendWriteBackEntry(
-        device,
         rawBytes,
         structStride,
         hostAddr,
@@ -229,6 +228,7 @@ b8 AllocateWriteBackCommonEntry(
         isBool,
         readFn,
         bindFn,
+        device,
         entries,
         outSlot,
         outEntryIndex
@@ -250,14 +250,12 @@ b8 AllocateWriteBackEntry<T>(
     u32 entryIndex = 0xffffffffu;
     b8 reused = false;
     if(!AllocateWriteBackCommonEntry(
-        device,
         cast<u64>(hostDst.size()) * cast<u64>(size_of<T>()),
         elemStride,
         GpuSpanDataAddress<T>(hostDst),
         elemStride,
         false,
         true,
-        entries,
         lambda[in hostDst](mut Device dev, in BufferHandle rb) -> b8{
             BufferHandle rbCopy = rb;
             return dev.readMappedBuffer(rbCopy.deref(), hostDst, 0u);
@@ -268,6 +266,8 @@ b8 AllocateWriteBackEntry<T>(
                 return MakeUnexpected(Failure());
             return Expected<GpuDescriptorHandle>(uavRes.value().descriptor);
         },
+        device,
+        entries,
         slot,
         entryIndex,
         reused
@@ -296,14 +296,12 @@ b8 AllocateWriteBackBufferEntry<T>(
     u32 entryIndex = 0xffffffffu;
     b8 reused = false;
     if(!AllocateWriteBackCommonEntry(
-        device,
         cast<u64>(hostDst.size()) * cast<u64>(size_of<T>()),
         elemStride,
         GpuSpanDataAddress<T>(hostDst),
         elemStride,
         false,
         false,
-        entries,
         lambda[in hostDst](mut Device dev, in BufferHandle rb) -> b8{
             BufferHandle rbCopy = rb;
             return dev.readMappedBuffer(rbCopy.deref(), hostDst, 0u);
@@ -314,6 +312,8 @@ b8 AllocateWriteBackBufferEntry<T>(
                 return MakeUnexpected(Failure());
             return Expected<GpuDescriptorHandle>(uavRes.value().descriptor);
         },
+        device,
+        entries,
         slot,
         entryIndex,
         reused
@@ -340,14 +340,12 @@ b8 AllocateWriteBackRawEntry(
     u32 entryIndex = 0xffffffffu;
     b8 reused = false;
     if(!AllocateWriteBackCommonEntry(
-        device,
         cast<u64>(hostDst.size()),
         4u,
         GpuSpanDataAddress<u8>(hostDst),
         1u,
         false,
         false,
-        entries,
         lambda[in hostDst](mut Device dev, in BufferHandle rb) -> b8{
             BufferHandle rbCopy = rb;
             return dev.readMappedBuffer(rbCopy.deref(), hostDst, 0u);
@@ -358,6 +356,8 @@ b8 AllocateWriteBackRawEntry(
                 return MakeUnexpected(Failure());
             return Expected<GpuDescriptorHandle>(uavRes.value().descriptor);
         },
+        device,
+        entries,
         slot,
         entryIndex,
         reused
@@ -384,14 +384,12 @@ b8 AllocateWriteBackBoolEntry(
     u32 entryIndex = 0xffffffffu;
     b8 reused = false;
     if(!AllocateWriteBackCommonEntry(
-        device,
         4ull,
         4u,
         GpuSpanDataAddress<b8>(hostBool),
         4u,
         true,
         false,
-        entries,
         lambda[in hostBool](mut Device dev, in BufferHandle rb) -> b8{
             BufferHandle rbCopy = rb;
             u32 cellValue = 0u;
@@ -406,6 +404,8 @@ b8 AllocateWriteBackBoolEntry(
                 return MakeUnexpected(Failure());
             return Expected<GpuDescriptorHandle>(uavRes.value().descriptor);
         },
+        device,
+        entries,
         slot,
         entryIndex,
         reused
@@ -420,8 +420,8 @@ b8 AllocateWriteBackBoolEntry(
 }
 
 b8 AllocateWriteBackSimdLaneEntry<LaneT>(
-    mut Device device,
     in u64 hostAddr,
+    mut Device device,
     mut Vector<GpuWriteBackPendingEntry> entries,
     out GpuWriteBackSpanHandle<LaneT> outHandle
 ){
@@ -434,14 +434,12 @@ b8 AllocateWriteBackSimdLaneEntry<LaneT>(
     u32 entryIndex = 0xffffffffu;
     b8 reused = false;
     const b8 ok = AllocateWriteBackCommonEntry(
-        device,
         rawBytes,
         elemStride,
         hostAddr,
         elemStride,
         false,
         true,
-        entries,
         lambda[in hostAddr](mut Device dev, in BufferHandle rb) -> b8{
             BufferHandle rbCopy = rb;
             Array<LaneT, 4u> vals;
@@ -456,6 +454,8 @@ b8 AllocateWriteBackSimdLaneEntry<LaneT>(
                 return MakeUnexpected(Failure());
             return Expected<GpuDescriptorHandle>(uavRes.value().descriptor);
         },
+        device,
+        entries,
         slot,
         entryIndex,
         reused
@@ -471,11 +471,11 @@ b8 AllocateWriteBackSimdLaneEntry<LaneT>(
 }
 
 GpuWriteBackSpanHandle<f32> StageWriteBackSimdFloat4OnCmdContext(
+    in b8 uploadInitial,
     mut Device device,
     mut CommandList cmd,
     mut Shared<GpuGraphWriteBackState> wbState,
     mut VectorSingle hostVec,
-    in b8 uploadInitial,
     mut b8 recordingOk
 ){
     GpuWriteBackSpanHandle<f32> handle;
@@ -489,8 +489,8 @@ GpuWriteBackSpanHandle<f32> StageWriteBackSimdFloat4OnCmdContext(
         mut GpuGraphWriteBackState st = wbState.deref();
         const FutexGuard lock = AcquireFutex(st.mutex);
         const auto ok = AllocateWriteBackSimdLaneEntry<f32>(
-            device,
             hostAddr,
+            device,
             st.pendingWriteBacks,
             handle
         );
@@ -510,11 +510,11 @@ GpuWriteBackSpanHandle<f32> StageWriteBackSimdFloat4OnCmdContext(
 }
 
 GpuWriteBackSpanHandle<f64> StageWriteBackSimdDouble4OnCmdContext(
+    in b8 uploadInitial,
     mut Device device,
     mut CommandList cmd,
     mut Shared<GpuGraphWriteBackState> wbState,
     mut VectorDouble hostVec,
-    in b8 uploadInitial,
     mut b8 recordingOk
 ){
     GpuWriteBackSpanHandle<f64> handle;
@@ -528,8 +528,8 @@ GpuWriteBackSpanHandle<f64> StageWriteBackSimdDouble4OnCmdContext(
         mut GpuGraphWriteBackState st = wbState.deref();
         const FutexGuard lock = AcquireFutex(st.mutex);
         const auto ok = AllocateWriteBackSimdLaneEntry<f64>(
-            device,
             hostAddr,
+            device,
             st.pendingWriteBacks,
             handle
         );
@@ -964,11 +964,11 @@ usize PendingWriteBackCountForState(in Shared<GpuGraphWriteBackState> wbState){
 }
 
 GpuWriteBackSpanHandle<T> StageWriteBackSpanOnCmdContext<T>(
+    in b8 uploadInitial,
     mut Device device,
     mut CommandList cmd,
     mut Shared<GpuGraphWriteBackState> wbState,
     mut Span<T> hostDst,
-    in b8 uploadInitial,
     mut b8 recordingOk
 ){
     GpuWriteBackSpanHandle<T> handle;
@@ -995,11 +995,11 @@ GpuWriteBackSpanHandle<T> StageWriteBackSpanOnCmdContext<T>(
 }
 
 GpuWriteBackBufferHandle<T> StageWriteBackBufferOnCmdContext<T>(
+    in b8 uploadInitial,
     mut Device device,
     mut CommandList cmd,
     mut Shared<GpuGraphWriteBackState> wbState,
     mut Span<T> hostDst,
-    in b8 uploadInitial,
     mut b8 recordingOk
 ){
     GpuWriteBackBufferHandle<T> handle;
@@ -1026,11 +1026,11 @@ GpuWriteBackBufferHandle<T> StageWriteBackBufferOnCmdContext<T>(
 }
 
 GpuWriteBackRawHandle StageWriteBackRawOnCmdContext(
+    in b8 uploadInitial,
     mut Device device,
     mut CommandList cmd,
     mut Shared<GpuGraphWriteBackState> wbState,
     mut Span<u8> hostDst,
-    in b8 uploadInitial,
     mut b8 recordingOk
 ){
     GpuWriteBackRawHandle handle;
@@ -1057,11 +1057,11 @@ GpuWriteBackRawHandle StageWriteBackRawOnCmdContext(
 }
 
 GpuWriteBackBoolHandle StageWriteBackBoolOnCmdContext(
+    in b8 uploadInitial,
     mut Device device,
     mut CommandList cmd,
     mut Shared<GpuGraphWriteBackState> wbState,
     mut Span<b8> hostBool,
-    in b8 uploadInitial,
     mut b8 recordingOk
 ){
     GpuWriteBackBoolHandle handle;
@@ -1117,7 +1117,7 @@ void RecordWriteBackCopy(
         return;
     if(expectedGpuIdentity != 0u && gpuBufCopy.identity() != expectedGpuIdentity)
         return;
-    cmd.copyBuffer(rbBufCopy.deref(), 0u, gpuBufCopy.deref(), 0u, copyBytes);
+    cmd.copyBuffer(rbBufCopy.deref(), gpuBufCopy.deref(), 0u, 0u, copyBytes);
     mut GpuGraphWriteBackState st = wbState.deref();
     const FutexGuard lock = AcquireFutex(st.mutex);
     const usize idx = cast<usize>(entryIndex);
@@ -1161,7 +1161,7 @@ void DestroyWriteBackStateOnCmdContext(
         error(contextName);
 }
 
-GpuSpan<T> UploadReadOnlySpanForCmdContext<T>(mut GraphicsRuntime graphics, mut GpuSpillParamAllocator allocator, in Shared<GpuGraphWriteBackState> wbState, in Span<T> values, mut b8 recordingOk){
+GpuSpan<T> UploadReadOnlySpanForCmdContext<T>(in Shared<GpuGraphWriteBackState> wbState, in Span<T> values, mut GraphicsRuntime graphics, mut GpuSpillParamAllocator allocator, mut b8 recordingOk){
     GpuSpan<T> resident;
     BufferHandle unusedBuf;
     if(TryFindResidentSpan<T>(wbState, values, resident, unusedBuf))
@@ -1173,7 +1173,7 @@ GpuSpan<T> UploadReadOnlySpanForCmdContext<T>(mut GraphicsRuntime graphics, mut 
     return allocator.uploadReadOnlySpan<T>(graphics, values);
 }
 
-GpuBuffer<T> UploadReadOnlyBufferForCmdContext<T>(mut GraphicsRuntime graphics, mut GpuSpillParamAllocator allocator, in Shared<GpuGraphWriteBackState> wbState, in Span<T> values, mut b8 recordingOk){
+GpuBuffer<T> UploadReadOnlyBufferForCmdContext<T>(in Shared<GpuGraphWriteBackState> wbState, in Span<T> values, mut GraphicsRuntime graphics, mut GpuSpillParamAllocator allocator, mut b8 recordingOk){
     GpuBuffer<T> resident;
     BufferHandle unusedBuf;
     if(TryFindResidentBuffer<T>(wbState, values, resident, unusedBuf))
@@ -1185,7 +1185,7 @@ GpuBuffer<T> UploadReadOnlyBufferForCmdContext<T>(mut GraphicsRuntime graphics, 
     return allocator.uploadReadOnlyBuffer<T>(graphics, values);
 }
 
-GpuRawBuffer UploadReadOnlyRawForCmdContext(mut GraphicsRuntime graphics, mut GpuSpillParamAllocator allocator, in Shared<GpuGraphWriteBackState> wbState, in Span<u8> bytes, mut b8 recordingOk){
+GpuRawBuffer UploadReadOnlyRawForCmdContext(in Shared<GpuGraphWriteBackState> wbState, in Span<u8> bytes, mut GraphicsRuntime graphics, mut GpuSpillParamAllocator allocator, mut b8 recordingOk){
     GpuRawBuffer resident;
     BufferHandle unusedBuf;
     if(TryFindResidentRaw(wbState, bytes, resident, unusedBuf))

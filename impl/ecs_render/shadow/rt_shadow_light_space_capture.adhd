@@ -70,8 +70,8 @@ b8 LightSpaceShadowRecorder::cull(in LightSpaceShadowSnapshot snapshot, mut GpuK
             csgContext,
             caster.meshletDescs,
             caster.meshletBounds,
-            snapshot.drawArgumentsDescriptor,
-            cullParams
+            cullParams,
+            snapshot.drawArgumentsDescriptor
         ))
             return false;
         cullParams.casterDrawOffset += drawCount;
@@ -312,15 +312,15 @@ b8 LightSpaceShadowRecorder::resolve(
                 snapshot.depthDescriptor,
                 snapshot.deferredResourcesDescriptor,
                 snapshot.materialContextDescriptor,
-                outputStorage,
-                csgContext,
                 csgOpaqueDepth,
                 receiverView,
                 receiverCsgSampleState,
-                fallbackListDescriptor,
-                fallbackArgsDescriptor,
                 resolveParams,
-                snapshot.csgTlas
+                snapshot.csgTlas,
+                outputStorage,
+                csgContext,
+                fallbackListDescriptor,
+                fallbackArgsDescriptor
             );
         }
         return resolved;
@@ -350,14 +350,14 @@ b8 LightSpaceShadowRecorder::resolve(
             snapshot.depthDescriptor,
             snapshot.deferredResourcesDescriptor,
             snapshot.materialContextDescriptor,
-            outputStorage,
-            csgContext,
             csgOpaqueDepth,
             receiverView,
             receiverCsgSampleState,
+            resolveParams,
+            outputStorage,
+            csgContext,
             fallbackListDescriptor,
-            fallbackArgsDescriptor,
-            resolveParams
+            fallbackArgsDescriptor
         );
     }
     if(!resolved)
@@ -394,11 +394,11 @@ b8 LightSpaceShadowRecorder::resolve(
                 fallbackListDescriptor,
                 snapshot.deferredResourcesDescriptor,
                 snapshot.materialContextDescriptor,
-                outputStorage,
-                csgContext,
                 receiverView,
                 receiverCsgSampleState,
-                fallbackParams
+                fallbackParams,
+                outputStorage,
+                csgContext
             ))
                 return false;
         }

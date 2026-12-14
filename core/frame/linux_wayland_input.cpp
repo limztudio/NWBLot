@@ -61,7 +61,7 @@ static constexpr StringView s_KeymapLifecycleCategory = "frame_keymap_lifecycle"
 
 NWB_DECLARE_LINUX_KEY_SYMBOLS(WaylandKeySymbols, xkb_keysym_t, XKB_KEY);
 
-static void ReleaseKeymapResources(const i32 fd, void* const map, const u32 size)noexcept{
+static void ReleaseKeymapResources(const i32 fd, const u32 size, void* const map)noexcept{
     const b8 unmapFailed = map && munmap(map, size) != 0;
     const i32 unmapError = unmapFailed ? errno : 0;
     const b8 closeFailed = close(fd) != 0;
@@ -131,20 +131,20 @@ void WaylandFrameInput::OnKeyboardKeymap(void* data, [[maybe_unused]] wl_keyboar
     auto& frameInput = *MakeNotNull(static_cast<WaylandFrameInput*>(data));
 
     if(format != WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1){
-        ReleaseKeymapResources(fd, nullptr, 0u);
+        ReleaseKeymapResources(fd, 0u, nullptr);
         return;
     }
 
     char* map = static_cast<char*>(mmap(nullptr, size, PROT_READ, MAP_PRIVATE, fd, 0));
     if(map == MAP_FAILED){
         const i32 nativeError = errno;
-        ReleaseKeymapResources(fd, nullptr, 0u);
+        ReleaseKeymapResources(fd, 0u, nullptr);
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Frame Wayland keymap mmap failed; native_domain=POSIX native_code={}"), nativeError);
         return;
     }
 
     xkb_keymap* keymap = xkb_keymap_new_from_string(frameInput.m_xkbContext, map, XKB_KEYMAP_FORMAT_TEXT_V1, XKB_KEYMAP_COMPILE_NO_FLAGS);
-    ReleaseKeymapResources(fd, map, size);
+    ReleaseKeymapResources(fd, size, map);
 
     if(!keymap){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Frame Wayland keymap creation failed"));

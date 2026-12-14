@@ -115,7 +115,7 @@ b8 SimdStorageEmitter::tryEmit(MString& out, const MStringView storageTypeName, 
             : FindFloatSimdRegisterTypeName(isDouble);
         out.append(storeFn.data(), storeFn.size());
         out.push_back('(');
-        SimdEmissionFragments::EmitSimdVecWithReplacedWLane(m_emitter, out, baseSimdType, baseVec, {}, baseZeroedAbove, wArg);
+        SimdEmissionFragments::EmitSimdVecWithReplacedWLane(m_emitter, baseSimdType, baseVec, {}, baseZeroedAbove, wArg, out);
         out.append(", ");
         out.append(dstExprText.data(), dstExprText.size());
         out.push_back(')');

@@ -604,9 +604,9 @@ class HeightfieldHierNodeEntry{
 }
 
 void PushOrderedHeightfieldHierCandidates(
+    in u32 candCount,
     mut Array<u32x3u, 4u> candCoords,
     mut Array<f32, 4u> candTs,
-    in u32 candCount,
     mut BvhSpillStack<HeightfieldHierNodeEntry, 64u> stack
 ){
     for(u32 a = 0u; a < candCount; ++a){
@@ -699,7 +699,7 @@ void RayCastHeightfieldHierarchy(
             }
         }
     }
-    PushOrderedHeightfieldHierCandidates(candCoords, candTs, candCount, stack);
+    PushOrderedHeightfieldHierCandidates(candCount, candCoords, candTs, stack);
 
     HeightfieldHierNodeEntry curEntry;
     while(stack.pop(curEntry)){
@@ -756,7 +756,7 @@ void RayCastHeightfieldHierarchy(
                 }
             }
         }
-        PushOrderedHeightfieldHierCandidates(candCoords, candTs, candCount, stack);
+        PushOrderedHeightfieldHierCandidates(candCount, candCoords, candTs, stack);
     }
 }
 

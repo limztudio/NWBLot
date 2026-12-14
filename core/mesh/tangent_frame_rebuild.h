@@ -128,8 +128,8 @@ struct TangentFrameAccumulator{
 template<::ArenaLike ScratchArenaT>
 [[nodiscard]] inline Expected<TangentFrameRebuildResult> RebuildTangentFrames(
     ScratchArenaT& scratchArena,
-    const Span<const u32> indices,
     const Span<TangentFrameRebuildVertex> vertices,
+    const Span<const u32> indices,
     const f64 minimumTriangleAreaLengthSquared = static_cast<f64>(s_FrameDirectionEpsilon)
 ){
     const usize vertexCount = vertices.size();

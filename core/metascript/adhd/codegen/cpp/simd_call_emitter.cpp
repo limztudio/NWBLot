@@ -77,7 +77,7 @@ b8 SimdCallEmitter::tryEmit(MString& out, const Expr& expr, const MStringView si
             return true;
         }
 
-        auto emitSimdCallRegArgsAndClose = [&](const Span<Expr* const> callArgs, const u32 requiredLanes = 0u){
+        auto emitSimdCallRegArgsAndClose = [&](const Span<Expr* const> callArgs, const u32 requiredLanes = 4u){
             for(usize i = 0u; i < callArgs.size(); ++i){
                 if(i > 0u)
                     out.append(", ");
@@ -85,12 +85,7 @@ b8 SimdCallEmitter::tryEmit(MString& out, const Expr& expr, const MStringView si
                     const MStringView argSimd = (!callArgs[i]->isMutArg && !callArgs[i]->resolvedSimdType.empty())
                         ? callArgs[i]->resolvedSimdType
                         : simdType;
-                    const b8 padXY = requiredLanes == 3u && SimdMathOperandLanes(*callArgs[i]) == 2u;
-                    if(padXY)
-                        out.append(isDouble ? "::VectorDoubleAndInt(" : "::VectorAndInt(");
-                    m_emitter.emitSimdRegExpr(out, *callArgs[i], argSimd);
-                    if(padXY)
-                        out.append(", ").append(SimdInPlaceLaneMaskConstant(0x3u, isDouble)).push_back(')');
+                    m_emitter.emitSimdRegExpr(out, *callArgs[i], argSimd, requiredLanes);
                 }
             }
             out.push_back(')');
@@ -107,13 +102,10 @@ b8 SimdCallEmitter::tryEmit(MString& out, const Expr& expr, const MStringView si
         if(callee == "Select" && expr.arguments.size() == 3u && expr.arguments[0] && expr.arguments[1] && expr.arguments[2]){
             out.append("::Select(");
             m_emitter.emitExpr(out, *expr.arguments[0]);
-            const b8 prevPadSwizzles = m_emitter.m_padSimdSwizzles;
-            m_emitter.m_padSimdSwizzles = true;
             out.append(", ");
             m_emitter.emitSimdRegExpr(out, *expr.arguments[1], simdType);
             out.append(", ");
             m_emitter.emitSimdRegExpr(out, *expr.arguments[2], simdType);
-            m_emitter.m_padSimdSwizzles = prevPadSwizzles;
             out.push_back(')');
             return true;
         }

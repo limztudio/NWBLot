@@ -257,6 +257,8 @@ template<typename SubTypeFn, typename SubConstIdentFn>
     dst->gpuForHasCpuConsumer = src.gpuForHasCpuConsumer;
     dst->gpuForUsesCpuTaskScope = src.gpuForUsesCpuTaskScope;
     dst->gpuForUsesGraphScope = src.gpuForUsesGraphScope;
+    dst->gpuForUsesBatch = src.gpuForUsesBatch;
+    dst->gpuForCpuAccessible = src.gpuForCpuAccessible;
     dst->gpuForIsRange = src.gpuForIsRange;
     dst->gpuForIsIndirect = src.gpuForIsIndirect;
     dst->gpuForRangeArgMerged = src.gpuForRangeArgMerged;

@@ -11,6 +11,7 @@
 #include <core/metascript/adhd/ast/operator_semantics.h>
 #include <core/metascript/adhd/material_metadata.h>
 #include <core/metascript/adhd/sema/asset_type_analyzer.h>
+#include <core/metascript/adhd/sema/type_comparator.h>
 #include <core/metascript/adhd/sema/type_layout_analyzer.h>
 
 #include <global/hash_utils.h>
@@ -654,7 +655,7 @@ void HeaderEmitter::emitClassMethodsCpp(MString& out, const ClassDecl& decl, con
     }
 
     for(const MethodDecl* method : decl.methods){
-        if(!method || method->isGpuOnly || method->isSynthesizedMaterialMethod)
+        if(!method || method->isGpuOnly || method->isSynthesizedMaterialMethod || method->numericSpecialization)
             continue;
         __hidden_adhd_header_emitter_class::EmitAccessSpecifier(out, method->access, false);
 
@@ -670,7 +671,17 @@ void HeaderEmitter::emitClassMethodsCpp(MString& out, const ClassDecl& decl, con
             if(method->isConstructor)
                 m_sourceEmitter.emitConstructorNotNullInitializers(out, orderedFields, *method);
             out.append("{\r\n");
-            m_sourceEmitter.emitMethodBodyBlock(out, *method, 2u);
+            const MethodDecl* body = method;
+            if(method->templateParams.empty() && !m_sourceEmitter.activeTemplateArgs().empty()){
+                for(const MethodDecl* candidate : decl.methods){
+                    const NumericMethodSpecialization* spec = candidate ? candidate->numericSpecialization : nullptr;
+                    if(spec && spec->origin == method && TypeComparator(m_symbols).areTemplateArgListsEqual(spec->owner.templateArgs, m_sourceEmitter.activeTemplateArgs())){
+                        body = candidate;
+                        break;
+                    }
+                }
+            }
+            m_sourceEmitter.emitMethodBodyBlock(out, *body, 2u);
             out.append("    }\r\n");
         }
         else{

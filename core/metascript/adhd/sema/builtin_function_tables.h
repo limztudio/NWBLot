@@ -105,8 +105,11 @@ inline constexpr Array<BuiltinMemberMethodInfo, 79> s_BuiltinMemberMethods = {{
         { .methodName = "tryGet", .returnTypeName = "b8", .returnRule = BuiltinMemberReturnRule::FixedType },
 }};
 
-inline constexpr Array<BuiltinReceiverMethodInfo, 685> s_BuiltinReceiverMethods = {{
+inline constexpr Array<BuiltinReceiverMethodInfo, 688> s_BuiltinReceiverMethods = {{
         { .receiverTypeName = "GpuSpan", .methodName = "size", .returnTypeName = "u32" },
+        { .receiverTypeName = "GpuSpan", .methodName = "byteSize", .returnTypeName = "u64" },
+        { .receiverTypeName = "GpuSpan", .methodName = "subspan", .returnTypeName = "GpuSpan", .synthesizeTypeRef = true },
+        { .receiverTypeName = "GpuBuffer", .methodName = "subspan", .returnTypeName = "GpuSpan", .synthesizeTypeRef = true },
         { .receiverTypeName = "GpuSpan", .methodName = "empty", .returnTypeName = "b8" },
         { .receiverTypeName = "GpuSpan", .methodName = "valid", .returnTypeName = "b8" },
         { .receiverTypeName = "GpuDualSpan", .methodName = "size", .returnTypeName = "u32" },

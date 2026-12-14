@@ -668,10 +668,10 @@ void VerifyAdhdCompiler_SeamlessWave4(){
     EXPECT_NE(hdr.find("const UboParams& cfg"), usize.max);
     EXPECT_NE(hdr.find("const ::Span<const ::u8> bytesIn"), usize.max);
     EXPECT_NE(hdr.find("const ::Span<::u8> bytesOut"), usize.max);
-    EXPECT_NE(hdr.find("TiledComputeKernelGpuKernel::Dispatch(cmd, TiledComputeKernelGpuKernel::Mode::Hq,"), usize.max);
+    EXPECT_NE(hdr.find("TiledComputeKernelGpuKernel::Dispatch(__adhd_cmd, TiledComputeKernelGpuKernel::Mode::Hq,"), usize.max);
     EXPECT_NE(hdr.find("TiledComputeKernelGpuKernel::DispatchGroups("), usize.max);
-    EXPECT_NE(hdr.find("TiledComputeKernelGpuKernel::DispatchGroups(cmd, TiledComputeKernelGpuKernel::Mode::Hq,"), usize.max);
-    EXPECT_NE(hdr.find("TiledComputeKernelGpuKernel::DispatchIndirect(cmd, TiledComputeKernelGpuKernel::Mode::Hq,"), usize.max);
+    EXPECT_NE(hdr.find("TiledComputeKernelGpuKernel::DispatchGroups(__adhd_cmd, TiledComputeKernelGpuKernel::Mode::Hq,"), usize.max);
+    EXPECT_NE(hdr.find("TiledComputeKernelGpuKernel::DispatchIndirect(__adhd_cmd, TiledComputeKernelGpuKernel::Mode::Hq,"), usize.max);
     EXPECT_NE(hdr.find("GfxPipe::Draw("), usize.max);
     EXPECT_NE(hdr.find("GfxPipe::Draw(cmd, GfxPipe::Pass::Wire,"), usize.max);
     EXPECT_NE(hdr.find("GfxPipe::DrawIndexed("), usize.max);
@@ -814,7 +814,7 @@ void VerifyAdhdCompiler_HighLeverageGaps(){
     EXPECT_NE(src.find("__adhd_gf_step_0"), usize.max);
     EXPECT_NE(src.find("__adhd_gf_cnt_0"), usize.max);
     EXPECT_NE(src.find("__adhd_gf_total"), usize.max);
-    EXPECT_NE(src.find("GpuKernel::RunCpuWith("), usize.max);
+    EXPECT_NE(src.find("__adhd_launch.template run<true, false>("), usize.max);
     EXPECT_NE(src.find("(__adhd_gf_raw_1).canRunCpu()"), usize.max);
     EXPECT_NE(src.find("(__adhd_gf_raw_1).acquireCpuWrite(false)"), usize.max);
     EXPECT_NE(src.find("(__adhd_gf_raw_1).acquireGpuWrite(__adhd_gf_cmd, false)"), usize.max);
@@ -955,8 +955,11 @@ void VerifyAdhdCompiler_HighLeverageGaps(){
         const StringView graphHdr = GeneratedHeaderView(graphDualRes);
         EXPECT_NE(graphHdr.find("prepareGraphRead(__adhd_cmd)"), usize.max);
         EXPECT_NE(graphHdr.find("prepareGraphWrite(__adhd_cmd, true)"), usize.max);
-        EXPECT_NE(graphHdr.find("(borrowedIn).prepareGraphRead(__adhd_cmd)"), usize.max);
-        EXPECT_NE(graphHdr.find("(borrowedOut).prepareGraphWrite(__adhd_cmd, true)"), usize.max);
+        EXPECT_NE(graphHdr.find("__adhd_arg_5 = (borrowedIn)"), usize.max);
+        EXPECT_NE(graphHdr.find("__adhd_arg_6 = (borrowedOut)"), usize.max);
+        EXPECT_NE(graphHdr.find("AdhdLaunchOverlaps(__adhd_arg_5, __adhd_arg_6)"), usize.max);
+        EXPECT_NE(graphHdr.find("(__adhd_arg_5).prepareGraphRead(__adhd_cmd)"), usize.max);
+        EXPECT_NE(graphHdr.find("(__adhd_arg_6).prepareGraphWrite(__adhd_cmd, true)"), usize.max);
         EXPECT_NE(graphHdr.find("GraphDualPipe::GraphDispatchGroups(__adhd_cmd,"), usize.max);
     }
 

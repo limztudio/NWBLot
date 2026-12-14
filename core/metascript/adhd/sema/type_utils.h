@@ -521,6 +521,15 @@ template<typename ObjPred, typename GenericPred>
 [[nodiscard]] b8 IsValidBuiltinVectorOrMatrixCtorArity(MStringView baseTypeName, usize argCount)noexcept;
 [[nodiscard]] b8 FindBuiltinFixedLayout(MStringView name, usize& outSize, usize& outAlign)noexcept;
 [[nodiscard]] const BuiltinMemberMethodInfo* FindBuiltinMemberMethod(MStringView name)noexcept;
+struct GpuOperationSupport{
+    b8 host;
+    b8 cpuRunner;
+    b8 registered;
+};
+
+[[nodiscard]] GpuOperationSupport GpuReceiverSupport(MStringView receiver, MStringView method)noexcept;
+[[nodiscard]] GpuOperationSupport GpuBuiltinSupport(const BuiltinFunctionInfo& info, MStringView name)noexcept;
+
 [[nodiscard]] const BuiltinReceiverMethodInfo* FindBuiltinReceiverMethod(MStringView receiverTypeName, MStringView methodName)noexcept;
 [[nodiscard]] const BuiltinReceiverSignatureInfo* FindBuiltinReceiverSignature(MStringView receiverTypeName, MStringView methodName)noexcept;
 [[nodiscard]] const BuiltinReceiverSignatureInfo* FindBuiltinReceiverSignature(MStringView receiverTypeName, MStringView methodName, usize argCount)noexcept;

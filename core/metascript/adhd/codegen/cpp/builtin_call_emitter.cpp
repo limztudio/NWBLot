@@ -374,7 +374,7 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
                 if(i > 0u)
                     out.append(", ");
                 if(expr.arguments[i])
-                    m_emitter.emitSimdRegExpr(out, *expr.arguments[i], arg0RegType);
+                    m_emitter.emitSimdRegExpr(out, *expr.arguments[i], arg0RegType, effLanes);
             }
             out.append("))");
             if(arg0RegType == "VectorHalf")

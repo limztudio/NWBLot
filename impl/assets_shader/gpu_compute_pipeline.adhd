@@ -517,8 +517,13 @@ class GpuKernelCommandContext : IGpuCommandListProvider, IGpuGraphCommandContext
         this.m_commandList.endRenderPass();
     }
 
+    public b8 rejectDispatch(){
+        this.m_recordingOk = false;
+        return false;
+    }
+
     public b8 hasCommandRecordingFailed()const{
-        return this.m_commandList.commandRecordingFailed();
+        return !this.m_recordingOk || this.m_commandList.commandRecordingFailed();
     }
 
     public void bindKernel(in Name shaderAssetId, in StringView variantName, in u32 requiredWaveSize){

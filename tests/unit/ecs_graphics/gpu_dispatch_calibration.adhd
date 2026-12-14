@@ -47,11 +47,11 @@ b8 RunCalibrationGpu(
     if(graph){
         if(automatic){
             if(staged){
-                const u32 before = host[0u];
+                const usize before = scope.writeBackBatch().pendingCount();
                 const Expected<GpuTaskId> task = GpuDispatchAuto(scope, DispatchCalibrationKernel, count, host, rounds);
                 if(!task.has_value())
                     return false;
-                ranCpu = before != host[0u];
+                ranCpu = before == scope.writeBackBatch().pendingCount();
             }
             else{
                 const u32 before = resident.readCpu()[0u];
@@ -76,9 +76,9 @@ b8 RunCalibrationGpu(
     b8 ok = false;
     if(automatic){
         if(staged){
-            const u32 before = host[0u];
+            const usize before = context.pendingWriteBackCount();
             ok = GpuDispatchAuto(context, DispatchCalibrationKernel, count, host, rounds);
-            ranCpu = before != host[0u];
+            ranCpu = before == context.pendingWriteBackCount();
         }
         else{
             const u32 before = resident.readCpu()[0u];

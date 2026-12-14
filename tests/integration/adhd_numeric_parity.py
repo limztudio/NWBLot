@@ -7,6 +7,7 @@ def run_numeric_parity_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> 
 
     out = root / "numeric_parity"
     out.mkdir()
+    run_generated_swizzle_tests(compiler, out)
     source = out / "numeric.adhd"
     source.write_text(
         """VectorSingle Fraction(in VectorSingle v, mut VectorSingle whole){
@@ -304,3 +305,106 @@ int main(){
         )
         if expected not in result.stdout + result.stderr:
             raise AssertionError(f"missing diagnostic for {expr}:\n{result.stdout}\n{result.stderr}")
+
+
+def run_generated_swizzle_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+    from adhd_compiler_cli_tests import compile_and_run_cxx, compile_slang_spirv, run_adhd_compiler
+
+    source = root / "swizzles.adhd"
+    kernels = [
+        "class Params{ public u32 bias = u32(); public f32 scale = f32(); }",
+        "T ClearValue<T>(in T value){ return T(); }",
+    ]
+    vectors = (("Half", "f16x4", "Half4", "h"), ("Single", "f32x4", "Float4", "f"), ("Double", "f64x4", "Double4", ""))
+    lanes = (1, 2, 3, 4)
+    checks = []
+    for precision, storage, cpp_row, suffix in vectors:
+        register = f"Vector{precision}"
+        kernel = f"Swizzle{precision}"
+        kernels.append(f"[gpu_kernel(1)] void {kernel}(in GpuSpan<Params> src, mut GpuSpan<{storage}> dst){{")
+        values = ", ".join(f"{x}.0{suffix}" for x in lanes)
+        kernels.append(f"    const {register} v = {register}({values});")
+        kernels.append(f"    {register} t = v;")
+        rows = []
+
+        def store(expression, expected):
+            kernels.append(f"    dst[{len(rows)}u] = {storage}({expression});")
+            rows.append(expected)
+
+        for width in (2, 3, 4):
+            for start in range(4):
+                order = tuple((start + i) % 4 for i in range(width))
+                mask = "".join("xyzw"[i] for i in order)
+                selected = [lanes[i] for i in order]
+                kernels.append(f"    t = v.{mask};")
+                store("t", selected + [0] * (4 - width))
+                for op in ("=", "+=", "-="):
+                    kernels.append("    t = v;")
+                    kernels.append(f"    t.{mask} {op} t.{mask[::-1]};")
+                    expected = list(lanes)
+                    for i, rhs in zip(order, reversed(selected)):
+                        expected[i] = {"=": rhs, "+=": lanes[i] + rhs, "-=": lanes[i] - rhs}[op]
+                    store("t", expected)
+        kernels.extend(["    t = v;", "    t.bgr.gr = v.xz;", f"    t.xw *= 2.0{suffix};"])
+        store("t", [2, 1, 3, 8])
+        kernels.append(f"    t.yz /= 0.5{suffix};")
+        store("t", [2, 2, 6, 8])
+        kernels.append(f"    t.x = cast<{storage[:-2]}>(ClearValue(src[0u].bias));")
+        store("t", [0, 2, 6, 8])
+        kernels.append(f"    t.wz[0u] = 3.0{suffix};")
+        kernels.append("    u32 lane = GpuIndex();")
+        kernels.append(f"    t.yzx[lane++] += 2.0{suffix};")
+        kernels.append(f"    t.x = cast<{storage[:-2]}>(lane);")
+        store("t", [1, 4, 6, 3])
+        kernels.append("}")
+        checks.append(f"    {cpp_row} out{precision}[{len(rows)}]{{}};")
+        checks.append(f"    {kernel}GpuKernel::RunCpu(1u, params, ::Span<{cpp_row}>(out{precision}, {len(rows)}));")
+        for index, values in enumerate(rows):
+            check = " && ".join(f"out{precision}[{index}].{lane} == {value}.0f" for lane, value in zip("xyzw", values))
+            checks.append(f"    assert({check});")
+
+    source.write_text("\n".join(kernels) + "\n", encoding="utf-8")
+    run_adhd_compiler(
+        compiler, ["--input", source, "--output", root, "--namespace", "NWB::Swizzles"],
+        cwd=root, expect_ok=True, context="generated swizzle reads and writes",
+    )
+    for precision, *_ in vectors:
+        compile_slang_spirv(compiler, root / "swizzles.adhd.slangi", "compute", f"Swizzle{precision}",
+                            emit_directly=True, extra_args=("-warnings-as-errors", "all"))
+    bindings = root / "bindings.adhd"
+    bindings.write_text(
+        "[gpu_kernel(1)] void BindType<Params>(in Params p, mut GpuSpan<Params> dst){ dst[0u] = p + Params(1u); }\n"
+        "gpu_instantiate BindType<u32>;\n"
+        "[gpu_kernel(1)] void BindValue(in u32 Params, mut GpuSpan<u32> dst){ dst[0u] = Params; }\n",
+        encoding="utf-8",
+    )
+    run_adhd_compiler(compiler, ["--input", bindings, "--output", root, "--namespace", "NWB::Bindings"],
+                      cwd=root, expect_ok=True, context="source names shared with generated bindings")
+    shader = root / "bindings.adhd.slangi"
+    bound = re.findall(r"void (BindType__u32__\w+)\(", shader.read_text(encoding="utf-8"))
+    if len(bound) != 1:
+        raise AssertionError(f"expected one BindType specialization, found {bound}")
+    for entry in (bound[0], "BindValue"):
+        compile_slang_spirv(compiler, shader, "compute", entry, emit_directly=True)
+    driver = root / "swizzles_driver.cpp"
+    driver.write_text(
+        '#include "swizzles.adhd.h"\n#include <cassert>\n'
+        'int main(){\n    using namespace NWB::Swizzles;\n'
+        '    const Params data[1]{};\n    const ::Span<const Params> params(data, 1);\n'
+        + "\n".join(checks) + "\n}\n",
+        encoding="utf-8",
+    )
+    compile_and_run_cxx([driver, root / "swizzles.adhd.cpp", root / "bindings.adhd.cpp"], root, root / "swizzles.exe",
+                        cwd=root, label="generated swizzle CPU references")
+    for assignment, diagnostic in (
+        ("v.xx = v.xy", "distinct destination lanes"),
+        ("v.rgr += v.xyz", "distinct destination lanes"),
+        ("v = v.xy.zw", "invalid SIMD swizzle component"),
+        ("v = v.xyzwx", "invalid SIMD swizzle component"),
+        ("v.xy[2u] = 1.0f", "swizzle index exceeds"),
+    ):
+        source.write_text("void Invalid(mut VectorSingle v){ " + assignment + "; }\n", encoding="utf-8")
+        result = run_adhd_compiler(compiler, ["--input", source, "--output", root], cwd=root,
+                                   expect_ok=False, context=assignment)
+        if diagnostic not in result.stdout + result.stderr:
+            raise AssertionError(f"missing diagnostic for {assignment}\n{result.stdout}\n{result.stderr}")

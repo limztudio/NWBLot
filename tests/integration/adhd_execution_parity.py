@@ -84,6 +84,91 @@ u32 Substituted(){
     return cmd.gx;
 }
 
+[gpu_kernel(1)]
+void TestViews(in GpuSpan<u32> src, in GpuBuffer<u32> buf, mut GpuSpan<u32> dst){
+    const GpuSpan<u32> sourceCopy(src);
+    const GpuSpan<u32> part(sourceCopy, 3u, 4u);
+    const GpuSpan<u32> tail = GpuSpan<u32>(part, 2u, 4u);
+    const GpuSpan<u32> fromBuf(buf, 3u, 4u);
+    const GpuSpan<u32> fromBuffer = GpuSpan<u32>(buf, 3u, 4u);
+    const auto nested = part.subspan(1u, 2u);
+    const auto s = buf.subspan(1u, 2u);
+    const auto remainder = src.subspan(2u);
+    GpuSpan<u32> write = dst.subspan(2u, 3u);
+    dst[0u] = part[0u] + fromBuf[0u];
+    dst[1u] = tail[0u] + fromBuffer[1u];
+    if(nested.byteSize() == 8ull)
+        write[0u] = nested[1u];
+    write[1u] = s[1u];
+    write[2u] = remainder[0u] + remainder.size();
+}
+
+T FirstElement<T>(in GpuSpan<T> src){
+    return src[0u];
+}
+
+T FirstBufferElement<T>(in GpuBuffer<T> src){
+    return src[0u];
+}
+
+T SummedMagnitude<T>(in GpuSpan<T> src){
+    return Abs(src[0u]) + Abs(src[1u]);
+}
+
+T ScaledMagnitude<T, const u32 N>(in T value){
+    return Abs(value) * T(N);
+}
+
+class NumericTransform<T>{
+    public T squared(in T value)const{
+        return value * value;
+    }
+
+    public T magnitude(in T value)const{
+        return Abs(value);
+    }
+}
+
+class NumericLength<T>{
+    public f32 lengthOf(in T value)const{
+        return Length(value.xyz);
+    }
+}
+
+class NumericReader{
+    public T magnitude<T>(in GpuSpan<T> src)const{
+        return Abs(src[0u]);
+    }
+}
+
+class NumericScale{
+    public f32 lengthOf<T>(in T value)const{
+        return Length(value.xyz);
+    }
+
+    public T apply<T, const u32 N>(in T value)const{
+        return Abs(value) * T(N);
+    }
+}
+
+[gpu_kernel(1)]
+void NumericViews(in GpuSpan<f32> src, mut GpuSpan<f32> dst, mut GpuBuffer<f32> buffer){
+    NumericTransform<f32> transform;
+    NumericScale scale;
+    dst[0u] = SummedMagnitude(src);
+    dst[1u] = FirstElement(dst);
+    dst[2u] = FirstBufferElement(buffer);
+    dst[3u] = transform.squared(src[0u]);
+    dst[4u] = transform.magnitude(src[1u]);
+    dst[5u] = scale.apply<f32, 3u>(src[1u]);
+    dst[6u] = ScaledMagnitude<f32, 2u>(src[0u]);
+    dst[7u] = ScaledMagnitude<f32, 4u>(src[1u]);
+    const VectorSingle sampleVector = VectorSingle(3.0f, 4.0f, 0.0f, 12.0f);
+    dst[8u] = NumericLength<VectorSingle>().lengthOf(sampleVector);
+    dst[9u] = scale.lengthOf(sampleVector);
+    dst[10u] = NumericReader().magnitude(src);
+}
+
 T NumericAbs<T>(in T value){
     return Abs(value);
 }
@@ -158,7 +243,7 @@ void RoundedKernel(in GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
     compile_slang_spirv(compiler, root / "execution.adhd.slangi", "compute", "RoundedKernel", emit_directly=True)
     slangi = root / "execution.adhd.slangi"
     compile_slang_spirv(compiler, slangi, "compute", "FusedKernel", emit_directly=True)
-    for entry in ("GpuFor_ByteIndex_0", "GpuFor_SignedIndex_0", "NumericKernel"):
+    for entry in ("GpuFor_ByteIndex_0", "GpuFor_SignedIndex_0", "NumericKernel", "NumericViews", "TestViews"):
         compile_slang_spirv(compiler, slangi, "compute", entry, emit_directly=True)
     numeric_entries = re.findall(r"void (NumericTemplate__f32__\w+)\(", slangi.read_text(encoding="utf-8"))
     if len(numeric_entries) != 1:
@@ -190,6 +275,23 @@ void RoundedKernel(in GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
     if len(imported_entries) != 1:
         raise AssertionError(f"unexpected imported gpu_for specializations {imported_entries}")
     compile_slang_spirv(compiler, imported_slang, "compute", imported_entries[0], emit_directly=True)
+    view_source = root / "views.adhd"
+    for code, diagnostic in (
+        ("dst[0u] = src.subspan(1u, 2u)[0u];", ""),
+        ("GpuSpan<u32> read(src, 2u, 4u); read[0u] = 1u;", "cannot mutate 'const' variable"),
+        ("auto read = src.subspan(0u, 1u); read[0u] = 1u;", "cannot mutate 'const' variable"),
+        ("GpuSpan<f32> read(src, 2u, 4u);", "must preserve the source element type"),
+    ):
+        view_source.write_text(
+            '[gpu_kernel(1)] void Views(in GpuBuffer<u32> src, mut GpuBuffer<u32> dst){' + code + '}',
+            encoding="utf-8",
+        )
+        result = run_adhd_compiler(compiler, ["--input", view_source, "-I", root, "-o", root],
+                                   cwd=root, expect_ok=not diagnostic, context=code)
+        if not diagnostic:
+            compile_slang_spirv(compiler, root / "views.adhd.slangi", "compute", "Views", emit_directly=True)
+        elif diagnostic not in result.stdout + result.stderr:
+            raise AssertionError(f"missing {diagnostic} for {code}: {result.stderr}")
     overflow = root / "overflow.adhd"
     for code, diagnostic in (
         ("gpu_for(cmd, u32 i = 0u; i <= 4294967295u; ++i){}", "iteration count exceeds 32 bits"),
@@ -251,6 +353,24 @@ int main(){
     GpuFor_SignedIndex_0GpuKernel::RunCpu(3, Span<i32>(indices, 3), -2000000000, 1100000000);
     assert(indices[0] == -2000000000 && indices[1] == -900000000 && indices[2] == 200000000);
     assert(Substituted() == 2u);
+    const f32 samples[2] = { -2.0f, -3.0f };
+    f32 viewResults[11]{};
+    f32 bufferValue = 17.0f;
+    NumericViewsGpuKernel::RunCpu(1u, Span<const f32>(samples, 2u), Span<f32>(viewResults, 11u), Span<f32>(&bufferValue, 1u));
+    const f32 expectedViews[11] = { 5.0f, 5.0f, 17.0f, 4.0f, 3.0f, 9.0f, 4.0f, 12.0f, 5.0f, 5.0f, 2.0f };
+    for(u32 i = 0u; i < 11u; ++i)
+        assert(viewResults[i] == expectedViews[i]);
+    const u32 sourceWords[4] = { 1u, 2u, 3u, 4u };
+    const u32 bufferWords[4] = { 10u, 20u, 30u, 40u };
+    u32 viewWords[5]{};
+    TestViewsGpuKernel::RunCpu(1u, Span<const u32>(sourceWords, 4u), Span<const u32>(bufferWords, 4u), Span<u32>(viewWords, 5u));
+    assert(viewWords[0] == 22u && viewWords[1] == 33u && viewWords[2] == 4u && viewWords[3] == 30u && viewWords[4] == 5u);
+    constexpr GpuSpan<u32> baseView(7u, 5u, 12u);
+    constexpr auto tail = baseView.subspan(2u, 9u);
+    static_assert(tail.slot == 7u && tail.byteOffset == 20u && tail.size() == 3u);
+    static_assert(!baseView.subspan(6u).valid());
+    static_assert(!baseView.subspan(0xffffffffu).valid());
+    static_assert(!GpuSpan<u32>(baseView, 3u, 1u).valid());
     assert(CheckBounds(-1) == 0u);
     assert(CheckBounds(65) == 2u);
     assert(Strided(-2) == 0u);

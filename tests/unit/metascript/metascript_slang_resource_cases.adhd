@@ -257,8 +257,8 @@ void VerifyAdhdCompiler_WaveAPlatformCore(){
         EXPECT_NE(hdr.find("StoreHalf"), usize.max);
 
         // GpuGraph* C++ lowering invokes GraphDispatchGroups* directly on pass
-        EXPECT_NE(src.find("WaveAComputePipe::GraphDispatchGroups(pass,"), usize.max);
-        EXPECT_NE(src.find("WaveAComputePipe::GraphDispatchGroups(pass, WaveAComputePipe::Mode::Fast,"), usize.max);
+        EXPECT_NE(src.find("WaveAComputePipe::GraphDispatchGroups(__adhd_cmd,"), usize.max);
+        EXPECT_NE(src.find("WaveAComputePipe::GraphDispatchGroups(__adhd_cmd, WaveAComputePipe::Mode::Fast,"), usize.max);
     }
 
     // 2. Negative & RunCpu tests for [spec_const] rules

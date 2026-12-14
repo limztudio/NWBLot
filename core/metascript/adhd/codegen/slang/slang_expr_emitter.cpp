@@ -4,6 +4,7 @@
 
 #include "slang_expr_emitter.h"
 #include "slang_semantics.h"
+#include "../../ast/operator_semantics.h"
 #include "../../sema/const_eval.h"
 #include "../../sema/gpu_partition_analyzer.h"
 #include "../../sema/type_utils.h"
@@ -389,6 +390,8 @@ void SlangExprEmitter::emitBuiltinConstructExpr(MString& out, const MStringView 
         return;
     }
 
+    if(arguments.empty() && BuiltinTypeSemantics::IsScalarType(baseType))
+        out.push_back('0');
     for(usize i = 0u; i < arguments.size(); ++i){
         if(i > 0u)
             out.append(", ");
@@ -604,7 +607,38 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
         }
         break;
     case ExprKind::Binary:{
-        if(const MStringView update = __hidden_adhd_slang_expr_emitter::HalfUpdateName(expr, symbols); !update.empty()){
+        const MStringView update = __hidden_adhd_slang_expr_emitter::HalfUpdateName(expr, symbols);
+        if(expr.lhs && expr.rhs && expr.lhs->isSwizzle && OperatorSemantics::IsCompoundOrSimpleAssignment(expr.op)){
+            const auto shape = __hidden_adhd_slang_expr_emitter::InferSlangExprShape(*expr.lhs, symbols, &m_typeEmitter);
+            const b8 padResult = !options.omitOuterBinaryParens && options.padRegSwizzle && shape.lanes < 4u;
+            if(padResult){
+                __hidden_adhd_slang_expr_emitter::AppendSlangVecTypePrefix(out, 4u, shape.isDouble, shape.isInt, shape.isHalf);
+                out.push_back('(');
+            }
+            if(!update.empty()){
+                m_helpers.needHalfUpdate = true;
+                out.append(update);
+            }
+            out.push_back('(');
+            emitExprImpl(out, *expr.lhs, { .padRegSwizzle = false });
+            if(update.empty())
+                out.append(" ").append(expr.text).push_back(' ');
+            else
+                out.append(", ");
+            __hidden_adhd_slang_expr_emitter::AppendSlangVecTypePrefix(out, 4u, shape.isDouble, shape.isInt, shape.isHalf && update.empty());
+            out.push_back('(');
+            emitExpr(out, *expr.rhs);
+            out.push_back(')');
+            if(shape.lanes < 4u)
+                out.append(shape.lanes == 2u ? ".xy" : ".xyz");
+            out.push_back(')');
+            if(padResult){
+                __hidden_adhd_slang_expr_emitter::AppendSlangZeroPadArgs(out, 4u - shape.lanes, shape.isDouble, shape.isInt, shape.isHalf);
+                out.push_back(')');
+            }
+            break;
+        }
+        if(!update.empty()){
             m_helpers.needHalfUpdate = true;
             out.append(update).push_back('(');
             emitExprImpl(out, *expr.lhs, { .padRegSwizzle = false });
@@ -703,6 +737,26 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
         out.push_back(')');
 }
 
+b8 SlangExprEmitter::emitGpuSpanView(MString& out, const Span<const Expr* const> arguments)const{
+    if(arguments.empty() || !arguments[0] || !arguments[0]->cachedTypeRef)
+        return false;
+    const SymbolTable& symbols = m_typeEmitter.symbols();
+    const MStringView base = symbols.resolveBaseTypeName(arguments[0]->cachedTypeRef->name);
+    if(base != "GpuSpan" && base != "GpuBuffer")
+        return false;
+    emitExpr(out, *arguments[0]);
+    if(arguments.size() > 1u){
+        out.append(".__view(");
+        for(usize i = 1u; i < arguments.size(); ++i){
+            if(i > 1u)
+                out.append(", ");
+            emitExpr(out, *arguments[i]);
+        }
+        out.push_back(')');
+    }
+    return true;
+}
+
 void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 widenHalfInputs)const{
     const SymbolTable& symbols = m_typeEmitter.symbols();
     const auto emitArguments = [&](const MethodDecl* targetMethod = nullptr){
@@ -719,7 +773,8 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
         }
     };
     const auto emitCallSuffix = [&](const MethodDecl* targetMethod = nullptr){
-        m_typeEmitter.emitTypeArgList(out, expr.callTemplateArgs);
+        const b8 inferred = targetMethod && !targetMethod->templateParams.empty() && expr.deducedTemplateArgs.size() == targetMethod->templateParams.size();
+        m_typeEmitter.emitTypeArgList(out, inferred ? EffectiveCallTemplateArgs(expr) : Span<const TypeArg>(expr.callTemplateArgs));
         out.push_back('(');
         emitArguments(targetMethod);
         out.push_back(')');
@@ -1270,6 +1325,8 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
             return;
         }
         const GpuHandleKind::Enum gpuHandleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseCallee);
+        if(gpuHandleKind == GpuHandleKind::Span && emitGpuSpanView(out, expr.arguments))
+            return;
         if(gpuHandleKind != GpuHandleKind::None){
             const TypeRef* elemType = (!expr.callTemplateArgs.empty() ? expr.callTemplateArgs[0].type : nullptr);
             const ParamPassingMode::Enum mode =
@@ -1412,6 +1469,16 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
         return;
     }
 
+    if(targetMethod && targetMethod->numericSpecialization && expr.lhs){
+        if(expr.lhs->lhs)
+            emitExpr(out, *expr.lhs->lhs);
+        else
+            out.append("this");
+        out.append(".").append(targetMethod->name).append("(");
+        emitArguments(targetMethod);
+        out.push_back(')');
+        return;
+    }
     if(expr.lhs)
         emitExpr(out, *expr.lhs);
     emitCallSuffix(targetMethod);

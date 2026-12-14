@@ -573,14 +573,11 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
             Array<const TypeRef*, 3u> axisTypeRefs{};
             for(u8 axis = 0u; axis < dim; ++axis)
                 axisTypeRefs[axis] = resolveAxisTypeRef(axis);
-            b8 hasAnyCmdAdaptedArg = false;
             b8 hasAnyWriteBackArg = false;
             for(usize ai = 0u; ai < stmt.arguments.size(); ++ai){
                 const u8 adaptKind = ai < stmt.gpuForArgAdaptKind.size()
                     ? stmt.gpuForArgAdaptKind[ai]
                     : GpuForArgAdaptKind::None;
-                if(isCmdAdaptedKind(adaptKind))
-                    hasAnyCmdAdaptedArg = true;
                 if(isWriteBackKind(adaptKind))
                     hasAnyWriteBackArg = true;
             }
@@ -610,7 +607,21 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                 out.append("{};\r\n");
             }
 
-            const b8 useBoundRawArgs = stmt.hasGpuCpuThreshold && stmt.gpuCpuThresholdExpr != nullptr;
+            const b8 explicitThreshold = stmt.hasGpuCpuThreshold && stmt.gpuCpuThresholdExpr != nullptr;
+            const b8 dependentKernel = !stmt.synthesizedGpuKernel->templateParams.empty();
+            b8 hasGraphPredecessor = false;
+            b8 hasCpuPredecessor = false;
+            for(const MStringView name : stmt.parallelDependencies){
+                const Stmt* parent = findActiveGpuForDep(name);
+                if(parent && parent->gpuForUsesGraphPass)
+                    hasGraphPredecessor = true;
+                else
+                    hasCpuPredecessor = true;
+            }
+            const b8 automatic = !(stmt.gpuForUsesGraphPass && hasGraphPredecessor)
+                && (explicitThreshold || (stmt.gpuForCpuAccessible && !hasVariantDispatch
+                    && (dependentKernel || GpuPartitionAnalyzer::SupportsCpuKernelRun(*stmt.synthesizedGpuKernel, m_symbols))));
+            const b8 useBoundRawArgs = automatic || stmt.gpuLaunchOverlapChecks;
             const auto emitArgExprOrRange = [&](const usize ai, const Expr& arg){
                 if(stmt.gpuForIsRange && !stmt.gpuForRangeArgMerged && ai + 1u == stmt.arguments.size()){
                     out.append("__adhd_gf_range");
@@ -931,6 +942,20 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
             emitIndent(out, indent);
             out.append("{\r\n");
 
+            emitIndent(out, indent + 1u);
+            out.append("auto& __adhd_gf_target = (");
+            emitGpuCmdTarget();
+            out.append(");\r\n");
+            emitIndent(out, indent + 1u);
+            out.append("if(::AdhdBeginLaunch(__adhd_gf_target)");
+            for(const MStringView dep : stmt.parallelDependencies){
+                if(const Stmt* parent = findActiveGpuForDep(dep); parent && parent->gpuForUsesGraphPass)
+                    out.append(" && __adhd_gpu_task_").append(dep).append(".valid()");
+            }
+            out.append("){\r\n");
+            emitIndent(out, indent + 1u);
+            out.append(stmt.gpuForUsesBatch ? "[[maybe_unused]] auto& __adhd_gf_cmd = __adhd_gf_target.pass();\r\n" : "[[maybe_unused]] auto& __adhd_gf_cmd = __adhd_gf_target;\r\n");
+
             if(stmt.gpuForIsRange && stmt.gpuForRangeExpr){
                 emitIndent(out, indent + 1u);
                 out.append("auto&& __adhd_gf_range = (");
@@ -1046,26 +1071,44 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                 AppendUnsignedDecimal(out, static_cast<u32>(ai));
                 out.append(");");
             };
-            const auto emitGraphDependencies = [&](const u32 callIndent){
-                if(stmt.gpuForUsesGraphPass){
-                    for(const MStringView depName : stmt.parallelDependencies){
-                        const Stmt* depGpu = findActiveGpuForDep(depName);
-                        if(depGpu && depGpu->gpuForUsesGraphPass){
+            const auto emitGraphSubmissionStart = [&](const u32 callIndent){
+                emitIndent(out, callIndent);
+                if(stmt.gpuForUsesGraphPass && hasCpuPredecessor){
+                    out.append("if(");
+                    b8 first = true;
+                    for(const MStringView name : stmt.parallelDependencies){
+                        if(const Stmt* dep = findActiveGpuForDep(name); dep && dep->gpuForUsesGraphPass)
+                            continue;
+                        if(!first)
+                            out.append(" && ");
+                        first = false;
+                        out.append("__adhd_gf_cmd.addCpuTaskDependency(__adhd_task_").append(name).append(", ::NWB::Core::GpuCpuDependencyStage::Execute)");
+                    }
+                    out.append(")");
+                }
+                out.append("{\r\n");
+                if(stmt.gpuForUsesGraphPass && hasGraphPredecessor){
+                    for(const MStringView name : stmt.parallelDependencies){
+                        if(const Stmt* dep = findActiveGpuForDep(name); dep && dep->gpuForUsesGraphPass){
                             emitIndent(out, callIndent + 1u);
-                            out.append("if(__adhd_gpu_task_");
-                            out.append(depName.data(), depName.size());
-                            out.append(".valid()) __adhd_gf_cmd.addTaskDependency(__adhd_gpu_task_");
-                            out.append(depName.data(), depName.size());
-                            out.append(");\r\n");
-                        }
-                        else{
-                            emitIndent(out, callIndent + 1u);
-                            out.append("(void)__adhd_gf_cmd.addCpuTaskDependency(__adhd_task_");
-                            out.append(depName.data(), depName.size());
-                            out.append(", ::NWB::Core::GpuCpuDependencyStage::Execute);\r\n");
+                            out.append("__adhd_gf_cmd.addTaskDependency(__adhd_gpu_task_").append(name).append(");\r\n");
                         }
                     }
                 }
+            };
+            const auto emitGraphSubmissionEnd = [&](const u32 callIndent){
+                if(stmt.gpuForUsesGraphPass && !stmt.name.empty() && stmt.gpuForHasCpuConsumer){
+                    emitIndent(out, callIndent + 1u);
+                    out.append("if(__adhd_gpu_task_").append(stmt.name).append(".valid() && !__adhd_task_").append(stmt.name).append(".valid()){\r\n");
+                    emitIndent(out, callIndent + 2u);
+                    out.append("__adhd_gpu_task_").append(stmt.name).append(" = {};\r\n");
+                    emitIndent(out, callIndent + 2u);
+                    out.append("::AdhdRejectLaunch(__adhd_gf_target);\r\n");
+                    emitIndent(out, callIndent + 1u);
+                    out.append("}\r\n");
+                }
+                emitIndent(out, callIndent);
+                out.append(stmt.gpuForUsesGraphPass && hasCpuPredecessor ? "} else ::AdhdRejectLaunch(__adhd_gf_target);\r\n" : "}\r\n");
             };
             const auto emitKernelType = [&](){
                 const MethodDecl& kernel = *stmt.synthesizedGpuKernel;
@@ -1110,18 +1153,8 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                     out.push_back(')');
                 };
 
-                const b8 needsInnerCmdScope = stmt.gpuForUsesGraphPass
-                    || hasAnyCmdAdaptedArg
-                    || indirectAdapt;
-                if(needsInnerCmdScope){
-                    emitIndent(out, callIndent);
-                    out.append("{\r\n");
-                    if(stmt.gpuForIsIndirect && !useBoundRawArgs){
-                        emitIndent(out, callIndent + 1u);
-                        out.append("auto& __adhd_gf_cmd = (");
-                        emitGpuCmdTarget();
-                        out.append(");\r\n");
-                    }
+                emitGraphSubmissionStart(callIndent);
+                {
                     if(indirectAdapt && stmt.gpuForIndirectBuf){
                         emitIndent(out, callIndent + 1u);
                         out.append("decltype(auto) __adhd_gf_ind_buf = (");
@@ -1154,14 +1187,10 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                             out.append(";\r\n");
                         }
                     }
-                    emitGraphDependencies(callIndent);
                     emitIndent(out, callIndent + 1u);
-                    if(stmt.gpuForUsesGraphPass)
-                        out.append(stmt.name.empty() ? "(void)" : "const auto __adhd_gf_task_res = ");
-                    else if(hasAnyWriteBackArg)
-                        out.append("const ::b8 __adhd_gf_ok = ");
+                    out.append("const auto __adhd_gf_task_res = ");
                     emitDispatchFnName();
-                    out.append("__adhd_gf_cmd");
+                    out.append("__adhd_gf_target");
                     if(hasVariantDispatch){
                         out.append(", ");
                         emitVariantArg();
@@ -1172,9 +1201,9 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                         emitAxisCountArgs(true);
                     emitGpuForTrailingArgs(false, "__adhd_gf_cmd", true);
                     out.append(");\r\n");
+                    emitIndent(out, callIndent + 1u);
                     if(!stmt.gpuForUsesGraphPass && hasAnyWriteBackArg){
-                        emitIndent(out, callIndent + 1u);
-                        out.append("if(__adhd_gf_ok){\r\n");
+                        out.append("if(::AdhdCheckLaunch(__adhd_gf_target, __adhd_gf_task_res)){\r\n");
                         for(usize ai = 0u; ai < stmt.gpuForArgAdaptKind.size(); ++ai){
                             const u8 adaptKind = stmt.gpuForArgAdaptKind[ai];
                             if(isWriteBackKind(adaptKind)){
@@ -1196,14 +1225,15 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                         emitIndent(out, callIndent + 1u);
                         out.append("}\r\n");
                     }
-                    else if(stmt.gpuForUsesGraphPass){
-                        if(!stmt.name.empty()){
+                    else{
+                        out.append("::AdhdCheckLaunch(__adhd_gf_target, __adhd_gf_task_res);\r\n");
+                        if(!stmt.name.empty() && stmt.gpuForUsesGraphPass){
                             emitIndent(out, callIndent + 1u);
                             out.append("if(__adhd_gf_task_res.has_value()) __adhd_gpu_task_");
                             out.append(stmt.name.data(), stmt.name.size());
                             out.append(" = __adhd_gf_task_res.value();\r\n");
                         }
-                        if(!stmt.name.empty() && stmt.gpuForHasCpuConsumer){
+                        if(stmt.gpuForUsesGraphPass && !stmt.name.empty() && stmt.gpuForHasCpuConsumer){
                             emitIndent(out, callIndent + 1u);
                             out.append("if(__adhd_gf_task_res.has_value()){\r\n");
                             emitIndent(out, callIndent + 2u);
@@ -1280,7 +1310,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                             emitIndent(out, callIndent + 3u);
                             out.append("else{\r\n");
                             emitIndent(out, callIndent + 4u);
-                            out.append("(void)s_AdhdTaskScheduler.completeExternalTask(__adhd_gf_gpu_done, true);\r\n");
+                            out.append("if(!s_AdhdTaskScheduler.completeExternalTask(__adhd_gf_gpu_done, true)) ::TerminateInvariant();\r\n");
                             emitIndent(out, callIndent + 3u);
                             out.append("}\r\n");
                             emitIndent(out, callIndent + 2u);
@@ -1289,26 +1319,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                             out.append("}\r\n");
                         }
                     }
-                    emitIndent(out, callIndent);
-                    out.append("}\r\n");
-                }
-                else{
-                    emitIndent(out, callIndent);
-                    emitDispatchFnName();
-                    if(!stmt.gpuForIsIndirect || useBoundRawArgs)
-                        out.append("__adhd_gf_cmd");
-                    else
-                        emitGpuCmdTarget();
-                    if(hasVariantDispatch){
-                        out.append(", ");
-                        emitVariantArg();
-                    }
-                    if(stmt.gpuForIsIndirect)
-                        emitIndirectArgsInDispatch();
-                    else
-                        emitAxisCountArgs(true);
-                    emitGpuForTrailingArgs(false, {}, false);
-                    out.append(");\r\n");
+                    emitGraphSubmissionEnd(callIndent);
                 }
             };
 
@@ -1316,10 +1327,6 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                 emitWaitOnCpuDeps(indent + 1u);
 
             if(!stmt.gpuForIsIndirect){
-                emitIndent(out, indent + 1u);
-                out.append("auto& __adhd_gf_cmd = (");
-                emitGpuCmdTarget();
-                out.append(");\r\n");
                 emitIndent(out, indent + 1u);
                 out.append("const ::u64 __adhd_gf_total = ::GpuSpanDetail::GridInvocationCount(");
                 emitAxisCountArgs(false);
@@ -1341,6 +1348,22 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                     emitExpr(out, *stmt.arguments[ai]);
                     out.append(");\r\n");
                 }
+            }
+            if(stmt.gpuLaunchOverlapChecks){
+                emitIndent(out, indent + 1u);
+                out.append("if(");
+                for(const GpuLaunchOverlapCheck* check = stmt.gpuLaunchOverlapChecks; check; check = check->next){
+                    if(check != stmt.gpuLaunchOverlapChecks)
+                        out.append(" || ");
+                    out.append("::AdhdLaunchOverlaps(");
+                    emitArgExprOrRange(check->first, *stmt.arguments[check->first]);
+                    out.append(", ");
+                    emitArgExprOrRange(check->second, *stmt.arguments[check->second]);
+                    out.append(")");
+                }
+                out.append(") ::AdhdRejectLaunch(__adhd_gf_target); else{\r\n");
+            }
+            if(automatic){
                 b8 hasHandleParams = false;
                 for(usize pi = 0u; pi < stmt.synthesizedGpuKernel->params.size(); ++pi){
                     const TypeRef* pType = stmt.synthesizedGpuKernel->params[pi].type;
@@ -1351,9 +1374,55 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                 }
 
                 emitIndent(out, indent + 1u);
-                out.append("if(__adhd_gf_total < static_cast<::u64>(");
-                emitExpr(out, *stmt.gpuCpuThresholdExpr);
-                out.append(")");
+                if(dependentKernel){
+                    out.append("::b8 __adhd_gf_ran = false;\r\n");
+                    emitIndent(out, indent + 1u);
+                    out.append("if constexpr(");
+                    emitKernelType();
+                    out.append("::s_SupportsCpuRun){\r\n");
+                    emitIndent(out, indent + 1u);
+                }
+                out.append("const ::AdhdComputeLaunch<");
+                emitKernelType();
+                out.append("> __adhd_launch(__adhd_gf_cmd);\r\n");
+                emitIndent(out, indent + 1u);
+                out.append("if(__adhd_launch.cpuAllowed() && ");
+                if(explicitThreshold){
+                    out.append("__adhd_gf_total < static_cast<::u64>(");
+                    emitExpr(out, *stmt.gpuCpuThresholdExpr);
+                    out.append(")");
+                }
+                else{
+                    out.append("::AdhdDispatchCost::For(__adhd_gf_cmd, ").append(stmt.gpuForUsesGraphPass ? "true)" : "false)");
+                    for(usize ai = 0u; ai < stmt.arguments.size(); ++ai){
+                        const Expr* arg = stmt.arguments[ai];
+                        if(!arg)
+                            continue;
+                        const u8 kind = stmt.gpuForArgAdaptKind[ai];
+                        const b8 dual = isDualResource(kind);
+                        const b8 span = kind == GpuForArgAdaptKind::AutoStageSpan || kind == GpuForArgAdaptKind::AutoStageWriteBackSpan;
+                        if(!dual && !span){
+                            if(isWriteBackKind(kind)){
+                                out.append(".cell(sizeof(");
+                                emitArgExprOrRange(ai, *arg);
+                                out.append("))");
+                            }
+                            continue;
+                        }
+                        out.append(dual ? ".dual(" : ".host(");
+                        emitArgExprOrRange(ai, *arg);
+                        if(span)
+                            out.append(isWriteBackKind(kind) ? ", true" : ", false");
+                        if(span && argWriteOnlyKind(ai) == GpuForWriteOnlyKind::CheckExtent1D){
+                            out.append(", static_cast<::usize>(__adhd_gf_cnt_0) >= (");
+                            emitArgExprOrRange(ai, *arg);
+                            out.append(").size())");
+                        }
+                        else
+                            out.append(argWriteOnlyKind(ai) == GpuForWriteOnlyKind::FullStatic ? ", true)" : ", false)");
+                    }
+                    out.append(".shouldRunCpu(__adhd_gf_total)");
+                }
                 for(usize ai = 0u; ai < stmt.arguments.size(); ++ai){
                     const Expr* arg = stmt.arguments[ai];
                     if(!arg)
@@ -1419,16 +1488,8 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                     }
                 }
                 if(stmt.gpuForUsesGraphPass){
-                    for(const MStringView depName : stmt.parallelDependencies){
-                        const Stmt* depGpu = findActiveGpuForDep(depName);
-                        if(depGpu && depGpu->gpuForUsesGraphPass){
-                            out.append(" && !__adhd_gpu_task_");
-                            out.append(depName.data(), depName.size());
-                            out.append(".valid()");
-                        }
-                    }
                     if(hasHandleParams){
-                        out.append(" && !__adhd_gf_cmd.hasUpstreamGraphDependencies(");
+                        out.append(" && !__adhd_gf_target.hasUpstreamGraphDependencies(");
                         emitKernelType();
                         out.append("::CollectResources(");
                         u32 preArgCount = 0u;
@@ -1521,7 +1582,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                         out.append("))");
                     }
                     else{
-                        out.append(" && !__adhd_gf_cmd.hasUpstreamGraphDependencies(::GpuResourceBindings<0u>{})");
+                        out.append(" && !__adhd_gf_target.hasUpstreamGraphDependencies(::GpuResourceBindings<0u>{})");
                     }
                 }
                 out.append("){\r\n");
@@ -1560,16 +1621,8 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                 }
 
                 emitIndent(out, indent + 2u);
-                emitKernelType();
-                if(stmt.gpuCpuThresholdParallel){
-                    out.append("::RunCpuWith(");
-                    emitParallelForIndexLambda(out);
-                    emitAxisCountArgs(true);
-                }
-                else{
-                    out.append("::RunCpu(");
-                    emitAxisCountArgs(false);
-                }
+                emitComputeCpuCallStart(out, stmt.gpuCpuThresholdParallel, false);
+                emitAxisCountArgs(true);
                 emitGpuForTrailingArgs(true, {}, false);
                 out.append(");\r\n");
 
@@ -1599,18 +1652,27 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                         }
                     }
                 }
-                if(!stmt.name.empty() && stmt.gpuForUsesGraphPass){
+                if(stmt.gpuForUsesGraphPass){
                     emitIndent(out, indent + 2u);
-                    out.append("const auto __adhd_gf_cpu_bar = __adhd_gf_cmd.submitCpuCompletedBarrier();\r\n");
+                    out.append("const auto __adhd_gf_cpu_bar = __adhd_gf_target.submitCpuCompletedBarrier();\r\n");
                     emitIndent(out, indent + 2u);
-                    out.append("if(__adhd_gf_cpu_bar.has_value()) __adhd_gpu_task_");
-                    out.append(stmt.name.data(), stmt.name.size());
-                    out.append(" = __adhd_gf_cpu_bar.value();\r\n");
+                    if(!stmt.name.empty())
+                        out.append("if(::AdhdCheckLaunch(__adhd_gf_target, __adhd_gf_cpu_bar)) __adhd_gpu_task_").append(stmt.name).append(" = __adhd_gf_cpu_bar.value();\r\n");
+                    else
+                        out.append("::AdhdCheckLaunch(__adhd_gf_target, __adhd_gf_cpu_bar);\r\n");
+                }
+                if(dependentKernel){
+                    emitIndent(out, indent + 2u);
+                    out.append("__adhd_gf_ran = true;\r\n");
                 }
                 emitIndent(out, indent + 1u);
                 out.append("}\r\n");
+                if(dependentKernel){
+                    emitIndent(out, indent + 1u);
+                    out.append("}\r\n");
+                }
                 emitIndent(out, indent + 1u);
-                out.append("else{\r\n");
+                out.append(dependentKernel ? "if(!__adhd_gf_ran){\r\n" : "else{\r\n");
                 emitGpuDispatch(indent + 2u);
                 emitIndent(out, indent + 1u);
                 out.append("}\r\n");
@@ -1619,15 +1681,21 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                 emitGpuDispatch(indent + 1u);
             }
 
+            if(stmt.gpuLaunchOverlapChecks){
+                emitIndent(out, indent + 1u);
+                out.append("}\r\n");
+            }
             if(!stmt.gpuForIsIndirect){
                 emitIndent(out, indent + 1u);
                 out.append("}\r\n");
                 if(stmt.gpuForUsesGraphPass){
                     emitIndent(out, indent + 1u);
-                    out.append("else{\r\n");
-                    emitGraphDependencies(indent + 1u);
+                    out.append("else\r\n");
+                    emitGraphSubmissionStart(indent + 1u);
                     emitIndent(out, indent + 2u);
-                    out.append("[[maybe_unused]] const auto __adhd_empty = __adhd_gf_cmd.submitCpuCompletedBarrier();\r\n");
+                    out.append(stmt.gpuForUsesBatch ? "const auto __adhd_empty = __adhd_gf_target.submitEmpty();\r\n" : "const auto __adhd_empty = __adhd_gf_target.submitCpuCompletedBarrier();\r\n");
+                    emitIndent(out, indent + 2u);
+                    out.append("::AdhdCheckLaunch(__adhd_gf_target, __adhd_empty);\r\n");
                     if(!stmt.name.empty()){
                         emitIndent(out, indent + 2u);
                         out.append("if(__adhd_empty.has_value()) __adhd_gpu_task_").append(stmt.name).append(" = __adhd_empty.value();\r\n");
@@ -1641,16 +1709,31 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                             emitIndent(out, indent + 4u);
                             out.append("if(__adhd_gf_cmd.bindTaskCompletion(__adhd_empty.value(), __adhd_done.value(), s_AdhdTaskScheduler)) __adhd_task_").append(stmt.name).append(" = __adhd_done.value();\r\n");
                             emitIndent(out, indent + 4u);
-                            out.append("else (void)s_AdhdTaskScheduler.completeExternalTask(__adhd_done.value(), true);\r\n");
+                            out.append("else if(!s_AdhdTaskScheduler.completeExternalTask(__adhd_done.value(), true)) ::TerminateInvariant();\r\n");
                             emitIndent(out, indent + 3u);
                             out.append("}\r\n");
                             emitIndent(out, indent + 2u);
                             out.append("}\r\n");
                         }
                     }
-                    emitIndent(out, indent + 1u);
-                    out.append("}\r\n");
+                    emitGraphSubmissionEnd(indent + 1u);
                 }
+            }
+            emitIndent(out, indent + 1u);
+            out.append("} else ::AdhdRejectLaunch(__adhd_gf_target);\r\n");
+            if(!stmt.name.empty() && stmt.gpuForHasCpuConsumer && stmt.gpuForUsesGraphPass){
+                emitIndent(out, indent + 1u);
+                out.append("if(!__adhd_task_").append(stmt.name).append(".valid()){\r\n");
+                emitIndent(out, indent + 2u);
+                out.append("const auto __adhd_completed = s_AdhdTaskScheduler.createExternalTask();\r\n");
+                emitIndent(out, indent + 2u);
+                out.append("if(!__adhd_completed.has_value()) ::TerminateInvariant();\r\n");
+                emitIndent(out, indent + 2u);
+                out.append("__adhd_task_").append(stmt.name).append(" = __adhd_completed.value();\r\n");
+                emitIndent(out, indent + 2u);
+                out.append("if(!s_AdhdTaskScheduler.completeExternalTask(__adhd_completed.value(), !__adhd_gpu_task_").append(stmt.name).append(".valid())) ::TerminateInvariant();\r\n");
+                emitIndent(out, indent + 1u);
+                out.append("}\r\n");
             }
             emitIndent(out, indent);
             out.append("}\r\n");

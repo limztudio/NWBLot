@@ -25,6 +25,7 @@ Func<64u, b8(mut GraphicsRuntime, mut GpuKernelPipelineCache, mut CommandList, i
 class GpuGraphComputePass : IGpuGraphPass, IGpuKernelSpecializationTarget, NoCopy{
     private GpuGraphDirectPass<GpuKernelPipelineCache, GpuKernelCommandContext> m_pass;
     private Optional<ShaderLoadOptions> m_shaderLoadOptions;
+    private b8 m_dispatchFailed = false;
 
     public GpuGraphComputePass(
         mut GpuTaskGraph graph,
@@ -165,11 +166,11 @@ class GpuGraphComputePass : IGpuGraphPass, IGpuKernelSpecializationTarget, NoCop
     }
 
     public b8 applyPendingWriteBacks(){
-        return this.m_pass.applyPendingWriteBacks();
+        return this.finishWriteBacks(this.m_pass.applyPendingWriteBacks());
     }
 
     public b8 flushAndApplyWriteBacks(in QueueSubmissionToken token){
-        return this.m_pass.flushAndApplyWriteBacks(token);
+        return this.finishWriteBacks(this.m_pass.flushAndApplyWriteBacks(token));
     }
 
     public void endRenderPassBeforeLaunch(){
@@ -409,7 +410,19 @@ class GpuGraphComputePass : IGpuGraphPass, IGpuKernelSpecializationTarget, NoCop
     }
 
     public b8 canSubmit()const{
-        return this.m_pass.canSubmit();
+        return !this.m_dispatchFailed && this.m_pass.canSubmit();
+    }
+
+    public Expected<GpuTaskId> rejectDispatch(){
+        this.m_dispatchFailed = true;
+        this.discardSubmission();
+        return MakeUnexpected(Failure());
+    }
+
+    private b8 finishWriteBacks(in b8 applied){
+        const b8 succeeded = applied && !this.m_dispatchFailed;
+        this.m_dispatchFailed = false;
+        return succeeded;
     }
 
     public void discardSubmission(){
@@ -489,7 +502,7 @@ class GpuGraphComputeBatch : NoCopy{
         return this.m_lastOutcome;
     }
 
-    private b8 fail(){
+    public b8 rejectDispatch(){
         this.m_lastOutcome = GpuDispatchOutcome::Failed;
         if(!this.m_finished && !this.m_failed){
             this.m_failed = true;
@@ -500,7 +513,7 @@ class GpuGraphComputeBatch : NoCopy{
 
     public b8 beginDispatch(){
         if(this.m_finished || this.m_failed || !this.m_pass.canSubmit())
-            return this.fail();
+            return this.rejectDispatch();
         return true;
     }
 
@@ -542,12 +555,12 @@ class GpuGraphComputeBatch : NoCopy{
         if(!this.m_commands.valid()){
             const auto commands = this.m_pool.make<GpuBatchCommandList>();
             if(!commands.has_value())
-                return this.fail();
+                return this.rejectDispatch();
             this.m_commands = commands.value();
         }
         const auto command = this.m_pool.make<GpuBatchCommand<LaunchFnT>>(launchFn, variantName, this.m_pass.shaderLoadOptions());
         if(!command.has_value())
-            return this.fail();
+            return this.rejectDispatch();
         this.m_resources.append<N>(bindings);
         const Shared<GpuBatchCommand<LaunchFnT>> recorded = command.value();
         this.m_commands.deref().launches.push_back(lambda[in recorded](mut GpuKernelCommandContext cmd) -> b8{
@@ -562,7 +575,7 @@ class GpuGraphComputeBatch : NoCopy{
             return false;
         const ResolvedIndirectBuffer resolved = ResolveIndirectBufferWithRange(this.m_pass.graphics().getDevice(), indirectBuf);
         if(!resolved.buffer.valid())
-            return this.fail();
+            return this.rejectDispatch();
         this.m_resources.indirect.push_back(resolved);
         return this.submit(bindings, variantName, lambda[in launchFn, in resolved](mut GpuKernelCommandContext cmd, in StringView variant) -> void{
             launchFn(cmd, variant, resolved);
@@ -757,6 +770,18 @@ class GpuGraphComputeScope : IGpuGraphPass, NoCopy{
                 waitOk = false;
         }
         return waitOk;
+    }
+
+    public in Optional<ShaderLoadOptions> shaderLoadOptions()const{
+        return this.m_pass.shaderLoadOptions();
+    }
+
+    public b8 canSubmit()const{
+        return this.m_pass.canSubmit();
+    }
+
+    public Expected<GpuTaskId> rejectDispatch(){
+        return this.m_pass.rejectDispatch();
     }
 
     public b8 executeAndSync(){

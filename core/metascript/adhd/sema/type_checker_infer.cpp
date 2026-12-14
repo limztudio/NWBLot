@@ -1048,6 +1048,12 @@ const TypeRef* TypeChecker::inferExprTypeRefUncached(const ClassDecl* ownerClass
             }
             else if(!m_symbols.hasTypeSymbol(lhsType)){
                 if(const BuiltinReceiverMethodInfo* recvMethod = FindBuiltinReceiverMethod(lhsType, mName); recvMethod && recvMethod->synthesizeTypeRef){
+                    if(mName == "subspan" && recvTypeRef && (lhsType == "GpuSpan" || lhsType == "GpuBuffer")){
+                        TypeRef* result = AllocateAstNode<TypeRef>(m_arena);
+                        result->name = "GpuSpan";
+                        result->templateArgs = recvTypeRef->templateArgs;
+                        return result;
+                    }
                     if(lhsType == "GpuBuffer" && (mName == "rawBuffer" || mName == "rawBufferUniform")){
                         const b8 recvIsConst = method ? isReceiverConst(ownerClass, *method, *expr.lhs->lhs, scope) : false;
                         return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, recvIsConst ? MStringView("ByteAddressBuffer") : MStringView("RWByteAddressBuffer"), {}, {}, {}, ParamPassingMode::None);

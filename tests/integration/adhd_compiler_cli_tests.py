@@ -5544,6 +5544,8 @@ def run_wave4_gpu_for_enhancements_e2e_cli_tests(compiler: pathlib.Path, root: p
         "    usize count = 0u;\n"
         "};\n\n"
         "struct MockW4Cmd final{\n"
+        "    struct Options{ ::u32 requiredWaveSize = 32u; };\n"
+        "    Options shaderLoadOptions()const{ return {}; }\n"
         "    MockW4Cmd& writeBackBatch(){ return *this; }\n"
         "    void discardLastUnrecorded(::u32){ ++discardCount; }\n"
         "    ::u32 discardCount = 0u;\n"
@@ -7302,6 +7304,8 @@ def run_group2_cpu_gpu_unification_e2e_cli_tests(compiler: pathlib.Path, root: p
         + make_mock_resident_methods_cpp()
         + "};\n\n"
         "struct MockG2GraphPass final{\n"
+        "    struct Options{ ::u32 requiredWaveSize = 32u; };\n"
+        "    Options shaderLoadOptions()const{ return {}; }\n"
         "    MockG2Cmd cmd;\n"
         "    ::b8 upstreamDeps = false;\n"
         "    mutable ::u32 hasUpstreamCalls = 0u;\n"

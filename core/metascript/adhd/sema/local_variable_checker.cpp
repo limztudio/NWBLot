@@ -243,6 +243,14 @@ b8 LocalVariableChecker::check(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             }
         }
     }
+    if(stmt.expr && stmt.expr->isReadOnlyGpuView)
+        stmt.isConst = true;
+    if(stmt.isCtorInit && stmt.varType){
+        const TypeRef* view = m_checker.m_symbols.unwrapTypeAlias(stmt.varType);
+        if(view && view->name == "GpuSpan" && !view->templateArgs.empty()
+            && !m_checker.checkGpuSpanView(ownerClass, method, view->templateArgs[0].type, stmt.arguments, scope, stmt.isConst, errors))
+            ok = false;
+    }
     info.mode = varRefMode;
     info.declStmt = &stmt;
     info.isConst = stmt.isConst || (varRefMode == ParamPassingMode::In);

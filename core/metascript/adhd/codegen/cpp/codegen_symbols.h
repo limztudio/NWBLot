@@ -28,6 +28,7 @@ struct SimdMaskSymbolEntry{
 
 class CodegenSymbols final{
 public:
+    inline static constexpr MStringView s_GpuParamsTypeName        = "Params";
     inline static constexpr MStringView s_ScratchArenaVar           = "__adhd_scratch";
     inline static constexpr MStringView s_MotherArenaVar            = "__adhd_mother_arena";
     inline static constexpr MStringView s_MemberArenaVar            = "__adhd_arena";

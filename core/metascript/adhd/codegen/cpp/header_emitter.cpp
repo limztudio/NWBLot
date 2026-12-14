@@ -3,6 +3,7 @@
 
 
 #include "header_emitter.h"
+#include "codegen_symbols.h"
 #include "gpu_launch_emitter.h"
 #include "header_preamble_emitter.h"
 
@@ -129,6 +130,14 @@ void EmitColorMaskCpp(MString& out, const MStringView maskType, const u8 mask){
         first = false;
     }
     out.push_back(')');
+}
+
+[[nodiscard]] MStringView GpuPackedTypeName(const Span<const TemplateParamDecl> templateParams)noexcept{
+    for(const TemplateParamDecl& param : templateParams){
+        if(param.name == CodegenSymbols::s_GpuParamsTypeName)
+            return "__adhd_PackedParams";
+    }
+    return CodegenSymbols::s_GpuParamsTypeName;
 }
 
 void EmitGpuPushConstantFieldCpp(
@@ -1358,6 +1367,50 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
         out.append("#endif\r\n\r\n");
     };
 
+    for(const ClassDecl* owner : unit.classes){
+        if(!owner || owner->isGpuOnly || owner->isExtern)
+            continue;
+        for(const MethodDecl* method : owner->methods){
+            const NumericMethodSpecialization* spec = method ? method->numericSpecialization : nullptr;
+            if(!spec || spec->arguments.empty() || method->isGpuOnly || spec->origin->isGpuOnly)
+                continue;
+            const MethodDecl& origin = *spec->origin;
+            MString identity(owner->name, m_arena);
+            identity.append("_").append(origin.name).append("_");
+            for(usize i = 0u; i < owner->methods.size(); ++i){
+                if(owner->methods[i] == &origin){
+                    AppendUnsignedDecimal(identity, i);
+                    break;
+                }
+            }
+            MVector<TypeArg> args(m_arena);
+            args = spec->owner.templateArgs;
+            for(const TypeArg& arg : spec->arguments)
+                args.push_back(arg);
+            emitGpuTemplateInOwnerNs(owner->cppNamespace, "NWB_ADHD_NUMERIC_METHOD_", identity, args, [&](){
+                MethodDecl signature(m_arena);
+                MString name(origin.name, m_arena);
+                m_typeEmitter.emitTypeArgListCpp(name, spec->arguments);
+                signature.name = name;
+                signature.returnType = method->returnType;
+                signature.isConst = origin.isConst;
+                signature.allowsCppUnwind = origin.allowsCppUnwind;
+                signature.params = method->params;
+                for(usize i = 0u; i < signature.params.size(); ++i){
+                    if(origin.params[i].type && !m_symbols.isSmallValueType(origin.params[i].type->name))
+                        signature.params[i].cppConstReference = true;
+                }
+                out.append("template<>\r\ninline ");
+                m_typeEmitter.emitMethodSignature(out, owner, signature, false, false, spec->owner.templateArgs);
+                out.append("{\r\n");
+                m_sourceEmitter.setActiveOwnerClassContext(owner, false);
+                m_sourceEmitter.emitMethodBodyBlock(out, *method, 1u);
+                m_sourceEmitter.setActiveOwnerClassContext(nullptr, false);
+                out.append("}\r\n");
+            });
+        }
+    }
+
     for(const GpuTemplateInstantiation* inst : unit.gpuTemplateInstantiations){
         if(!inst || inst->isImported)
             continue;
@@ -1442,7 +1495,7 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
         for(const MethodDecl* method : classDecl->methods){
             if(!method || method->isImported || method->isExtern || method->isGpuOnly || !method->hasBody)
                 continue;
-            if(!ShouldDeferMethodBody(*method))
+            if(method->numericSpecialization || !ShouldDeferMethodBody(*method))
                 continue;
             m_sourceEmitter.emitOutOfClassCallable(out, classDecl, *method, true, true, false);
         }
@@ -1601,7 +1654,8 @@ void HeaderEmitter::emitGpuKernelStruct(MString& out, const MethodDecl& kernel, 
         ShaderMetadataExtractor::EmitVariantEnumsAndSelectorCpp(out, kernelDefines, m_arena, &launch.variants);
     }
 
-    out.append("    struct Params final{\r\n");
+    const MStringView packedType = __hidden_adhd_header_emitter::GpuPackedTypeName(tmplParams);
+    out.append("    struct ").append(packedType).append(" final{\r\n");
     out.append("        ::u32 __adhd_count_x = 0u;\r\n");
     if(dim >= 2u)
         out.append("        ::u32 __adhd_count_y = 0u;\r\n");
@@ -1610,12 +1664,12 @@ void HeaderEmitter::emitGpuKernelStruct(MString& out, const MethodDecl& kernel, 
     for(const ParamDecl& p : kernel.params)
         __hidden_adhd_header_emitter::EmitGpuPushConstantFieldCpp(out, m_typeEmitter, m_symbols, p.type, p.name);
     out.append("    };\r\n");
-    out.append("    static_assert(sizeof(Params) == s_ParamsByteSize, \"ADHD GPU Params layout diverged from Slang ScalarDataLayout\");\r\n\r\n");
+    out.append("    static_assert(sizeof(").append(packedType).append(") == s_ParamsByteSize, \"ADHD GPU Params layout diverged from Slang ScalarDataLayout\");\r\n\r\n");
 
-    out.append("    [[nodiscard]] static Params Pack(");
+    out.append("    [[nodiscard]] static ").append(packedType).append(" Pack(");
     launch.emitKernelPackArgs(out);
     out.append(")noexcept{\r\n");
-    out.append("        Params __adhd_params{};\r\n");
+    out.append("        struct ").append(packedType).append(" __adhd_params{};\r\n");
     out.append("        __adhd_params.__adhd_count_x = countX;\r\n");
     if(dim >= 2u)
         out.append("        __adhd_params.__adhd_count_y = countY;\r\n");
@@ -2443,16 +2497,18 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
     }
 
     if(!mergedParams.empty()){
-        out.append(layout.fieldAlignment < sizeof(u32) ? "    struct alignas(4) Params final{\r\n" : "    struct Params final{\r\n");
+        const MStringView packedType = __hidden_adhd_header_emitter::GpuPackedTypeName(pipeTmplParams);
+        out.append(layout.fieldAlignment < sizeof(u32) ? "    struct alignas(4) " : "    struct ");
+        out.append(packedType).append(" final{\r\n");
         for(const GpuPipelineMergedParam& mp : mergedParams)
             __hidden_adhd_header_emitter::EmitGpuPushConstantFieldCpp(out, m_typeEmitter, m_symbols, mp.type, mp.name);
         out.append("    };\r\n");
-        out.append("    static_assert(sizeof(Params) == s_ParamsByteSize, \"ADHD GPU Params layout diverged from Slang ScalarDataLayout\");\r\n\r\n");
+        out.append("    static_assert(sizeof(").append(packedType).append(") == s_ParamsByteSize, \"ADHD GPU Params layout diverged from Slang ScalarDataLayout\");\r\n\r\n");
 
-        out.append("    [[nodiscard]] static Params Pack(");
+        out.append("    [[nodiscard]] static ").append(packedType).append(" Pack(");
         out.append(launch.typedParams);
         out.append(")noexcept{\r\n");
-        out.append("        Params __adhd_params{};\r\n");
+        out.append("        struct ").append(packedType).append(" __adhd_params{};\r\n");
         for(const GpuPipelineMergedParam& mp : mergedParams)
             __hidden_adhd_header_emitter::EmitGpuPushConstantPackStmtCpp(out, m_symbols, mp.type, mp.name);
         out.append("        return __adhd_params;\r\n");
@@ -2462,7 +2518,7 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
         out.append("    static void BindPushConstants(CommandListT& cmd, ");
         out.append(launch.typedParams);
         out.append("){\r\n");
-        out.append("        const Params __adhd_params = Pack(");
+        out.append("        const auto __adhd_params = Pack(");
         out.append(launch.params);
         out.append(");\r\n");
         GpuLaunchEmitter::EmitBindPushConstants(out);

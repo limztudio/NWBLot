@@ -7,6 +7,7 @@
 #include "binary_expression_checker.h"
 #include "borrow_lifetime_analyzer.h"
 #include "concrete_type_analyzer.h"
+#include "const_eval.h"
 #include "lambda_capture_analyzer.h"
 #include "lambda_expression_checker.h"
 
@@ -467,7 +468,8 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
             if(const BuiltinSimdVectorInfo* simdInfo = FindBuiltinSimdVectorType(baseType)){
                 b8 isSwizzlePattern = false;
                 b8 validLanes = true;
-                if(CheckSwizzlePattern(expr.text, simdInfo->lanes, isSwizzlePattern, validLanes) && isSwizzlePattern){
+                const u32 width = expr.lhs->isSwizzle ? static_cast<u32>(expr.lhs->text.size()) : simdInfo->lanes;
+                if(CheckSwizzlePattern(expr.text, width, isSwizzlePattern, validLanes) && isSwizzlePattern){
                     if(!validLanes){
                         reportError(errors, expr.span, "invalid SIMD swizzle component for vector width or mixed xyzw/rgba set");
                         ok = false;
@@ -484,9 +486,33 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
                         reportError(errors, expr.span, "cannot pass a SIMD lane or swizzle to a 'mut' parameter. Use a temporary variable");
                         ok = false;
                     }
-                    else if(expr.text.size() > 1u){
-                        expr.isSwizzle = true;
+                    else{
+                        if(expr.lhs->isSwizzle){
+                            Array<MChar, 4> composed{};
+                            for(usize i = 0u; i < expr.text.size(); ++i){
+                                u32 lane = 0u;
+                                if(!TryMapSwizzleCharToLane(expr.text[i], lane))
+                                    return false;
+                                composed[i] = expr.lhs->text[lane];
+                            }
+                            expr.text = InternArenaString(m_arena, MStringView(composed.data(), expr.text.size()));
+                            expr.lhs = expr.lhs->lhs;
+                        }
+                        expr.isSwizzle = expr.text.size() > 1u;
+                        if(isMutationTarget && expr.isSwizzle){
+                            for(usize i = 0u; i < expr.text.size(); ++i){
+                                if(expr.text.find(expr.text[i]) != i){
+                                    reportError(errors, expr.span, "SIMD swizzle assignment requires distinct destination lanes");
+                                    ok = false;
+                                    break;
+                                }
+                            }
+                        }
                     }
+                }
+                else if(SymbolTable::IsSimdRegisterVectorType(baseType)){
+                    reportError(errors, expr.span, "invalid SIMD swizzle component, expected one to four xyzw or rgba lanes");
+                    ok = false;
                 }
             }
             else if(const BuiltinUnalignedVectorInfo* unalignedInfo = FindBuiltinUnalignedVectorType(baseType)){
@@ -620,6 +646,40 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
         if(expr.lhs && !checkExpr(ownerClass, scope, lhsNeedsMut, method, *expr.lhs, errors))
             ok = false;
         m_parallelDepth = savedParallelDepth;
+        if(ok && expr.lhs && expr.lhs->isSwizzle && expr.rhs){
+            const MStringView lanes = expr.lhs->text;
+            i64 index = 0;
+            if(expr.rhs->kind == ExprKind::IntegerLiteral && TryEvaluateExprConstant(expr.rhs, m_symbols, index)){
+                if(index < 0 || static_cast<u64>(index) >= lanes.size()){
+                    reportError(errors, expr.rhs->span, "SIMD swizzle index exceeds the selected lane count");
+                    return false;
+                }
+                u32 lane = 0u;
+                if(!TryMapSwizzleCharToLane(lanes[static_cast<usize>(index)], lane))
+                    return false;
+                expr.rhs = MakeUnsignedLiteralExpr(m_arena, lane, expr.rhs->span, true);
+            }
+            else{
+                const MStringView tableType = lanes.size() == 2u ? "u32x2u" : (lanes.size() == 3u ? "u32x3u" : "u32x4u");
+                Expr* table = AllocateAstNode<Expr>(m_arena);
+                table->kind = ExprKind::Call;
+                table->span = expr.lhs->span;
+                table->lhs = MakeIdentifierExpr(m_arena, tableType, table->span);
+                for(const MChar component : lanes){
+                    u32 lane = 0u;
+                    if(!TryMapSwizzleCharToLane(component, lane))
+                        return false;
+                    table->arguments.push_back(MakeUnsignedLiteralExpr(m_arena, lane, table->span, true));
+                }
+                Expr* lookup = AllocateAstNode<Expr>(m_arena);
+                lookup->kind = ExprKind::Index;
+                lookup->span = expr.rhs->span;
+                lookup->lhs = table;
+                lookup->rhs = expr.rhs;
+                expr.rhs = lookup;
+            }
+            expr.lhs = expr.lhs->lhs;
+        }
         if(expr.rhs && !checkExpr(ownerClass, scope, rhsNeedsMut, method, *expr.rhs, errors))
             ok = false;
 
@@ -891,6 +951,8 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
 }
 
 b8 TypeChecker::isReceiverConst(const ClassDecl* ownerClass, const MethodDecl& method, const Expr& recv, const Span<const ScopedVarInfo> scope)const noexcept{
+    if(recv.isReadOnlyGpuView)
+        return true;
     if(recv.kind == ExprKind::Identifier){
         if(const ScopedVarInfo* local = FindScopedVar(scope, recv.text)){
             if(local->mode == ParamPassingMode::In || local->isConst)
@@ -1049,6 +1111,8 @@ b8 TypeChecker::isPotentiallyMutableLvalueExpr(const ClassDecl* ownerClass, cons
 }
 
 b8 TypeChecker::isConstGpuHandleFieldExpr(const ClassDecl* const ownerClass, const MethodDecl& method, const Expr& expr, const Span<const ScopedVarInfo> scope)const noexcept{
+    if(expr.isReadOnlyGpuView)
+        return true;
     if(expr.kind == ExprKind::ThisMember && ownerClass){
         const FieldDecl* const field = SymbolTable::FindClassField(*ownerClass, expr.text);
         return field != nullptr && field->isConst;

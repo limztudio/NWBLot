@@ -389,9 +389,12 @@ void EmitSlangHalfUpdateHelpers(MString& out){
     out.append("#ifndef __ADHD_HALF_UPDATE_DEFINED\r\n#define __ADHD_HALF_UPDATE_DEFINED\r\n");
     for(const auto& update : SlangHelperNeeds::s_HalfUpdates){
         for(const b8 vector : { false, true }){
-            const MStringView type = vector ? "half4" : "half";
-            const MStringView wide = vector ? "float4" : "float";
-            out.append("static ").append(type).append(" ").append(update.name).append("(inout ").append(type);
+            const MStringView type = vector ? "vector<half,N>" : "half";
+            const MStringView wide = vector ? "vector<float,N>" : "float";
+            out.append("static ").append(type).append(" ").append(update.name);
+            if(vector)
+                out.append("<let N : int>");
+            out.append("(inout ").append(type);
             out.append(" dst, ").append(wide).append(" rhs){ dst = __adhd_round_half(").append(wide).append("(dst) ");
             out.push_back(update.op);
             out.append(" rhs); return dst; }\r\n");
@@ -736,6 +739,9 @@ void RecordGpuHandleExpr(
 ){
     if(expr.targetType)
         RecordGpuHandleTypeRef(expr.targetType, typeEmitter, symbols, arena, out, true);
+    if(expr.kind == ExprKind::Call && expr.lhs && expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->text == "subspan"
+        && expr.lhs->lhs && expr.lhs->lhs->cachedTypeRef && symbols.resolveBaseTypeName(expr.lhs->lhs->cachedTypeRef->name) == "GpuBuffer")
+        out.usesSpan = true;
     if(expr.kind == ExprKind::Call && expr.lhs && expr.lhs->kind == ExprKind::Identifier && !expr.isUserCallableCall){
         const MStringView baseCallee = symbols.resolveBaseTypeName(expr.lhs->text);
         const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseCallee);
@@ -1119,11 +1125,26 @@ void EmitBindlessBufferPreamble(
             out.append("    static ").append(structName).append("<T> __make(uint inSlot, uint inCount, uint inByteOffset = 0u) { ")
                 .append(structName).append("<T> r; r.slot = inSlot; r.count = inCount; r.byteOffset = inByteOffset; return r; }\r\n");
             out.append("    uint size() { return count; }\r\n");
+            out.append("    uint64_t byteSize() { return uint64_t(count) * sizeof(T); }\r\n");
             out.append("    bool empty() { return count == 0u; }\r\n");
         }
         else{
             out.append("    static ").append(structName).append("<T> __make(uint inSlot) { ")
                 .append(structName).append("<T> r; r.slot = inSlot; return r; }\r\n");
+        }
+        if(emitSpan){
+            const MStringView spanType = isRw
+                ? (isCoherent ? MStringView("__AdhdGpuSpanRWCoherent") : MStringView("__AdhdGpuSpanRW"))
+                : MStringView("__AdhdGpuSpanRO");
+            out.append("    ").append(spanType).append("<T> __view(uint length, uint relativeBytes = 0u) {\r\n")
+                .append("        uint base = ").append(hasSpanFields ? "byteOffset" : "0u").append("; uint available = ").append(hasSpanFields ? "count" : "0xffffffffu").append(";\r\n")
+                .append("        uint first = relativeBytes / sizeof(T);\r\n")
+                .append("        if(relativeBytes % sizeof(T) != 0u || relativeBytes > 0xffffffffu - base || first > available) return ")
+                .append(spanType).append("<T>.__make(0xffffffffu, 0u);\r\n")
+                .append("        return ").append(spanType).append("<T>.__make(slot, min(length, available - first), base + relativeBytes);\r\n    }\r\n")
+                .append("    ").append(spanType).append("<T> subspan(uint first, uint length").append(hasSpanFields ? " = 0xffffffffu" : "").append(") {\r\n")
+                .append("        if(first > 0xffffffffu / sizeof(T)) return ").append(spanType).append("<T>.__make(0xffffffffu, 0u);\r\n")
+                .append("        return __view(length, first * sizeof(T));\r\n    }\r\n");
         }
         out.append("    bool valid() { return slot != 0xFFFFFFFFu; }\r\n");
         out.append("    T loadUniform(uint i) { return ").append(arrName).append("[slot].Load<T>(").append(offsetPrefix).append("i * sizeof(T)); }\r\n");
@@ -3168,6 +3189,8 @@ void SlangDeclEmitter::emitClassDecl(MString& out, const ClassDecl& decl, const 
     for(const MethodDecl* method : decl.methods){
         if(!method || method->isExtern || !method->isGpuReachable)
             continue;
+        if(method->numericSpecialization)
+            continue;
         if(isCoherentVariant && (method->isDestructor || method->isSynthesizedMaterialMethod))
             continue;
         if(shouldSkipDuplicateSubscript(*method))
@@ -3180,6 +3203,17 @@ void SlangDeclEmitter::emitClassDecl(MString& out, const ClassDecl& decl, const 
     EmitCodegenIndent(out, indent);
     out.append("};\r\n\r\n");
 
+    for(const MethodDecl* method : decl.methods){
+        if(!method || !method->numericSpecialization || !method->isGpuReachable)
+            continue;
+        EmitCodegenIndent(out, indent);
+        out.append("extension ").append(emittedName);
+        m_typeEmitter.emitTypeArgList(out, method->numericSpecialization->owner.templateArgs);
+        out.append("{\r\n");
+        emitMethodDecl(out, &decl, *method, true, indent + 1u);
+        EmitCodegenIndent(out, indent);
+        out.append("};\r\n\r\n");
+    }
     emitClassOperatorWrappers(out, decl, MStringView(emittedName.data(), emittedName.size()), indent);
 
     m_lineTracker.resetToGenerated(out);

@@ -91,7 +91,7 @@ b8 ParallelGraphValidator::validateBlock(const Span<Stmt* const> statements, MVe
                     ok = false;
                 }
                 else if(depStmt->kind == StmtKind::GpuFor){
-                    if(stmt->kind == StmtKind::ParallelBlock || stmt->hasGpuCpuThreshold)
+                    if(stmt->kind == StmtKind::ParallelBlock)
                         depStmt->gpuForHasCpuConsumer = true;
                 }
             }

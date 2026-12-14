@@ -55,8 +55,20 @@ struct GpuSlotHandle{
 
 
 template<typename T>
+struct GpuSpan;
+template<typename T>
+struct GpuDualSpan;
+template<typename T>
+struct GpuDualBuffer;
+
+
+template<typename T>
 struct GpuBuffer : GpuSlotHandle{
     using GpuSlotHandle::GpuSlotHandle;
+
+    [[nodiscard]] constexpr GpuSpan<T> subspan(const u32 first, const u32 length)const noexcept{
+        return GpuSpan<T>(*this, Limit<u32>::s_Max).subspan(first, length);
+    }
 };
 
 
@@ -76,10 +88,30 @@ struct GpuSpan{
         , byteOffset(inByteOffset)
     {}
     constexpr GpuSpan(const GpuBuffer<T> inBuffer, const u32 inCount, const u32 inByteOffset = 0u)noexcept
-        : slot(inBuffer.slot)
-        , count(inCount)
-        , byteOffset(inByteOffset)
+        : GpuSpan(GpuSpan(inBuffer.slot, Limit<u32>::s_Max), inCount, inByteOffset)
     {}
+    constexpr GpuSpan(const GpuSpan& base, const u32 length, const u32 relativeByteOffset = 0u)noexcept{
+        if(relativeByteOffset % sizeof(T) != 0u || relativeByteOffset > Limit<u32>::s_Max - base.byteOffset)
+            return;
+        const u32 first = static_cast<u32>(relativeByteOffset / sizeof(T));
+        if(first > base.count)
+            return;
+        slot = base.slot;
+        byteOffset = base.byteOffset + relativeByteOffset;
+        count = Min<u32>(length, base.count - first);
+    }
+    constexpr GpuSpan(const GpuDualSpan<T>& base, const u32 length, const u32 relativeByteOffset = 0u)noexcept
+        : GpuSpan(base.gpu, length, relativeByteOffset)
+    {}
+    constexpr GpuSpan(const GpuDualBuffer<T>& base, const u32 length, const u32 relativeByteOffset = 0u)noexcept
+        : GpuSpan(base.gpu, length, relativeByteOffset)
+    {}
+
+    [[nodiscard]] constexpr GpuSpan subspan(const u32 first, const u32 length = Limit<u32>::s_Max)const noexcept{
+        if(first > Limit<u32>::s_Max / sizeof(T))
+            return {};
+        return GpuSpan(*this, length, static_cast<u32>(first * sizeof(T)));
+    }
 
 
     [[nodiscard]] constexpr u32 size()const noexcept{ return count; }
@@ -176,7 +208,6 @@ struct GpuDualResourceBase{
         return *static_cast<OwnerT*>(m_owner);
     }
 
-protected:
     [[nodiscard]] constexpr Span<const T> cpuSnapshot()const noexcept{
         return m_ops ? m_ops->snapshot(m_owner) : Span<const T>(cpu.data(), cpu.size());
     }
@@ -3725,6 +3756,32 @@ template<typename T>
 }
 
 
+template<typename T>
+[[nodiscard]] constexpr Span<T> AdhdCpuElementSubspan(const Span<T> base, const u32 first, const u32 count = Limit<u32>::s_Max)noexcept{
+    if(first > base.size())
+        return {};
+    return base.subspan(first, Min<usize>(count, base.size() - first));
+}
+
+template<typename SrcT, typename DstT>
+[[nodiscard]] constexpr GpuCpuMappedSpan<SrcT, DstT> AdhdCpuElementSubspan(const GpuCpuMappedSpan<SrcT, DstT> base, const u32 first, const u32 count = Limit<u32>::s_Max)noexcept{
+    return { AdhdCpuElementSubspan(base.source, first, count), base.convert, base.isParallel };
+}
+
+
+template<typename T>
+[[nodiscard]] constexpr Span<T> AdhdCpuByteSubspan(const Span<T> base, const u32 count, const u32 relativeByteOffset = 0u)noexcept{
+    if(relativeByteOffset % sizeof(T) != 0u)
+        return {};
+    return AdhdCpuElementSubspan(base, static_cast<u32>(relativeByteOffset / sizeof(T)), count);
+}
+
+template<typename SrcT, typename DstT>
+[[nodiscard]] constexpr GpuCpuMappedSpan<SrcT, DstT> AdhdCpuByteSubspan(const GpuCpuMappedSpan<SrcT, DstT> base, const u32 count, const u32 relativeByteOffset = 0u)noexcept{
+    return { AdhdCpuByteSubspan(base.source, count, relativeByteOffset), base.convert, base.isParallel };
+}
+
+
 namespace GpuCpuRayConstants{
     inline constexpr u32 s_RayFlagNone = 0x00u;
     inline constexpr u32 s_RayFlagForceOpaque = 0x01u;
@@ -4952,6 +5009,57 @@ template<AdhdStagingContext CmdT>
     return AdhdHasPendingWriteBackRaw(cmd, Span<const u8>(reinterpret_cast<const u8*>(&vec), sizeof(vec)));
 }
 
+namespace GpuSpanDetail{
+    struct LaunchMemoryRange{
+        u64 start = 0u;
+        u64 size = 0u;
+
+        [[nodiscard]] constexpr b8 overlaps(const LaunchMemoryRange& other)const noexcept{
+            if(!size || !other.size)
+                return false;
+            return start <= other.start ? other.start - start < size : start - other.start < other.size;
+        }
+    };
+
+    struct LaunchStorage{
+        LaunchMemoryRange host{};
+        LaunchMemoryRange device{};
+        u32 slot = 0xffffffffu;
+
+        template<typename T>
+        [[nodiscard]] static LaunchStorage From(const T& resource)noexcept{
+            if constexpr(requires{ resource.gpu; resource.cpuSnapshot(); }){
+                LaunchStorage storage = From(resource.gpu);
+                storage.host = From(resource.cpuSnapshot()).host;
+                return storage;
+            }
+            else if constexpr(requires{ resource.readCpu(); }){
+                LaunchStorage storage = From(resource.readCpu());
+                if constexpr(requires{ resource.gpuSpan(); })
+                    storage.slot = resource.gpuSpan().slot;
+                else
+                    storage.slot = resource.gpuRaw().slot;
+                storage.device = { 0u, storage.host.size };
+                return storage;
+            }
+            else if constexpr(requires{ resource.data(); resource.size(); }){
+                return { .host = { reinterpret_cast<u64>(resource.data()), static_cast<u64>(resource.size()) * sizeof(*resource.data()) }, .device = {}, .slot = 0xffffffffu };
+            }
+            else if constexpr(requires{ resource.byteOffset; resource.byteSize(); })
+                return { .host = {}, .device = { resource.byteOffset, resource.byteSize() }, .slot = resource.slot };
+            else
+                return { .host = {}, .device = { 0u, Limit<u64>::s_Max }, .slot = resource.slot };
+        }
+    };
+};
+
+template<typename A, typename B>
+[[nodiscard]] b8 AdhdLaunchOverlaps(const A& left, const B& right)noexcept{
+    const auto a = GpuSpanDetail::LaunchStorage::From(left);
+    const auto b = GpuSpanDetail::LaunchStorage::From(right);
+    return a.host.overlaps(b.host) || (a.slot != 0xffffffffu && a.slot == b.slot && a.device.overlaps(b.device));
+}
+
 struct AdhdDispatchCost{
     u64 uploadBytes = 0u;
     u64 readbackBytes = 0u;
@@ -4963,10 +5071,12 @@ struct AdhdDispatchCost{
     template<typename Command>
     [[nodiscard]] static AdhdDispatchCost For(Command& cmd, const b8 graph){
         AdhdDispatchCost cost;
-        const AdhdDispatchProfile& profile = cmd.graphics().adhdDispatchProfile();
-        if(profile.calibrated){
-            cost.limits = graph ? profile.graph : profile.direct;
-            cost.transferBytesPerInvocation = 2u * sizeof(u32);
+        if constexpr(requires{ cmd.graphics().adhdDispatchProfile(); }){
+            const AdhdDispatchProfile& profile = cmd.graphics().adhdDispatchProfile();
+            if(profile.calibrated){
+                cost.limits = graph ? profile.graph : profile.direct;
+                cost.transferBytesPerInvocation = 2u * sizeof(u32);
+            }
         }
         return cost;
     }
@@ -4993,6 +5103,12 @@ public:
         return *this;
     }
 
+    constexpr AdhdDispatchCost& cell(const u64 bytes)noexcept{
+        uploadBytes = AddBytes(uploadBytes, bytes);
+        readbackBytes = AddBytes(readbackBytes, bytes);
+        return *this;
+    }
+
     template<AdhdDualDispatchResource DualT>
     AdhdDispatchCost& dual(const DualT& resource, const b8 overwriteAll)noexcept{
         if(!resource.canRunCpu())
@@ -5007,6 +5123,118 @@ public:
         return !requiresGpu && workCount <= Min<u64>(limits.staged, limits.resident + allowance);
     }
 };
+
+struct AdhdSerialFor{
+    template<typename Fn>
+    void operator()(const u32 count, Fn&& fn)const{
+        for(u32 i = 0u; i < count; ++i)
+            fn(i);
+    }
+};
+
+template<typename Kernel>
+class AdhdComputeLaunch final{
+public:
+    template<typename Command>
+    explicit AdhdComputeLaunch(Command& cmd)noexcept{
+        if constexpr(Kernel::s_NeedsNativeWaveSize){
+            m_waveSize = WaveSize(cmd);
+            m_cpuAllowed = m_waveSize == 4u || m_waveSize == 8u || m_waveSize == 16u || m_waveSize == 32u || m_waveSize == 64u;
+        }
+    }
+
+    [[nodiscard]] b8 cpuAllowed()const noexcept{ return m_cpuAllowed; }
+
+    template<b8 Parallel, b8 HasSpecs, typename ForEach, typename... Args>
+    void run(ForEach&& forEach, Args&&... args)const{
+        if constexpr(!Kernel::s_NeedsNativeWaveSize){
+            if constexpr(Parallel)
+                Kernel::RunCpuWith(forEach, static_cast<Args&&>(args)...);
+            else
+                Kernel::RunCpu(static_cast<Args&&>(args)...);
+        }
+        else{
+            const auto execute = [&]<u32 Width>(){
+                if constexpr(Kernel::s_HasCpuSpecConstants && !HasSpecs)
+                    Kernel::template RunCpuImpl<Parallel, Width>(forEach, typename Kernel::SpecConstants{}, static_cast<Args&&>(args)...);
+                else
+                    Kernel::template RunCpuImpl<Parallel, Width>(forEach, static_cast<Args&&>(args)...);
+            };
+            switch(m_waveSize){
+            case 4u: execute.template operator()<4u>(); break;
+            case 8u: execute.template operator()<8u>(); break;
+            case 16u: execute.template operator()<16u>(); break;
+            case 32u: execute.template operator()<32u>(); break;
+            case 64u: execute.template operator()<64u>(); break;
+            default: TerminateInvariant();
+            }
+        }
+    }
+
+private:
+    template<typename Command>
+    [[nodiscard]] static u32 WaveSize(Command& cmd)noexcept{
+        if constexpr(requires{ cmd.shaderLoadOptions().requiredWaveSize; }){
+            if(const u32 width = cmd.shaderLoadOptions().requiredWaveSize)
+                return width;
+        }
+        else if constexpr(requires{ cmd.shaderLoadOptions().value().requiredWaveSize; }){
+            const auto& options = cmd.shaderLoadOptions();
+            if(options.has_value() && options.value().requiredWaveSize)
+                return options.value().requiredWaveSize;
+        }
+        if constexpr(requires{ cmd.graphics().getDevice().getWaveLaneCounts(); }){
+            const auto lanes = cmd.graphics().getDevice().getWaveLaneCounts();
+            if(lanes.minWaveLaneCount == lanes.maxWaveLaneCount)
+                return lanes.minWaveLaneCount;
+        }
+        return 0u;
+    }
+
+    u32 m_waveSize = 0u;
+    b8 m_cpuAllowed = true;
+};
+
+template<typename Command>
+inline void AdhdRejectLaunch(Command& cmd){
+    if constexpr(requires{ cmd.rejectDispatch(); })
+        (void)cmd.rejectDispatch();
+    else
+        TerminateInvariant();
+}
+
+template<typename Command>
+[[nodiscard]] inline auto AdhdRejectGraphLaunch(Command& cmd) -> decltype(cmd.submitCpuCompletedBarrier()){
+    if constexpr(requires{ cmd.rejectDispatch(); })
+        return cmd.rejectDispatch();
+    else
+        TerminateInvariant();
+}
+
+template<typename Command>
+[[nodiscard]] inline b8 AdhdBeginLaunch(Command& cmd){
+    if constexpr(requires{ cmd.beginDispatch(); })
+        return cmd.beginDispatch();
+    if constexpr(requires{ cmd.canSubmit(); }){
+        if(!cmd.canSubmit())
+            return false;
+    }
+    if constexpr(requires{ cmd.hasCommandRecordingFailed(); })
+        return !cmd.hasCommandRecordingFailed();
+    return true;
+}
+
+template<typename Command, typename Result>
+inline b8 AdhdCheckLaunch(Command& cmd, const Result& result){
+    if constexpr(requires{ result.has_value(); }){
+        if(result.has_value())
+            return true;
+    }
+    else if(result)
+        return true;
+    AdhdRejectLaunch(cmd);
+    return false;
+}
 
 template<typename ScopeT>
 class AdhdGpuComputeScopeAutoFlushGuard final{

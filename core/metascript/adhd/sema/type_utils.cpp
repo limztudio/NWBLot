@@ -3270,6 +3270,46 @@ const BuiltinMemberMethodInfo* FindBuiltinMemberMethod(const MStringView name)no
     return __hidden_adhd_type_utils::GetStaticBuiltinTableIndex().findMemberMethod(name);
 }
 
+GpuOperationSupport GpuReceiverSupport(const MStringView recvBase, const MStringView mName)noexcept{
+    const BuiltinReceiverMethodInfo* info = FindBuiltinReceiverMethod(recvBase, mName);
+    const GpuHandleKind::Enum recvHk = BuiltinTypeSemantics::ClassifyGpuHandleType(recvBase);
+    if(!info){
+        const b8 typedBuffer = recvHk == GpuHandleKind::Span || recvHk == GpuHandleKind::Buffer;
+        return { true, !typedBuffer, !typedBuffer };
+    }
+    if(!info->isShaderOnly)
+        return { true, true, true };
+    const b8 cpuMirror =
+        ((recvHk == GpuHandleKind::Span || recvHk == GpuHandleKind::Buffer)
+            && (mName == "loadUniform" || mName == "storeUniform" || BuiltinTypeSemantics::IsGpuAtomicMethodName(mName)))
+        || (recvHk == GpuHandleKind::Ptr
+            && (mName == "valid" || mName == "raw" || mName == "byteOffset" || mName == "offset"
+                || mName == "load" || mName == "loadUniform" || mName == "store" || mName == "storeUniform"
+                || mName == "rawPtr" || BuiltinTypeSemantics::IsGpuAtomicMethodName(mName)))
+        || ((recvHk == GpuHandleKind::RawBuffer || recvHk == GpuHandleKind::RWRawBuffer)
+            && BuiltinTypeSemantics::IsGpuRawBufferMethodCpuCompatible(mName))
+        || (recvHk == GpuHandleKind::Constant && (mName == "load" || mName == "loadUniform" || mName == "valid"))
+        || (BuiltinTypeSemantics::IsGpuHandleCpuTextureCompatible(recvHk)
+            && BuiltinTypeSemantics::IsGpuTextureMethodCpuCompatible(mName))
+        || ((recvHk == GpuHandleKind::Sampler || recvHk == GpuHandleKind::SamplerComparison) && mName == "valid")
+        || (recvHk == GpuHandleKind::AccelStruct && (mName == "get" || mName == "getUniform" || mName == "valid"))
+        || recvBase == "RayQuery";
+    return { false, cpuMirror, true };
+}
+
+GpuOperationSupport GpuBuiltinSupport(const BuiltinFunctionInfo& info, const MStringView name)noexcept{
+    if(!info.isShaderOnly)
+        return { true, true, true };
+    const b8 cpuMirror = name == "GpuIndex" || name == "GpuIndex2" || name == "GpuIndex3"
+        || BuiltinTypeSemantics::IsGpuWorkgroupIndexBuiltinName(name)
+        || BuiltinTypeSemantics::IsGpuWaveBuiltinName(name)
+        || BuiltinTypeSemantics::IsGpuGroupSyncBuiltinName(name)
+        || BuiltinTypeSemantics::IsGpuMemoryBarrierOnlyBuiltinName(name)
+        || BuiltinTypeSemantics::IsGpuInterlockedBuiltinName(name)
+        || BuiltinTypeSemantics::IsGpuCpuCompatUtilityBuiltinName(name);
+    return { false, cpuMirror, true };
+}
+
 const BuiltinReceiverMethodInfo* FindBuiltinReceiverMethod(const MStringView receiverTypeName, const MStringView methodName)noexcept{
     if(const BuiltinReceiverMethodInfo* info = __hidden_adhd_type_utils::GetStaticBuiltinTableIndex().findReceiverMethod(receiverTypeName, methodName))
         return info;

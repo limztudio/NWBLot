@@ -260,6 +260,17 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
     if(expr.lhs && expr.rhs){
         const MStringView lhsType = m_checker.inferExprTypeName(ownerClass, &method, *expr.lhs, scope);
         const MStringView rhsType = m_checker.inferExprTypeName(ownerClass, &method, *expr.rhs, scope);
+        if(isAssign && expr.lhs->isSwizzle){
+            if(expr.op != TokenType::Equal && expr.op != TokenType::PlusEqual && expr.op != TokenType::MinusEqual
+                && expr.op != TokenType::StarEqual && expr.op != TokenType::SlashEqual){
+                m_checker.reportError(errors, expr.span, "unsupported compound assignment on SIMD swizzle");
+                ok = false;
+            }
+            if(!rhsType.empty() && rhsType != lhsType && !BuiltinTypeSemantics::IsNumericScalarType(rhsType)){
+                m_checker.reportError(errors, expr.rhs->span, "SIMD swizzle assignment requires a matching register or a numeric scalar");
+                ok = false;
+            }
+        }
         const b8 matchingMasks = lhsType == rhsType && (lhsType == "b8x2" || lhsType == "b8x3" || lhsType == "b8x4");
         const b8 isBoolVecLogical = matchingMasks && (expr.op == TokenType::AmpersandAmpersand || expr.op == TokenType::PipePipe
             || expr.op == TokenType::EqualEqual || expr.op == TokenType::BangEqual);

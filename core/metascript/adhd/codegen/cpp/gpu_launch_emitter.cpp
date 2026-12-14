@@ -201,7 +201,7 @@ void EmitCommandBody(MString& out, const GpuLaunchEmitter& emitter, const Launch
     }
     out.append("        if(!cmd.lastBindSucceeded() || cmd.hasCommandRecordingFailed())\r\n            return false;\r\n");
     if(launch.target == Target::Kernel){
-        out.append("        const Params __adhd_params = Pack(");
+        out.append("        const auto __adhd_params = Pack(");
         static constexpr Argument s_Wildcards[] = { "0xffffffffu", "0xffffffffu", "0xffffffffu" };
         EmitArguments(out, { launch.mode == DispatchMode::Elements ? s_Counts : s_Wildcards, emitter.kernelDim }, false, emitter.params);
         out.append(");\r\n");

@@ -153,11 +153,120 @@ b8 SourceEmitter::tryEmitSimdVarDeclStmt(MString& out, const Stmt& stmt, const u
     return false;
 }
 
+void SourceEmitter::emitSimdSwizzleAssignment(MString& out, const Expr& expr)const{
+    const Expr& lhs = *expr.lhs;
+    const MStringView type = lhs.lhs->resolvedSimdType;
+    const b8 isDouble = IsDoubleSimdType(type);
+    if(!lhs.isSwizzle){
+        u32 lane = 0u;
+        const b8 dynamic = lhs.kind == ExprKind::Index && !SimdExpressionAnalysis::TryMatchConstLaneIndex(*lhs.rhs, lane);
+        if(lhs.kind == ExprKind::MemberAccess)
+            lane = MapSwizzleCharToLane(lhs.text[0]);
+        const b8 isInt = IsIntSimdType(type);
+        const b8 isHalf = type == "VectorHalf";
+        Expr dst(m_arena);
+        dst.kind = ExprKind::Identifier;
+        dst.text = "__adhd_dst";
+        dst.resolvedSimdType = type;
+        Expr index(m_arena);
+        index.kind = ExprKind::Identifier;
+        index.text = "__adhd_lane";
+
+        out.append("([&]()").append(lambdaExceptionSpec()).append("{ const auto __adhd_src = ");
+        emitExpr(out, *expr.rhs);
+        out.append("; auto& __adhd_dst = ");
+        emitExpr(out, *lhs.lhs);
+        if(dynamic){
+            out.append("; const usize __adhd_lane = static_cast<usize>(");
+            emitExpr(out, *lhs.rhs);
+            out.push_back(')');
+        }
+        out.append("; __adhd_dst = ");
+        if(isInt)
+            out.append(isDouble ? "::VectorDoubleSetInt" : "::VectorSetInt");
+        else
+            out.append(isDouble ? "::VectorDoubleSet" : "::VectorSet");
+        out.append(dynamic ? "ByIndex(" : SimdLaneCallSuffix(lane)).append("__adhd_dst, ");
+        if(isInt)
+            out.append(isDouble ? "static_cast<u64>(" : "static_cast<u32>(");
+        else if(isHalf)
+            out.append("::Float16(");
+        if(expr.op != TokenType::Equal){
+            emitSimdLaneGetExpr(out, dst, lane, dynamic ? &index : nullptr);
+            out.append(SimdBinaryScalarOpSymbol(MapSimdAssignToBinaryOp(expr.op)));
+        }
+        out.append("__adhd_src");
+        if(isInt || isHalf)
+            out.push_back(')');
+        if(dynamic)
+            out.append(", __adhd_lane");
+        out.append("); return ");
+        emitSimdLaneGetExpr(out, dst, lane, dynamic ? &index : nullptr);
+        out.append("; }())");
+        return;
+    }
+    const u32 width = static_cast<u32>(lhs.text.size());
+    Array<u32, 4> writeLanes{ 0u, 1u, 2u, 3u };
+    for(u32 i = 0u; i < width; ++i)
+        writeLanes[MapSwizzleCharToLane(lhs.text[i])] = 4u + i;
+
+    out.append("([&]()").append(lambdaExceptionSpec()).append("{ const auto __adhd_src = ");
+    emitSimdRegExpr(out, *expr.rhs, type, width);
+    out.append("; auto& __adhd_dst = ");
+    emitExpr(out, *lhs.lhs);
+    out.append("; const auto __adhd_value = ");
+    if(expr.op == TokenType::Equal){
+        if(type == "VectorHalf")
+            out.append("::Half4::FromFloatVec(__adhd_src).toFloatVec()");
+        else
+            out.append("__adhd_src");
+    }
+    else{
+        Expr dst(m_arena);
+        dst.kind = ExprKind::Identifier;
+        dst.text = "__adhd_dst";
+        dst.resolvedSimdType = type;
+        Expr selected(m_arena);
+        selected.kind = ExprKind::MemberAccess;
+        selected.lhs = &dst;
+        selected.resolvedSimdType = type;
+        selected.text = lhs.text;
+        selected.isSwizzle = true;
+        Expr src(m_arena);
+        src.kind = ExprKind::Identifier;
+        src.text = "__adhd_src";
+        src.resolvedSimdType = type;
+        if(!SimdBinaryEmitter(*this).tryEmit(out, MapSimdAssignToBinaryOp(expr.op), selected, src, type))
+            TerminateInvariant();
+    }
+    out.append(isDouble ? "; __adhd_dst = ::VectorDoublePermute<" : "; __adhd_dst = ::VectorPermute<");
+    for(u32 i = 0u; i < 4u; ++i){
+        if(i != 0u)
+            out.append(", ");
+        AppendUnsignedDecimal(out, writeLanes[i]);
+        out.push_back('u');
+    }
+    out.append(">(__adhd_dst, __adhd_value); return ");
+    if(width < 4u){
+        out.append(isDouble ? "::VectorDoubleAndInt(" : "::VectorAndInt(");
+        out.append("__adhd_value, ").append(SimdInPlaceLaneMaskConstant(width == 2u ? 0x3u : 0x7u, isDouble)).push_back(')');
+    }
+    else
+        out.append("__adhd_value");
+    out.append("; }())");
+}
+
 b8 SourceEmitter::tryEmitSimdAssignStmt(MString& out, const Stmt& stmt, const u32 indent)const{
     if(stmt.expr && stmt.expr->kind == ExprKind::Binary && OperatorSemantics::IsCompoundOrSimpleAssignment(stmt.expr->op) && stmt.expr->lhs && stmt.expr->rhs){
         const Expr& lhs = *stmt.expr->lhs;
         const Expr& rhs = *stmt.expr->rhs;
 
+        if(lhs.isSwizzle){
+            emitIndent(out, indent);
+            emitSimdSwizzleAssignment(out, *stmt.expr);
+            out.append(";\r\n");
+            return true;
+        }
         if(IsRegisterPromotableSimdType(lhs.resolvedSimdType)){
             const MStringView simdType = lhs.resolvedSimdType;
             emitIndent(out, indent);
@@ -229,74 +338,6 @@ b8 SourceEmitter::tryEmitSimdAssignStmt(MString& out, const Stmt& stmt, const u3
             return true;
         }
 
-        u32 lane = 0u;
-        const b8 isStaticLaneAssign = (
-            lhs.kind == ExprKind::MemberAccess
-            && lhs.lhs
-            && SymbolTable::IsSimdRegisterVectorType(lhs.lhs->resolvedSimdType)
-            && IsSingleSwizzleLane(lhs.text, lane)
-        ) || (
-            lhs.kind == ExprKind::Index
-            && lhs.lhs
-            && lhs.rhs
-            && SymbolTable::IsSimdRegisterVectorType(lhs.lhs->resolvedSimdType)
-            && SimdExpressionAnalysis::TryMatchConstLaneIndex(*lhs.rhs, lane)
-        );
-        const b8 isDynamicIndexAssign = !isStaticLaneAssign
-            && lhs.kind == ExprKind::Index
-            && lhs.lhs
-            && lhs.rhs
-            && SymbolTable::IsSimdRegisterVectorType(lhs.lhs->resolvedSimdType);
-        if(isStaticLaneAssign || isDynamicIndexAssign){
-            const MStringView simdType = lhs.lhs->resolvedSimdType;
-            const b8 isHalf = simdType == "VectorHalf";
-            const b8 isDouble = IsDoubleSimdType(simdType);
-            const b8 isInt = IsIntSimdType(simdType);
-
-            emitIndent(out, indent);
-            emitExpr(out, *lhs.lhs);
-            out.append(" = ");
-            if(isInt)
-                out.append(isDouble ? "::VectorDoubleSetInt" : "::VectorSetInt");
-            else
-                out.append(isDouble ? "::VectorDoubleSet" : "::VectorSet");
-            if(isDynamicIndexAssign){
-                out.append("ByIndex(");
-            }
-            else{
-                const MStringView laneSuffix = SimdLaneCallSuffix(lane);
-                out.append(laneSuffix.data(), laneSuffix.size());
-            }
-            emitExpr(out, *lhs.lhs);
-            out.append(", ");
-            if(isInt)
-                out.append(isDouble ? "static_cast<u64>(" : "static_cast<u32>(");
-            else if(isHalf)
-                out.append("::Float16(");
-            if(stmt.expr->op == TokenType::Equal){
-                emitExpr(out, rhs);
-            }
-            else{
-                const MStringView opSym = SimdBinaryScalarOpSymbol(MapSimdAssignToBinaryOp(stmt.expr->op));
-                out.push_back('(');
-                emitExpr(out, lhs);
-                out.append(opSym.data(), opSym.size());
-                out.push_back('(');
-                emitExpr(out, rhs);
-                out.append("))");
-            }
-            if(isInt || isHalf)
-                out.push_back(')');
-            if(isDynamicIndexAssign){
-                out.append(", static_cast<usize>(");
-                emitExpr(out, *lhs.rhs);
-                out.append("));\r\n");
-            }
-            else{
-                out.append(");\r\n");
-            }
-            return true;
-        }
     }
     return false;
 }

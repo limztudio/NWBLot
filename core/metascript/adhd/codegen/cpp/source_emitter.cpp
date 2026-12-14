@@ -1468,7 +1468,7 @@ void SourceEmitter::emitCpuRunnerTypeCpp(MString& out, const TypeRef& type, cons
         out.append("::GpuCpuAccelStruct");
         return;
     }
-    if(baseName == "Array" && eff.templateArgs.size() >= 2u && eff.templateArgs[0].type && GpuPartitionAnalyzer::ContainsGpuHandleField(eff, m_symbols, false)){
+    if(baseName == "Array" && eff.templateArgs.size() >= 2u && eff.templateArgs[0].type && GpuPartitionAnalyzer::NeedsCpuRunnerStruct(eff, m_symbols)){
         u64 parsedCount = 0u;
         const usize arrCount = TryEvaluateGpuHandleArrayExtent(eff.templateArgs[1], m_symbols, parsedCount)
             ? static_cast<usize>(parsedCount)
@@ -1480,7 +1480,7 @@ void SourceEmitter::emitCpuRunnerTypeCpp(MString& out, const TypeRef& type, cons
         out.push_back('>');
         return;
     }
-    if(hk == GpuHandleKind::None && GpuPartitionAnalyzer::ContainsGpuHandleField(eff, m_symbols, false)){
+    if(hk == GpuHandleKind::None && GpuPartitionAnalyzer::NeedsCpuRunnerStruct(eff, m_symbols)){
         if(const ClassDecl* cls = m_symbols.findClass(baseName); cls && !cls->isExtern && !cls->isGpuPipeline){
             __hidden_adhd_source_emitter::AppendCpuStructMangledName(out, *cls, Span<const TypeArg>(eff.templateArgs.data(), eff.templateArgs.size()), m_typeEmitter, m_arena);
             out.append(isMut ? "<true>" : "<false>");
@@ -1529,6 +1529,8 @@ void SourceEmitter::emitCpuRunnerHandleStructDefs(
     auto collectFromExpr = [&](const auto& selfExpr, const auto& selfStmts, const auto& selfType, const Expr* const e) -> void{
         if(!e)
             return;
+        if(e->resolvedCallee && e->resolvedCallee->numericSpecialization)
+            selfType(selfType, &e->resolvedCallee->numericSpecialization->owner, 0u);
         if(e->isGpuLoadMaterial() && e->resolvedMaterialInterface){
             TypeRef matRef(m_arena);
             matRef.name = e->resolvedMaterialInterface->name;
@@ -1594,7 +1596,7 @@ void SourceEmitter::emitCpuRunnerHandleStructDefs(
             return;
         }
         if(const ClassDecl* cls = m_symbols.findClass(baseName);
-            cls && !cls->isExtern && !cls->isGpuPipeline && GpuPartitionAnalyzer::ContainsGpuHandleField(eff, m_symbols, false)){
+            cls && !cls->isExtern && !cls->isGpuPipeline && GpuPartitionAnalyzer::NeedsCpuRunnerStruct(eff, m_symbols)){
             if(findOrderedStruct(cls, Span<const TypeArg>(eff.templateArgs.data(), eff.templateArgs.size()))
                 || findActiveStruct(cls, Span<const TypeArg>(eff.templateArgs.data(), eff.templateArgs.size())))
                 return;
@@ -1825,6 +1827,8 @@ void SourceEmitter::emitCpuRunnerHandleStructDefs(
         for(const MethodDecl* m : cls->methods){
             if(!m || m->isExtern || !m->hasBody || m->isConstructor || m->isDestructor || m->isSynthesizedMaterialMethod)
                 continue;
+            if(m->numericSpecialization && !GpuPartitionAnalyzer::AreTemplateArgSpansEqual(m->numericSpecialization->owner.templateArgs, entry.concreteArgs, m_symbols))
+                continue;
             if(m->templateParams.empty()){
                 if(!GpuPartitionAnalyzer::SupportsCpuMethodBody(*cls, *m, m_symbols, cls->templateParams, entry.concreteArgs))
                     continue;
@@ -1925,6 +1929,10 @@ void SourceEmitter::emitCpuRunnerHandleStructDefs(
             out.append("        }\r\n");
         }
 
+        if(cls->isGpuOnly){
+            out.append("    };\r\n\r\n");
+            continue;
+        }
         const auto emitConvertedFields = [&](const CpuHandleSource source){
             b8 firstField = true;
             for(const FieldDecl* f : fields){
@@ -1968,12 +1976,22 @@ void SourceEmitter::emitCpuRunnerHandleStructDefs(
 }
 
 void SourceEmitter::emitParallelForIndexLambda(MString& out)const{
-    if(m_hasActiveTaskScope){
-        out.append("[&, __adhd_par_tbl = ::GpuCpuBindlessTable::Current()](const ::u32 __adhd_par_n, auto&& __adhd_par_fn)noexcept{ __adhd_task_scope.parallelForChecked(static_cast<::usize>(0u), static_cast<::usize>(__adhd_par_n), static_cast<::usize>(1u), [&](const ::usize __adhd_par_i)noexcept{ const ::GpuCpuBindlessScope __adhd_par_bindless(__adhd_par_tbl); __adhd_par_fn(static_cast<::u32>(__adhd_par_i)); }); }");
-    }
-    else{
-        out.append("[&, __adhd_par_tbl = ::GpuCpuBindlessTable::Current()](const ::u32 __adhd_par_n, auto&& __adhd_par_fn)noexcept{ ::NWB::Core::CpuTaskScope __adhd_par_scope(s_AdhdTaskScheduler); __adhd_par_scope.parallelForChecked(static_cast<::usize>(0u), static_cast<::usize>(__adhd_par_n), static_cast<::usize>(1u), [&](const ::usize __adhd_par_i)noexcept{ const ::GpuCpuBindlessScope __adhd_par_bindless(__adhd_par_tbl); __adhd_par_fn(static_cast<::u32>(__adhd_par_i)); }); }");
-    }
+    out.append("[&, __adhd_par_tbl = ::GpuCpuBindlessTable::Current()](const ::u32 __adhd_par_n, auto&& __adhd_par_fn)noexcept{ ");
+    if(m_hasActiveTaskScope)
+        out.append("__adhd_task_scope");
+    else
+        out.append("::NWB::Core::CpuTaskScope __adhd_par_scope(s_AdhdTaskScheduler); __adhd_par_scope");
+    out.append(".parallelForChecked(static_cast<::usize>(0u), static_cast<::usize>(__adhd_par_n), static_cast<::usize>(1u), [&](const ::usize __adhd_par_i)noexcept{ const ::GpuCpuBindlessScope __adhd_par_bindless(__adhd_par_tbl); __adhd_par_fn(static_cast<::u32>(__adhd_par_i)); }); }");
+}
+
+void SourceEmitter::emitComputeCpuCallStart(MString& out, const b8 parallel, const b8 hasSpecConstants)const{
+    out.append("__adhd_launch.template run<").append(parallel ? "true, " : "false, ").append(hasSpecConstants ? "true>(" : "false>(");
+    if(parallel)
+        emitParallelForIndexLambda(out);
+    else
+        out.append("::AdhdSerialFor{}");
+    if(hasSpecConstants)
+        out.append(", __adhd_spec");
 }
 
 void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDecl& kernel, const CpuRunnerEmitKind::Enum kind, const ClassDecl* const ownerPipeline, const GpuTemplateInstantiation* const gpuTemplateInst, const b8 withSpecConst)const{
@@ -2169,6 +2187,9 @@ void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDe
         const u32 defaultWaveSize = (kernel.hasWaveSize && (kernel.waveSize == 4u || kernel.waveSize == 8u || kernel.waveSize == 16u || kernel.waveSize == 32u || kernel.waveSize == 64u))
             ? kernel.waveSize
             : 32u;
+        const b8 dynamicWave = !kernel.hasWaveSize && GpuPartitionAnalyzer::CpuRunnerUsesWaves(kernel, m_symbols, ownerPipeline);
+        out.append("    static constexpr ::b8 s_NeedsNativeWaveSize = ").append(dynamicWave ? "true" : "false").append(";\r\n");
+        out.append("    static constexpr ::b8 s_HasCpuSpecConstants = ").append(hasSpecConsts ? "true" : "false").append(";\r\n");
         MString runImplTmpl(m_arena);
         runImplTmpl.append("bool IsParallel, ::u32 WaveSize = ");
         AppendUnsignedDecimal(runImplTmpl, defaultWaveSize);

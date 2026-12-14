@@ -3,6 +3,7 @@
 
 
 #include "cpp_type_emitter.h"
+#include "codegen_symbols.h"
 #include "source_emitter.h"
 #include "../codegen_common.h"
 
@@ -72,12 +73,14 @@ MStringView CppTypeEmitter::MapBuiltinCppType(const MStringView typeName)noexcep
 }
 
 void CppTypeEmitter::appendQualifiedName(MString& out, const MStringView declNamespace, const MStringView symbolName)const{
-    const MStringView ns = resolveCrossNamespace(declNamespace);
-    if(!ns.empty()){
-        out.append(ContractSemantics::s_CppScopeSeparator.data(), ContractSemantics::s_CppScopeSeparator.size());
-        out.append(ns.data(), ns.size());
-        out.append(ContractSemantics::s_CppScopeSeparator.data(), ContractSemantics::s_CppScopeSeparator.size());
-    }
+    const b8 shadowsGeneratedType = symbolName == CodegenSymbols::s_GpuParamsTypeName;
+    const MStringView ns = shadowsGeneratedType
+        ? (!declNamespace.empty() ? declNamespace : (!m_localNamespace.empty() ? m_localNamespace : m_currentNamespace))
+        : resolveCrossNamespace(declNamespace);
+    if(!ns.empty() || shadowsGeneratedType)
+        out.append(ContractSemantics::s_CppScopeSeparator);
+    if(!ns.empty())
+        out.append(ns).append(ContractSemantics::s_CppScopeSeparator);
     out.append(symbolName.data(), symbolName.size());
 }
 

@@ -142,6 +142,7 @@ struct Stmt{
     Array<b8, 3u> gpuForNeedsStartParam{};
     Array<b8, 3u> gpuForNeedsStepParam{};
     Array<b8, 3u> gpuForInclusiveBound{};
+    const GpuLaunchOverlapCheck* gpuLaunchOverlapChecks = nullptr;
     MVector<u8> gpuForArgAdaptKind;
     MVector<u8> gpuForArgWriteOnly;
     MVector<u8> gpuForArgVecLanes;
@@ -197,6 +198,8 @@ struct Stmt{
     b8 gpuForHasCpuConsumer = false;
     b8 gpuForUsesCpuTaskScope = false;
     b8 gpuForUsesGraphScope = false;
+    b8 gpuForUsesBatch = false;
+    b8 gpuForCpuAccessible = false;
     b8 gpuForIsRange = false;
     b8 gpuForIsIndirect = false;
     b8 gpuForRangeArgMerged = false;

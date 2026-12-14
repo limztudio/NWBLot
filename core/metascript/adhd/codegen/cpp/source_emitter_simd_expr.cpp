@@ -65,7 +65,7 @@ void SourceEmitter::emitSimdLaneGetExpr(MString& out, const Expr& vecExpr, const
 }
 
 
-void SourceEmitter::emitSimdRegExpr(MString& out, const Expr& expr, const MStringView expectedSimdType)const{
+void SourceEmitter::emitSimdRegExpr(MString& out, const Expr& expr, const MStringView expectedSimdType, const u32 consumedLanes)const{
 
     const MStringView exprRawType = GetExprVectorOrMatrixType(expr);
     const MStringView effRawType = !exprRawType.empty() ? exprRawType : expectedSimdType;
@@ -114,7 +114,7 @@ void SourceEmitter::emitSimdRegExpr(MString& out, const Expr& expr, const MStrin
                             if(i > 0u)
                                 out.append(", ");
                             if(expr.arguments[i])
-                                emitSimdRegExpr(out, *expr.arguments[i], argSimd);
+                                emitSimdRegExpr(out, *expr.arguments[i], argSimd, effLanes);
                         }
                         out.push_back(')');
                         return;
@@ -164,27 +164,15 @@ void SourceEmitter::emitSimdRegExpr(MString& out, const Expr& expr, const MStrin
     case ExprKind::MemberAccess:{
         if(expr.isSwizzle && expr.lhs){
             const u32 len = static_cast<u32>(expr.text.size());
-            Array<u32, 4> lanes{
+            const Array<u32, 4> lanes{
                 len > 0u ? MapSwizzleCharToLane(expr.text[0]) : 0u,
                 len > 1u ? MapSwizzleCharToLane(expr.text[1]) : 1u,
                 len > 2u ? MapSwizzleCharToLane(expr.text[2]) : 2u,
                 len > 3u ? MapSwizzleCharToLane(expr.text[3]) : 3u,
             };
-            const Expr* curBase = expr.lhs;
-            while(curBase && curBase->kind == ExprKind::MemberAccess && curBase->isSwizzle && curBase->lhs && curBase->lhs->resolvedSimdType == simdType){
-                const u32 parentLen = static_cast<u32>(curBase->text.size());
-                const Array<u32, 4> parentLanes{
-                    parentLen > 0u ? MapSwizzleCharToLane(curBase->text[0]) : 0u,
-                    parentLen > 1u ? MapSwizzleCharToLane(curBase->text[1]) : 1u,
-                    parentLen > 2u ? MapSwizzleCharToLane(curBase->text[2]) : 2u,
-                    parentLen > 3u ? MapSwizzleCharToLane(curBase->text[3]) : 3u,
-                };
-                for(u32 i = 0u; i < 4u; ++i)
-                    lanes[i] = parentLanes[lanes[i] < 4u ? lanes[i] : 3u];
-                curBase = curBase->lhs;
-            }
+            const Expr* const curBase = expr.lhs;
             const MStringView curBaseType = GetExprVectorOrMatrixType(*curBase);
-            const b8 pad = m_padSimdSwizzles && (len == 2u || len == 3u);
+            const b8 pad = len < consumedLanes;
             if(pad)
                 out.append(isDouble ? "::VectorDoubleAndInt(" : "::VectorAndInt(");
             if(lanes[0] == 0u && lanes[1] == 1u && lanes[2] == 2u && lanes[3] == 3u){

@@ -129,6 +129,7 @@ public:
     void emitCpuRunnerHandleStructDefs(MString& out, const MethodDecl& kernel, Span<const CpuRunnerHelperSpec> helpers, const ClassDecl* ownerPipeline)const;
     void emitCpuHandleConstructorExpr(MString& out, const TypeRef& handleType, Span<const Expr* const> args, b8 isReadOnlyContext)const;
     void emitParallelForIndexLambda(MString& out)const;
+    void emitComputeCpuCallStart(MString& out, b8 parallel, b8 hasSpecConstants)const;
     void emitGpuKernelCpuRunnerSignature(MString& out, const MethodDecl& kernel, CpuRunnerEmitKind::Enum kind, const ClassDecl* ownerPipeline = nullptr, const GpuTemplateInstantiation* gpuTemplateInst = nullptr, b8 withSpecConst = false)const;
     void emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& kernel, const ClassDecl* ownerPipeline = nullptr, const GpuTemplateInstantiation* gpuTemplateInst = nullptr)const;
     void emitGpuKernelCpuRunner(MString& out, const MethodDecl& kernel, const ClassDecl* ownerPipeline = nullptr)const;
@@ -190,7 +191,8 @@ private:
     [[nodiscard]] b8 tryEmitSimdAssignStmt(MString& out, const Stmt& stmt, u32 indent)const;
     [[nodiscard]] b8 tryEmitSimdReturnStmt(MString& out, const Stmt& stmt, u32 indent)const;
     void emitSimdLaneGetExpr(MString& out, const Expr& vecExpr, u32 lane, const Expr* dynamicIndexExpr)const;
-    void emitSimdRegExpr(MString& out, const Expr& expr, MStringView expectedSimdType)const;
+    void emitSimdRegExpr(MString& out, const Expr& expr, MStringView expectedSimdType, u32 consumedLanes = 4u)const;
+    void emitSimdSwizzleAssignment(MString& out, const Expr& expr)const;
     [[nodiscard]] b8 tryEmitScalarFloatExpr(MString& out, const Expr& expr)const;
     [[nodiscard]] b8 tryEmitScalarFloatCall(MString& out, const Expr& expr)const;
     [[nodiscard]] b8 tryEmitSimdRegisterCall(MString& out, MStringView callee, const Expr& expr)const;
@@ -239,7 +241,6 @@ private:
     mutable b8 m_allowsCppUnwind = false;
     mutable b8 m_inConditionalNoexcept = false;
     mutable b8 m_emittingScalarSimd = false;
-    mutable b8 m_padSimdSwizzles = false;
     mutable const MVector<CpuRunnerHelperSpec>* m_cpuRunnerHelpers = nullptr;
     mutable const ClassDecl* m_cpuRunnerPipeline = nullptr;
     mutable const HashMap<const Stmt*, MString, MetaArena>* m_cpuRunnerGroupSharedRemap = nullptr;

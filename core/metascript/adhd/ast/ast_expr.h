@@ -33,6 +33,12 @@ struct GpuTemplateInstantiation;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+struct GpuLaunchOverlapCheck{
+    usize first;
+    usize second;
+    const GpuLaunchOverlapCheck* next;
+};
+
 struct LayoutQuery{
     MStringView keyword;
     MStringView cppPrefix;
@@ -362,10 +368,12 @@ struct Expr{
     };
     MaterialIntrinsicKind::Enum materialIntrinsicKind = MaterialIntrinsicKind::None;
     GpuKernelCallKind::Enum gpuKernelCallKind = GpuKernelCallKind::None;
+    const GpuLaunchOverlapCheck* gpuLaunchOverlapChecks = nullptr;
     b8 isGpuGraphLaunch = false;
     b8 isGpuDispatchInterfaceStateful = false;
     b8 isGpuDispatchInterfaceMutable = false;
     b8 isGpuHandleIndex = false;
+    b8 isReadOnlyGpuView = false;
     b8 semanticChecked = false;
     mutable b8 hasCachedTypeRef = false;
     mutable const TypeRef* cachedTypeRef = nullptr;

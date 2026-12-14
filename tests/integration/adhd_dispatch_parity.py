@@ -26,6 +26,15 @@ def run_dispatch_parity_cli_tests(compiler: pathlib.Path, root: pathlib.Path) ->
 struct DispatchCmd : DispatchStaging{
     ::AdhdDispatchProfile profile{};
     DispatchCmd& graphics(){ return *this; }
+    DispatchCmd& getDevice(){ return *this; }
+    struct LaneCounts{ ::u32 minWaveLaneCount = 0u, maxWaveLaneCount = 0u; } lanes;
+    struct Options{ ::u32 requiredWaveSize = 0u; } options;
+    LaneCounts getWaveLaneCounts()const{ return lanes; }
+    Options shaderLoadOptions()const{ return options; }
+    ::u32 rejections = 0u;
+    ::b8 ready = true;
+    ::b8 canSubmit()const{ return ready; }
+    void rejectDispatch(){ ++rejections; }
     const ::AdhdDispatchProfile& adhdDispatchProfile()const{ return profile; }
     ::b8 pending = false;
     template<typename T> ::b8 hasPendingWriteBack(::Span<const T>)const{ return pending; }
@@ -101,7 +110,25 @@ void ShaderOnly(mut GpuSpan<f32> dst){
     dst[GpuIndex()] = v[0];
 }
 
+[gpu_kernel(64), cpu_threshold(128u)]
+void WaveWidth(mut GpuSpan<u32> dst){
+    dst[GpuIndex()] = WaveActiveCountBits(true);
+}
+
+u32 ReadSlot(in GpuSpan<u32> data){ return data.slot; }
+
+[gpu_kernel(1)]
+void Descriptor(in GpuSpan<u32> src, mut GpuSpan<u32> dst){
+    dst[GpuIndex()] = ReadSlot(src);
+}
+
 class Launch{
+    public b8 wave(mut DispatchCmd cmd, mut GpuDualSpan<u32> dst){
+        return GpuDispatchAuto(cmd, WaveWidth, 64u, dst);
+    }
+    public void loop(mut DispatchCmd cmd, mut Span<u32> dst){
+        gpu_for(cmd, mut u32 value : dst){ value += 17u; }
+    }
     public b8 add(mut DispatchCmd cmd, mut Span<u32> dst, in u32 count){
         return GpuDispatchAuto(cmd, Add<u32>, count, dst, 1u);
     }
@@ -116,6 +143,9 @@ class Launch{
     }
     public b8 copy(mut DispatchCmd cmd, in Span<u32> src, mut Span<u32> dst){
         return GpuDispatchAuto(cmd, CopyPipe, 4u, 0.0f, src, dst);
+    }
+    public b8 directCopy(mut DispatchCmd cmd, in Span<u32> src, mut Span<u32> dst){
+        return GpuDispatch(cmd, CopyPipe, 4u, 0.0f, src, dst);
     }
     public b8 fixed(mut DispatchCmd cmd, mut Span<u32> dst, in u32 count){
         return GpuDispatchAuto(cmd, Fixed, count, dst);
@@ -149,8 +179,22 @@ class Launch{
     shader = out / "dispatch_parity.adhd.slangi"
     add_entry = re.search(r"void (Add__\w+)\(", shader.read_text(encoding="utf-8"))
     assert add_entry
-    for entry in ("CopyPipe_compute", add_entry.group(1)):
+    for entry in ("CopyPipe_compute", add_entry.group(1), "WaveWidth", "Descriptor"):
         compile_slang_spirv(compiler, shader, "compute", entry, emit_directly=True)
+
+    invalid = out / "invalid.adhd"
+    for operation, expected in (
+        ("data.slot", "Descriptor -> ReadSlot -> GpuSpan.slot"),
+        ("data.byteOffset", "Descriptor -> ReadSlot -> GpuSpan.byteOffset"),
+        ("data.load(0u)", "unsupported typed GPU resource operation 'GpuSpan.load'"),
+    ):
+        invalid.write_text(
+            source.read_text(encoding="utf-8").replace("return data.slot;", f"return {operation};")
+            + "void Run(in Span<u32> src, mut Span<u32> dst){ GpuRunCpu(Descriptor, 1u, src, dst); }",
+            encoding="utf-8",
+        )
+        diag = run_adhd_compiler(compiler, ["--input", invalid, "--output", out], cwd=out)
+        assert diag.returncode != 0 and expected in diag.stdout + diag.stderr, diag
 
     driver = out / "dispatch_parity_driver.cpp"
     driver.write_text(
@@ -200,6 +244,29 @@ int main(){
     rollback.reused = false;
     ::AdhdDiscardWriteBack(cmd, rollback);
     assert(cmd.discarded == 7u);
+    static_assert(!::NWB::DispatchParity::DescriptorGpuKernel::s_SupportsCpuRun);
+    DispatchCmd wave;
+    ::u32 lanes[64]{};
+    ::GpuDualSpan<::u32> waveDst(::GpuSpan<::u32>(11u, 64u), ::Span<::u32>(lanes, 64u));
+    wave.lanes = {32u, 64u};
+    assert(launch.wave(wave, waveDst) && wave.dispatches == 1u && lanes[63] == 0u);
+    wave.lanes = {64u, 64u};
+    assert(launch.wave(wave, waveDst) && wave.dispatches == 1u && lanes[63] == 64u);
+    wave.options.requiredWaveSize = 32u;
+    assert(launch.wave(wave, waveDst) && wave.dispatches == 1u && lanes[63] == 32u);
+    DispatchCmd loop;
+    ::u32 items[4]{};
+    ::Span<::u32> view(items, 4u);
+    launch.loop(loop, view);
+    assert(loop.dispatches == 0u && items[3] == 17u);
+    loop.pending = true;
+    launch.loop(loop, view);
+    assert(loop.dispatches == 1u && loop.commits == 1u && items[3] == 17u);
+    loop.ready = false;
+    loop.pending = false;
+    assert(!launch.add(loop, view, 4u) && items[3] == 17u);
+    launch.loop(loop, view);
+    assert(loop.dispatches == 1u && loop.rejections == 1u && items[3] == 17u);
     ::u32 values[4]{};
     ::Span<::u32> dst(values, 4u);
     ::GpuSpan<::u32> handle(9u, 4u, 0u);
@@ -262,6 +329,21 @@ int main(){
     tex.cpu = {};
     assert(launch.views(cmd, tex, accel));
     assert(cmd.dispatches == 9u);
+
+    DispatchCmd overlapCmd;
+    ::u32 working[8]{ 7u, 8u, 9u, 10u };
+    ::Span<::u32> head(working, 4u), middle(working + 2u, 4u), tail(working + 4u, 4u);
+    assert(!launch.copy(overlapCmd, head, middle));
+    assert(!launch.directCopy(overlapCmd, head, middle));
+    assert(working[2] == 9u && overlapCmd.dispatches == 0u && overlapCmd.commits == 0u);
+    assert(launch.copy(overlapCmd, head, tail));
+    assert(working[4] == 7u && working[7] == 10u);
+    assert(launch.directCopy(overlapCmd, head, tail));
+    assert(overlapCmd.dispatches == 1u && overlapCmd.commits == 1u);
+    assert(AdhdLaunchOverlaps(::GpuSpan<::u32>(4u, 4u), ::GpuSpan<::u32>(4u, 2u, 12u)));
+    assert(!AdhdLaunchOverlaps(::GpuSpan<::u32>(4u, 4u), ::GpuSpan<::u32>(4u, 4u, 16u)));
+    assert(!AdhdLaunchOverlaps(::GpuSpan<::u32>(4u, 4u), ::GpuSpan<::u32>(5u, 2u, 12u)));
+    assert(!AdhdLaunchOverlaps(::GpuSpan<::u32>(4u, 4u), ::GpuSpan<::u32>(4u, 0u)));
 
     ::Array<::u8, 16u> uuid{};
     uuid[0] = 0xafu;
@@ -336,6 +418,27 @@ class GpuKernelCommandContext{
 
 [gpu_kernel(4)]
 void Fill(mut GpuSpan<u32> dst){ dst[GpuIndex()] = 123u; }
+
+[gpu_kernel(4)]
+void Blend(in GpuSpan<u32> src, mut GpuSpan<u32> dst){ dst[GpuIndex()] += src[GpuIndex()]; }
+
+void Stage(mut GpuGraphComputeScope graph, mut Vector<u32> data){
+    GpuGraphDispatch(graph, Fill, 4u, data);
+}
+void ForwardStage(mut GpuGraphComputeScope graph, mut Vector<u32> data){ Stage(graph, data); }
+void StageCount(mut GpuGraphComputeScope graph, mut Vector<u32> data, in u32 count){
+    GpuGraphDispatch(graph, Fill, count, data);
+}
+void StageLoop(mut GpuGraphComputeScope graph, mut Vector<u32> data, in u32 count){
+    gpu_for(graph, u32 i = 0u; i < count; ++i){ data[i] = i; }
+}
+void Grow(mut Vector<u32> data){ data.resize(16u); }
+void Drain(mut GpuGraphComputeScope graph){ graph.executeAndSync(); }
+void Consume(in Vector<u32> data){ const u32 first = data[0u]; }
+void Inspect(in Vector<u32> data){ Consume(data); }
+class Writer{
+    public void stage(mut GpuGraphComputeScope graph, mut Vector<u32> data){ ForwardStage(graph, data); }
+}
 """
     write = "gpu_for(scope, u32 i = 0u; i < 4u; ++i){ dst[i] = i; }"
     local = "Vector<u32> dst(4u, 0u);"
@@ -348,7 +451,34 @@ void Fill(mut GpuSpan<u32> dst){ dst[GpuIndex()] = 123u; }
     view = graph.replace("dst", "view")
     repeat = "for(u32 j = 0u; j < 2u; ++j){"
     switch = "switch(cast<u32>(sync)){ case 1u: "
+    half = "Vector<u32> dst(8u, 0u); mut Span<u32> full(dst); mut Span<u32> view = full.subspan(4u, 4u);"
     for case, body, valid in (
+        ("stage helper", local + "Stage(scope, dst);", False),
+        ("empty helper", local + "StageCount(scope, dst, 0u);", True),
+        ("nonempty helper", local + "StageCount(scope, dst, 1u);", False),
+        ("empty loop helper", local + "StageLoop(scope, dst, 0u);", True),
+        ("nonempty loop helper", local + "StageLoop(scope, dst, 1u);", False),
+        ("nested stage helper", local + "ForwardStage(scope, dst);", False),
+        ("method stage helper", local + "Writer w; w.stage(scope, dst);", False),
+        ("stage and drain helpers", local + "ForwardStage(scope, dst); Drain(scope);", True),
+        ("stage and wrong drain", local + "Stage(scope, dst); Drain(other);", False),
+        ("helper resize", local + graph + "Grow(dst);" + sync, False),
+        ("helper unrelated resize", local + graph + "Grow(caller);" + sync, True),
+        ("helper read", local + auto + "Inspect(dst);" + sync, False),
+        ("helper drained", local + auto + "Drain(scope); Inspect(dst);", True),
+        ("host write", local + graph + "dst[0u] = 17u;" + sync, False),
+        ("host read", local + auto + "caller[0u] = dst[0u];" + sync, False),
+        ("host front", local + auto + "caller[0u] = dst.front();" + sync, False),
+        ("host back", local + auto + "caller[0u] = dst.back();" + sync, False),
+        ("host pointer", local + write + "auto p = dst.data();" + sync, False),
+        ("host size", local + auto + "const usize n = dst.size();" + sync, True),
+        ("host copy", local + graph + "Vector<u32> copy = dst;" + sync, False),
+        ("host assignment", local + graph + "caller = dst;" + sync, False),
+        ("host iteration", local + graph + "for(in u32 item : dst){ caller[0u] = item; }" + sync, False),
+        ("explicit CPU run", local + graph + "GpuRunCpu(Fill, 4u, dst);" + sync, False),
+        ("disjoint index", half + view + "caller[0u] = dst[3u];" + sync, True),
+        ("overlapping index", half + view + "caller[0u] = dst[4u];" + sync, False),
+        ("overlapping alias", half + view + "full[6u] += 1u;" + sync, False),
         ("outliving host vector", local + write, False),
         ("early destruction", "GpuGraphComputeScope own;" + local + write.replace("scope", "own"), False),
         ("async flush", local + write + "scope.flushAsync();", False),
@@ -422,3 +552,48 @@ void Fill(mut GpuSpan<u32> dst){ dst[GpuIndex()] = 123u; }
         )
         if not valid and "GPU write-back may outlive local" not in result.stdout + result.stderr:
             raise AssertionError(f"missing host write-back lifetime diagnostic for {case}\n{result.stdout}\n{result.stderr}")
+
+
+    helpers = out / "write_back_helpers.adhd"
+    helpers.write_text(common, encoding="utf-8")
+    for case, body, valid in (
+        ("imported stage", local + "ForwardStage(scope, dst);", False),
+        ("imported resize", local + graph + "Grow(dst);" + sync, False),
+        ("imported sync", local + "ForwardStage(scope, dst); Drain(scope);", True),
+    ):
+        source = out / (case.replace(" ", "_") + ".adhd")
+        source.write_text(
+            '#include "write_back_helpers.adhd"\nvoid Run(mut GpuGraphComputeScope scope){' + body + "}\n",
+            encoding="utf-8",
+        )
+        result = run_adhd_compiler(
+            compiler, ["--input", source, "--output", out, "-I", out], cwd=out, expect_ok=valid, context=case,
+        )
+        if not valid:
+            assert "GPU write-back may outlive local" in result.stdout + result.stderr, case
+
+    blend = "GpuGraphDispatch(scope, Blend, 4u, left, view);"
+    loop = "gpu_for(scope, u32 i = 0u; i < 4u; ++i){ view[i] += left[i]; }"
+    for case, left, operation, valid in (
+        ("whole and subspan", "full", blend, False),
+        ("overlap", "full.subspan(1u, 4u)", blend, False),
+        ("disjoint", "full.subspan(0u, 4u)", blend, True),
+        ("overlap loop", "full.subspan(2u, 4u)", loop, False),
+        ("disjoint loop", "full.subspan(0u, 4u)", loop, True),
+        ("dynamic", "full.subspan(offset, 4u)", blend, True),
+        ("dynamic loop", "full.subspan(offset, 4u)", loop, True),
+    ):
+        source = out / (case.replace(" ", "_") + ".adhd")
+        source.write_text(
+            common + "void Run(mut GpuGraphComputeScope scope, in usize offset){"
+            + half + "mut Span<u32> left = " + left + ";" + operation + sync + "}\n",
+            encoding="utf-8",
+        )
+        result = run_adhd_compiler(
+            compiler, ["--input", source, "--output", out], cwd=out, expect_ok=valid, context=case,
+        )
+        if not valid:
+            assert "aliased GPU resource" in result.stdout + result.stderr
+        else:
+            emitted = "".join((out / (source.name + suffix)).read_text(encoding="utf-8") for suffix in (".cpp", ".h"))
+            assert ("AdhdLaunchOverlaps" in emitted) == case.startswith("dynamic"), case

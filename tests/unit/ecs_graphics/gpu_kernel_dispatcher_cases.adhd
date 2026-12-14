@@ -1794,6 +1794,7 @@ class Group2CpuGpuRuntimeRunner{
         }
 
         // [cpu_threshold] AFTER an unconditional GPU writer -> forces GPU dispatch (does not clobber CPU view synchronously)
+        [cpu_threshold(1u)]
         gpu_for(scope, u32 i = 0u; i < 4u; ++i){
             thrDual[i] = i + 50u;
         }
@@ -2029,6 +2030,11 @@ class Group4OuterSlots{
     public GpuConstant<Group4TableSlots> inner;
 }
 
+[gpu_kernel(64), cpu_threshold(128u)]
+void Group4WaveWidth(mut GpuSpan<u32> values){
+    values[GpuIndex()] = WaveActiveCountBits(true);
+}
+
 [gpu_kernel(16), cpu_threshold(8u)]
 void Group4AutoAddKernel(mut GpuSpan<u32> vals, in u32 delta){
     const u32 idx = GpuIndex();
@@ -2061,7 +2067,8 @@ class Group4RuntimeRunner{
             && GpuDispatchAuto(cmd, Group4AutoAddKernel, 4u, tail, 2u);
     }
 
-    public void runResidentWriteBackThreshold(mut GpuGraphComputeScope scope, mut Vector<u32> wbVec, out u32 sawSyncValue){
+    public void runResidentWriteBackThreshold(mut GpuGraphComputeScope scope, mut Vector<u32> wbVec){
+        [cpu_threshold(1u)]
         gpu_for(scope, u32 i = 0u; i < 4u; ++i){
             wbVec[i] = i + 20u;
         }
@@ -2069,7 +2076,6 @@ class Group4RuntimeRunner{
         gpu_for(scope, u32 i = 0u; i < 4u; ++i){
             wbVec[i] = wbVec[i] + 50u;
         }
-        sawSyncValue = wbVec[0u];
     }
 }
 
@@ -2321,6 +2327,70 @@ void VerifyGroup4RunCpuBindlessAndDispatchAutoRuntime(){
             }
             args.release(device.getDescriptorHeap());
 
+            {
+                Vector<u32> automatic(64u, 0u);
+                Vector<u32> referenceWave(64u, 0u);
+                GpuGraphComputeScope scope(graphics, kernelCache, "unit.wave.width");
+                const WaveLaneCountRange lanes = device.getWaveLaneCounts();
+                const auto selected = GpuDispatchAuto(scope, Group4WaveWidth, 64u, automatic);
+                ASSERT_TRUE(selected.has_value());
+                const b8 fixedWidth = lanes.minWaveLaneCount == lanes.maxWaveLaneCount
+                    && (lanes.minWaveLaneCount == 4u || lanes.minWaveLaneCount == 8u || lanes.minWaveLaneCount == 16u
+                        || lanes.minWaveLaneCount == 32u || lanes.minWaveLaneCount == 64u);
+                if(fixedWidth)
+                    EXPECT_EQ(scope.writeBackBatch().pendingCount(), 0u);
+                else
+                    EXPECT_EQ(scope.writeBackBatch().pendingCount(), 1u);
+                const auto nativeWave = GpuGraphDispatch(scope, Group4WaveWidth, 64u, referenceWave);
+                ASSERT_TRUE(nativeWave.has_value());
+                ASSERT_TRUE(scope.executeAndSync());
+                for(u32 i = 0u; i < 64u; ++i){
+                    EXPECT_GT(referenceWave[i], 0u);
+                    EXPECT_EQ(automatic[i], referenceWave[i]);
+                }
+            }
+
+            Vector<u32> batchValues(4u, 3u);
+            {
+                GpuGraphComputeScope scope(graphics, kernelCache, "unit.batch.loops");
+                GpuTaskDesc desc;
+                desc.setIdentity(Name("unit.batch.loops.compute")).setMarkerLabel("unit.batch.loops.compute");
+                GpuGraphComputePass pass(scope.graph(), desc, graphics, kernelCache);
+                GpuGraphComputeBatch batch(pass);
+                gpu_for(batch, u32 i = 0u; i < 4u; ++i){
+                    batchValues[i] += 2u;
+                }
+                EXPECT_EQ(batch.lastOutcome(), GpuDispatchOutcome::CpuCompleted);
+                EXPECT_EQ(batch.dispatchCount(), 0u);
+                EXPECT_EQ(pass.pendingWriteBackCount(), 0u);
+                [cpu_threshold(1u)]
+                gpu_for(batch, u32 i = 0u; i < 4u; ++i){
+                    batchValues[i] += i + 5u;
+                }
+                EXPECT_EQ(batch.lastOutcome(), GpuDispatchOutcome::GpuScheduled);
+                EXPECT_EQ(batch.dispatchCount(), 1u);
+                EXPECT_EQ(pass.pendingWriteBackCount(), 1u);
+                const auto submitted = batch.finish();
+                ASSERT_TRUE(submitted.has_value());
+                scope.addTaskDependency(submitted.value());
+                ASSERT_TRUE(scope.submitCpuCompletedBarrier().has_value());
+                ASSERT_TRUE(scope.executeAndSync());
+                ASSERT_TRUE(pass.applyPendingWriteBacks());
+            }
+            for(u32 i = 0u; i < 4u; ++i)
+                EXPECT_EQ(batchValues[i], 10u + i);
+            {
+                GpuGraphComputeScope scope(graphics, kernelCache, "unit.batch.rejected_loop");
+                scope.markResourcePreparationFailed();
+                gpu_for(scope, u32 i = 0u; i < 4u; ++i){
+                    batchValues[i] = 99u;
+                }
+                EXPECT_FALSE(scope.executeAndSync());
+                EXPECT_EQ(scope.writeBackBatch().pendingCount(), 0u);
+            }
+            for(u32 i = 0u; i < 4u; ++i)
+                EXPECT_EQ(batchValues[i], 10u + i);
+
             Vector<u32> expected(8u, 1u);
             mut Span<u32> reference(expected.data(), expected.size());
             mut Span<u32> suffix = reference.subspan(4u, 4u);
@@ -2374,14 +2444,13 @@ void VerifyGroup4RunCpuBindlessAndDispatchAutoRuntime(){
             }
 
             Vector<u32> wbVec(4u, 0u);
-            u32 sawSyncValue = 999u;
             {
                 GpuGraphComputeScope wbScope(graphics, kernelCache, "unit.g4.wb_thr");
                 Group4RuntimeRunner runner;
-                runner.runResidentWriteBackThreshold(wbScope, wbVec, sawSyncValue);
+                runner.runResidentWriteBackThreshold(wbScope, wbVec);
+                EXPECT_EQ(wbScope.writeBackBatch().pendingCount(), 1u);
                 ASSERT_TRUE(wbScope.executeAndSync());
             }
-            EXPECT_EQ(sawSyncValue, 0u);
             EXPECT_EQ(wbVec[0u], 70u);
             EXPECT_EQ(wbVec[1u], 71u);
             EXPECT_EQ(wbVec[2u], 72u);

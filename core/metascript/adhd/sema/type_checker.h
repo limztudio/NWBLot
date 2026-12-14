@@ -77,6 +77,7 @@ public:
         , m_recordedTypeHeaders(arena)
         , m_synthesizedGpuKernels(arena)
         , m_gpuForCalls(arena)
+        , m_numericHelpers(arena)
         , m_pendingNumericHelpers(arena)
         , m_numericOperatorTemplates(arena)
         , m_nonNumericHelperCalls(arena)
@@ -84,6 +85,8 @@ public:
         , m_visibleGpuTasks(arena)
         , m_localResolvedGpuVirtualNames(arena)
         , m_checkedGpuInstantiations(arena)
+        , m_checkedHostMethods(arena)
+        , m_importedHostHelpers(arena)
         , m_pendingCpuRunChecks(arena)
     {}
 
@@ -191,6 +194,7 @@ private:
     [[nodiscard]] b8 checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& stmt, MVector<ScopedVarInfo>& scope, MVector<ParseError>& errors);
 
     [[nodiscard]] b8 checkExpr(ClassDecl* ownerClass, Span<ScopedVarInfo> scope, b8 isMutationTarget, MethodDecl& method, Expr& expr, MVector<ParseError>& errors);
+    [[nodiscard]] b8 checkGpuSpanView(const ClassDecl* owner, const MethodDecl& method, const TypeRef* element, Span<Expr* const> args, Span<const ScopedVarInfo> scope, b8& readOnly, MVector<ParseError>& errors)const;
     [[nodiscard]] b8 isReceiverConst(const ClassDecl* ownerClass, const MethodDecl& method, const Expr& recv, Span<const ScopedVarInfo> scope)const noexcept;
     [[nodiscard]] b8 isPotentiallyMutableLvalueExpr(const ClassDecl* ownerClass, const MethodDecl& method, const Expr& expr, Span<const ScopedVarInfo> scope)const noexcept;
     [[nodiscard]] b8 isConstGpuHandleFieldExpr(const ClassDecl* ownerClass, const MethodDecl& method, const Expr& expr, Span<const ScopedVarInfo> scope)const noexcept;
@@ -297,7 +301,7 @@ private:
     )const;
     [[nodiscard]] static b8 IsNumericHelperTemplate(const MethodDecl& method)noexcept;
     [[nodiscard]] b8 canDeferTemplateOperator(const ClassDecl* ownerClass, const MethodDecl& method, const TemplateParamDecl& param);
-    void specializeNumericHelper(Expr& call, const MethodDecl& target);
+    void specializeNumericHelper(Expr& call, const MethodDecl& target, const TypeRef* receiver, MVector<ParseError>& errors);
     [[nodiscard]] TypeRef* cloneSpecializedType(const TypeRef* type, Span<const TemplateParamDecl> params, Span<const TypeArg> args);
     [[nodiscard]] MethodDecl* cloneSpecializedMethod(
         const MethodDecl& original, MStringView name, Span<const TemplateParamDecl> params, Span<const TypeArg> args
@@ -361,6 +365,7 @@ private:
     };
     MVector<MethodDecl*> m_synthesizedGpuKernels;
     MVector<GpuForCall> m_gpuForCalls;
+    HashMap<MStringView, MethodDecl*, MetaArena, MStringViewHash> m_numericHelpers;
     MVector<MethodDecl*> m_pendingNumericHelpers;
     HashSet<const MethodDecl*, MetaArena> m_numericOperatorTemplates;
     MVector<const Expr*> m_nonNumericHelperCalls;
@@ -369,6 +374,8 @@ private:
     MVector<Stmt*> m_visibleGpuTasks;
     MVector<MString> m_localResolvedGpuVirtualNames;
     HashSet<const GpuTemplateInstantiation*, MetaArena> m_checkedGpuInstantiations;
+    MVector<const MethodDecl*> m_checkedHostMethods;
+    MVector<MethodDecl*> m_importedHostHelpers;
     MVector<PendingCpuRunCheck> m_pendingCpuRunChecks;
     TranslationUnit* m_activeUnit = nullptr;
     const TypeRef* m_activeLambdaReturnType = nullptr;

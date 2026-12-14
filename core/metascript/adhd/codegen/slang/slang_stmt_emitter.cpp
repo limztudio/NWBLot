@@ -144,7 +144,7 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
                 if(stmt.arguments.empty()){
                     SlangTypeEmitter::EmitGpuHandleDefaultInitializer(out, hk);
                 }
-                else{
+                else if(hk != GpuHandleKind::Span || !m_exprEmitter.emitGpuSpanView(out, stmt.arguments)){
                     out.append("{ ");
                     for(usize i = 0u; i < stmt.arguments.size(); ++i){
                         if(i > 0u)

@@ -26,9 +26,10 @@ void VerifyAdhdCompiler_Wave4GpuForEnhancements(){
     const StringView slang = GeneratedSlangView(res);
 
     EXPECT_NE(src.find("RunCpu("), usize.max);
-    EXPECT_NE(hdr.find("GraphDispatchVariant(__adhd_gf_cmd, ::StringView(dynVar)"), usize.max);
+    EXPECT_NE(hdr.find("GraphDispatchVariant(__adhd_gf_target, ::StringView(dynVar)"), usize.max);
     EXPECT_NE(hdr.find("commitWriteBackSpan(__adhd_gf_wb_"), usize.max);
-    EXPECT_NE(hdr.find("(void)GpuFor_W4Derived_runAll_0GpuKernel::GraphDispatchVariant("), usize.max);
+    EXPECT_NE(hdr.find("__adhd_gf_task_res = GpuFor_W4Derived_runAll_0GpuKernel::GraphDispatchVariant("), usize.max);
+    EXPECT_NE(hdr.find("AdhdCheckLaunch(__adhd_gf_target, __adhd_gf_task_res)"), usize.max);
     EXPECT_NE(hdr.find("stageWriteBackSpan"), usize.max);
     EXPECT_NE(hdr.find("DispatchVariant("), usize.max);
     EXPECT_NE(hdr.find("MODE=1"), usize.max);
@@ -247,8 +248,10 @@ void VerifyAdhdCompiler_Group2ResourceTrackingAndAliasing(){
     EXPECT_NE(hdr.find("submitWithIndirect("), usize.max);
     EXPECT_NE(hdr.find("stageWriteBackSpan<u32>(::Span<u32>(__adhd_c.data(), __adhd_c.size()), true)"), usize.max);
     EXPECT_NE(hdr.find("stageWriteBackSpan<u32>(::Span<u32>(__adhd_c.data(), __adhd_c.size()), false)"), usize.max);
-    EXPECT_NE(hdr.find("dualRawInd).acquireGpuRead(__adhd_cmd)"), usize.max);
-    EXPECT_NE(hdr.find("dualRawView).prepareGraphRead(__adhd_cmd)"), usize.max);
+    EXPECT_NE(hdr.find("__adhd_arg_2 = (dualRawInd)"), usize.max);
+    EXPECT_NE(hdr.find("__adhd_arg_2 = (dualRawView)"), usize.max);
+    EXPECT_NE(hdr.find("__adhd_arg_2).acquireGpuRead(__adhd_cmd)"), usize.max);
+    EXPECT_NE(hdr.find("__adhd_arg_2).prepareGraphRead(__adhd_cmd)"), usize.max);
 
     // Aliased in+in is allowed even without mut/out params
     {
@@ -421,7 +424,7 @@ void VerifyAdhdCompiler_Group4RunCpuPortabilityAndDispatchAuto(){
         EXPECT_NE(hdr.find("static constexpr ::b8 s_DefaultCpuThresholdParallel = true;"), usize.max);
         EXPECT_NE(hdr.find("struct G4PortableTmplKernelGpuKernel<f32>"), usize.max);
         EXPECT_NE(hdr.find("s_G4SpecMul"), usize.max);
-        EXPECT_NE(hdr.find("if(__adhd_total < "), usize.max);
+        EXPECT_NE(hdr.find("if(__adhd_launch.cpuAllowed() && __adhd_total < "), usize.max);
         EXPECT_NE(hdr.find("hasUpstreamGraphDependencies"), usize.max);
         EXPECT_NE(hdr.find("submitCpuCompletedBarrier()"), usize.max);
     }

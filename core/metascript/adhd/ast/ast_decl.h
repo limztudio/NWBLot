@@ -245,8 +245,20 @@ public:
     {}
 };
 
+struct NumericMethodSpecialization{
+    const MethodDecl* origin = nullptr;
+    TypeRef owner;
+    MVector<TypeArg> arguments;
+
+    explicit NumericMethodSpecialization(MetaArena& arena)noexcept
+        : owner(arena)
+        , arguments(arena)
+    {}
+};
+
 struct MethodDecl{
     const ClassDecl* declaringClass = nullptr;
+    const NumericMethodSpecialization* numericSpecialization = nullptr;
     AccessSpecifier::Enum access = AccessSpecifier::None;
     MStringView ownerClassName;
     MVector<MStringView> ownerTemplateParams;

@@ -1428,8 +1428,8 @@ b8 TypeChecker::checkMethodBody(ClassDecl* ownerClass, MethodDecl& method, MVect
     m_inGpuContext = SymbolTable::IsShaderEntrypoint(method) || (ownerClass != nullptr && ownerClass->isGpuPipeline);
     if(!checkStatementList(ownerClass, method, method.body, scope, errors))
         ok = false;
-    else if(!m_inGpuContext && !BorrowLifetimeAnalyzer(*this).checkGpuWriteBackLifetimes(method, errors))
-        ok = false;
+    else if(!m_inGpuContext)
+        m_checkedHostMethods.push_back(&method);
     m_activeComputeGroupSharedNames.resize(savedGroupSharedCount);
     m_inGpuContext = savedGpuCtx;
     if(!method.isConstructor && !method.isDestructor && !IsVoidTypeRef(m_symbols.unwrapTypeAlias(method.returnType))){
@@ -1929,8 +1929,9 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
 
         MStringView cmdBase;
         if(isGpuGraphPassExpr(ownerClass, &method, *stmt.gpuCommandExpr, scope, &cmdBase)){
-            if(BuiltinTypeSemantics::IsGpuGraphBatchTypeName(cmdBase)){
-                reportError(errors, stmt.span, "'gpu_for' requires a graph scope or pass for task dependencies; use 'GpuGraphDispatch' to add a kernel to a compute batch");
+            stmt.gpuForUsesBatch = BuiltinTypeSemantics::IsGpuGraphBatchTypeName(cmdBase);
+            if(stmt.gpuForUsesBatch && (!stmt.name.empty() || !stmt.parallelDependencies.empty())){
+                reportError(errors, stmt.span, "a batched 'gpu_for' shares its task with the batch; attach task dependencies to its pass");
                 ok = false;
             }
             stmt.gpuForUsesGraphPass = true;
@@ -1968,7 +1969,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 reportError(errors, stmt.span, "named 'gpu_for' task dependency requires 'GpuGraphComputeScope' or 'GpuGraphComputePass' on the producer task");
                 ok = false;
             }
-            else if(!stmt.gpuForUsesGraphPass || stmt.hasGpuCpuThreshold){
+            else if(!stmt.gpuForUsesGraphPass){
                 prodGpu->gpuForHasCpuConsumer = true;
                 prodGpu->gpuForUsesCpuTaskScope = true;
                 stmt.gpuForUsesCpuTaskScope = true;
@@ -3310,6 +3311,8 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             rgvar.isParam = true;
             gpuScope.push_back(rgvar);
 
+            if(BuiltinTypeSemantics::ClassifyGpuHandleType(rangeBufBaseName) == GpuHandleKind::Span && !BuiltinTypeSemantics::IsGpuDualSpanTypeName(rangeBufBaseName))
+                sawNonDualHandleCapture = true;
             u8 rangeAdaptKind = GpuForArgAdaptKind::None;
             if(BuiltinTypeSemantics::IsGpuDualSpanTypeName(rangeBufBaseName))
                 rangeAdaptKind = GpuForArgAdaptKind::DualSpan;
@@ -3328,6 +3331,19 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             stmt.gpuForArgVecLanes.push_back(0u);
         }
 
+        if(stmt.arguments.size() > 1u && kernel->params.size() >= stmt.arguments.size()){
+            MVector<GpuLaunchAccess> accesses(m_arena);
+            const usize firstCapture = kernel->params.size() - stmt.arguments.size();
+            for(usize i = 0u; i < stmt.arguments.size(); ++i){
+                const ParamDecl& param = kernel->params[firstCapture + i];
+                if(param.type && stmt.arguments[i] && GpuPartitionAnalyzer::ContainsGpuHandleField(*param.type, m_symbols, false))
+                    accesses.push_back({ i, stmt.arguments[i], param.mode == ParamPassingMode::Mut || param.mode == ParamPassingMode::Out });
+            }
+            if(!BorrowLifetimeAnalyzer(*this).checkGpuAliasing(ownerClass, accesses, stmt.gpuLaunchOverlapChecks, errors))
+                ok = false;
+        }
+
+        stmt.gpuForCpuAccessible = !sawNonDualHandleCapture && !stmt.gpuForIsIndirect;
         if(stmt.hasGpuCpuThreshold && sawNonDualHandleCapture){
             reportError(errors, stmt.span, "'[cpu_threshold(...)]' on 'gpu_for' requires captured GPU resources to use dual handles, auto-staged containers/scalars, or samplers");
             ok = false;

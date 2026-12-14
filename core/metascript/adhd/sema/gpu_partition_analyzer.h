@@ -118,7 +118,8 @@ public:
         const SymbolTable& symbols,
         MVector<CpuRunnerHelperSpec>* outCpuHelpers = nullptr,
         Span<const TemplateParamDecl> activeTemplateParams = {},
-        Span<const TypeArg> activeTemplateArgs = {}
+        Span<const TypeArg> activeTemplateArgs = {},
+        MString* failure = nullptr
     )noexcept;
 
     [[nodiscard]] static b8 SupportsCpuPipelineComputeRun(
@@ -126,7 +127,8 @@ public:
         const SymbolTable& symbols,
         MVector<CpuRunnerHelperSpec>* outCpuHelpers = nullptr,
         Span<const TemplateParamDecl> activeTemplateParams = {},
-        Span<const TypeArg> activeTemplateArgs = {}
+        Span<const TypeArg> activeTemplateArgs = {},
+        MString* failure = nullptr
     )noexcept;
 
     [[nodiscard]] static b8 SupportsCpuMethodBody(
@@ -173,6 +175,12 @@ public:
         const ClassDecl* ownerPipeline = nullptr
     )noexcept;
 
+    [[nodiscard]] static b8 CpuRunnerUsesWaves(
+        const MethodDecl& callable,
+        const SymbolTable& symbols,
+        const ClassDecl* ownerPipeline = nullptr
+    )noexcept;
+
     [[nodiscard]] static b8 CpuRunnerUsesWorkgroupCoords(
         const MethodDecl& callable,
         const SymbolTable& symbols,
@@ -211,6 +219,11 @@ public:
     )noexcept;
 
     [[nodiscard]] static b8 IsGpuHandleStructType(
+        const TypeRef& typeRef,
+        const SymbolTable& symbols
+    )noexcept;
+
+    [[nodiscard]] static b8 NeedsCpuRunnerStruct(
         const TypeRef& typeRef,
         const SymbolTable& symbols
     )noexcept;

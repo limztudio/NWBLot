@@ -207,6 +207,7 @@ public:
     void emitCallableTypeName(MString& out, const Expr& initExpr)const;
     void emitExpr(MString& out, const Expr& expr, b8 omitOuterBinaryParens = false)const;
     void emitValueForType(MString& out, const Expr& expr, const TypeRef* destination)const;
+    [[nodiscard]] b8 emitGpuSpanView(MString& out, Span<const Expr* const> arguments)const;
     void emitBuiltinConstructExpr(MString& out, MStringView baseType, Span<const Expr* const> arguments)const;
 
 

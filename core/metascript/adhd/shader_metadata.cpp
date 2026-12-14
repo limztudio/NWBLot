@@ -33,6 +33,9 @@ NWB_ADHD_BEGIN
 namespace __hidden_adhd_shader_metadata{
 
 
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 inline constexpr ShaderStageMappingInfo s_StageMappings[] = {
     { "vertex",        "vs"    },
     { "hull",          "hs"    },
@@ -1381,6 +1384,10 @@ void PopulateScannedDirectiveHeaderSpec(const MStringView rawPath, ScannedSource
     outDirective.name.assign(incName.data(), incName.size());
     return true;
 }
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 
 };
 

@@ -142,7 +142,7 @@ void VerifyAdhdCompiler_Group2CpuGpuDagAndGpuForUnification(){
         EXPECT_LT(hdr.find("s_AdhdTaskScheduler.wait(__adhd_task_prep)"), hdr.find("auto&& __adhd_gf_range"));
         EXPECT_NE(hdr.find("addTaskDependency(__adhd_gpu_task_step1)"), usize.max);
         EXPECT_NE(hdr.find("bindTaskCompletion(__adhd_gf_task_res.value(), __adhd_gf_gpu_done, s_AdhdTaskScheduler)"), usize.max);
-        EXPECT_NE(hdr.find(".applyEntry(__adhd_gf_wb_idx_"), usize.max);
+        EXPECT_NE(hdr.find(".applyEntry(__adhd_gf_wb_idx)"), usize.max);
         EXPECT_NE(hdr.find(".flushAsync()"), usize.max);
         EXPECT_NE(hdr.find("hasUpstreamGraphDependencies("), usize.max);
         EXPECT_NE(hdr.find("submitCpuCompletedBarrier()"), usize.max);

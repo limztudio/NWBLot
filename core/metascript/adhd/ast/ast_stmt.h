@@ -119,6 +119,13 @@ public:
     {}
 };
 
+struct GpuForWriteBackLink{
+    MStringView producer;
+    u32 sourceSlot;
+    u32 targetSlot;
+    const GpuForWriteBackLink* next;
+};
+
 struct Stmt{
     StmtKind::Enum kind = StmtKind::Block;
     SourceSpan span;
@@ -151,6 +158,8 @@ struct Stmt{
     MVector<u8> gpuForArgWriteOnly;
     MVector<u8> gpuForArgVecLanes;
     u8 gpuForDim = 1u;
+    const GpuForWriteBackLink* gpuForWriteBackInputs = nullptr;
+    b8 gpuForExportsWriteBack = false;
     b8 gpuForKnownNonempty = false;
     b8 gpuForKnownEmpty = false;
 

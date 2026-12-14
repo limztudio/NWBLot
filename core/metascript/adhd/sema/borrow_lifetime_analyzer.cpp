@@ -760,34 +760,66 @@ using LaunchCounts = Array<const Expr*, 3u>;
     return counts;
 }
 
-void CollectWriteBackWaits(const WriteBackBlock& site, const Expr& destination, const SymbolTable& symbols, MVector<const Stmt*>& waits){
+template<typename Fn>
+void VisitWriteBacks(const Stmt& stmt, const Fn& visit){
+    u32 slot = 0u;
+    for(usize i = 0u; i < stmt.arguments.size() && i < stmt.gpuForArgAdaptKind.size(); ++i){
+        if(stmt.arguments[i] && GpuForArgAdaptKind::IsWriteBack(stmt.gpuForArgAdaptKind[i]))
+            visit(*stmt.arguments[i], slot++);
+    }
+}
+
+[[nodiscard]] b8 SameWriteBackRange(const Expr& source, const Expr& target, const SymbolTable& symbols){
+    if(source.resolvedLocalDecl && source.resolvedLocalDecl == target.resolvedLocalDecl)
+        return true;
+    const ResourceRange lhs = TraceRange(&source, symbols);
+    const ResourceRange rhs = TraceRange(&target, symbols);
+    return !lhs.next && !rhs.next && !lhs.dynamic && !rhs.dynamic && lhs.begin == rhs.begin && lhs.end == rhs.end
+        && SameReceiver(lhs.owner, rhs.owner, symbols);
+}
+
+void LinkGpuWriteBacks(const Span<Stmt* const> statements, const SymbolTable& symbols){
+    for(usize i = statements.size(); i > 0u; --i){
+        Stmt* child = statements[i - 1u];
+        if(!child || child->kind != StmtKind::GpuFor || child->name.empty() || !child->gpuForUsesGraphPass || child->parallelNeedsGpuFlush)
+            continue;
+        child->gpuForWriteBackInputs = nullptr;
+        for(const MStringView dep : child->parallelDependencies){
+            for(Stmt* parent : statements.first(i - 1u)){
+                if(!parent || parent->kind != StmtKind::GpuFor || parent->name != dep)
+                    continue;
+                if(!SameReceiver(parent->gpuCommandExpr, child->gpuCommandExpr, symbols))
+                    break;
+                VisitWriteBacks(*parent, [&](const Expr& source, const u32 sourceSlot){
+                    VisitWriteBacks(*child, [&](const Expr& target, const u32 targetSlot){
+                        if(!SameWriteBackRange(source, target, symbols))
+                            return;
+                        void* memory = symbols.arena().allocate(alignof(GpuForWriteBackLink), sizeof(GpuForWriteBackLink));
+                        child->gpuForWriteBackInputs = ::new(memory) GpuForWriteBackLink{ dep, sourceSlot, targetSlot, child->gpuForWriteBackInputs };
+                        if((child->gpuForHasCpuConsumer || child->gpuForExportsWriteBack) && !child->gpuForKnownNonempty && !child->gpuForIsIndirect)
+                            parent->gpuForExportsWriteBack = true;
+                    });
+                });
+                break;
+            }
+        }
+    }
+}
+
+void CollectWriteBackWaits(const WriteBackBlock& site, const u32 slot, const SymbolTable& symbols, MVector<const Stmt*>& waits){
     const Stmt& launch = *site.statements[site.index];
     if(launch.name.empty())
         return;
-
-    const ResourceRange dst = TraceRange(&destination, symbols);
-    const auto republishes = [&](const Stmt& next){
-        if(next.name.empty() || (!next.gpuForIsIndirect && !next.gpuForKnownNonempty) || !SameReceiver(next.gpuCommandExpr, launch.gpuCommandExpr, symbols))
-            return false;
-        for(usize i = 0u; i < next.arguments.size() && i < next.gpuForArgAdaptKind.size(); ++i){
-            const Expr* arg = next.arguments[i];
-            if(!arg || !GpuForArgAdaptKind::IsWriteBack(next.gpuForArgAdaptKind[i]))
-                continue;
-            if(arg->resolvedLocalDecl && arg->resolvedLocalDecl == destination.resolvedLocalDecl)
-                return true;
-            const ResourceRange view = TraceRange(arg, symbols);
-            if(!view.next && !dst.next && !view.dynamic && !dst.dynamic && view.begin == dst.begin && view.end == dst.end && SameReceiver(view.owner, dst.owner, symbols))
-                return true;
-        }
-        return false;
+    struct Producer{
+        const Stmt* stmt;
+        u32 slot;
     };
-
-    MVector<const Stmt*> producers(symbols.arena());
-    producers.push_back(&launch);
-    const auto find = [&](const MStringView name) -> const Stmt*{
-        for(const Stmt* producer : producers){
-            if(producer->name == name)
-                return producer;
+    MVector<Producer> producers(symbols.arena());
+    producers.push_back({ &launch, slot });
+    const auto find = [&](const MStringView name) -> const Producer*{
+        for(const Producer& producer : producers){
+            if(producer.stmt->name == name)
+                return &producer;
         }
         return nullptr;
     };
@@ -796,18 +828,24 @@ void CollectWriteBackWaits(const WriteBackBlock& site, const Expr& destination, 
             continue;
         if(stmt->kind == StmtKind::ParallelBlock || stmt->kind == StmtKind::GpuFor){
             for(const MStringView dependency : stmt->parallelDependencies){
-                const Stmt* parent = find(dependency);
+                const Producer* parent = find(dependency);
                 if(!parent)
                     continue;
                 if(stmt->kind == StmtKind::ParallelBlock){
                     if(!stmt->name.empty())
-                        producers.push_back(stmt);
+                        producers.push_back({ stmt, 0u });
                     waits.push_back(stmt);
                 }
-                else if(parent->kind == StmtKind::ParallelBlock || !stmt->gpuForUsesGraphPass || stmt->parallelNeedsGpuFlush)
+                else if(parent->stmt->kind == StmtKind::ParallelBlock || !stmt->gpuForUsesGraphPass || stmt->parallelNeedsGpuFlush)
                     waits.push_back(stmt);
-                else if(republishes(*stmt))
-                    producers.push_back(stmt);
+                else{
+                    const GpuForWriteBackLink* link = stmt->gpuForWriteBackInputs;
+                    while(link && (link->producer != dependency || link->sourceSlot != parent->slot))
+                        link = link->next;
+                    if(!link)
+                        continue;
+                    producers.push_back({ stmt, link->targetSlot });
+                }
                 break;
             }
         }
@@ -1404,6 +1442,8 @@ b8 BorrowLifetimeAnalyzer::checkGpuWriteBackLifetimes(const Span<const MethodDec
         }
     };
     const auto checkBlock = [&](const auto& self, const Span<Stmt* const> statements, const WriteBackBlock* outer) -> void{
+        if(!lastEffect)
+            LinkGpuWriteBacks(statements, symbols);
         WriteBackBlock site{ outer, statements, 0u };
         const auto checkExpr = [&](const auto& visit, const Expr* expr) -> void{
             if(!expr)
@@ -1455,14 +1495,11 @@ b8 BorrowLifetimeAnalyzer::checkGpuWriteBackLifetimes(const Span<const MethodDec
                 continue;
             if(stmt->kind == StmtKind::GpuFor){
                 if(!lastEffect && stmt->gpuCommandExpr && !stmt->gpuForKnownEmpty){
-                    for(usize i = 0u; i < stmt->gpuForArgAdaptKind.size() && i < stmt->arguments.size(); ++i){
-                        const Expr* arg = stmt->arguments[i];
-                        if(!arg || !GpuForArgAdaptKind::IsWriteBack(stmt->gpuForArgAdaptKind[i]))
-                            continue;
+                    VisitWriteBacks(*stmt, [&](const Expr& arg, const u32 slot){
                         MVector<const Stmt*> waits(m_checker.m_arena);
-                        CollectWriteBackWaits(site, *arg, symbols, waits);
-                        checkWrite(site, *stmt->gpuCommandExpr, TraceRange(arg, symbols), nullptr, WriteBackCounts(*stmt), waits);
-                    }
+                        CollectWriteBackWaits(site, slot, symbols, waits);
+                        checkWrite(site, *stmt->gpuCommandExpr, TraceRange(&arg, symbols), nullptr, WriteBackCounts(*stmt), waits);
+                    });
                 }
                 continue;
             }

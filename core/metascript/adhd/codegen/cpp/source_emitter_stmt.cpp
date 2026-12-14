@@ -574,17 +574,19 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
             Array<const TypeRef*, 3u> axisTypeRefs{};
             for(u8 axis = 0u; axis < dim; ++axis)
                 axisTypeRefs[axis] = resolveAxisTypeRef(axis);
-            b8 hasAnyWriteBackArg = false;
+            u32 writeBackCount = 0u;
             b8 hasDualArgs = false;
             for(usize ai = 0u; ai < stmt.arguments.size(); ++ai){
                 const u8 adaptKind = ai < stmt.gpuForArgAdaptKind.size()
                     ? stmt.gpuForArgAdaptKind[ai]
                     : GpuForArgAdaptKind::None;
                 if(GpuForArgAdaptKind::IsWriteBack(adaptKind))
-                    hasAnyWriteBackArg = true;
+                    ++writeBackCount;
                 if(isDualResource(adaptKind))
                     hasDualArgs = true;
             }
+            const b8 hasAnyWriteBackArg = writeBackCount != 0u;
+            const b8 trackEntries = hasAnyWriteBackArg && (stmt.gpuForHasCpuConsumer || stmt.gpuForExportsWriteBack);
             const b8 hasVariantDispatch = (stmt.gpuShaderVariantExpr != nullptr) || !stmt.shaderDefines.empty();
 
             const auto boundScopeIt = m_gpuForBoundScopeVars.find(&stmt);
@@ -603,6 +605,14 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                 out.append("::NWB::Core::GpuTaskId __adhd_gpu_task_");
                 out.append(stmt.name.data(), stmt.name.size());
                 out.append("{};\r\n");
+                if(trackEntries){
+                    emitIndent(out, indent);
+                    out.append("::Array<::u32, ");
+                    AppendUnsignedDecimal(out, writeBackCount);
+                    out.append("u> __adhd_gf_wb_idx_").append(stmt.name).append(";\r\n");
+                    emitIndent(out, indent);
+                    out.append("__adhd_gf_wb_idx_").append(stmt.name).append(".fill(0xffffffffu);\r\n");
+                }
             }
             if(!stmt.name.empty() && stmt.gpuForHasCpuConsumer){
                 emitIndent(out, indent);
@@ -1063,6 +1073,80 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                     }
                 }
             };
+            const auto emitEntryIndex = [&](const MStringView name, const u32 slot){
+                out.append("__adhd_gf_wb_idx_").append(name).append("[");
+                AppendUnsignedDecimal(out, slot);
+                out.append("u]");
+            };
+            const auto emitLaunchResult = [&](const u32 level, const b8 empty){
+                out.append("::AdhdCheckLaunch(__adhd_gf_target, __adhd_gf_task_res);\r\n");
+                if(!stmt.gpuForUsesGraphPass || stmt.name.empty())
+                    return;
+                emitIndent(out, level);
+                out.append("if(__adhd_gf_task_res.has_value()){\r\n");
+                emitIndent(out, level + 1u);
+                out.append("__adhd_gpu_task_").append(stmt.name).append(" = __adhd_gf_task_res.value();\r\n");
+                const b8 publish = trackEntries && (!empty || (stmt.gpuForWriteBackInputs && !stmt.gpuForKnownNonempty));
+                if(publish && empty){
+                    for(const GpuForWriteBackLink* link = stmt.gpuForWriteBackInputs; link; link = link->next){
+                        emitIndent(out, level + 1u);
+                        out.append("if(");
+                        emitEntryIndex(link->producer, link->sourceSlot);
+                        out.append(" != 0xffffffffu) ");
+                        emitEntryIndex(stmt.name, link->targetSlot);
+                        out.append(" = ");
+                        emitEntryIndex(link->producer, link->sourceSlot);
+                        out.append(";\r\n");
+                    }
+                }
+                else if(publish){
+                    u32 slot = 0u;
+                    for(usize ai = 0u; ai < stmt.arguments.size() && ai < stmt.gpuForArgAdaptKind.size(); ++ai){
+                        if(!GpuForArgAdaptKind::IsWriteBack(stmt.gpuForArgAdaptKind[ai]))
+                            continue;
+                        emitIndent(out, level + 1u);
+                        out.append("if(__adhd_gf_wb_");
+                        AppendUnsignedDecimal(out, static_cast<u32>(ai));
+                        out.append(".valid) ");
+                        emitEntryIndex(stmt.name, slot++);
+                        out.append(" = __adhd_gf_wb_");
+                        AppendUnsignedDecimal(out, static_cast<u32>(ai));
+                        out.append(".entryIndex;\r\n");
+                    }
+                }
+                if(stmt.gpuForHasCpuConsumer){
+                    emitIndent(out, level + 1u);
+                    out.append("const auto __adhd_gf_ext_res = s_AdhdTaskScheduler.createExternalTask();\r\n");
+                    emitIndent(out, level + 1u);
+                    out.append("if(__adhd_gf_ext_res.has_value()){\r\n");
+                    emitIndent(out, level + 2u);
+                    out.append("const ::NWB::Core::CpuTaskHandle __adhd_gf_gpu_done = __adhd_gf_ext_res.value();\r\n");
+                    emitIndent(out, level + 2u);
+                    out.append("if(__adhd_gf_cmd.bindTaskCompletion(__adhd_gf_task_res.value(), __adhd_gf_gpu_done, s_AdhdTaskScheduler)){\r\n");
+                    emitIndent(out, level + 3u);
+                    if(publish){
+                        out.append("const auto __adhd_gf_wb_batch = __adhd_gf_cmd.writeBackBatch();\r\n");
+                        emitIndent(out, level + 3u);
+                        out.append("const ::Array<::NWB::Core::CpuTaskHandle, 1u> __adhd_gf_done_deps = { __adhd_gf_gpu_done };\r\n");
+                        emitIndent(out, level + 3u);
+                        out.append("__adhd_task_").append(stmt.name).append(" = __adhd_task_scope.submitChecked([__adhd_gf_wb_batch, __adhd_gf_wb_idx_").append(stmt.name).append("]()noexcept{\r\n");
+                        emitIndent(out, level + 4u);
+                        out.append("for(const ::u32 __adhd_gf_wb_idx : __adhd_gf_wb_idx_").append(stmt.name).append(")\r\n");
+                        emitIndent(out, level + 5u);
+                        out.append("if(__adhd_gf_wb_idx != 0xffffffffu) (void)__adhd_gf_wb_batch.applyEntry(__adhd_gf_wb_idx);\r\n");
+                        emitIndent(out, level + 3u);
+                        out.append("}, ::NWB::Core::CpuTaskOptions{}, __adhd_gf_done_deps.data(), 1u);\r\n");
+                    }
+                    else
+                        out.append("__adhd_task_").append(stmt.name).append(" = __adhd_gf_gpu_done;\r\n");
+                    emitIndent(out, level + 2u);
+                    out.append("} else if(!s_AdhdTaskScheduler.completeExternalTask(__adhd_gf_gpu_done, true)) ::TerminateInvariant();\r\n");
+                    emitIndent(out, level + 1u);
+                    out.append("}\r\n");
+                }
+                emitIndent(out, level);
+                out.append("}\r\n");
+            };
             const auto emitGraphSubmissionEnd = [&](const u32 callIndent){
                 if(stmt.gpuForUsesGraphPass && !stmt.name.empty() && stmt.gpuForHasCpuConsumer){
                     emitIndent(out, callIndent + 1u);
@@ -1200,100 +1284,8 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                         emitIndent(out, callIndent + 1u);
                         out.append("}\r\n");
                     }
-                    else{
-                        out.append("::AdhdCheckLaunch(__adhd_gf_target, __adhd_gf_task_res);\r\n");
-                        if(!stmt.name.empty() && stmt.gpuForUsesGraphPass){
-                            emitIndent(out, callIndent + 1u);
-                            out.append("if(__adhd_gf_task_res.has_value()) __adhd_gpu_task_");
-                            out.append(stmt.name.data(), stmt.name.size());
-                            out.append(" = __adhd_gf_task_res.value();\r\n");
-                        }
-                        if(stmt.gpuForUsesGraphPass && !stmt.name.empty() && stmt.gpuForHasCpuConsumer){
-                            emitIndent(out, callIndent + 1u);
-                            out.append("if(__adhd_gf_task_res.has_value()){\r\n");
-                            emitIndent(out, callIndent + 2u);
-                            out.append("const auto __adhd_gf_ext_res = s_AdhdTaskScheduler.createExternalTask();\r\n");
-                            emitIndent(out, callIndent + 2u);
-                            out.append("if(__adhd_gf_ext_res.has_value()){\r\n");
-                            emitIndent(out, callIndent + 3u);
-                            out.append("const ::NWB::Core::CpuTaskHandle __adhd_gf_gpu_done = __adhd_gf_ext_res.value();\r\n");
-                            emitIndent(out, callIndent + 3u);
-                            out.append("if(__adhd_gf_cmd.bindTaskCompletion(__adhd_gf_task_res.value(), __adhd_gf_gpu_done, s_AdhdTaskScheduler)){\r\n");
-                            if(hasAnyWriteBackArg){
-                                emitIndent(out, callIndent + 4u);
-                                out.append("const auto __adhd_gf_wb_batch = __adhd_gf_cmd.writeBackBatch();\r\n");
-                                for(usize ai = 0u; ai < stmt.arguments.size(); ++ai){
-                                    const u8 adaptKind = ai < stmt.gpuForArgAdaptKind.size()
-                                        ? stmt.gpuForArgAdaptKind[ai]
-                                        : GpuForArgAdaptKind::None;
-                                    if(!GpuForArgAdaptKind::IsWriteBack(adaptKind))
-                                        continue;
-                                    emitIndent(out, callIndent + 4u);
-                                    out.append("const ::u32 __adhd_gf_wb_idx_");
-                                    AppendUnsignedDecimal(out, static_cast<u32>(ai));
-                                    out.append(" = __adhd_gf_wb_");
-                                    AppendUnsignedDecimal(out, static_cast<u32>(ai));
-                                    out.append(".entryIndex;\r\n");
-                                    emitIndent(out, callIndent + 4u);
-                                    out.append("const ::b8 __adhd_gf_wb_ok_");
-                                    AppendUnsignedDecimal(out, static_cast<u32>(ai));
-                                    out.append(" = __adhd_gf_wb_");
-                                    AppendUnsignedDecimal(out, static_cast<u32>(ai));
-                                    out.append(".valid;\r\n");
-                                }
-                            }
-                            emitIndent(out, callIndent + 4u);
-                            out.append("const ::Array<::NWB::Core::CpuTaskHandle, 1u> __adhd_gf_done_deps = { __adhd_gf_gpu_done };\r\n");
-                            emitIndent(out, callIndent + 4u);
-                            out.append("__adhd_task_");
-                            out.append(stmt.name.data(), stmt.name.size());
-                            out.append(" = __adhd_task_scope.submitChecked([");
-                            if(hasAnyWriteBackArg){
-                                out.append("__adhd_gf_wb_batch");
-                                for(usize ai = 0u; ai < stmt.arguments.size(); ++ai){
-                                    const u8 adaptKind = ai < stmt.gpuForArgAdaptKind.size()
-                                        ? stmt.gpuForArgAdaptKind[ai]
-                                        : GpuForArgAdaptKind::None;
-                                    if(!GpuForArgAdaptKind::IsWriteBack(adaptKind))
-                                        continue;
-                                    out.append(", __adhd_gf_wb_idx_");
-                                    AppendUnsignedDecimal(out, static_cast<u32>(ai));
-                                    out.append(", __adhd_gf_wb_ok_");
-                                    AppendUnsignedDecimal(out, static_cast<u32>(ai));
-                                }
-                            }
-                            out.append("]()noexcept{\r\n");
-                            if(hasAnyWriteBackArg){
-                                for(usize ai = 0u; ai < stmt.arguments.size(); ++ai){
-                                    const u8 adaptKind = ai < stmt.gpuForArgAdaptKind.size()
-                                        ? stmt.gpuForArgAdaptKind[ai]
-                                        : GpuForArgAdaptKind::None;
-                                    if(!GpuForArgAdaptKind::IsWriteBack(adaptKind))
-                                        continue;
-                                    emitIndent(out, callIndent + 5u);
-                                    out.append("if(__adhd_gf_wb_ok_");
-                                    AppendUnsignedDecimal(out, static_cast<u32>(ai));
-                                    out.append(") (void)__adhd_gf_wb_batch.applyEntry(__adhd_gf_wb_idx_");
-                                    AppendUnsignedDecimal(out, static_cast<u32>(ai));
-                                    out.append(");\r\n");
-                                }
-                            }
-                            emitIndent(out, callIndent + 4u);
-                            out.append("}, ::NWB::Core::CpuTaskOptions{}, __adhd_gf_done_deps.data(), 1u);\r\n");
-                            emitIndent(out, callIndent + 3u);
-                            out.append("}\r\n");
-                            emitIndent(out, callIndent + 3u);
-                            out.append("else{\r\n");
-                            emitIndent(out, callIndent + 4u);
-                            out.append("if(!s_AdhdTaskScheduler.completeExternalTask(__adhd_gf_gpu_done, true)) ::TerminateInvariant();\r\n");
-                            emitIndent(out, callIndent + 3u);
-                            out.append("}\r\n");
-                            emitIndent(out, callIndent + 2u);
-                            out.append("}\r\n");
-                            emitIndent(out, callIndent + 1u);
-                            out.append("}\r\n");
-                        }
-                    }
+                    else
+                        emitLaunchResult(callIndent + 1u, false);
                     emitGraphSubmissionEnd(callIndent);
                 }
             };
@@ -1704,29 +1696,8 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                 out.append("else\r\n");
                 emitGraphSubmissionStart(indent + 1u);
                 emitIndent(out, indent + 2u);
-                out.append(stmt.gpuForUsesBatch ? "const auto __adhd_empty = __adhd_gf_target.submitEmpty();\r\n" : "const auto __adhd_empty = __adhd_gf_target.submitCpuCompletedBarrier();\r\n");
-                emitIndent(out, indent + 2u);
-                out.append("::AdhdCheckLaunch(__adhd_gf_target, __adhd_empty);\r\n");
-                if(!stmt.name.empty()){
-                    emitIndent(out, indent + 2u);
-                    out.append("if(__adhd_empty.has_value()) __adhd_gpu_task_").append(stmt.name).append(" = __adhd_empty.value();\r\n");
-                    if(stmt.gpuForHasCpuConsumer){
-                        emitIndent(out, indent + 2u);
-                        out.append("if(__adhd_empty.has_value()){\r\n");
-                        emitIndent(out, indent + 3u);
-                        out.append("const auto __adhd_done = s_AdhdTaskScheduler.createExternalTask();\r\n");
-                        emitIndent(out, indent + 3u);
-                        out.append("if(__adhd_done.has_value()){\r\n");
-                        emitIndent(out, indent + 4u);
-                        out.append("if(__adhd_gf_cmd.bindTaskCompletion(__adhd_empty.value(), __adhd_done.value(), s_AdhdTaskScheduler)) __adhd_task_").append(stmt.name).append(" = __adhd_done.value();\r\n");
-                        emitIndent(out, indent + 4u);
-                        out.append("else if(!s_AdhdTaskScheduler.completeExternalTask(__adhd_done.value(), true)) ::TerminateInvariant();\r\n");
-                        emitIndent(out, indent + 3u);
-                        out.append("}\r\n");
-                        emitIndent(out, indent + 2u);
-                        out.append("}\r\n");
-                    }
-                }
+                out.append(stmt.gpuForUsesBatch ? "const auto __adhd_gf_task_res = __adhd_gf_target.submitEmpty();\r\n" : "const auto __adhd_gf_task_res = __adhd_gf_target.submitCpuCompletedBarrier();\r\n");
+                emitLaunchResult(indent + 2u, true);
                 emitGraphSubmissionEnd(indent + 1u);
             }
             emitIndent(out, indent + 1u);

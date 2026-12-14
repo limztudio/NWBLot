@@ -605,6 +605,19 @@ class Writer{
     named = write.replace("gpu_for(", "gpu_for fill(")
     rewrite = "gpu_for update(scope, u32 i = 0u; i < 4u; ++i) : fill { dst[i] += 1u; }"
     continuation = "parallel post : update { caller[0u] = dst[0u]; } wait(post);"
+    empty_update = rewrite.replace("i < 4u", "i < 0u")
+    dynamic_update = rewrite.replace("i < 4u", "i < cast<u32>(sync)")
+    empty_tail = empty_update.replace("update(", "tail(").replace(": fill", ": update")
+    dynamic_tail = dynamic_update.replace("update(", "tail(").replace(": fill", ": update")
+    tail_consumer = continuation.replace(": update", ": tail")
+    two_outputs = local + "Vector<u32> aux(4u, 0u);"
+    two_producers = two_outputs + named + named.replace("fill(", "seed(").replace("dst[i]", "aux[i]")
+    both_inputs = dynamic_update.replace(": fill", ": fill, seed")
+    both_updates = both_inputs.replace("dst[i] += 1u;", "aux[i] += 2u; dst[i] += 1u;")
+    both_reads = continuation.replace("dst[0u]", "dst[0u] + aux[0u]")
+    slice_write = named.replace("dst[i]", "view[i]")
+    slice_read = continuation.replace("dst[0u]", "view[0u]")
+    slice_update = empty_update.replace("dst[i]", "piece[i]")
     dependent = "gpu_for consume(scope, u32 i = 0u; i < dst[0u]; ++i) : fill { caller[i] = i; }"
     reduction = "u32 total = 0u; gpu_for(scope, u32 i = 0u; i < 4u; ++i){ total += i; }"
     capture = "auto copy = lambda[in dst, mut caller]() -> void { caller[0u] = dst[0u]; };"
@@ -653,16 +666,36 @@ class Writer{
         ("gpu resident reuse", local + graph + "gpu_for(scope, u32 i = 0u; i < 4u; ++i){ caller[i] = dst[i]; }" + sync, True),
         ("parallel read", local + graph + "parallel read { caller[0u] = dst[0u]; } wait(read);" + sync, False),
         ("parallel for read", local + graph + "parallel_for(u32 j = 0u; j < 4u; ++j){ caller[j] = dst[j]; }" + sync, False),
-        ("empty republish", local + named + rewrite.replace("i < 4u", "i < 0u") + continuation + sync, False),
-        ("empty nonzero start", local + named + rewrite.replace("i = 0u", "i = 4u") + continuation + sync, False),
-        ("unknown republish", local + named + rewrite.replace("i < 4u", "i < caller.size()") + continuation + sync, False),
+        ("empty republish", local + named + empty_update + continuation, True),
+        ("empty nonzero start", local + named + rewrite.replace("i = 0u", "i = 4u") + continuation, True),
+        ("dynamic republish", local + named + dynamic_update + continuation, True),
+        ("empty republish join", local + named + empty_update + "wait(update); caller[0u] = dst[0u];", True),
+        ("empty first and last", local + named.replace("i < 4u", "i < 0u") + empty_update + continuation, True),
+        ("range republish", local + named + "gpu_for update(scope, mut u32 item : dst) : fill { item += 1u; }" + continuation, True),
+        ("empty republish chain", local + named + empty_update + empty_tail + tail_consumer, True),
+        ("dynamic then empty", local + named + dynamic_update + empty_tail + tail_consumer, True),
+        ("empty then dynamic", local + named + empty_update + dynamic_tail + tail_consumer, True),
+        ("dynamic republish chain", local + named + dynamic_update + dynamic_tail + "wait(tail);", True),
+        ("empty multi input", two_producers + both_updates.replace("cast<u32>(sync)", "0u") + both_reads, True),
+        ("dynamic multi input", two_producers + both_updates + both_reads, True),
+        ("dynamic multi input reversed", two_producers + both_updates.replace("fill, seed", "seed, fill") + both_reads, True),
+        ("dynamic unrelated parent", two_producers + both_inputs + both_reads + sync, False),
+        ("dynamic unrelated output", two_outputs + named.replace("dst[i] = i;", "dst[i] = i; aux[i] = i;") + dynamic_update + both_reads + sync, False),
+        ("empty unrelated target", local + named + empty_update.replace("scope", "other") + continuation + sync, False),
+        ("empty unrelated write", local + named + empty_update.replace("dst[i]", "caller[i]") + continuation + sync, False),
+        ("dynamic mismatched range", half + named + dynamic_update.replace("dst[i]", "view[i]") + continuation + sync, False),
+        ("empty same range", half + slice_write + empty_update.replace("dst[i]", "view[i]") + slice_read, True),
+        ("empty equivalent slices", half + "mut Span<u32> piece = full.subspan(4u, 4u);" + slice_write + slice_update + slice_read, True),
+        ("empty overlapping slices", half + "mut Span<u32> piece = full.subspan(2u, 4u);" + slice_write + slice_update + slice_read + sync, False),
+        ("empty disjoint slices", half + "mut Span<u32> piece = full.first(4u);" + slice_write + slice_update + slice_read + sync, False),
+        ("empty early read", local + named + empty_update + "caller[0u] = dst[0u];" + continuation, False),
         ("empty nonzero launch", local + write.replace("i = 0u", "i = 4u"), True),
         ("republished write", local + named + rewrite + continuation, True),
         ("republished join", local + named + rewrite + "wait(update);", True),
         ("republished early read", local + named + rewrite + "caller[0u] = dst[0u];" + continuation, False),
         ("unrelated write", local + named + rewrite.replace("dst[i]", "caller[i]") + continuation + sync, False),
         ("unrelated write range", half + named + rewrite.replace("dst[i]", "view[i]") + continuation + sync, False),
-        ("same write range", half + named.replace("dst[i]", "view[i]") + rewrite.replace("dst[i]", "view[i]") + continuation.replace("dst[0u]", "view[0u]"), True),
+        ("same write range", half + slice_write + rewrite.replace("dst[i]", "view[i]") + slice_read, True),
         ("parallel consumer", local + named + "parallel read : fill { caller[0u] = dst[0u]; } wait(read);", True),
         ("cpu dependency joins", local + named + "parallel prep : fill {}" + dependent.replace(": fill", ": prep"), True),
         ("direct dependency joins", local + named + dependent.replace("scope", "cmd") + "cmd.applyPendingWriteBacks();", True),

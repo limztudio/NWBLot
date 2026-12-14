@@ -15,6 +15,7 @@ PARITY_CASES = (
     "EcsGraphics.SharedNumericCpuGpuParity",
     "EcsGraphics.SharedIntegerCpuGpuParity",
     "EcsGraphics.SharedSimdSwizzles",
+    "EcsGraphics.Group2CpuGpuScopeAndRuntimeTracking",
     "EcsGraphics.Group4RunCpuBindlessAndDispatchAutoRuntime",
     "EcsGraphics.BorrowedDualCpuGpuTransitions",
     "EcsGraphics.DualTextureReadbackRevision",
@@ -164,6 +165,7 @@ def encode_profile(adapter, cutoffs):
 def run_hardware(args, report):
     env = os.environ.copy()
     env.pop("NWB_ADHD_DISPATCH_PROFILE", None)
+    env.pop("NWB_ADHD_TEST_ADAPTER", None)
     if args.adapter is not None:
         env["NWB_ADHD_TEST_ADAPTER"] = str(args.adapter)
     exe = args.executable.resolve()
@@ -239,7 +241,7 @@ def validate_report(lane):
 
 
 def summarize(paths, report):
-    vendors = set()
+    native_devices = {}
     report["adapters"] = []
     for path in paths:
         try:
@@ -249,10 +251,13 @@ def summarize(paths, report):
             raise ValueError(f"{path}: {error}") from error
         adapter = lane["adapter"]
         if lane["native"]:
-            vendors.add(adapter["vendor_id"])
+            uuid = adapter["uuid"]
+            identity = adapter["vendor_id"], adapter["device_id"]
+            if native_devices.setdefault(uuid, identity) != identity:
+                raise ValueError(f"{path}: conflicting vendor or device IDs for native GPU UUID {uuid}")
         report["adapters"].append({"source": str(path), "native": lane["native"], **adapter})
-    report["native_vendor_ids"] = sorted(vendors)
-    report["native_vendor_count"] = len(vendors)
+    report["native_vendor_ids"] = sorted({vendor for vendor, _ in native_devices.values()})
+    report["native_vendor_count"] = len(report["native_vendor_ids"])
 
 
 def main(argv=None):
@@ -265,11 +270,15 @@ def main(argv=None):
     parser.add_argument("--adapter", type=int, metavar="INDEX")
     parser.add_argument("--calibrate", action="store_true")
     parser.add_argument("--require-vendors", type=int, metavar="N")
+    parser.add_argument("--require-vendor-ids", nargs="+", type=lambda value: int(value, 0), metavar="ID",
+                        help="require a native report for each specified decimal or hexadecimal vendor ID")
     args = parser.parse_args(argv)
     if args.summarize and (args.calibrate or args.adapter is not None or args.working_directory):
         parser.error("hardware run options cannot be combined with --summarize")
     if args.require_vendors is not None and (not args.summarize or args.require_vendors < 1):
         parser.error("--require-vendors needs --summarize and a positive count")
+    if args.require_vendor_ids and (not args.summarize or any(not 0 < value <= UINT32_MAX for value in args.require_vendor_ids)):
+        parser.error("--require-vendor-ids needs --summarize and positive 32-bit IDs")
     if args.adapter is not None and not 0 <= args.adapter <= 0x7fffffff:
         parser.error("invalid adapter index")
     if args.output.resolve() in [path.resolve() for path in (args.summarize or [args.executable])]:
@@ -278,6 +287,9 @@ def main(argv=None):
     try:
         if args.summarize:
             summarize(args.summarize, report)
+            missing = set(args.require_vendor_ids or ()).difference(report["native_vendor_ids"])
+            if missing:
+                raise ValueError("missing native GPU vendor IDs: " + ", ".join(f"0x{vendor:04x}" for vendor in sorted(missing)))
             if args.require_vendors and report["native_vendor_count"] < args.require_vendors:
                 raise ValueError(f"found {report['native_vendor_count']} native vendors, require {args.require_vendors}")
         else:

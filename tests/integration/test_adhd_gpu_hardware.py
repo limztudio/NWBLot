@@ -33,11 +33,12 @@ class HardwareTests(unittest.TestCase):
         self.adapters = {}
         self.active = None
         self.filters = []
+        self.adapter_indices = []
 
     def fake_gtest(self, command, *, env, cwd, check):
         self.assertTrue(check)
         self.assertEqual(cwd, self.directory)
-        self.assertEqual(env["NWB_ADHD_TEST_ADAPTER"], "0")
+        self.adapter_indices.append(env.get("NWB_ADHD_TEST_ADAPTER"))
         test_filter = next(arg.split("=", 1)[1] for arg in command if arg.startswith("--gtest_filter="))
         self.filters.append(test_filter)
         self.assertEqual("--gtest_also_run_disabled_tests" in command, test_filter == hardware.CALIBRATION)
@@ -85,6 +86,21 @@ class HardwareTests(unittest.TestCase):
     def calibrate(self, error=None):
         return self.invoke("--executable", "fake.exe", "--working-directory", self.directory,
                            "--adapter", "0", "--calibrate", error=error)
+
+    def test_adapter_selection_is_isolated_from_parent_environment(self):
+        with patch.dict(os.environ, NWB_ADHD_TEST_ADAPTER="9"):
+            self.invoke("--executable", self.directory / "fake.exe")
+            self.invoke("--executable", self.directory / "fake.exe", "--adapter", 2)
+            self.calibrate()
+            self.assertEqual(os.environ["NWB_ADHD_TEST_ADAPTER"], "9")
+        self.assertEqual(self.adapter_indices, [None, "2", "0", "0", "0"])
+
+    def test_graph_runtime_coverage_is_required(self):
+        case = "EcsGraphics.Group2CpuGpuScopeAndRuntimeTracking"
+        self.assertIn(case, hardware.PARITY_FILTER.split(":"))
+        self.adapters[case] = "missing"
+        self.calibrate(error=case)
+        self.assertEqual(self.filters, [hardware.PARITY_FILTER])
 
     def test_cutoffs_require_both_workloads_at_every_size(self):
         self.timings["timing_direct_staged_32_256"] = FAIL
@@ -175,13 +191,29 @@ class HardwareTests(unittest.TestCase):
                 path.write_text(json.dumps(invalid), encoding="utf-8")
                 self.invoke("--summarize", path, error=str(path))
 
+    def test_summary_rejects_conflicting_hardware_ids_for_one_native_uuid(self):
+        original = self.invoke("--executable", self.directory / "fake.exe")
+        first = self.output.rename(self.directory / "first.json")
+        second = self.directory / "second.json"
+        for field in ("vendor_id", "device_id"):
+            with self.subTest(field=field):
+                changed = {**original, "adapter": {**ADAPTER, field: 99}}
+                second.write_text(json.dumps(changed), encoding="utf-8")
+                self.invoke("--summarize", first, second, error="conflicting vendor or device IDs")
+        updated = {**original, "adapter": {**ADAPTER, "driver_version": 123}}
+        second.write_text(json.dumps(updated), encoding="utf-8")
+        report = self.invoke("--summarize", first, second)
+        self.assertEqual(report["native_vendor_count"], 1)
+
     def test_vendor_count_excludes_duplicates_and_translated_reports(self):
         reports = []
         for index, fields in enumerate(({}, {"device_id": 77}, {"vendor_id": 99, "driver_id": 23}, {"vendor_id": 43})):
-            self.adapters = dict.fromkeys(hardware.PARITY_CASES, fields)
+            self.adapters = dict.fromkeys(hardware.PARITY_CASES, {"uuid": f"{index + 1:032x}", **fields})
             self.invoke("--executable", self.directory / "fake.exe", "--adapter", 0)
             reports.append(self.output.rename(self.directory / f"{index}.json"))
         self.invoke("--summarize", *reports[:3], "--require-vendors", 2, error="require 2")
+        self.invoke("--summarize", *reports, "--require-vendor-ids", 42, 99, error="missing native GPU vendor IDs: 0x0063")
+        self.invoke("--summarize", *reports, "--require-vendor-ids", "0x2a", 43)
         report = self.invoke("--summarize", *reports, "--require-vendors", 2)
         self.assertEqual(report["native_vendor_ids"], [42, 43])
         reports[0].write_text('{"status":"failed"}', encoding="utf-8")

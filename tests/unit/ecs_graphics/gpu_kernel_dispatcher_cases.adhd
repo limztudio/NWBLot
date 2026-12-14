@@ -1807,6 +1807,44 @@ class Group2CpuGpuRuntimeRunner{
 
         wait(step1, post);
     }
+
+    public void runDynamicRepublish(
+        mut GpuGraphComputeScope scope,
+        mut Vector<u32> values,
+        mut Vector<u32> other,
+        mut Vector<u32> continued,
+        mut Vector<u32> joined,
+        in u32 middleCount,
+        in u32 finalCount
+    ){
+        [numthreads(4), cpu_threshold(1u)]
+        gpu_for seedStage(scope, u32 i = 0u; i < 4u; ++i){
+            values[i] = i + 1u;
+        }
+        [numthreads(4), cpu_threshold(1u)]
+        gpu_for seedOther(scope, u32 i = 0u; i < 4u; ++i){
+            other[i] = i + 500u;
+        }
+        [numthreads(4)]
+        gpu_for middleStage(scope, u32 i = 0u; i < middleCount; ++i) : seedStage, seedOther {
+            other[i] += 3u;
+            values[i] += 10u;
+        }
+        [numthreads(4)]
+        gpu_for lastStage(scope, u32 i = 0u; i < finalCount; ++i) : middleStage {
+            values[i] += 100u;
+        }
+        parallel observe : lastStage {
+            for(u32 j = 0u; j < 4u; ++j){
+                continued[j] = values[j];
+            }
+        }
+        wait(lastStage);
+        for(u32 j = 0u; j < 4u; ++j){
+            joined[j] = values[j];
+        }
+        wait(observe);
+    }
 }
 
 void VerifyGroup2CpuGpuScopeAndRuntimeTracking(){
@@ -1910,6 +1948,32 @@ void VerifyGroup2CpuGpuScopeAndRuntimeTracking(){
             EXPECT_EQ(thrDual.readCpu()[1u], 151u);
             EXPECT_EQ(thrDual.readCpu()[2u], 152u);
             EXPECT_EQ(thrDual.readCpu()[3u], 153u);
+
+            const Array<u32, 3u> counts(0u, 2u, 4u);
+            for(in u32 middleCount : counts){
+                for(in u32 finalCount : counts){
+                    Vector<u32> values(4u, 0u);
+                    Vector<u32> other(4u, 0u);
+                    Vector<u32> continued(4u, 0u);
+                    Vector<u32> joined(4u, 0u);
+                    GpuGraphComputeScope scope(graphics, kernelCache, "unit.g2.dynamic_republish");
+                    Group2CpuGpuRuntimeRunner runner;
+                    runner.runDynamicRepublish(scope, values, other, continued, joined, middleCount, finalCount);
+                    for(u32 j = 0u; j < 4u; ++j){
+                        u32 expected = j + 1u;
+                        if(j < middleCount)
+                            expected += 10u;
+                        if(j < finalCount)
+                            expected += 100u;
+                        EXPECT_EQ(continued[j], expected);
+                        EXPECT_EQ(joined[j], expected);
+                    }
+                    ASSERT_TRUE(scope.executeAndSync());
+                    for(u32 j = 0u; j < 4u; ++j){
+                        EXPECT_EQ(other[j], j + Select(j < middleCount, 503u, 500u));
+                    }
+                }
+            }
 
             // 2. Async GPU->CPU readback continuity via bindTaskCompletion + applyEntry
             {

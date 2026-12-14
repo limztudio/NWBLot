@@ -706,11 +706,11 @@ void SourceEmitter::emitSynthesizedNoexceptClauses(MString& out, const Span<cons
                 for(const NoexceptLocalBinding& lb : clause.localBindings){
                     if(!lb.type || lb.name.empty())
                         continue;
-                    MString sub("::DeclVal<", m_arena);
+                    MString sub(lb.isMapEntry ? "(*::DeclVal<" : "::DeclVal<", m_arena);
                     if(lb.isConst)
                         sub.append("const ");
                     m_typeEmitter.emitTypeCpp(sub, *lb.type);
-                    sub.append("&>()");
+                    sub.append(lb.isMapEntry ? "&>().begin())" : "&>()");
                     localSubs.emplace(MString(lb.name.data(), lb.name.size(), m_arena), Move(sub));
                 }
 

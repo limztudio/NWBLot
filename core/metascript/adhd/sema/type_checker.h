@@ -24,6 +24,7 @@ struct ScopedVarInfo{
     MStringView borrowedLocalOwnerName;
     MStringView referenceOwnerName;
     const TypeRef* type = nullptr;
+    const TypeRef* mapEntryContainer = nullptr;
     const Expr* lambdaExpr = nullptr;
     MethodDecl* callableFunction = nullptr;
     const Stmt* declStmt = nullptr;
@@ -34,6 +35,9 @@ struct ScopedVarInfo{
     b8 retainsBorrow = false;
     b8 borrowsLocalStringOwner = false;
     b8 isGroupShared = false;
+
+
+    [[nodiscard]] const TypeRef* bindRangeElement(const SymbolTable& symbols, const TypeRef* rangeType)noexcept;
 };
 
 
@@ -111,7 +115,7 @@ private:
     [[nodiscard]] b8 validateThisAccess(const ClassDecl* ownerClass, SourceSpan span, Span<const ScopedVarInfo> scope, MVector<ParseError>& errors)const;
     [[nodiscard]] b8 isConstructibleTypeName(MStringView calleeName, MStringView baseCallee)const noexcept;
     [[nodiscard]] b8 isRvalueTemporaryExpr(const ClassDecl* ownerClass, const MethodDecl* method, const Expr& expr, Span<const ScopedVarInfo> scope)const noexcept;
-    [[nodiscard]] const MethodDecl* resolveCustomOperator(
+    [[nodiscard]] MethodDecl* resolveCustomOperator(
         const ClassDecl* ownerClass,
         const MethodDecl* method,
         const TypeRef* lhsTypeRef,
@@ -139,12 +143,13 @@ private:
     [[nodiscard]] const TypeRef* wrappedReferenceType(const TypeRef* wrapper)const noexcept;
     [[nodiscard]] b8 checkWrappedReferenceArgument(const ClassDecl* ownerClass, const MethodDecl& method, const TypeRef& target, Expr& argument, Span<const ScopedVarInfo> scope, MVector<ParseError>& errors)const;
     [[nodiscard]] b8 isTaskLocalIdentifierExpr(const Expr& expr, Span<const ScopedVarInfo> scope)const noexcept;
-    [[nodiscard]] b8 checkSimdRegisterInput(
+    [[nodiscard]] b8 adaptSimdRegisterInput(
         const ClassDecl* ownerClass,
         const MethodDecl& method,
         Span<const ScopedVarInfo> scope,
         MStringView expected,
-        const Expr& expr,
+        Expr& expr,
+        b8 writable,
         MVector<ParseError>& errors
     )const;
     void markSimdResultWrapperAdaptation(const TypeRef* targetTypeRef, Expr& argExpr)const noexcept;
@@ -201,7 +206,7 @@ private:
     [[nodiscard]] b8 checkStatementList(ClassDecl* ownerClass, MethodDecl& method, MVector<Stmt*>& statements, MVector<ScopedVarInfo>& scope, MVector<ParseError>& errors);
     [[nodiscard]] b8 checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& stmt, MVector<ScopedVarInfo>& scope, MVector<ParseError>& errors);
 
-    [[nodiscard]] b8 checkExpr(ClassDecl* ownerClass, Span<ScopedVarInfo> scope, b8 isMutationTarget, MethodDecl& method, Expr& expr, MVector<ParseError>& errors);
+    [[nodiscard]] b8 checkExpr(ClassDecl* ownerClass, Span<ScopedVarInfo> scope, b8 isMutationTarget, MethodDecl& method, Expr& expr, MVector<ParseError>& errors, b8 isCallTarget = false);
     [[nodiscard]] b8 checkGpuViewRange(const ClassDecl* owner, const MethodDecl& method, Span<Expr* const> args, Span<const ScopedVarInfo> scope, MVector<ParseError>& errors)const;
     [[nodiscard]] b8 checkIndirectOffset(const Expr& offset, MStringView base, MVector<ParseError>& errors)const;
     [[nodiscard]] b8 checkGpuTypedView(const ClassDecl* owner, const MethodDecl& method, MStringView target, const TypeRef* element, Span<Expr* const> args, Span<const ScopedVarInfo> scope, b8& readOnly, MVector<ParseError>& errors)const;

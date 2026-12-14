@@ -388,7 +388,11 @@ def run_cpp_sibling_cli_test(compiler: pathlib.Path, root: pathlib.Path) -> None
 
     mirror = sdk / "generated.adhd"
     mirror.with_suffix(".h").write_text(
-        "unsigned int Native();\nnamespace Custom { unsigned int Aliased(); }\n",
+        "unsigned int Native();\nnamespace Custom { unsigned int Aliased(); }\n"
+        "enum class SmallSigned : signed char { Low = -128 };\n"
+        "enum class TinyUnsigned : unsigned char { Top = 128 };\n"
+        "enum class WideSigned : long long { MinSigned = -9223372036854775807LL - 1 };\n"
+        "enum class WideUnsigned : unsigned long long { MaxUnsigned = 18446744073709551615ULL };\n",
         encoding="utf-8",
     )
     caller = clients / "caller.adhd"
@@ -405,6 +409,9 @@ def run_cpp_sibling_cli_test(compiler: pathlib.Path, root: pathlib.Path) -> None
     generated = mirror.read_text(encoding="utf-8")
     if "cpp_header" in generated or 'cpp_name("::Native")' in generated or 'cpp_name("::Custom::Aliased")' not in generated:
         raise AssertionError(f"incorrect generated C++ extern defaults:\n{generated}")
+    for value in ("Low = -128", "Top = 128u", "MinSigned = -9223372036854775807ll - 1ll", "MaxUnsigned = 18446744073709551615ull"):
+        if value not in generated:
+            raise AssertionError(f"incorrect C++ enum value {value}\n{generated}")
     other = sdk / "other.adhd"
     other.with_suffix(".h").write_text("#error different C++ target\n", encoding="utf-8")
     run_adhd_compiler(
@@ -9037,6 +9044,33 @@ def main() -> None:
         result = run_subprocess_captured(command, cwd=root)
         if result.returncode != 0 or "namespace NWB::SubPkg" not in (ns_out / "widget.adhd.h").read_text(encoding="utf-8"):
             raise AssertionError(f"relative/case-variant include-dir did not derive namespace: {result.stdout}\n{result.stderr}")
+
+        bridge = ns_sub / "shader_bridge.adhd"
+        bridge.write_text('#include "widget.adhd"\nu32 CurrentLane(){ return GpuIndex(); }\n', encoding="utf-8")
+        host = ns_root / "host.adhd"
+        host.write_text('#include "sub_pkg/shader_bridge.adhd"\nu32 ReadValue(){ return s_Value; }\n', encoding="utf-8")
+        run_adhd_compiler(compiler, ["--input", host, "--output", ns_out], cwd=root, expect_ok=True,
+                          context="nested local header imported through shader fragment without include directory")
+        host_header = (ns_out / "host.adhd.h").read_text(encoding="utf-8")
+        if '#include "sub_pkg/widget.adhd.h"' not in host_header or "shader_bridge.adhd.h" in host_header:
+            raise AssertionError("transitive dependency lost its path relative to the host")
+
+        operand = ns_sub / "operand.adhd"
+        operand.write_text(
+            "class Operand{\n"
+            "    public u32 data = 0u;\n"
+            "    public u32 operator-()const{ return GpuIndex(); }\n"
+            "    public u32 operator-(in Operand rhs)const{ return rhs.data + GpuIndex(); }\n"
+            "    public u32 operator[](in u32 index)const{ return index + GpuIndex(); }\n"
+            "}\n", encoding="utf-8",
+        )
+        for access in ("-p", "p - p", "p[0u]"):
+            host.write_text('#include "sub_pkg/operand.adhd"\n'
+                            f'u32 Read(in Operand p){{ Vector<u32> host; return {access}; }}\n', encoding="utf-8")
+            result = run_adhd_compiler(compiler, ["--input", host, "--output", ns_out], cwd=root,
+                                       expect_ok=False, context=f"GPU-only operator {access} in host function")
+            if "GPU-only operator cannot be used in CPU code" not in result.stdout + result.stderr:
+                raise AssertionError(f"missing operator diagnostic for {access}\n{result.stdout}\n{result.stderr}")
 
         ninja = shutil.which("ninja")
         if ninja:

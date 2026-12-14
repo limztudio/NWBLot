@@ -54,14 +54,23 @@ b8 ConstructorArgumentChecker::markRetainedParameters(const ClassDecl& owner, Me
     return ok;
 }
 
-b8 ConstructorArgumentChecker::check(ClassDecl* ownerClass, const TypeRef* targetType, const Span<ScopedVarInfo> scope, const SourceSpan errorSpan, MethodDecl& method, MVector<Expr*>& arguments, MVector<ParseError>& errors){
+const TypeRef* ConstructorArgumentChecker::defaultClassType(const TypeRef* type, const ClassDecl* ownerClass)const noexcept{
+    if(!type || m_checker.m_symbols.resolveRefMode(type) != ParamPassingMode::None)
+        return nullptr;
+    const TypeRef* const element = UnwrapArrayElementType(m_checker.m_symbols, type);
+    if(!element || !m_checker.m_symbols.findClassForTypeRef(*element) || !m_checker.m_symbols.isSelfDefaultedType(*element, ownerClass))
+        return nullptr;
+    return element;
+}
+
+b8 ConstructorArgumentChecker::check(ClassDecl* ownerClass, const TypeRef* targetType, const Span<ScopedVarInfo> scope, const SourceSpan errorSpan, MethodDecl& method, MVector<Expr*>& arguments, MVector<ParseError>& errors, const MethodDecl** outConstructor){
     b8 ok = true;
     const TypeRef* resolvedTargetType = targetType ? m_checker.m_symbols.unwrapTypeAlias(targetType) : nullptr;
     const MStringView baseTargetName = resolvedTargetType
         ? m_checker.m_symbols.resolveBaseTypeName(resolvedTargetType->name)
         : MStringView{};
     const ClassDecl* ctorCls = !baseTargetName.empty()
-        ? m_checker.m_symbols.findClass(baseTargetName)
+        ? m_checker.m_symbols.findClassForTypeRef(*resolvedTargetType)
         : nullptr;
     const MethodDecl* matchedCtor = nullptr;
     if(ctorCls){
@@ -78,6 +87,8 @@ b8 ConstructorArgumentChecker::check(ClassDecl* ownerClass, const TypeRef* targe
         if(!m_checker.checkBuiltinVectorOrMatrixCtorCall(ownerClass, method, baseTargetName, arguments, scope, errorSpan, errors, true))
             ok = false;
     }
+    if(outConstructor)
+        *outConstructor = matchedCtor;
     if(!CallableArgumentChecker(m_checker).check(
         ownerClass,
         scope,

@@ -60,8 +60,6 @@ public:
     inline static constexpr MStringView s_SimdLerpDouble            = "::VectorDoubleLerp(";
     inline static constexpr MStringView s_SimdLerpVSingle           = "::VectorLerpV(";
     inline static constexpr MStringView s_SimdLerpVDouble           = "::VectorDoubleLerpV(";
-    inline static constexpr MStringView s_SimdResultSingle          = "::SIMDVectorSingleResult{ ";
-    inline static constexpr MStringView s_SimdResultDouble          = "::SIMDVectorDoubleResult{ ";
     inline static constexpr MStringView s_SimdSwizzleWPrefixSingle  = "::VectorSwizzle<0u, 1u, 2u, ";
     inline static constexpr MStringView s_SimdSwizzleWPrefixDouble  = "::VectorDoubleSwizzle<0u, 1u, 2u, ";
     inline static constexpr MStringView s_SimdPermuteWPrefixSingle  = "::VectorPermute<0u, 1u, 2u, ";

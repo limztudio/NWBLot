@@ -64,6 +64,27 @@ void VerifyAdhdCompiler_EnforcesDomainBoundariesAndRemovedCompat(){
     );
 }
 
+void VerifyAdhdCompiler_RequiresMethodCallsAcrossCpuAndSlang(){
+    AdhdTestArena arena;
+    const Array<StringView, 7> invalid = Array<StringView, 7>(
+        "usize Read(in HashMap<StringView, u32> values){ for(in auto entry : values) return entry.first.size; return 0u; }\r\n",
+        "class Item{ public u32 read()const{ return 1u; } }\r\nu32 Read(in HashMap<StringView, Item> values){ for(in auto entry : values) return entry.second.read; return 0u; }\r\n",
+        "class Data{ public u32 count()const{ return 1u; } }\r\nu32 Read(in Data obj){ return obj.count; }\r\n",
+        "class Data{ public u32 count()const{ return 1u; } public u32 read()const{ return this.count; } }\r\n",
+        "interface IData{ u32 count()const; }\r\nu32 Read(in IData obj){ return obj.count; }\r\n",
+        "usize Read(in Vector<u32> v){ return v.size; }\r\n",
+        "class Item{ public u32 v = 7u; }\r\nclass Data{ public Item child()const{ Item x; return x; } }\r\nclass ScopePipe{ [numthreads(1, 1, 1)] public void compute(mut GpuSpan<u32> dst){ Data obj; dst[GpuIndex()] = obj.child.v; } }\r\n"
+    );
+    for(in StringView source : invalid)
+        ExpectCompileFailsWithMessage(arena, source, "impl/shaders/missing_call.adhd", "member method must be invoked with parentheses");
+
+    const StringView valid = "type Values = HashMap<StringView, StringView>;\r\nusize Read(in Values values){ usize total = 0u; for(in auto entry : values) total += entry.first.size() + entry.second.size(); return total; }\r\nclass Item{ public u32 v = 7u; }\r\nclass Data{ public Item child()const{ Item x; return x; } public u32 read()const{ return this.child().v; } }\r\nclass ScopePipe{ [numthreads(1, 1, 1)] public void compute(mut GpuSpan<u32> dst){ Data obj; dst[GpuIndex()] = obj.child().v; } }\r\nclass Provider{ public Func<u32()> read = lambda[]() -> u32{ return 9u; }; }\r\nu32 Host(in Provider p, in Data obj){ Func<u32()> f = p.read; Func<64u, u32()> g = lambda[in obj]() -> u32{ return obj.read(); }; return f() + g(); }\r\n";
+    CompileResult result(arena.arena);
+    ASSERT_TRUE(Compile(valid, "impl/shaders/method_calls.adhd", arena.arena, result));
+    EXPECT_NE(GeneratedHeaderView(result).find("obj.child().v"), usize.max);
+    EXPECT_NE(GeneratedSlangView(result).find("obj.child().v"), usize.max);
+}
+
 void VerifyAdhdCompiler_EmitsSharedSimdMathAcrossCpuAndSlang(){
     AdhdTestArena arena = AdhdTestArena();
 
@@ -758,6 +779,41 @@ class InlinedHelperIncludeResolver : MetascriptIIncludeResolver{
             outContent = GlobalString("const u32 s_HlStride = 4u;\r\n", rArena);
             return true;
         }
+        if(includePath == "impl/hl/host_helper.adhd"){
+            outResolvedKey = GlobalString("/hl/host_helper.adhd", rArena);
+            outContent = GlobalString("#include \"impl/hl/consts.adhd\"\r\nu32 HlStride(){ return s_HlStride; }\r\n", rArena);
+            return true;
+        }
+        if(includePath == "impl/hl/mixed_ctor.adhd"){
+            outResolvedKey = GlobalString("/hl/mixed_ctor.adhd", rArena);
+            outContent = GlobalString("class HlMulti{ public u32 v; public HlMulti(){ this.v = GpuIndex(); } public HlMulti(in u32 i){ this.v = i; } }\r\n", rArena);
+            return true;
+        }
+        if(includePath == "impl/hl/packet.adhd"){
+            outResolvedKey = GlobalString("/hl/packet.adhd", rArena);
+            outContent = GlobalString("class HlPacket{ public u32 data = 0u; public u32 lane()const{ return GpuIndex(); } }\r\n", rArena);
+            return true;
+        }
+        if(includePath == "impl/hl/stage.adhd"){
+            outResolvedKey = GlobalString("/hl/stage.adhd", rArena);
+            outContent = GlobalString("class HlStage{ [semantic(\"SV_Position\")] public f32x4 p = f32x4(0.0f); }\r\n", rArena);
+            return true;
+        }
+        if(includePath == "impl/hl/readable.adhd"){
+            outResolvedKey = GlobalString("/hl/readable.adhd", rArena);
+            outContent = GlobalString("interface IHlReadable{ u32 read()const; }\r\n", rArena);
+            return true;
+        }
+        if(includePath == "impl/hl/argument.adhd"){
+            outResolvedKey = GlobalString("/hl/argument.adhd", rArena);
+            outContent = GlobalString("class HlArgument{ public u32 value = 0u; }\r\n", rArena);
+            return true;
+        }
+        if(includePath == "impl/hl/bridge.adhd"){
+            outResolvedKey = GlobalString("/hl/bridge.adhd", rArena);
+            outContent = GlobalString("#include \"impl/hl/consts.adhd\"\r\n#include \"impl/hl/packet.adhd\"\r\n#include \"impl/hl/readable.adhd\"\r\n#include \"impl/hl/argument.adhd\"\r\nu32 HlGpuOnly(){ return GpuIndex(); }\r\n", rArena);
+            return true;
+        }
         if(includePath == "impl/hl/raw_helper.adhd"){
             outResolvedKey = GlobalString("/hl/raw_helper.adhd", rArena);
             outContent = GlobalString("#include \"impl/hl/consts.adhd\"\r\nu32 LoadWord(in GpuRawBuffer buf, in u32 index){\r\n    return buf.loadU32(index * s_HlStride);\r\n}\r\n", rArena);
@@ -778,6 +834,72 @@ class InlinedHelperIncludeResolver : MetascriptIIncludeResolver{
     public StringView resolveIncludeNamespace(in StringView resolvedKey)const override{
         return StringView();
     }
+}
+
+void VerifyAdhdCompiler_MixedImportsRetainNativeDependencies(){
+    AdhdTestArena arena;
+    InlinedHelperIncludeResolver resolver;
+    CompilerOptions opts;
+    SetCompilerResolver(opts, resolver);
+    opts.virtualFilePath = "impl/hl/host.adhd";
+    opts.source = "#include \"impl/hl/bridge.adhd\"\r\nclass HlReader : IHlReadable{ public u32 read()const override{ return 4u; } public void set(in HlArgument value); }\r\nu32 HlReadPacket(in HlPacket p){ return p.data; }\r\nclass HlRing<const u32 Size>{ public Array<u32, Size> slots; }\r\nu32 HlLocalLane(){ HlRing<s_HlStride> ring; return ring.slots[GpuIndex()]; }\r\n";
+    CompileResult result(arena.arena);
+    ASSERT_TRUE(CompileOptionsResult(opts, arena.arena, result));
+    const StringView header = GeneratedHeaderView(result);
+    EXPECT_NE(header.find("impl/hl/packet.adhd.h"), usize.max);
+    EXPECT_NE(header.find("impl/hl/readable.adhd.h"), usize.max);
+    EXPECT_NE(header.find("impl/hl/argument.adhd.h"), usize.max);
+    EXPECT_NE(header.find("impl/hl/consts.adhd.h"), usize.max);
+    EXPECT_NE(header.find("HlReadPacket("), usize.max);
+    EXPECT_NE(header.find("class HlRing<s_HlStride>"), usize.max);
+    EXPECT_EQ(header.find("impl/hl/bridge.adhd.h"), usize.max);
+    EXPECT_EQ(header.find("HlLocalLane("), usize.max);
+    EXPECT_EQ(header.find("HlGpuOnly("), usize.max);
+
+    opts.source = "#include \"impl/hl/packet.adhd\"\r\nu32 HlHostCall(in HlPacket p){ Vector<u32> host; return p.lane(); }\r\n";
+    CompileResult callResult(arena.arena);
+    EXPECT_FALSE(CompileOptionsResult(opts, arena.arena, callResult));
+    ASSERT_FALSE(callResult.errors.empty());
+    EXPECT_EQ(FirstErrorMessage(callResult), "cannot call GPU-only function from CPU code");
+
+    opts.source = "#include \"impl/hl/stage.adhd\"\r\nu32 HlHostType(in HlStage data){ Vector<u32> host; return 3u; }\r\n";
+    CompileResult typeResult(arena.arena);
+    EXPECT_FALSE(CompileOptionsResult(opts, arena.arena, typeResult));
+    ASSERT_FALSE(typeResult.errors.empty());
+    EXPECT_EQ(FirstErrorMessage(typeResult), "GPU-only type cannot be used in CPU code");
+
+    opts.source = "#include \"impl/hl/host_helper.adhd\"\r\n#include \"impl/hl/shader_globals.adhd\"\r\n#include \"impl/hl/mixed_ctor.adhd\"\r\nclass HlOuter{ public HlMulti child(2u); }\r\nu32 HlHostRead(){ HlMulti obj(HlStride()); HlOuter other; return obj.v + other.child.v; }\r\n";
+    CompileResult reader(arena.arena);
+    ASSERT_TRUE(CompileOptionsResult(opts, arena.arena, reader));
+    const StringView readerHeader = GeneratedHeaderView(reader);
+    EXPECT_NE(readerHeader.find("impl/hl/host_helper.adhd.h"), usize.max);
+    EXPECT_NE(readerHeader.find("impl/hl/mixed_ctor.adhd.h"), usize.max);
+    EXPECT_EQ(readerHeader.find("impl/hl/consts.adhd.h"), usize.max);
+    EXPECT_EQ(readerHeader.find("impl/hl/shader_globals.adhd.h"), usize.max);
+
+    opts.source = "#include \"impl/hl/mixed_ctor.adhd\"\r\nu32 HlHostBad(){ Vector<u32> host; HlMulti obj; return obj.v; }\r\n";
+    CompileResult ctor(arena.arena);
+    EXPECT_FALSE(CompileOptionsResult(opts, arena.arena, ctor));
+    ASSERT_FALSE(ctor.errors.empty());
+    EXPECT_EQ(FirstErrorMessage(ctor), "GPU-only constructor cannot be used in CPU code");
+
+    opts.source = "#include \"impl/hl/mixed_ctor.adhd\"\r\nconst HlMulti s_HlLocal();\r\nu32 HlHostBad(){ Vector<u32> host; return s_HlLocal.v; }\r\n";
+    CompileResult globalCtor(arena.arena);
+    EXPECT_FALSE(CompileOptionsResult(opts, arena.arena, globalCtor));
+    ASSERT_FALSE(globalCtor.errors.empty());
+    EXPECT_EQ(FirstErrorMessage(globalCtor), "GPU-only constructor cannot be used in CPU code");
+
+    opts.source = "#include \"impl/hl/mixed_ctor.adhd\"\r\nclass HlOuter{ public HlMulti child; }\r\nu32 HlHostBad(){ Vector<u32> host; HlOuter obj; return obj.child.v; }\r\n";
+    CompileResult fieldCtor(arena.arena);
+    EXPECT_FALSE(CompileOptionsResult(opts, arena.arena, fieldCtor));
+    ASSERT_FALSE(fieldCtor.errors.empty());
+    EXPECT_EQ(FirstErrorMessage(fieldCtor), "GPU-only constructor cannot be used in CPU code");
+
+    opts.source = "#include \"impl/hl/mixed_ctor.adhd\"\r\ntype HlAlias = HlMulti;\r\nu32 HlHostBad(){ Vector<u32> host; Array<Array<HlAlias, 2u>, 2u> arr; return arr[0u][1u].v; }\r\n";
+    CompileResult arrayCtor(arena.arena);
+    EXPECT_FALSE(CompileOptionsResult(opts, arena.arena, arrayCtor));
+    ASSERT_FALSE(arrayCtor.errors.empty());
+    EXPECT_EQ(FirstErrorMessage(arrayCtor), "GPU-only constructor cannot be used in CPU code");
 }
 
 void VerifyAdhdCompiler_HighLeverageGaps(){
@@ -1071,6 +1193,7 @@ NWB_ADHD_GTEST(AdhdCompiler, DualCpuGpuExternAndDomainSeparation, VerifyAdhdComp
 NWB_ADHD_GTEST(AdhdCompiler, SeamlessCpuGpuEnhancements, VerifyAdhdCompiler_SeamlessCpuGpuEnhancements)
 NWB_ADHD_GTEST(AdhdCompiler, SeamlessCpuGpuNextGen, VerifyAdhdCompiler_SeamlessCpuGpuNextGen)
 NWB_ADHD_GTEST(AdhdCompiler, SeamlessWave4, VerifyAdhdCompiler_SeamlessWave4)
+NWB_ADHD_GTEST(AdhdCompiler, MixedImportsRetainNativeDependencies, VerifyAdhdCompiler_MixedImportsRetainNativeDependencies)
 NWB_ADHD_GTEST(AdhdCompiler, HighLeverageGaps, VerifyAdhdCompiler_HighLeverageGaps)
 
 

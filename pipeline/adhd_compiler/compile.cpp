@@ -1086,6 +1086,14 @@ public:
 
         if(!bestRelView.empty())
             return MString(bestRelView.data(), bestRelView.size(), arena);
+        if(Adhd::HasAdhdExtension(resolvedKey) && !m_resolvedParentDirTexts.front().empty()){
+            const Path<MetaArena> parent(arena, m_resolvedParentDirTexts.front());
+            const Path<MetaArena> relative = Path<MetaArena>(arena, resolvedKey).lexicallyRelative(parent);
+            MString storage(arena);
+            const MStringView view = GenericNativeTextView(relative.native(), storage);
+            if(!view.empty())
+                return MString(view.data(), view.size(), arena);
+        }
         return MString(arena);
     }
 

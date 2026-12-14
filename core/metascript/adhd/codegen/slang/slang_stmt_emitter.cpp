@@ -164,12 +164,7 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
                 if(effectiveType)
                     m_typeEmitter.emitType(out, *effectiveType);
                 out.push_back('(');
-                for(usize i = 0u; i < stmt.arguments.size(); ++i){
-                    if(i > 0u)
-                        out.append(", ");
-                    if(stmt.arguments[i])
-                        m_exprEmitter.emitExpr(out, *stmt.arguments[i]);
-                }
+                m_exprEmitter.emitArguments(out, stmt.arguments, stmt.resolvedConstructor);
                 out.push_back(')');
             }
         }
@@ -195,7 +190,9 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
                 if(SlangTypeEmitter::HasExplicitDefaultCtor(*cls) || SlangTypeEmitter::HasSynthesizedDefaultCtor(*cls)){
                     out.append(" = ");
                     m_typeEmitter.emitType(out, *effectiveType);
-                    out.append("()");
+                    out.push_back('(');
+                    m_exprEmitter.emitArguments(out, {}, stmt.resolvedConstructor);
+                    out.push_back(')');
                 }
                 else{
                     out.append(" = {}");

@@ -3098,12 +3098,7 @@ void SlangDeclEmitter::emitFieldDefaultInits(MString& out, const ClassDecl& decl
             else{
                 m_typeEmitter.emitTypeForAccess(out, *field->type, field->isConst ? ParamPassingMode::In : ParamPassingMode::Mut, field->isGloballyCoherent);
                 out.push_back('(');
-                for(usize i = 0u; i < field->ctorArgs.size(); ++i){
-                    if(i > 0u)
-                        out.append(", ");
-                    if(field->ctorArgs[i])
-                        m_exprEmitter.emitExpr(out, *field->ctorArgs[i]);
-                }
+                m_exprEmitter.emitArguments(out, field->ctorArgs, field->resolvedConstructor);
                 out.push_back(')');
             }
         }
@@ -3360,17 +3355,22 @@ void SlangDeclEmitter::emitMethodDecl(MString& out, const ClassDecl* const owner
     m_lineTracker.emitLine(out, method.span);
     EmitCodegenIndent(out, indent);
     if(method.isConstructor){
-        out.append("__init");
-        m_typeEmitter.emitParamList(out, method.params);
+        out.append("__init(");
+        b8 needComma = false;
+        __hidden_adhd_slang_decl_emitter::AppendKernelSemanticParams(out, SlangKernelSemantics::CallableMask(&method), needComma);
+        m_typeEmitter.appendParams(out, method.params, needComma);
+        out.push_back(')');
         if(!emitBody){
             out.append(";\r\n");
             m_lineTracker.resetToGenerated(out);
             return;
         }
         out.append("{\r\n");
+        m_exprEmitter.setOwnerClass(ownerClass);
         if(ownerClass)
             emitFieldDefaultInits(out, *ownerClass, true, indent + 1u);
         m_stmtEmitter.emitStatementList(out, method.body, indent + 1u);
+        m_exprEmitter.setOwnerClass(nullptr);
         m_lineTracker.resetToGenerated(out);
         EmitCodegenIndent(out, indent);
         out.append("}\r\n");
@@ -3531,16 +3531,7 @@ void SlangDeclEmitter::emitMethodDecl(MString& out, const ClassDecl* const owner
         && method.deducedKernelSemanticMask != KernelSemanticBit::None;
     const auto appendNormalParams = [&](b8& needComma){
         if(!funcInfo || funcInfo->bindings.empty()){
-            if(!method.params.empty()){
-                MString plist(m_arena);
-                m_typeEmitter.emitParamList(plist, method.params);
-                if(plist.size() > 2u){
-                    if(needComma)
-                        out.append(", ");
-                    needComma = true;
-                    out.append(plist.data() + 1u, plist.size() - 2u);
-                }
-            }
+            m_typeEmitter.appendParams(out, method.params, needComma);
             return;
         }
         for(usize pi = 0u; pi < method.params.size(); ++pi){

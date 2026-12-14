@@ -359,6 +359,36 @@ void NumericTemplate<T>(in GpuSpan<T> src, mut GpuSpan<T> dst){
 
 gpu_instantiate NumericTemplate<f32>;
 
+enum<u32> DispatchMode{
+    First = cast<u8>(257u),
+    Second = 257u,
+    AliasFirst = 1u,
+}
+
+[gpu_kernel(1)]
+void EnumProfile<const DispatchMode Profile>(mut GpuSpan<u32> results){
+    results[0u] = cast<u32>(Profile == DispatchMode::First);
+    results[1u] = cast<u32>(DispatchMode::Second != Profile);
+    results[2u] = cast<u32>(Profile == DispatchMode::AliasFirst);
+    results[3u] = cast<u32>(Profile >= Profile);
+    results[4u] = cast<u32>(Profile < Profile);
+}
+
+gpu_instantiate EnumProfile<DispatchMode::First>;
+gpu_instantiate EnumProfile<DispatchMode::Second>;
+gpu_instantiate EnumProfile<cast<DispatchMode>(2u)>;
+
+[gpu_kernel(1)]
+void NumericSpecial<const i32 Delta, const i64 Base, const u64 Mask, const u32 Count>(mut GpuSpan<u32> outValues){
+    outValues[0u] = cast<u32>(10 + Delta);
+    outValues[1u] = cast<u32>(Base >> 32u);
+    outValues[2u] = cast<u32>(Mask >> 32u);
+    outValues[3u] = cast<u32>((~Count) >> 31u);
+}
+
+gpu_instantiate NumericSpecial<-7, -4294967296ll, 0xffffffffffffffffull, 1u>;
+gpu_instantiate NumericSpecial<cast<i8>(263u), -9223372036854775807ll - 1ll, (0xffffffffffffffffull >> 63u), ((~0u) >> 31u)>;
+
 [gpu_kernel(1)]
 void NumericKernel(in GpuSpan<f16x4> src, mut GpuSpan<f16x4> dst, mut GpuSpan<f32> scalar){
     const VectorHalf v = VectorHalf(src[GpuIndex()]);
@@ -422,6 +452,21 @@ void RoundedKernel(in GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
     for index in range(1, 6):
         if str((1 << 32) + index) not in constants:
             raise AssertionError(f"pointer index {(1 << 32) + index} was truncated")
+    enum_shader = slangi.read_text(encoding="utf-8")
+    enum_header = (root / "execution.adhd.h").read_text(encoding="utf-8")
+    for backend, generated in (("Slang", enum_shader), ("C++", enum_header)):
+        if re.search(r"(DispatchMode::\w+)\s*(?:==|!=|<=|>=|<|>)\s*\1\b", generated):
+            raise AssertionError(f"{backend} retained a specialized enum self-comparison")
+    enum_entries = re.findall(r"void (EnumProfile__\w+)\(", enum_shader)
+    if len(enum_entries) != 3:
+        raise AssertionError(f"unexpected enum kernel specializations {enum_entries}")
+    for entry in enum_entries:
+        compile_slang_spirv(compiler, slangi, "compute", entry, emit_directly=True)
+    wide_entries = re.findall(r"void (NumericSpecial__\w+)\(", enum_shader)
+    if len(wide_entries) != 2:
+        raise AssertionError(f"unexpected signed and unsigned kernel specializations {wide_entries}")
+    for entry in wide_entries:
+        compile_slang_spirv(compiler, slangi, "compute", entry, emit_directly=True)
     numeric_entries = re.findall(r"void (NumericTemplate__f32__\w+)\(", slangi.read_text(encoding="utf-8"))
     if len(numeric_entries) != 1:
         raise AssertionError(f"unexpected numeric kernel specializations {numeric_entries}")
@@ -534,6 +579,26 @@ void RoundedKernel(in GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
                 raise AssertionError("32-bit GPU views unexpectedly enabled Int64")
         elif diagnostic not in result.stdout + result.stderr:
             raise AssertionError(f"missing {diagnostic} for {code}: {result.stderr}")
+    duplicate = root / "duplicate_profile.adhd"
+    duplicate.write_text(source.read_text(encoding="utf-8") + "\ngpu_instantiate EnumProfile<DispatchMode::AliasFirst>;\n",
+                         encoding="utf-8")
+    result = run_adhd_compiler(compiler, ["--input", duplicate, "-o", root], cwd=root,
+                               expect_ok=False, context="duplicate narrowed enum specialization")
+    if "duplicate 'gpu_instantiate'" not in result.stdout + result.stderr:
+        raise AssertionError(f"missed duplicate enum specialization after narrowing\n{result.stdout}\n{result.stderr}")
+    bounds = root / "bounds.adhd"
+    for scalar, argument in (
+        ("u8", "257u"), ("i16", "-32769"), ("u32", "-1"), ("i32", "0xffffffffu"),
+        ("i64", "0xffffffffffffffffull"), ("u64", "-1ll"),
+    ):
+        bounds.write_text(
+            f"[gpu_kernel(1)] void Bounds<const {scalar} N>(mut GpuSpan<u32> dst){{dst[0u] = cast<u32>(N);}}"
+            f"gpu_instantiate Bounds<{argument}>;", encoding="utf-8",
+        )
+        result = run_adhd_compiler(compiler, ["--input", bounds, "-o", root], cwd=root,
+                                   expect_ok=False, context=f"out-of-range {scalar} template argument {argument}")
+        if "integer template argument does not fit" not in result.stdout + result.stderr:
+            raise AssertionError(f"missed invalid {scalar} template argument {argument}\n{result.stdout}\n{result.stderr}")
     overflow = root / "overflow.adhd"
     for code, diagnostic in (
         ("gpu_for(cmd, u32 i = 0u; i <= 4294967295u; ++i){}", "iteration count exceeds 32 bits"),
@@ -543,6 +608,8 @@ void RoundedKernel(in GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
         ("gpu_for(cmd, u32 i = 4294967297ull; i < 5u; ++i){}", "start does not fit"),
         ("gpu_for(cmd, u8 i = 0u; i < 5u; i += 256u){}", "stride does not fit"),
         ("GpuDispatch(cmd, Fill, -1, dst);", "GPU launch count"),
+        ("GpuDispatch(cmd, Fill, cast<i32>(cast<i8>(255u)), dst);", "GPU launch count"),
+        ("GpuRunCpu(Fill, cast<i64>(cast<i16>(65535u)), host);", "GPU launch count"),
         ("GpuDispatchGroups(cmd, Fill, 4294967297ull, dst);", "GPU launch count"),
         ("GpuDispatchAuto(cmd, Fill, -1, host);", "GPU launch count"),
         ("GpuRunCpu(Fill, 4294967297ull, host);", "GPU launch count"),
@@ -566,6 +633,18 @@ void RoundedKernel(in GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
 using namespace NWB::Execution;
 int main(){
     assert(HostOffset(7u) == 8u);
+    u32 profileChecks[5]{};
+    EnumProfileGpuKernel<DispatchMode::First>::RunCpu(1u, Span<u32>(profileChecks, 5u));
+    assert(profileChecks[0] && profileChecks[1] && profileChecks[2] && profileChecks[3] && !profileChecks[4]);
+    EnumProfileGpuKernel<DispatchMode::Second>::RunCpu(1u, Span<u32>(profileChecks, 5u));
+    assert(!profileChecks[0] && !profileChecks[1] && !profileChecks[2] && profileChecks[3] && !profileChecks[4]);
+    EnumProfileGpuKernel<static_cast<DispatchMode::Enum>(2u)>::RunCpu(1u, Span<u32>(profileChecks, 5u));
+    assert(!profileChecks[0] && profileChecks[1] && !profileChecks[2] && profileChecks[3] && !profileChecks[4]);
+    u32 constants[4]{};
+    NumericSpecialGpuKernel<-7, -4294967296ll, 0xffffffffffffffffull, 1u>::RunCpu(1u, Span<u32>(constants, 4u));
+    assert(constants[0] == 3u && constants[1] == 0xffffffffu && constants[2] == 0xffffffffu && constants[3] == 1u);
+    NumericSpecialGpuKernel<7, -9223372036854775807ll - 1ll, 1ull, 1u>::RunCpu(1u, Span<u32>(constants, 4u));
+    assert(constants[0] == 17u && constants[1] == 0x80000000u && constants[2] == 0u && constants[3] == 1u);
     static_assert(sizeof(Half3) == 6u);
     static_assert(::GpuSpanDetail::GpuForStride<u32>(-1) == 0u);
     static_assert(::GpuSpanDetail::GpuForStride<i32>(0xffffffffu) == 0);

@@ -183,14 +183,19 @@ b8 LocalVariableChecker::check(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             m_checker.markSimdResultWrapperAdaptation(stmt.varType, *stmt.expr);
     }
 
-    if(!ConstructorArgumentChecker(m_checker).check(
+    ConstructorArgumentChecker ctorChecker(m_checker);
+    const TypeRef* ctorType = stmt.isCtorInit ? stmt.varType : nullptr;
+    if(!stmt.isCtorInit && !stmt.expr && !stmt.isGroupShared)
+        ctorType = ctorChecker.defaultClassType(stmt.varType, ownerClass);
+    if(!ctorChecker.check(
         ownerClass,
-        stmt.isCtorInit ? stmt.varType : nullptr,
+        ctorType,
         scope,
         stmt.span,
         method,
         stmt.arguments,
-        errors
+        errors,
+        &stmt.resolvedConstructor
     )){
         ok = false;
     }

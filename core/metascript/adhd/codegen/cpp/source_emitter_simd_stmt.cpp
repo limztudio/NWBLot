@@ -68,6 +68,19 @@ b8 SourceEmitter::isDirectSimdRegExpr(const Expr& expr)const noexcept{
     return false;
 }
 
+void SourceEmitter::emitSimdInitializer(MString& out, const Expr& expr, const MStringView target)const{
+    const MStringView source = GetExprVectorOrMatrixType(expr);
+    StorageVectorSimdInfo info{};
+    if(SymbolTable::IsSimdRegisterVectorType(target) && source != target
+        && TryGetStorageOrRegSimdInfo(source, info) && !info.isInt && !info.isMatrix
+        && (target == "VectorHalf" || info.isDouble != IsDoubleSimdType(target))){
+        const Expr* arg = &expr;
+        SimdConstructorEmitter(*this, out, target, Span<const Expr* const>(&arg, 1u)).emit();
+        return;
+    }
+    emitSimdRegExpr(out, expr, target);
+}
+
 b8 SourceEmitter::tryEmitSimdVarDeclStmt(MString& out, const Stmt& stmt, const u32 indent)const{
     if(stmt.usesScratchArena || (stmt.varType && m_symbols.resolveRefMode(stmt.varType) != ParamPassingMode::None))
         return false;
@@ -82,7 +95,7 @@ b8 SourceEmitter::tryEmitSimdVarDeclStmt(MString& out, const Stmt& stmt, const u
         out.append(stmt.name.data(), stmt.name.size());
         out.append(" = ");
         if(stmt.expr && !stmt.isCtorInit)
-            emitSimdRegExpr(out, *stmt.expr, varSimdType);
+            emitSimdInitializer(out, *stmt.expr, varSimdType);
         else
             SimdConstructorEmitter(*this, out, varSimdType, stmt.arguments).emit();
         out.append(";\r\n");
@@ -160,7 +173,7 @@ void SourceEmitter::emitSimdAssignment(MString& out, const Expr& expr)const{
         emitExpr(out, lhs);
         out.append(" = ");
         if(expr.op == TokenType::Equal || !SimdBinaryEmitter(*this).tryEmit(out, MapSimdAssignToBinaryOp(expr.op), lhs, *expr.rhs, simdType))
-            emitSimdRegExpr(out, *expr.rhs, simdType);
+            emitSimdInitializer(out, *expr.rhs, simdType);
         return;
     }
     const MStringView type = lhs.lhs->resolvedSimdType;

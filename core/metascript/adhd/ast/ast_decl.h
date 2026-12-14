@@ -127,6 +127,7 @@ struct FieldDecl{
     TypeRef* type = nullptr;
     MStringView name;
     Expr* defaultExpr = nullptr;
+    const MethodDecl* resolvedConstructor = nullptr;
     MVector<Expr*> ctorArgs;
     SourceSpan span;
     MStringView shaderSemantic;
@@ -218,6 +219,7 @@ struct NoexceptLocalBinding{
     MStringView name;
     const TypeRef* type = nullptr;
     b8 isConst = false;
+    b8 isMapEntry = false;
 };
 
 struct NoexceptSubexprBinding{

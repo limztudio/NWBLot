@@ -4,6 +4,7 @@
 
 #include "binary_expression_checker.h"
 #include "borrow_lifetime_analyzer.h"
+#include "const_eval.h"
 #include "lambda_capture_analyzer.h"
 #include "type_layout_analyzer.h"
 
@@ -62,7 +63,7 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
         const MStringView opSym = OperatorSemantics::MapTokenTypeToOperatorSymbol(expr.op);
         const b8 recvIsConst = m_checker.isReceiverConst(ownerClass, method, *expr.lhs, scope);
         const ClassDecl* opDeclCls = nullptr;
-        if(const MethodDecl* opMethod = m_checker.resolveCustomOperator(
+        if(MethodDecl* opMethod = m_checker.resolveCustomOperator(
             ownerClass,
             &method,
             lhsTypeRef,
@@ -72,6 +73,7 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
             recvIsConst,
             &opDeclCls
         )){
+            expr.resolvedCallee = opMethod;
             if(opDeclCls && !m_checker.m_symbols.canAccessMember(*opDeclCls, ownerClass, opMethod->declaringClass, opMethod->access)){
                 m_checker.reportError(errors, expr.span, "cannot call 'private' or 'protected' operator outside of its declaring class");
                 ok = false;
@@ -279,7 +281,7 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
             || expr.op == TokenType::PipeEqual || expr.op == TokenType::CaretEqual));
         if(expr.op != TokenType::Equal && expr.op != TokenType::EqualEqual && expr.op != TokenType::BangEqual && !isBoolVecBinary){
             if(SymbolTable::IsSimdOrUnalignedStorageType(lhsType) || SymbolTable::IsSimdOrUnalignedStorageType(rhsType)){
-                m_checker.reportError(errors, expr.span, "SIMD arithmetic and bitwise operators require 'VectorSingle', 'VectorDouble', 'MatrixSingle', or 'MatrixDouble'; load memory-layout values first");
+                m_checker.reportError(errors, expr.span, "SIMD arithmetic and bitwise operators require 'VectorHalf', 'VectorSingle', 'VectorDouble', 'MatrixSingle', or 'MatrixDouble'; load memory-layout values first");
                 ok = false;
             }
         }
@@ -390,6 +392,23 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
                 }
                 else
                     target->referenceOwnerName = source->name;
+            }
+        }
+        if(ok && OperatorSemantics::IsRelationalOrEqualityOperatorToken(expr.op)
+            && expr.lhs->kind == ExprKind::ScopeAccess && expr.rhs->kind == ExprKind::ScopeAccess){
+            const EnumDecl* left = nullptr;
+            const EnumDecl* right = nullptr;
+            MStringView leftEntry;
+            MStringView rightEntry;
+            if(IsValidScopedEnumTemplateArg(expr.lhs, m_checker.m_symbols, &left, &leftEntry)
+                && IsValidScopedEnumTemplateArg(expr.rhs, m_checker.m_symbols, &right, &rightEntry)
+                && left == right && leftEntry == rightEntry){
+                const b8 result = expr.op == TokenType::EqualEqual || expr.op == TokenType::LessEqual || expr.op == TokenType::GreaterEqual;
+                expr.kind = ExprKind::BoolLiteral;
+                expr.text = result ? MStringView("true") : MStringView("false");
+                expr.op = TokenType::EndOfFile;
+                expr.lhs = nullptr;
+                expr.rhs = nullptr;
             }
         }
     }

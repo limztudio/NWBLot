@@ -288,7 +288,9 @@ void CppTypeEmitter::emitTypeCpp(MString& out, const TypeRef& type, const b8 ign
         if(const BuiltinSimdVectorInfo* simdVecInfo = FindBuiltinSimdVectorType(valBase); simdVecInfo && simdVecInfo->cppExportName == simdVecInfo->regCppType){
             const MStringView cppGenericName = !genericInfo->cppExportName.empty() ? genericInfo->cppExportName : name;
             out.append(cppGenericName.data(), cppGenericName.size());
-            out.append(simdVecInfo->isDoubleReg ? "<::SIMDVectorDoubleResult" : "<::SIMDVectorSingleResult");
+            out.push_back('<');
+            out.append(simdVecInfo->regCppType);
+            out.append("Result");
             for(usize i = 1u; i < type.templateArgs.size(); ++i){
                 out.append(", ");
                 emitTypeArgCpp(out, type.templateArgs[i]);

@@ -10,7 +10,6 @@
 #include <core/metascript/adhd/ast/builtin_type_semantics.h>
 #include <core/metascript/adhd/ast/contract_semantics.h>
 #include <core/metascript/adhd/ast/operator_semantics.h>
-#include <core/metascript/literal_decoder.h>
 
 #include <global/algorithm.h>
 
@@ -305,13 +304,16 @@ MStringView TypeChecker::inferExprTypeNameFastPrefix(const ClassDecl* ownerClass
                 u32 lane = 0u;
                 return (TryMapSwizzleCharToLane(expr.text[0], lane) && lane == 3u) ? simdInfo->wScalarType : simdInfo->xyzScalarType;
             }
+            b8 isPattern = false;
+            b8 validLanes = true;
+            if(expr.isSwizzle || (SymbolTable::IsSimdRegisterVectorType(lhsType)
+                && CheckSwizzlePattern(expr.text, simdInfo->lanes, isPattern, validLanes) && isPattern && validLanes))
+                return lhsType;
         }
         if(const BuiltinUnalignedVectorInfo* unalignedInfo = FindBuiltinUnalignedVectorType(lhsType)){
             if(expr.text.size() == 1u)
                 return unalignedInfo->laneScalarType;
         }
-        if(expr.isSwizzle)
-            return lhsType;
     }
     else if(expr.kind == ExprKind::Index && expr.lhs){
         const MStringView lhsType = inferExprTypeName(ownerClass, method, *expr.lhs, scope);
@@ -522,21 +524,8 @@ MStringView TypeChecker::inferExprTypeNameFallbackSuffix(const ClassDecl* ownerC
     else if(const MStringView fixedLitType = LookupFixedLiteralExprTypeName(expr.kind); !fixedLitType.empty()){
         return fixedLitType;
     }
-    else if(expr.kind == ExprKind::IntegerLiteral){
-        const MStringView t = expr.text;
-        b8 hasU = false;
-        b8 hasL = false;
-        for(usize i = t.size(); i > 0u && LiteralDecoder::IsIntegerLiteralSuffixChar(t[i - 1u]); --i){
-            const MChar c = t[i - 1u];
-            if(c == 'u' || c == 'U')
-                hasU = true;
-            else
-                hasL = true;
-        }
-        if(hasL)
-            return BuiltinTypeSemantics::FindIntegerScalarTypeName(8u, !hasU);
-        return BuiltinTypeSemantics::FindIntegerScalarTypeName(4u, !hasU);
-    }
+    else if(expr.kind == ExprKind::IntegerLiteral)
+        return IntegerLiteralTypeName(expr.text);
     return {};
 }
 
@@ -823,6 +812,11 @@ const TypeRef* TypeChecker::inferExprTypeRefUncached(const ClassDecl* ownerClass
         }
     }
     else if(expr.kind == ExprKind::MemberAccess && expr.lhs){
+        if(expr.lhs->kind == ExprKind::Identifier && (expr.text == "first" || expr.text == "second")){
+            const ScopedVarInfo* entry = FindScopedVar(scope, expr.lhs->text);
+            if(entry && entry->mapEntryContainer)
+                return m_symbols.unwrapTypeAlias(entry->mapEntryContainer->templateArgs[expr.text == "first" ? 0u : 1u].type);
+        }
         const TypeRef* lhsTypeRef = nullptr;
         const MStringView lhsType = inferExprBaseType(ownerClass, method, *expr.lhs, scope, &lhsTypeRef);
         const TypeRef* effectiveLhsTypeRef = lhsTypeRef;

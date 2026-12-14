@@ -119,7 +119,7 @@ b8 LambdaExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
             if(!m_checker.checkTypeRef(*p.type, ownerClass, &method, errors))
                 ok = false;
             if(!p.type->isFuncType && SymbolTable::IsSimdStorageType(m_checker.m_symbols.resolveBaseTypeName(p.type->name))){
-                m_checker.reportError(errors, p.span, "SIMD memory-layout type cannot be used as a parameter; use 'VectorSingle', 'VectorDouble', 'MatrixSingle', or 'MatrixDouble' instead");
+                m_checker.reportError(errors, p.span, "SIMD memory-layout type cannot be used as a parameter; use 'VectorHalf', 'VectorSingle', 'VectorDouble', 'MatrixSingle', or 'MatrixDouble' instead");
                 ok = false;
             }
         }

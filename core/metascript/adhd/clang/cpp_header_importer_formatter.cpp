@@ -67,13 +67,7 @@ MString CppHeaderImporter::FormatExternAdhd(const TranslationUnit& unit, MetaAre
             out.append(e->entries[i].name.data(), e->entries[i].name.size());
             if(const Expr* val = e->entries[i].valueExpr){
                 out.append(" = ");
-                if(val->kind == ExprKind::Unary && val->op == TokenType::Minus && val->rhs){
-                    out.push_back('-');
-                    out.append(val->rhs->text.data(), val->rhs->text.size());
-                }
-                else{
-                    out.append(val->text.data(), val->text.size());
-                }
+                FormatConstantExprAdhd(out, *val);
             }
             if(i + 1u < e->entries.size())
                 out.push_back(',');

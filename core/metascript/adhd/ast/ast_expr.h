@@ -608,41 +608,45 @@ constexpr void PromoteStringByteReadToConstRef(Expr& expr)noexcept{
     }
 }
 
-[[nodiscard]] inline Expr* AllocateSignedIntegerLiteral(MetaArena& arena, const i64 val){
-    const u64 absVal = (val < 0)
-        ? (0ull - static_cast<u64>(val))
-        : static_cast<u64>(val);
-    Array<char, s_UsizeDecimalDigitCount> valBuf = {};
-    const AStringView digits = FormatDecimal(static_cast<usize>(absVal), valBuf);
-
-    Expr* lit = AllocateAstNode<Expr>(arena);
-    lit->kind = ExprKind::IntegerLiteral;
-    lit->text = InternArenaString(arena, digits);
-    if(val >= 0)
-        return lit;
-
-    Expr* neg = AllocateAstNode<Expr>(arena);
-    neg->kind = ExprKind::Unary;
-    neg->op = TokenType::Minus;
-    neg->text = InternArenaString(arena, "-");
-    neg->rhs = lit;
-    return neg;
-}
-
 [[nodiscard]] inline TypeRef* CloneTypeRef(MetaArena& arena, const TypeRef* const src, b8 internStrings = false);
 
-[[nodiscard]] inline Expr* MakeUnsignedLiteralExpr(MetaArena& arena, const u64 value, const SourceSpan span = {}, const b8 appendUnsignedSuffix = false){
+[[nodiscard]] inline Expr* MakeUnsignedLiteralExpr(MetaArena& arena, const u64 value, const SourceSpan span = {}, const b8 appendUnsignedSuffix = false, const b8 wide = false){
     Array<char, s_UsizeDecimalDigitCount + 2u> valBuf = {};
     const AStringView digits = FormatDecimal(static_cast<usize>(value), valBuf);
     MString text(arena);
     text.append(digits.data(), digits.size());
     if(appendUnsignedSuffix)
         text.push_back('u');
+    if(wide)
+        text.append("ll");
     Expr* lit = AllocateAstNode<Expr>(arena);
     lit->kind = ExprKind::IntegerLiteral;
     lit->text = InternArenaString(arena, MStringView(text.data(), text.size()));
     lit->span = span;
     return lit;
+}
+
+[[nodiscard]] inline Expr* AllocateSignedIntegerLiteral(MetaArena& arena, const i64 value, const SourceSpan span = {}, const b8 wide = false){
+    if(value >= 0)
+        return MakeUnsignedLiteralExpr(arena, static_cast<u64>(value), span, false, wide);
+    const b8 minimum = value == Limit<i64>::s_Min || (!wide && value == Limit<i32>::s_Min);
+    const u64 magnitude = 0ull - static_cast<u64>(value);
+    Expr* neg = AllocateAstNode<Expr>(arena);
+    neg->kind = ExprKind::Unary;
+    neg->op = TokenType::Minus;
+    neg->text = "-";
+    neg->span = span;
+    neg->lhs = MakeUnsignedLiteralExpr(arena, magnitude - (minimum ? 1u : 0u), span, false, wide);
+    if(!minimum)
+        return neg;
+    Expr* difference = AllocateAstNode<Expr>(arena);
+    difference->kind = ExprKind::Binary;
+    difference->op = TokenType::Minus;
+    difference->text = "-";
+    difference->span = span;
+    difference->lhs = neg;
+    difference->rhs = MakeUnsignedLiteralExpr(arena, 1u, span, false, wide);
+    return difference;
 }
 
 [[nodiscard]] inline Expr* MakeBoolLiteralExpr(MetaArena& arena, const MStringView text, const SourceSpan span = {}){

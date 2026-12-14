@@ -65,6 +65,7 @@ public:
     static constexpr usize s_MaxGpuPushConstantBytes = 128u;
 
     static void Analyze(TranslationUnit& unit, const SymbolTable& symbols, MetaArena& arena);
+    static void CollectCppIncludes(TranslationUnit& unit, const SymbolTable& symbols, MetaArena& arena);
 
     [[nodiscard]] static b8 ComputeGpuTypeLayout(
         const TypeRef& typeRef,
@@ -181,6 +182,8 @@ public:
         const SymbolTable& symbols,
         const ClassDecl* ownerPipeline = nullptr
     )noexcept;
+
+    [[nodiscard]] static b8 FieldInitializerUsesKernelIndices(const FieldDecl& field, const SymbolTable& symbols)noexcept;
 
     [[nodiscard]] static b8 CpuRunnerUsesWaves(
         const MethodDecl& callable,

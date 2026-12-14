@@ -143,7 +143,7 @@ public:
     void appendGpuHandleMangledSuffix(MString& out, const TypeRef& elemType)const;
     void emitGpuHandleType(MString& out, GpuHandleKind::Enum kind, ParamPassingMode::Enum mode, const TypeRef* elemType, MStringView qualifyNamespace = {}, b8 isGloballyCoherent = false)const;
 
-    void emitCleanNumericLiteral(MString& out, MStringView text)const;
+    void emitNumericLiteral(MString& out, const Expr& expr)const;
     void emitConstantToken(MString& out, MStringView text, MStringView qualifyNamespace = {}, b8 atGlobalScope = false)const;
     void emitConstantExpr(MString& out, const Expr& expr, MStringView qualifyNamespace = {}, b8 atGlobalScope = false, u8 parentPrecedence = 0u, b8 isRightChild = false)const;
     void emitType(MString& out, const TypeRef& type, MStringView qualifyNamespace = {}, b8 atGlobalScope = false)const;
@@ -152,6 +152,7 @@ public:
     void emitTypeArgList(MString& out, Span<const TypeArg> args, MStringView qualifyNamespace = {}, b8 atGlobalScope = false)const;
     void emitTemplateParams(MString& out, Span<const TemplateParamDecl> params, MStringView extraParams = {}, MStringView qualifyNamespace = {}, b8 atGlobalScope = false)const;
     void emitTemplateWhereClauses(MString& out, Span<const TemplateParamDecl> params)const;
+    void appendParams(MString& out, Span<const ParamDecl> params, b8& needComma, MStringView qualifyNamespace = {}, b8 atGlobalScope = false)const;
     void emitParamList(MString& out, Span<const ParamDecl> params, MStringView qualifyNamespace = {}, b8 atGlobalScope = false)const;
     void emitShaderFieldOrParamQualifiers(MString& out, u8 interpMask)const;
     void emitTypeDefaultValue(MString& out, const TypeRef& type)const;

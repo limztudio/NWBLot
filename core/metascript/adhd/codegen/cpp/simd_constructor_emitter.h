@@ -30,6 +30,7 @@ public:
 
 
 private:
+    void emitLanes()const;
     [[nodiscard]] b8 tryEmitCastConstructor(b8 isDouble)const;
     [[nodiscard]] b8 tryEmitLaneOperation(b8 isDouble, b8 isInt)const;
     [[nodiscard]] b8 tryEmitLaneConstructor(b8 isDouble, b8 isInt)const;

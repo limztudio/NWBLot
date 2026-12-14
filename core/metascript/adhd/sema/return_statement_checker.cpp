@@ -93,7 +93,7 @@ b8 ReturnStatementChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInfo
         PromoteStringByteReadToConstRef(*stmt.expr);
     if(activeRetType && stmt.expr && retRefMode == ParamPassingMode::None){
         const MStringView baseRetTypeName = m_checker.m_symbols.resolveBaseTypeName(activeRetType->name);
-        if(!m_checker.checkSimdRegisterInput(ownerClass, method, scope, baseRetTypeName, *stmt.expr, errors))
+        if(!m_checker.adaptSimdRegisterInput(ownerClass, method, scope, baseRetTypeName, *stmt.expr, false, errors))
             ok = false;
         if(IsStringBorrowViewType(baseRetTypeName)){
             if(BorrowLifetimeAnalyzer(m_checker).borrowsTemporaryStringOwner(ownerClass, &method, *stmt.expr, scope)

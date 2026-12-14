@@ -12,7 +12,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_SharedNumericRows = 32u;
+const u32 s_SharedNumericRows = 34u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -20,6 +20,22 @@ const u32 s_SharedNumericRows = 32u;
 
 T RoundedMagnitude<T>(in T value){
     return Round(Abs(value));
+}
+
+f32 PrecisionMarker(in VectorHalf v){
+    return cast<f32>(v.x) + 1.0f;
+}
+
+f32 PrecisionMarker(in VectorSingle v){
+    return v.x + 2.0f;
+}
+
+VectorHalf NarrowSample(in VectorSingle value){
+    return value;
+}
+
+f32 FirstHalfLane(in VectorHalf value){
+    return cast<f32>(value.x);
 }
 
 f32 DoubleResidual(in u32 i){
@@ -142,6 +158,15 @@ void SharedNumericParityKernel(
         Fma(i, 2u, 1u)
     );
     results[base + 31u] = f32x4(Remainder(4u * i + 3u, 2u), FMod(4u * i + 3u, 2u), SmoothStep(0, 2, 1), LdExp(1, -1));
+    results[base + 32u] = f32x4(PrecisionMarker(h), PrecisionMarker(a), PrecisionMarker(h.wzyx), PrecisionMarker(VectorSingle(h)));
+    const VectorSingle offset = VectorSingle(2049.0f + cast<f32>(i) * 4.0f);
+    const f32x4 raw = f32x4(offset);
+    results[base + 33u] = f32x4(
+        FirstHalfLane(offset),
+        FirstHalfLane(VectorHalf(raw)),
+        FirstHalfLane(VectorHalf(offset.xy, offset.zw)),
+        FirstHalfLane(NarrowSample(offset))
+    );
 }
 
 void VerifySharedNumericCpuGpuParity(){
@@ -215,6 +240,14 @@ void VerifySharedNumericCpuGpuParity(){
         EXPECT_EQ(cpuBits[1u].y, 0x0400u);
         EXPECT_EQ(cpuBits[1u].z, 0xfbffu);
         EXPECT_EQ(cpuBits[1u].w, 0x8400u);
+        EXPECT_EQ(cpu[32u].x, -2.5f);
+        EXPECT_EQ(cpu[32u].y, -1.5f);
+        EXPECT_EQ(cpu[32u].z, 1.25f);
+        EXPECT_EQ(cpu[32u].w, -1.5f);
+        EXPECT_EQ(cpu[33u].x, 2048.0f);
+        EXPECT_EQ(cpu[33u].y, 2048.0f);
+        EXPECT_EQ(cpu[33u].z, 2048.0f);
+        EXPECT_EQ(cpu[33u].w, 2048.0f);
         EXPECT_EQ(cpu[0u].x, -0.5f);
         EXPECT_EQ(cpu[1u].x, -3.0f);
         EXPECT_EQ(cpu[2u].x, -3.0f);

@@ -12,6 +12,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+struct alignas(SIMDVectorHalf) SIMDVectorHalfResult{
+    SIMDVectorHalf value;
+};
+
 struct alignas(SIMDVectorSingle) SIMDVectorSingleResult{
     SIMDVectorSingle value;
 };

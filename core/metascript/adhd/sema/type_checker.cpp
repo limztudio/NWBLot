@@ -45,6 +45,15 @@ namespace __hidden_adhd_type_checker{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[[nodiscard]] Expr* MakeTemplateValueCast(MetaArena& arena, const TypeRef* target, Expr* value){
+    Expr* cast = AllocateAstNode<Expr>(arena);
+    cast->kind = ExprKind::Cast;
+    cast->targetType = CloneTypeRef(arena, target);
+    cast->span = value->span;
+    cast->lhs = value;
+    return cast;
+}
+
 [[nodiscard]] b8 IsNumericHelperType(const MStringView name)noexcept{
     return BuiltinTypeSemantics::IsNumericScalarType(name) || SymbolTable::IsSimdRegisterType(name);
 }
@@ -703,7 +712,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
                 deduceGlobalConstantAutoType(*gc, dummyGlobalCtx, emptyScope);
         }
         if(gc->varType && !gc->varType->isAuto && TypeLayoutAnalyzer(m_symbols).containsSimdRegisterType(*gc->varType)){
-            reportError(errors, gc->span, "file-level 'const' cannot hold SIMD calculation type ('VectorSingle', 'VectorDouble', 'MatrixSingle', 'MatrixDouble'); use memory-layout types instead");
+            reportError(errors, gc->span, "file-level 'const' cannot hold SIMD calculation type ('VectorHalf', 'VectorSingle', 'VectorDouble', 'MatrixSingle', 'MatrixDouble'); use memory-layout types instead");
             ok = false;
         }
         if(!ConstructorArgumentChecker(*this).check(
@@ -713,7 +722,8 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
             gc->span,
             dummyGlobalCtx,
             gc->arguments,
-            errors
+            errors,
+            &gc->resolvedConstructor
         )){
             ok = false;
         }
@@ -992,6 +1002,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
 
     drainImportedAndGpuConvergence(true);
     m_recordGlobalHeaders = false;
+    GpuPartitionAnalyzer::CollectCppIncludes(unit, m_symbols, m_arena);
 
     if(ok && !BorrowLifetimeAnalyzer(*this).checkGpuWriteBackLifetimes(m_checkedHostMethods, errors))
         ok = false;
@@ -1403,6 +1414,18 @@ void TypeChecker::buildCallArgHints(const ClassDecl* ownerClass, const MethodDec
     }
 }
 
+const TypeRef* ScopedVarInfo::bindRangeElement(const SymbolTable& symbols, const TypeRef* rangeType)noexcept{
+    const TypeRef* range = symbols.unwrapTypeAlias(rangeType);
+    if(!range || range->templateArgs.empty())
+        return nullptr;
+    if(range->templateArgs.size() >= 2u && IsReflectedMapContainerType(symbols.resolveBaseTypeName(range->name))){
+        mapEntryContainer = range;
+        return nullptr;
+    }
+    type = range->templateArgs[0].type;
+    return symbols.unwrapTypeAlias(type);
+}
+
 MStringView TypeChecker::resolveScopedVarBaseType(const ScopedVarInfo& var)const noexcept{
     return ResolveScopedVarBaseType(m_symbols, var);
 }
@@ -1444,7 +1467,7 @@ b8 TypeChecker::isRvalueTemporaryExpr(const ClassDecl* ownerClass, const MethodD
     return m_symbols.resolveRefMode(retType) == ParamPassingMode::None && BorrowLifetimeAnalyzer(*this).isTemporaryOwnerExpr(ownerClass, method, expr, scope);
 }
 
-const MethodDecl* TypeChecker::resolveCustomOperator(
+MethodDecl* TypeChecker::resolveCustomOperator(
     const ClassDecl* ownerClass,
     const MethodDecl* method,
     const TypeRef* lhsTypeRef,
@@ -1469,7 +1492,7 @@ const MethodDecl* TypeChecker::resolveCustomOperator(
         for(const TypeRef* boundRef : tp->interfaceBounds){
             if(!boundRef)
                 continue;
-            if(const MethodDecl* boundOp = m_symbols.findInterfaceMethod(*boundRef, opSym, &arity))
+            if(MethodDecl* boundOp = m_symbols.findInterfaceMethod(*boundRef, opSym, &arity))
                 return boundOp;
         }
     }
@@ -1643,17 +1666,33 @@ b8 TypeChecker::isTaskLocalIdentifierExpr(const Expr& expr, const Span<const Sco
     return local && local->declaredParallelDepth == m_parallelDepth;
 }
 
-b8 TypeChecker::checkSimdRegisterInput(
+b8 TypeChecker::adaptSimdRegisterInput(
     const ClassDecl* ownerClass,
     const MethodDecl& method,
     const Span<const ScopedVarInfo> scope,
     const MStringView expected,
-    const Expr& expr,
+    Expr& expr,
+    const b8 writable,
     MVector<ParseError>& errors
 )const{
     if(!SymbolTable::IsSimdRegisterType(expected))
         return true;
     const MStringView actual = inferExprBaseType(ownerClass, &method, expr, scope);
+    if(expected != actual && SymbolTable::IsSimdRegisterVectorType(expected) && SymbolTable::IsSimdRegisterVectorType(actual)){
+        if(writable){
+            reportError(errors, expr.span, "a writable SIMD argument must match the parameter precision");
+            return false;
+        }
+        Expr* source = AllocateAstNode<Expr>(m_arena);
+        *source = Move(expr);
+        expr = Expr(m_arena);
+        expr.kind = ExprKind::Call;
+        expr.span = source->span;
+        expr.lhs = MakeIdentifierExpr(m_arena, expected, source->span);
+        expr.resolvedSimdType = expected;
+        expr.arguments.push_back(source);
+        return true;
+    }
     if(!SymbolTable::IsSimdOrUnalignedStorageType(actual))
         return true;
     MString message("load SIMD storage with ", m_arena);
@@ -2234,48 +2273,26 @@ b8 TypeChecker::canonicalizeGpuTemplateArgs(
     const auto canonicalizeConstExpr = [&](const Expr* const srcExpr, const TypeRef* const expectedConstType) -> Expr*{
         if(!srcExpr)
             return nullptr;
-        if(IsValidScopedEnumTemplateArg(srcExpr, m_symbols))
+        const TypeRef* unw = m_symbols.unwrapTypeAlias(expectedConstType);
+        const MStringView base = expectedConstType ? m_symbols.resolveBaseTypeName(unw ? unw->name : expectedConstType->name) : MStringView{};
+        const EnumDecl* expectedEnum = expectedConstType ? m_symbols.findEnum(base) : nullptr;
+        if((!expectedConstType || expectedEnum) && IsValidScopedEnumTemplateArg(srcExpr, m_symbols))
             return CloneExprAst(m_arena, *srcExpr);
         i64 evalVal = 0;
         if(!TryEvaluateExprConstant(srcExpr, m_symbols, 0u, nullptr, evalVal))
             return CloneExprAst(m_arena, *srcExpr);
-        b8 isBool = false;
-        if(expectedConstType){
-            const TypeRef* unw = m_symbols.unwrapTypeAlias(expectedConstType);
-            const MStringView base = m_symbols.resolveBaseTypeName(unw ? unw->name : expectedConstType->name);
-            isBool = (base == "b8");
+        if(expectedConstType ? BuiltinTypeSemantics::IsBoolScalarType(base) : IsBoolValuedConstExpr(srcExpr, m_symbols))
+            return MakeBoolLiteralExpr(m_arena, evalVal != 0 ? "true" : "false", srcExpr->span);
+        const BuiltinScalarTypeInfo* type = BuiltinTypeSemantics::FindBuiltinScalarType(expectedEnum ? expectedEnum->sizeTypeName : base);
+        const b8 wide = type && type->byteSize == sizeof(u64);
+        Expr* literal = nullptr;
+        if(type && type->isInteger && !type->isSigned){
+            const u64 value = static_cast<u64>(evalVal);
+            literal = MakeUnsignedLiteralExpr(m_arena, value, srcExpr->span, wide || value > static_cast<u64>(Limit<i32>::s_Max), wide);
         }
-        else{
-            isBool = IsBoolValuedConstExpr(srcExpr, m_symbols);
-        }
-        if(isBool){
-            Expr* be = AllocateAstNode<Expr>(m_arena);
-            be->kind = ExprKind::BoolLiteral;
-            be->text = (evalVal != 0) ? MStringView("true") : MStringView("false");
-            be->span = srcExpr->span;
-            return be;
-        }
-        if(evalVal < 0){
-            Expr* lit = AllocateAstNode<Expr>(m_arena);
-            lit->kind = ExprKind::IntegerLiteral;
-            MString buf(m_arena);
-            AppendUnsignedDecimal(buf, static_cast<u64>(0u - static_cast<u64>(evalVal)));
-            lit->text = InternArenaString(m_arena, MStringView(buf.data(), buf.size()));
-            lit->span = srcExpr->span;
-            Expr* neg = AllocateAstNode<Expr>(m_arena);
-            neg->kind = ExprKind::Unary;
-            neg->op = TokenType::Minus;
-            neg->lhs = lit;
-            neg->span = srcExpr->span;
-            return neg;
-        }
-        Expr* lit = AllocateAstNode<Expr>(m_arena);
-        lit->kind = ExprKind::IntegerLiteral;
-        MString buf(m_arena);
-        AppendUnsignedDecimal(buf, static_cast<u64>(evalVal));
-        lit->text = InternArenaString(m_arena, MStringView(buf.data(), buf.size()));
-        lit->span = srcExpr->span;
-        return lit;
+        else
+            literal = AllocateSignedIntegerLiteral(m_arena, evalVal, srcExpr->span, wide);
+        return expectedEnum ? __hidden_adhd_type_checker::MakeTemplateValueCast(m_arena, expectedConstType, literal) : literal;
     };
 
     const auto canonicalizeType = [&](const auto& self, const TypeRef* const tr, const u32 depth) -> TypeRef*{
@@ -2487,8 +2504,14 @@ MethodDecl* TypeChecker::cloneSpecializedMethod(
         for(usize i = 0u; i < params.size() && i < args.size(); ++i){
             if(params[i].name != ident)
                 continue;
-            if(params[i].constValueType && args[i].constantExpr)
-                return CloneExprAst(m_arena, *args[i].constantExpr);
+            if(params[i].constValueType && args[i].constantExpr){
+                Expr* value = CloneExprAst(m_arena, *args[i].constantExpr);
+                const MStringView target = m_symbols.resolveBaseTypeName(params[i].constValueType->name);
+                const auto* type = BuiltinTypeSemantics::FindBuiltinScalarType(target);
+                if(type && type->isInteger && (type->byteSize < sizeof(u32) || target == "u32"))
+                    return __hidden_adhd_type_checker::MakeTemplateValueCast(m_arena, params[i].constValueType, value);
+                return value;
+            }
             if(args[i].type && __hidden_adhd_type_checker::IsNumericHelperType(args[i].type->name)){
                 Expr* typeName = AllocateAstNode<Expr>(m_arena);
                 typeName->kind = ExprKind::Identifier;

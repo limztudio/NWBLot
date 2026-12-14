@@ -1774,6 +1774,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         if(stmt.expr && !checkExpr(ownerClass, scope, stmt.rangeMode == ParamPassingMode::Mut || stmt.rangeMode == ParamPassingMode::Out, method, *stmt.expr, errors))
             ok = false;
         const TypeRef* elemTypeRef = nullptr;
+        ScopedVarInfo loopVar;
         MStringView resolvedElemName;
         if(stmt.varType){
             if(stmt.expr){
@@ -1785,23 +1786,21 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                         ok = false;
                     }
                 }
-                if(containerType && !containerType->templateArgs.empty() && containerType->templateArgs[0].type){
-                    elemTypeRef = m_symbols.unwrapTypeAlias(containerType->templateArgs[0].type);
-                    if(elemTypeRef){
-                        if(stmt.rangeMode == ParamPassingMode::Mut && m_symbols.resolveRefMode(elemTypeRef) == ParamPassingMode::In){
-                            reportError(errors, stmt.span, "cannot iterate with 'mut' over a container of read-only 'in' references");
-                            ok = false;
+                elemTypeRef = loopVar.bindRangeElement(m_symbols, containerType);
+                if(elemTypeRef){
+                    if(stmt.rangeMode == ParamPassingMode::Mut && m_symbols.resolveRefMode(elemTypeRef) == ParamPassingMode::In){
+                        reportError(errors, stmt.span, "cannot iterate with 'mut' over a container of read-only 'in' references");
+                        ok = false;
+                    }
+                    resolvedElemName = m_symbols.resolveBaseTypeName(elemTypeRef->name);
+                    if(stmt.varType->isAuto){
+                        if(elemTypeRef->templateArgs.empty() && !elemTypeRef->isFuncType && SymbolTable::IsSimdType(resolvedElemName)){
+                            stmt.varType->isAuto = false;
+                            stmt.varType->name = resolvedElemName;
                         }
-                        resolvedElemName = m_symbols.resolveBaseTypeName(elemTypeRef->name);
-                        if(stmt.varType->isAuto){
-                            if(elemTypeRef->templateArgs.empty() && !elemTypeRef->isFuncType && SymbolTable::IsSimdType(resolvedElemName)){
-                                stmt.varType->isAuto = false;
-                                stmt.varType->name = resolvedElemName;
-                            }
-                        }
-                        else if(elemTypeRef->refMode != ParamPassingMode::None && stmt.varType->refMode == ParamPassingMode::None){
-                            stmt.varType->refMode = elemTypeRef->refMode;
-                        }
+                    }
+                    else if(elemTypeRef->refMode != ParamPassingMode::None && stmt.varType->refMode == ParamPassingMode::None){
+                        stmt.varType->refMode = elemTypeRef->refMode;
                     }
                 }
             }
@@ -1809,7 +1808,6 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 ok = false;
         }
         const usize saved = scope.size();
-        ScopedVarInfo loopVar;
         loopVar.name = stmt.name;
         loopVar.declStmt = &stmt;
         loopVar.type = elemTypeRef ? elemTypeRef : stmt.varType;

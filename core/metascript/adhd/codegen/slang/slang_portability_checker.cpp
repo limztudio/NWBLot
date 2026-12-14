@@ -458,6 +458,11 @@ b8 SlangPortabilityChecker::checkTranslationUnit(const TranslationUnit& unit, MV
             }
             if(field->type && !checkTypeRef(*field->type, classDecl->templateParams, {}, errors))
                 ok = false;
+            if((field->defaultExpr || field->hasCtorInit || SlangTypeEmitter::HasSynthesizedDefaultCtor(*classDecl))
+                && GpuPartitionAnalyzer::FieldInitializerUsesKernelIndices(*field, m_symbols)){
+                ReportAdhdDiagnostic(m_arena, errors, field->span, "GPU field initializers cannot use thread/group indices; move the initialization into a constructor body");
+                ok = false;
+            }
             if(field->defaultExpr && !checkExpr(*field->defaultExpr, classDecl->templateParams, {}, errors))
                 ok = false;
             for(const Expr* ctorArg : field->ctorArgs){

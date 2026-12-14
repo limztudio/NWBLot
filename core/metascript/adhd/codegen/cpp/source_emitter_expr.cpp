@@ -213,8 +213,8 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
     }
 
     if((suppressWrapMask & s_SuppressSimdResult) == 0u && expr.wrapInSimdResult){
-        const MStringView resultPrefix = IsDoubleSimdType(expr.resolvedSimdType) ? CodegenSymbols::s_SimdResultDouble : CodegenSymbols::s_SimdResultSingle;
-        out.append(resultPrefix.data(), resultPrefix.size());
+        out.append(SimdRegisterCppType(expr.resolvedSimdType));
+        out.append("Result{ ");
         emitExprImpl(out, expr, false, suppressWrapMask | s_SuppressSimdResult);
         out.append(" }");
         return;
@@ -285,7 +285,12 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
     }
 
     if((suppressWrapMask & s_SuppressDirectSimdReg) == 0u && isDirectSimdRegExpr(expr)){
+        const b8 half = expr.resolvedSimdType == "VectorHalf";
+        if(half)
+            out.append("::SIMDVectorHalf{ ");
         emitSimdRegExpr(out, expr, expr.resolvedSimdType);
+        if(half)
+            out.append(" }");
         return;
     }
 

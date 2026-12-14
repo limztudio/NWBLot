@@ -327,7 +327,7 @@ b8 CallableArgumentChecker::check(
             arg->wrapInNotNull = true;
         if(builtinFnInfo && builtinFnInfo->wrapsFormatArgs && i >= builtinFnInfo->minArity)
             m_checker.markFormatArgWrap(ownerClass, &method, *arg, scope, false);
-        if(!m_checker.checkSimdRegisterInput(ownerClass, method, scope, expectedParamType, *arg, errors))
+        if(!m_checker.adaptSimdRegisterInput(ownerClass, method, scope, expectedParamType, *arg, paramIsMut, errors))
             ok = false;
         m_checker.markSimdResultWrapperAdaptation(expectedParamTypeRef, *arg);
         if(builtinFnInfo && (builtinFnInfo->returnRule == BuiltinFunctionReturnRule::PromoteSimd || builtinFnInfo->returnRule == BuiltinFunctionReturnRule::LaneScalar || builtinFnInfo->returnRule == BuiltinFunctionReturnRule::MatrixMultiply || builtinFnInfo->rejectsSimdStorage)){
@@ -346,7 +346,7 @@ b8 CallableArgumentChecker::check(
                 (calledMemberName == "Inverse")
                 && (actualArgType == "f32x3x3u" || actualArgType == "f64x3x3" || actualArgType == "f64x3x3u");
             if(!isBoolVecMaskForMaskFn && !isSquare3x3ForInverse && SymbolTable::IsSimdOrUnalignedStorageType(actualArgType)){
-                m_checker.reportError(errors, arg->span, "SIMD math intrinsics require 'VectorSingle', 'VectorDouble', 'MatrixSingle', or 'MatrixDouble'; load memory-layout values first");
+                m_checker.reportError(errors, arg->span, "SIMD math intrinsics require 'VectorHalf', 'VectorSingle', 'VectorDouble', 'MatrixSingle', or 'MatrixDouble'; load memory-layout values first");
                 ok = false;
             }
             else if(!targetCallable && !localCallable && !invokedFuncType && builtinFnInfo->returnRule == BuiltinFunctionReturnRule::Select){

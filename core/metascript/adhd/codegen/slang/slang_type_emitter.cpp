@@ -21,6 +21,13 @@ NWB_ADHD_BEGIN
 
 namespace __hidden_adhd_slang_type_emitter{
 
+void AppendNumericToken(MString& out, const MStringView text){
+    for(const MChar ch : text){
+        if(ch != '\'')
+            out.push_back(ch);
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -470,11 +477,10 @@ void SlangTypeEmitter::emitGpuHandleType(
     }
 }
 
-void SlangTypeEmitter::emitCleanNumericLiteral(MString& out, const MStringView text)const{
-    for(const MChar ch : text){
-        if(ch != '\'')
-            out.push_back(ch);
-    }
+void SlangTypeEmitter::emitNumericLiteral(MString& out, const Expr& expr)const{
+    __hidden_adhd_slang_type_emitter::AppendNumericToken(out, expr.text);
+    if(expr.kind == ExprKind::DoubleLiteral)
+        out.push_back('L');
 }
 
 void SlangTypeEmitter::emitConstantToken(MString& out, const MStringView text, const MStringView qualifyNamespace, const b8 atGlobalScope)const{
@@ -502,7 +508,7 @@ void SlangTypeEmitter::emitConstantToken(MString& out, const MStringView text, c
             return;
         }
     }
-    emitCleanNumericLiteral(out, text);
+    __hidden_adhd_slang_type_emitter::AppendNumericToken(out, text);
 }
 
 void SlangTypeEmitter::emitConstantExpr(
@@ -518,7 +524,7 @@ void SlangTypeEmitter::emitConstantExpr(
         MStringView qualifyNamespace;
         b8 atGlobalScope;
         void emitIntOrFallback(MString& dst, const Expr& e)const{
-            self.emitCleanNumericLiteral(dst, e.text);
+            self.emitNumericLiteral(dst, e);
         }
         void emitToken(MString& dst, const MStringView token)const{
             self.emitConstantToken(dst, token, qualifyNamespace, atGlobalScope);
@@ -815,10 +821,16 @@ void SlangTypeEmitter::emitTemplateWhereClauses(MString& out, const Span<const T
 
 void SlangTypeEmitter::emitParamList(MString& out, const Span<const ParamDecl> params, const MStringView qualifyNamespace, const b8 atGlobalScope)const{
     out.push_back('(');
-    for(usize i = 0u; i < params.size(); ++i){
-        if(i > 0u)
+    b8 needComma = false;
+    appendParams(out, params, needComma, qualifyNamespace, atGlobalScope);
+    out.push_back(')');
+}
+
+void SlangTypeEmitter::appendParams(MString& out, const Span<const ParamDecl> params, b8& needComma, const MStringView qualifyNamespace, const b8 atGlobalScope)const{
+    for(const ParamDecl& p : params){
+        if(needComma)
             out.append(", ");
-        const ParamDecl& p = params[i];
+        needComma = true;
         const TypeRef* pUnw = p.type ? m_symbols.unwrapTypeAlias(p.type) : nullptr;
         const TypeRef* pEff = pUnw ? pUnw : p.type;
         const MStringView paramBase = pEff ? m_symbols.resolveBaseTypeName(pEff->name) : MStringView{};
@@ -878,7 +890,6 @@ void SlangTypeEmitter::emitParamList(MString& out, const Span<const ParamDecl> p
             out.append(p.shaderSemantic.data(), p.shaderSemantic.size());
         }
     }
-    out.push_back(')');
 }
 
 void SlangTypeEmitter::emitShaderFieldOrParamQualifiers(MString& out, const u8 interpMask)const{

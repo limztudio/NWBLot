@@ -99,6 +99,23 @@ using SIMDVectorSingle = FPUVector4;
 using SIMDVectorSingle = __m128;
 #endif
 
+struct alignas(SIMDVectorSingle) SIMDVectorHalf{
+    SIMDVectorSingle value;
+
+
+    SIMDVectorHalf()noexcept = default;
+    SIMDVectorHalf(const SIMDVectorSingle lanes)noexcept
+        : value(lanes)
+    {}
+
+
+    [[nodiscard]] operator const SIMDVectorSingle&()const noexcept{ return value; }
+    [[nodiscard]] operator SIMDVectorSingle&()noexcept{ return value; }
+};
+
+static_assert(sizeof(SIMDVectorHalf) == sizeof(SIMDVectorSingle));
+static_assert(alignof(SIMDVectorHalf) == alignof(SIMDVectorSingle));
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

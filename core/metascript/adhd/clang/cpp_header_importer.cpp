@@ -203,18 +203,6 @@ struct HeaderImportCache{
     return s_Cache;
 }
 
-[[nodiscard]] Adhd::Expr* CloneEnumValueExpr(MetaArena& arena, const Adhd::Expr* const src){
-    if(!src)
-        return nullptr;
-    Adhd::Expr* dst = Adhd::AllocateAstNode<Adhd::Expr>(arena);
-    dst->kind = src->kind;
-    dst->op = src->op;
-    dst->text = Adhd::InternArenaString(arena, src->text);
-    dst->span = src->span;
-    dst->rhs = CloneEnumValueExpr(arena, src->rhs);
-    return dst;
-}
-
 [[nodiscard]] Adhd::MethodDecl* CloneImportedMethodDecl(MetaArena& dstArena, const Adhd::MethodDecl& src, const MStringView ownerClassNameOverride){
     Adhd::MethodDecl* dst = Adhd::AllocateAstNode<Adhd::MethodDecl>(dstArena);
     dst->access = src.access;
@@ -357,7 +345,7 @@ void MergeImportedUnitIntoTarget(const Adhd::TranslationUnit& src, MetaArena& ds
             Adhd::EnumEntry copyEntry;
             copyEntry.name = entryName;
             copyEntry.span = srcEntry.span;
-            copyEntry.valueExpr = CloneEnumValueExpr(dstArena, srcEntry.valueExpr);
+            copyEntry.valueExpr = Adhd::CloneConstantExpr(dstArena, srcEntry.valueExpr, true);
             dstEnum->entries.push_back(copyEntry);
         }
     }
@@ -1102,6 +1090,8 @@ void ImporterContext::extractEnum(CXCursor enumCursor){
 
     MVector<CXCursor> children(m_arena);
     VisitDirectChildren(enumCursor, children);
+    const b8 isUnsigned = BuiltinTypeSemantics::IsUnsignedIntegerScalarType(decl->sizeTypeName);
+    const b8 wide = decl->underlyingSize > sizeof(u32);
     HashSet<MStringView, MetaArena, MStringViewHash> seenEntries(m_arena);
     for(const EnumEntry& e : decl->entries)
         seenEntries.insert(e.name);
@@ -1117,8 +1107,10 @@ void ImporterContext::extractEnum(CXCursor enumCursor){
 
         EnumEntry entry;
         entry.name = entryName;
-        const long long signedVal = ::clang_getEnumConstantDeclValue(child);
-        entry.valueExpr = AllocateSignedIntegerLiteral(m_arena, static_cast<i64>(signedVal));
+        if(isUnsigned)
+            entry.valueExpr = MakeUnsignedLiteralExpr(m_arena, static_cast<u64>(::clang_getEnumConstantDeclUnsignedValue(child)), {}, true, wide);
+        else
+            entry.valueExpr = AllocateSignedIntegerLiteral(m_arena, static_cast<i64>(::clang_getEnumConstantDeclValue(child)), {}, wide);
         decl->entries.push_back(entry);
     }
 }

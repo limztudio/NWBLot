@@ -284,7 +284,7 @@ inline constexpr Array<BuiltinSimdVectorInfo, 15> s_BuiltinSimdVectorTypes = {{
         { .adhdName = "u64x4", .cppExportName = "UInt64x4", .xyzScalarType = "u64", .wScalarType = "u64", .regCppType = "::SIMDVectorDouble", .loadCppFunc = "::LoadDoubleInt", .storeCppFunc = "::StoreDoubleInt", .lanes = 4u, .byteSize = 32u, .byteAlign = 32u, .isDoubleReg = true, .isIntReg = true },
         { .adhdName = "f64x3_i64", .cppExportName = "Double3Int", .xyzScalarType = "f64", .wScalarType = "i64", .lanes = 4u, .byteSize = 32u, .byteAlign = 32u, .isDoubleReg = true, .isMixed = true },
         { .adhdName = "f64x3_u64", .cppExportName = "Double3UInt", .xyzScalarType = "f64", .wScalarType = "u64", .lanes = 4u, .byteSize = 32u, .byteAlign = 32u, .isDoubleReg = true, .isMixed = true },
-        { .adhdName = "VectorHalf", .cppExportName = "::SIMDVectorSingle", .xyzScalarType = "f16", .wScalarType = "f16", .regCppType = "::SIMDVectorSingle", .lanes = 4u, .altCtorArity = 3u, .byteSize = 8u, .byteAlign = 8u, .isFloatReg = true },
+        { .adhdName = "VectorHalf", .cppExportName = "::SIMDVectorHalf", .xyzScalarType = "f16", .wScalarType = "f16", .regCppType = "::SIMDVectorHalf", .lanes = 4u, .altCtorArity = 3u, .byteSize = 8u, .byteAlign = 8u, .isFloatReg = true },
 }};
 
 inline constexpr Array<BuiltinSimdMatrixInfo, 13> s_BuiltinSimdMatrixTypes = {{

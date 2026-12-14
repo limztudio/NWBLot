@@ -135,6 +135,7 @@ struct Stmt{
 
     TypeRef* varType = nullptr;
     const TypeRef* inferredAutoType = nullptr;
+    const MethodDecl* resolvedConstructor = nullptr;
     MStringView name;
     Expr* expr = nullptr;
     Expr* condition = nullptr;

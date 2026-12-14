@@ -24,10 +24,11 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope, const b8 isMutationTarget, MethodDecl& method, Expr& expr, MVector<ParseError>& errors){
+b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope, const b8 isMutationTarget, MethodDecl& method, Expr& expr, MVector<ParseError>& errors, const b8 isCallTarget){
     expr.semanticChecked = false;
     expr.hasCachedTypeRef = false;
     b8 ok = true;
+    b8 isMethodAccess = false;
 
     switch(expr.kind){
     case ExprKind::IntegerLiteral:
@@ -142,6 +143,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
             ok = false;
             break;
         }
+        isMethodAccess = !field;
         const ParamPassingMode::Enum fieldRefMode = field ? m_symbols.resolveRefMode(field->type) : ParamPassingMode::None;
         if(fieldRefMode != ParamPassingMode::None && !m_symbols.isMutableGenericBorrowView(field->type))
             expr.derefNotNull = true;
@@ -479,7 +481,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
                         ok = false;
                     }
                     else if(expr.text.size() > 1u && !SymbolTable::IsSimdRegisterVectorType(baseType)){
-                        reportError(errors, expr.span, "multi-lane SIMD swizzling requires 'VectorSingle' or 'VectorDouble'; memory-layout vector types only support single-lane access");
+                        reportError(errors, expr.span, "multi-lane SIMD swizzling requires 'VectorHalf', 'VectorSingle' or 'VectorDouble'. Memory-layout vector types only support single-lane access");
                         ok = false;
                     }
                     else if(expr.isMutArg && SymbolTable::IsSimdRegisterVectorType(baseType)){
@@ -546,7 +548,9 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
                     reportError(errors, expr.span, "unknown member on class");
                     ok = false;
                 }
-                else if(field && !memberMethod){
+                else if(!field)
+                    isMethodAccess = true;
+                else if(!memberMethod){
                     if(!m_symbols.canAccessMember(*targetCls, ownerClass, field->declaringClass, field->access)){
                         reportError(errors, expr.span, "cannot access 'private' or 'protected' field outside of its declaring class");
                         ok = false;
@@ -567,10 +571,19 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
                     }
                 }
             }
+            else if(const InterfaceDecl* iface = m_symbols.findInterface(baseType)){
+                if(!isCallTarget && lhsTypeRef)
+                    isMethodAccess = m_symbols.findInterfaceMethod(*lhsTypeRef, expr.text) || m_symbols.findInheritedBuiltinReceiverMethod(nullptr, iface, expr.text);
+            }
             else if(!m_symbols.hasTypeSymbol(baseType)){
                 if(const BuiltinFieldInfo* bf = FindBuiltinField(baseType, expr.text)){
                     recordBuiltinTypeHeader(bf->fieldTypeName);
                     recordBuiltinTypeHeader(bf->elemTypeName);
+                }
+                else if(!isCallTarget && !FindTemplateParam(ownerClass, &method, baseType)){
+                    isMethodAccess = FindBuiltinReceiverMethod(baseType, expr.text)
+                        || (FindBuiltinMemberMethod(expr.text) && (IsReflectedLinearContainerType(baseType) || IsReflectedMapContainerType(baseType)
+                            || IsOptionalOrExpectedGenericType(baseType) || IsStringLikeType(baseType)));
                 }
             }
         }
@@ -608,7 +621,8 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
         }
         const b8 recvIsConst = expr.lhs ? isReceiverConst(ownerClass, method, *expr.lhs, scope) : false;
         const ClassDecl* opDeclCls = nullptr;
-        const MethodDecl* customOpIdx = resolveCustomOperator(ownerClass, &method, containerTypeRef, lhsBaseType, OperatorSemantics::s_SubscriptSymbol, 1u, recvIsConst, &opDeclCls);
+        expr.resolvedCallee = resolveCustomOperator(ownerClass, &method, containerTypeRef, lhsBaseType, OperatorSemantics::s_SubscriptSymbol, 1u, recvIsConst, &opDeclCls);
+        const MethodDecl* customOpIdx = expr.resolvedCallee;
         if(!customOpIdx){
             if(opDeclCls || m_symbols.findInterface(lhsBaseType)){
                 reportError(errors, expr.span, "indexing custom class, interface, or template parameter requires 'operator[]' to be defined");
@@ -734,7 +748,8 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
             const MStringView opSym = OperatorSemantics::MapTokenTypeToOperatorSymbol(expr.op);
             const b8 recvIsConst = isReceiverConst(ownerClass, method, *expr.lhs, scope);
             const ClassDecl* opDeclCls = nullptr;
-            const MethodDecl* opMethod = resolveCustomOperator(ownerClass, &method, lhsTypeRef, lhsType, opSym, 0u, recvIsConst, &opDeclCls);
+            expr.resolvedCallee = resolveCustomOperator(ownerClass, &method, lhsTypeRef, lhsType, opSym, 0u, recvIsConst, &opDeclCls);
+            const MethodDecl* opMethod = expr.resolvedCallee;
             b8 isEnumOrFlag = false;
             b8 isFlag = false;
             if(const EnumDecl* lhsEnum = m_symbols.findEnum(lhsType)){
@@ -767,7 +782,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
                     }
                 }
                 else if((expr.op == TokenType::Minus || expr.op == TokenType::Tilde) && SymbolTable::IsSimdOrUnalignedStorageType(lhsType)){
-                    reportError(errors, expr.span, "SIMD unary operators require 'VectorSingle', 'VectorDouble', 'MatrixSingle', or 'MatrixDouble'; load memory-layout values first");
+                    reportError(errors, expr.span, "SIMD unary operators require 'VectorHalf', 'VectorSingle', 'VectorDouble', 'MatrixSingle', or 'MatrixDouble'; load memory-layout values first");
                     ok = false;
                 }
                 else if(expr.op == TokenType::Bang && (lhsType == "b8x2" || lhsType == "b8x3" || lhsType == "b8x4")){
@@ -907,6 +922,11 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
         break;
     default:
         break;
+    }
+
+    if(isMethodAccess && !isCallTarget){
+        reportError(errors, expr.span, "member method must be invoked with parentheses");
+        return false;
     }
 
     const MStringView inferredType = inferExprTypeName(ownerClass, &method, expr, scope);

@@ -176,6 +176,15 @@ b8 TypeChecker::checkTemplateArgBounds(const Span<const TemplateParamDecl> param
                     ok = false;
                 }
             }
+            else if(const auto* type = BuiltinTypeSemantics::FindBuiltinScalarType(paramConstBase); type && type->isInteger){
+                GpuSpanDetail::LaunchInteger value;
+                if(!HasDependentConstTemplateParam(cexpr, enclosingClass, enclosingMethod)
+                    && TryEvaluateLaunchInteger(cexpr, m_symbols, {}, value)
+                    && !value.fits(type->minIntValue, static_cast<u64>(type->maxIntValue))){
+                    reportError(errors, span, "integer template argument does not fit its declared type");
+                    ok = false;
+                }
+            }
             continue;
         }
         if(!arg.type){
@@ -308,7 +317,7 @@ b8 TypeChecker::checkTypeRef(TypeRef& typeRef, const ClassDecl* enclosingClass, 
                 if(!checkTypeRef(*fp.type, enclosingClass, enclosingMethod, errors))
                     ok = false;
                 if(!fp.type->isFuncType && SymbolTable::IsSimdStorageType(m_symbols.resolveBaseTypeName(fp.type->name))){
-                    reportError(errors, fp.type->span, "SIMD memory-layout type cannot be used as a parameter; use 'VectorSingle', 'VectorDouble', 'MatrixSingle', or 'MatrixDouble' instead");
+                    reportError(errors, fp.type->span, "SIMD memory-layout type cannot be used as a parameter; use 'VectorHalf', 'VectorSingle', 'VectorDouble', 'MatrixSingle', or 'MatrixDouble' instead");
                     ok = false;
                 }
             }
@@ -463,7 +472,7 @@ b8 TypeChecker::checkTypeRef(TypeRef& typeRef, const ClassDecl* enclosingClass, 
                 invalidSimdHold = true;
             }
             if(invalidSimdHold){
-                reportError(errors, argType->span.line > 0u ? argType->span : typeRef.span, "containers and generic types cannot hold SIMD calculation types ('VectorSingle', 'VectorDouble', 'MatrixSingle', 'MatrixDouble'); use memory-layout types instead");
+                reportError(errors, argType->span.line > 0u ? argType->span : typeRef.span, "containers and generic types cannot hold SIMD calculation types ('VectorHalf', 'VectorSingle', 'VectorDouble', 'MatrixSingle', 'MatrixDouble'); use memory-layout types instead");
                 ok = false;
             }
         }

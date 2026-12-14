@@ -593,6 +593,15 @@ public:
         }
         return true;
     }
+    if(expr.kind == ExprKind::IntegerLiteral){
+        u64 val = 0u;
+        if(!LiteralDecoder::TryParseUnsignedIntegerLiteral(expr.text, val)){
+            outErrorMsg = "'gpu_instantiate' constant integer argument could not be decoded";
+            return false;
+        }
+        AppendUnsignedDecimal(out, static_cast<usize>(val));
+        return true;
+    }
     if(symbols){
         i64 evalVal = 0;
         if(TryEvaluateExprConstant(&expr, *symbols, 0u, nullptr, evalVal)){
@@ -609,15 +618,6 @@ public:
             }
             return true;
         }
-    }
-    if(expr.kind == ExprKind::IntegerLiteral){
-        u64 val = 0u;
-        if(!LiteralDecoder::TryParseUnsignedIntegerLiteral(expr.text, val)){
-            outErrorMsg = "'gpu_instantiate' constant integer argument could not be decoded";
-            return false;
-        }
-        AppendUnsignedDecimal(out, static_cast<usize>(val));
-        return true;
     }
     if(expr.kind == ExprKind::Unary && expr.op == TokenType::Minus && !expr.isPostfix && expr.lhs && expr.lhs->kind == ExprKind::IntegerLiteral){
         u64 val = 0u;

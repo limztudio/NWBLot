@@ -33,7 +33,7 @@ struct SlangKernelSemantics{
     }};
 
     [[nodiscard]] static u8 CallableMask(const MethodDecl* method)noexcept{
-        return method && !method->isConstructor && !method->isSlangExtern && !SymbolTable::IsShaderEntrypoint(*method)
+        return method && !method->isSlangExtern && !SymbolTable::IsShaderEntrypoint(*method)
             ? method->deducedKernelSemanticMask
             : KernelSemanticBit::None;
     }
@@ -208,6 +208,7 @@ public:
     void emitExpr(MString& out, const Expr& expr, b8 omitOuterBinaryParens = false)const;
     void emitValueForType(MString& out, const Expr& expr, const TypeRef* destination)const;
     [[nodiscard]] b8 emitGpuTypedView(MString& out, Span<const Expr* const> arguments)const;
+    void emitArguments(MString& out, Span<const Expr* const> arguments, const MethodDecl* targetMethod = nullptr)const;
     void emitBuiltinConstructExpr(MString& out, MStringView baseType, Span<const Expr* const> arguments)const;
 
 
@@ -216,6 +217,7 @@ private:
         b8 omitOuterBinaryParens = false;
         b8 padRegSwizzle = true;
         b8 narrowToHalf = false;
+        b8 promoteToDouble = false;
     };
 
     void emitExprImpl(MString& out, const Expr& expr, ExpressionOptions options)const;

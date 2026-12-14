@@ -1063,16 +1063,15 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                         emitExprNoexceptClause(*expr, nullptr);
                 };
                 const auto registerLocalSub = [&](
-                    const MStringView name,
-                    const TypeRef* type,
-                    const b8 isConst,
-                    const b8 canSubstitute,
+                    const ScopedVarInfo& local,
                     MVector<MStringView>& curLocalNames,
                     MVector<MStringView>& curUnsubstNames
                 ){
-                    if(canSubstitute && type && !type->isAuto){
+                    const MStringView name = local.name;
+                    const TypeRef* type = local.mapEntryContainer ? local.mapEntryContainer : local.type;
+                    if(!local.lambdaExpr && type && !type->isAuto){
                         if(activeLocalBindings.find(name) == activeLocalBindings.end()){
-                            activeLocalBindings.emplace(name, NoexceptLocalBinding{ name, type, isConst });
+                            activeLocalBindings.emplace(name, NoexceptLocalBinding{ name, type, local.isConst, local.mapEntryContainer != nullptr });
                             curLocalNames.push_back(name);
                         }
                     }
@@ -1194,7 +1193,7 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
 
                             pushVarDeclToScope(nullptr, &fn, *stmt, gScope);
                             const ScopedVarInfo& pushed = gScope.back();
-                            registerLocalSub(stmt->name, pushed.type, pushed.isConst, pushed.lambdaExpr == nullptr, curLocalNames, curUnsubstNames);
+                            registerLocalSub(pushed, curLocalNames, curUnsubstNames);
                             break;
                         }
                         case StmtKind::ExprStmt:
@@ -1246,13 +1245,8 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                                 elemTypeRef = m_symbols.unwrapTypeAlias(stmt->varType);
                                 loopVar.type = stmt->varType;
                             }
-                            else if(rangeTypeRef){
-                                const TypeRef* unwrappedRange = m_symbols.unwrapTypeAlias(rangeTypeRef);
-                                if(unwrappedRange && !unwrappedRange->templateArgs.empty() && unwrappedRange->templateArgs[0].type){
-                                    elemTypeRef = m_symbols.unwrapTypeAlias(unwrappedRange->templateArgs[0].type);
-                                    loopVar.type = unwrappedRange->templateArgs[0].type;
-                                }
-                            }
+                            else
+                                elemTypeRef = loopVar.bindRangeElement(m_symbols, rangeTypeRef);
                             if(stmt->rangeMode == ParamPassingMode::None && elemTypeRef && m_layoutAnalyzer.requiresMotherArena(*elemTypeRef)){
                                 abortSynthesis = true;
                                 break;
@@ -1260,7 +1254,7 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                             gScope.push_back(loopVar);
                             MVector<MStringView> loopLocalNames(m_arena);
                             MVector<MStringView> loopUnsubstNames(m_arena);
-                            registerLocalSub(stmt->name, loopVar.type, loopVar.isConst, true, loopLocalNames, loopUnsubstNames);
+                            registerLocalSub(loopVar, loopLocalNames, loopUnsubstNames);
                             selfWalk(selfWalk, stmt->statements);
                             popLocalSubs(loopLocalNames, loopUnsubstNames, savedLoopScope);
                             break;
@@ -1808,13 +1802,8 @@ void ExceptionSpecAnalyzer::analyzeStatement(const ClassDecl* ownerClass, const 
             elemTypeRef = m_symbols.unwrapTypeAlias(stmt.varType);
             loopVar.type = stmt.varType;
         }
-        else if(rangeTypeRef){
-            const TypeRef* unwrappedRange = m_symbols.unwrapTypeAlias(rangeTypeRef);
-            if(unwrappedRange && !unwrappedRange->templateArgs.empty() && unwrappedRange->templateArgs[0].type){
-                elemTypeRef = m_symbols.unwrapTypeAlias(unwrappedRange->templateArgs[0].type);
-                loopVar.type = unwrappedRange->templateArgs[0].type;
-            }
-        }
+        else
+            elemTypeRef = loopVar.bindRangeElement(m_symbols, rangeTypeRef);
         if(stmt.rangeMode == ParamPassingMode::None && elemTypeRef && m_layoutAnalyzer.requiresMotherArena(*elemTypeRef))
             graph.markUnwinds(currentNode);
         scope.push_back(loopVar);

@@ -4,7 +4,6 @@
 
 #include "cpp_portability_checker.h"
 #include "../../material_metadata.h"
-#include "../../sema/type_comparator.h"
 #include "../../sema/type_utils.h"
 
 
@@ -20,61 +19,6 @@ NWB_ADHD_BEGIN
 b8 CppPortabilityChecker::checkTranslationUnit(const TranslationUnit& unit, MVector<ParseError>& errors)const{
     b8 ok = true;
 
-    const TypeComparator comparator(m_symbols);
-    const auto checkRegisterOverloads = [&](const auto& methods){
-        const auto native = [](const MethodDecl* method)noexcept{
-            return method && !method->isExtern && !method->isGpuOnly && !method->numericSpecialization;
-        };
-        const auto registerName = [&](const ParamDecl& param)noexcept{
-            return param.type ? m_symbols.resolveBaseTypeName(param.type->name) : MStringView{};
-        };
-        for(const MethodDecl* method : methods){
-            if(!native(method))
-                continue;
-            b8 hasVector = false;
-            for(const ParamDecl& param : method->params){
-                const MStringView name = registerName(param);
-                if(name == "VectorHalf" || name == "VectorSingle"){
-                    hasVector = true;
-                    break;
-                }
-            }
-            if(!hasVector)
-                continue;
-            for(const MethodDecl* other : methods){
-                if(other == method)
-                    break;
-                if(!native(other) || (method->isImported && other->isImported)
-                    || method->name != other->name || method->cppNamespace != other->cppNamespace
-                    || method->isConst != other->isConst || method->params.size() != other->params.size()
-                    || method->templateParams.size() != other->templateParams.size())
-                    continue;
-                b8 collision = false;
-                for(usize i = 0u; i < method->params.size(); ++i){
-                    const ParamDecl& a = method->params[i];
-                    const ParamDecl& b = other->params[i];
-                    if(a.mode == b.mode && comparator.areEquivalent(a.type, b.type))
-                        continue;
-                    const MStringView lhs = registerName(a);
-                    const MStringView rhs = registerName(b);
-                    const b8 halfToSingle = lhs == "VectorHalf" && rhs == "VectorSingle";
-                    const b8 singleToHalf = lhs == "VectorSingle" && rhs == "VectorHalf";
-                    if(a.mode != b.mode || !(halfToSingle || singleToHalf)){
-                        collision = false;
-                        break;
-                    }
-                    collision = true;
-                }
-                if(collision){
-                    ReportAdhdDiagnostic(m_arena, errors, method->isImported ? other->span : method->span,
-                        "CPU overloads cannot differ only by VectorHalf and VectorSingle parameters because both use the same native register type");
-                    ok = false;
-                }
-            }
-        }
-    };
-    checkRegisterOverloads(unit.freeFunctions);
-
     for(const TypeAliasDecl* alias : unit.typeAliases){
         if(!alias || alias->isImported || alias->isGpuOnly)
             continue;
@@ -85,20 +29,13 @@ b8 CppPortabilityChecker::checkTranslationUnit(const TranslationUnit& unit, MVec
     for(const Stmt* gc : unit.globalConstants){
         if(!gc || gc->isImported || gc->isExtern || gc->isGpuOnly)
             continue;
-        if(gc->varType && !checkTypeRef(*gc->varType, gc->span, errors))
+        if(!checkStmt(*gc, errors))
             ok = false;
-        if(gc->expr && !checkExpr(*gc->expr, errors))
-            ok = false;
-        for(const Expr* arg : gc->arguments){
-            if(arg && !checkExpr(*arg, errors))
-                ok = false;
-        }
     }
 
     for(const InterfaceDecl* iface : unit.interfaces){
         if(!iface || iface->isImported || iface->isExtern || iface->isGpuOnly)
             continue;
-        checkRegisterOverloads(iface->methods);
         for(const MethodDecl* method : iface->methods){
             if(method && !method->isGpuOnly && !checkCallable(*method, errors))
                 ok = false;
@@ -108,7 +45,6 @@ b8 CppPortabilityChecker::checkTranslationUnit(const TranslationUnit& unit, MVec
     for(const ClassDecl* cls : unit.classes){
         if(!cls || cls->isImported || cls->isExtern || cls->isGpuOnly)
             continue;
-        checkRegisterOverloads(cls->methods);
         for(const FieldDecl* field : cls->fields){
             if(!field)
                 continue;
@@ -118,6 +54,10 @@ b8 CppPortabilityChecker::checkTranslationUnit(const TranslationUnit& unit, MVec
             }
             if(field->type && !checkTypeRef(*field->type, field->span, errors))
                 ok = false;
+            else if(field->resolvedConstructor && IsDeclNonCpu(field->resolvedConstructor)){
+                ReportAdhdDiagnostic(m_arena, errors, field->span, "GPU-only constructor cannot be used in CPU code");
+                ok = false;
+            }
             if(field->defaultExpr && !checkExpr(*field->defaultExpr, errors))
                 ok = false;
             for(const Expr* arg : field->ctorArgs){
@@ -162,13 +102,17 @@ b8 CppPortabilityChecker::checkTypeRef(const TypeRef& typeRef, const SourceSpan&
         ok = false;
     }
 
-    if(
-        IsDeclSlangOnly(m_symbols.findClass(baseName))
-        || IsDeclSlangOnly(m_symbols.findEnum(baseName))
-        || IsDeclSlangOnly(m_symbols.findInterface(baseName))
-        || IsDeclSlangOnly(m_symbols.findTypeAlias(typeRef.name))
-    ){
+    const ClassDecl* cls = m_symbols.findClass(baseName);
+    const EnumDecl* enumeration = m_symbols.findEnum(baseName);
+    const InterfaceDecl* iface = m_symbols.findInterface(baseName);
+    const TypeAliasDecl* alias = m_symbols.findTypeAlias(typeRef.name);
+    if(IsDeclSlangOnly(cls) || IsDeclSlangOnly(enumeration) || IsDeclSlangOnly(iface) || IsDeclSlangOnly(alias)){
         ReportAdhdDiagnostic(m_arena, errors, span, "Slang-only 'extern' type cannot be used in CPU code; add '[cpp_header]' / '[cpp_name]' to bind a C++ peer");
+        ok = false;
+    }
+    else if((cls && cls->isGpuOnly && !cls->isGpuPipeline) || (enumeration && enumeration->isGpuOnly)
+        || (iface && iface->isGpuOnly) || (alias && alias->isGpuOnly)){
+        ReportAdhdDiagnostic(m_arena, errors, span, "GPU-only type cannot be used in CPU code");
         ok = false;
     }
 
@@ -264,6 +208,10 @@ b8 CppPortabilityChecker::checkStmt(const Stmt& stmt, MVector<ParseError>& error
 
     if(stmt.varType && !checkTypeRef(*stmt.varType, stmt.span, errors))
         ok = false;
+    else if(stmt.resolvedConstructor && IsDeclNonCpu(stmt.resolvedConstructor)){
+        ReportAdhdDiagnostic(m_arena, errors, stmt.span, "GPU-only constructor cannot be used in CPU code");
+        ok = false;
+    }
     if(stmt.initStmt && !checkStmt(*stmt.initStmt, errors))
         ok = false;
     if(stmt.condition && !checkExpr(*stmt.condition, errors))
@@ -375,6 +323,14 @@ b8 CppPortabilityChecker::checkExpr(const Expr& expr, MVector<ParseError>& error
                 ok = false;
             }
         }
+    }
+    else if(expr.resolvedCallee && expr.resolvedCallee->isOperator && IsDeclNonCpu(expr.resolvedCallee)){
+        ReportAdhdDiagnostic(m_arena, errors, expr.span, "GPU-only operator cannot be used in CPU code");
+        ok = false;
+    }
+    else if(expr.kind == ExprKind::Call && !expr.isGpuHostIntrinsic() && expr.resolvedCallee && expr.resolvedCallee->isGpuOnly){
+        ReportAdhdDiagnostic(m_arena, errors, expr.span, "cannot call GPU-only function from CPU code");
+        ok = false;
     }
     else if(expr.kind == ExprKind::Call && !(expr.isGpuHostIntrinsic()) && expr.lhs && expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs && expr.lhs->lhs->cachedTypeRef){
         const TypeRef* unwrapped = m_symbols.unwrapTypeAlias(expr.lhs->lhs->cachedTypeRef);

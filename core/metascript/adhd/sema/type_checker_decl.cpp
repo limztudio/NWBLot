@@ -1164,7 +1164,7 @@ b8 TypeChecker::checkCallableSignature(const ClassDecl* enclosingClass, MethodDe
             if(!method.isExtern){
                 const MStringView paramBase = m_symbols.resolveBaseTypeName(p.type->name);
                 if(!p.type->isFuncType && !m_symbols.hasTypeSymbol(paramBase) && SymbolTable::IsSimdStorageType(paramBase) && IsOverAlignedBuiltinType(paramBase)){
-                    reportError(errors, p.span, "SIMD memory-layout type cannot be used as a parameter; use 'VectorSingle', 'VectorDouble', 'MatrixSingle', or 'MatrixDouble' instead");
+                    reportError(errors, p.span, "SIMD memory-layout type cannot be used as a parameter; use 'VectorHalf', 'VectorSingle', 'VectorDouble', 'MatrixSingle', or 'MatrixDouble' instead");
                     ok = false;
                 }
                 if(p.isGloballyCoherent && !__hidden_adhd_type_checker_decl::IsValidGloballyCoherentTarget(*p.type, p.mode, true, m_symbols)){
@@ -1704,7 +1704,7 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                     ok = false;
                 }
                 if(TypeLayoutAnalyzer(m_symbols).containsSimdRegisterType(*field->type)){
-                    reportError(errors, field->span, "class member cannot hold SIMD calculation type ('VectorSingle', 'VectorDouble', 'MatrixSingle', 'MatrixDouble'); use memory-layout types instead");
+                    reportError(errors, field->span, "class member cannot hold SIMD calculation type ('VectorHalf', 'VectorSingle', 'VectorDouble', 'MatrixSingle', 'MatrixDouble'); use memory-layout types instead");
                     ok = false;
                 }
                 if(field->isGloballyCoherent && !__hidden_adhd_type_checker_decl::IsValidGloballyCoherentTarget(*field->type, ParamPassingMode::Mut, false, m_symbols)){
@@ -1730,10 +1730,13 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                 }
             }
         }
-        const TypeRef* unwrappedFieldType = field->type ? m_symbols.unwrapTypeAlias(field->type) : nullptr;
-        MethodDecl fieldInitDummy(m_arena);
-        MVector<ScopedVarInfo> emptyScope(m_arena);
-        if(field->defaultExpr || field->hasCtorInit){
+        ConstructorArgumentChecker ctorChecker(*this);
+        const TypeRef* ctorType = field->hasCtorInit ? field->type : nullptr;
+        if(!field->hasCtorInit && !field->defaultExpr && !classDecl.isExtern && !field->isStatic)
+            ctorType = ctorChecker.defaultClassType(field->type, &classDecl);
+        if(field->defaultExpr || ctorType){
+            MethodDecl fieldInitDummy(m_arena);
+            MVector<ScopedVarInfo> emptyScope(m_arena);
             const ParamPassingMode::Enum fieldRefMode = field->type ? m_symbols.resolveRefMode(field->type) : ParamPassingMode::None;
             const b8 savedClassArenaCtx = m_inClassArenaContext;
             m_inClassArenaContext = true;
@@ -1747,10 +1750,8 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                     ok = false;
                 }
             }
-            if(field->hasCtorInit){
-                if(!ConstructorArgumentChecker(*this).check(&classDecl, unwrappedFieldType, emptyScope, field->span, fieldInitDummy, field->ctorArgs, errors))
-                    ok = false;
-            }
+            if(ctorType && !ctorChecker.check(&classDecl, ctorType, emptyScope, field->span, fieldInitDummy, field->ctorArgs, errors, &field->resolvedConstructor))
+                ok = false;
             m_inClassArenaContext = savedClassArenaCtx;
         }
 

@@ -7,6 +7,7 @@
 
 #include "reflection_emitter.h"
 #include <core/metascript/adhd/ast/operator_semantics.h>
+#include <core/metascript/adhd/sema/type_utils.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -258,7 +259,23 @@ void HeaderEmitter::emitInterfaceDecl(MString& out, const InterfaceDecl& decl)co
 }
 
 void HeaderEmitter::emitGlobalConstDecl(MString& out, const Stmt& c)const{
-    out.append("inline constexpr ");
+    const auto supportsConstantInit = [&](const auto& self, const ClassDecl& cls) -> b8{
+        if(cls.isExtern)
+            return true;
+        for(const MethodDecl* method : cls.methods){
+            if(method && method->isConstructor && !method->isGpuOnly)
+                return false;
+        }
+        return (!cls.concreteBase || self(self, *cls.concreteBase)) && VisitNonStaticDefaultCtorClassFields(
+            cls.fields,
+            m_symbols,
+            [](const MethodDecl& ctor){ return ctor.declaringClass && ctor.declaringClass->isExtern; },
+            [&](const ClassDecl& fieldClass){ return self(self, fieldClass); }
+        );
+    };
+    const TypeRef* element = UnwrapArrayElementType(m_symbols, c.varType);
+    const ClassDecl* cls = element ? m_symbols.findClassForTypeRef(*element) : nullptr;
+    out.append(cls && !supportsConstantInit(supportsConstantInit, *cls) ? "inline const " : "inline constexpr ");
     m_typeEmitter.emitTypeCpp(out, *c.varType);
     out.push_back(' ');
     out.append(c.name.data(), c.name.size());

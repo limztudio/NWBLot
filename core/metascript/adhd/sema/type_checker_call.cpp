@@ -240,7 +240,7 @@ b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> s
     b8 ok = true;
     expr.isBuiltinCall = false;
 
-    if(expr.lhs && !checkExpr(ownerClass, scope, false, method, *expr.lhs, errors))
+    if(expr.lhs && !checkExpr(ownerClass, scope, false, method, *expr.lhs, errors, true))
         ok = false;
 
     MethodDecl* targetCallable = nullptr;
@@ -911,8 +911,9 @@ b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> s
     }
 
     const TypeRef* callReturnType = nullptr;
-    if(targetCallable && !targetCallable->isConstructor){
+    if(targetCallable)
         expr.resolvedCallee = targetCallable;
+    if(targetCallable && !targetCallable->isConstructor){
         const TypeRef* mutableRetType = targetCallable->returnType;
         if(targetOwnerCls)
             mutableRetType = m_symbols.substituteTypeParams(mutableRetType, targetOwnerCls->templateParams, recvTypeRef);

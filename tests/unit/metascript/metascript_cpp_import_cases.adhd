@@ -303,6 +303,7 @@ void RunExternHeaderAndDeclEdgeCases(){
         EXPECT_NE(cpp.find("graph.reset()"), usize.max);
 
         const StringView emittedView(emittedExterns);
+        EXPECT_NE(emittedView.find("AllowEmptyInstances = 128u"), usize.max);
         EXPECT_EQ(emittedView.find("findVariable"), usize.max);
         EXPECT_EQ(emittedView.find("(auto "), usize.max);
         EXPECT_EQ(emittedView.find(", auto "), usize.max);

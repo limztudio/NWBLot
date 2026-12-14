@@ -21,10 +21,12 @@ namespace __hidden_output_transaction{
 
 
 inline constexpr u32 s_MaxRenameAttempts = 16u;
+inline constexpr u32 s_MaxRenameDelayMs = 16u;
 
 [[nodiscard]] b8 IsTransientRenameError(const ErrorCode& error)noexcept{
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
-    return error.category() == SystemCategory() && (error.value() == ERROR_SHARING_VIOLATION || error.value() == ERROR_LOCK_VIOLATION);
+    return error.category() == SystemCategory()
+        && (error.value() == ERROR_SHARING_VIOLATION || error.value() == ERROR_LOCK_VIOLATION || error.value() == ERROR_ACCESS_DENIED);
 #else
     (void)error;
     return false;
@@ -34,10 +36,13 @@ inline constexpr u32 s_MaxRenameAttempts = 16u;
 template<typename FromArenaT, typename ToArenaT>
 [[nodiscard]] Expected<void, ErrorCode> RenamePathWithRetry(const Path<FromArenaT>& from, const Path<ToArenaT>& to)noexcept{
     Expected<void, ErrorCode> result = RenamePath(from, to);
+    u32 delayMs = 1u;
     for(u32 attempt = 1u; !result && attempt < s_MaxRenameAttempts; ++attempt){
         if(!IsTransientRenameError(result.error()))
             break;
-        SleepMS(1u);
+        SleepMS(delayMs);
+        if(delayMs < s_MaxRenameDelayMs)
+            delayMs *= 2u;
         result = RenamePath(from, to);
     }
     return result;
@@ -89,18 +94,18 @@ b8 AdhdOutputTransaction::publish(){
     for(usize k = 0u; k < totalOutputs; ++k){
         const AdhdStagedOutput& entry = m_outputs[k];
         if(!CanRepresentStreamSize(static_cast<u64>(entry.content.size()))){
-            logOutputWriteFailure(k);
+            logOutputWriteFailure(k, FOUNDATION_TEXT("measure output"), MakeErrorCode(ErrorCondition::value_too_large));
             return false;
         }
         const auto exists = FileExistsNoFollow(entry.path);
         if(!exists){
-            logOutputWriteFailure(k);
+            logOutputWriteFailure(k, FOUNDATION_TEXT("inspect destination"), exists.error());
             return false;
         }
         if(*exists){
             const auto regular = IsRegularFile(entry.path);
             if(!regular || !*regular){
-                logOutputWriteFailure(k);
+                logOutputWriteFailure(k, FOUNDATION_TEXT("check file type"), regular ? MakeErrorCode(ErrorCondition::invalid_argument) : regular.error());
                 return false;
             }
             m_hadExisting[k] = true;
@@ -115,7 +120,7 @@ b8 AdhdOutputTransaction::publish(){
         const AdhdStagedOutput& entry = m_outputs[k];
         const auto staged = StagedFileWriter(entry.path).stageUnique(entry.content.data(), entry.content.size());
         if(!staged){
-            logOutputWriteFailure(k);
+            logOutputWriteFailure(k, FOUNDATION_TEXT("stage contents"), staged.error());
             rollbackOutputs();
             return false;
         }
@@ -129,7 +134,7 @@ b8 AdhdOutputTransaction::publish(){
         const AdhdStagedOutput& entry = m_outputs[k];
         const auto stillExists = FileExistsNoFollow(entry.path);
         if(!stillExists){
-            logOutputWriteFailure(k);
+            logOutputWriteFailure(k, FOUNDATION_TEXT("recheck destination"), stillExists.error());
             rollbackOutputs();
             return false;
         }
@@ -139,7 +144,7 @@ b8 AdhdOutputTransaction::publish(){
         }
         const auto reservedBackup = StagedFileWriter(entry.path).stageUnique(nullptr, 0u, FOUNDATION_TEXT("backup"));
         if(!reservedBackup){
-            logOutputWriteFailure(k);
+            logOutputWriteFailure(k, FOUNDATION_TEXT("reserve backup"), reservedBackup.error());
             rollbackOutputs();
             return false;
         }
@@ -148,7 +153,7 @@ b8 AdhdOutputTransaction::publish(){
             const auto removedBackup = RemoveFile(*reservedBackup);
             if(!removedBackup)
                 NWB_LOGGER_WARNING(FOUNDATION_TEXT("AdhdCompiler: failed removing backup reservation '{}'"), PathToString<tchar>(*reservedBackup));
-            logOutputWriteFailure(k);
+            logOutputWriteFailure(k, FOUNDATION_TEXT("back up destination"), backedUp.error());
             rollbackOutputs();
             return false;
         }
@@ -161,7 +166,7 @@ b8 AdhdOutputTransaction::publish(){
             continue;
         const auto finalized = __hidden_output_transaction::RenamePathWithRetry(m_stagedPaths[k], m_outputs[k].path);
         if(!finalized){
-            logOutputWriteFailure(k);
+            logOutputWriteFailure(k, FOUNDATION_TEXT("publish staged file"), finalized.error());
             rollbackOutputs();
             return false;
         }
@@ -184,25 +189,20 @@ b8 AdhdOutputTransaction::isDepfileOutput(const usize outputIndex)const noexcept
     return m_outputs[outputIndex].kind == AdhdOutputKind::Depfile;
 }
 
-void AdhdOutputTransaction::logOutputWriteFailure(const usize outputIndex)const{
+void AdhdOutputTransaction::logOutputWriteFailure(const usize outputIndex, const tchar* const operation, const ErrorCode& error)const{
     const AdhdStagedOutput& entry = m_outputs[outputIndex];
+    const tchar* kind = FOUNDATION_TEXT("generated output");
     switch(entry.kind){
-    case AdhdOutputKind::Depfile:
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to write depfile '{}'"), ConvertString(entry.sourceLabel));
-        break;
-    case AdhdOutputKind::CppExterns:
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to write emitted C++ externs '{}'"), ConvertString(entry.sourceLabel));
-        break;
-    case AdhdOutputKind::SlangExterns:
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to write emitted Slang externs '{}'"), ConvertString(entry.sourceLabel));
-        break;
-    case AdhdOutputKind::ShaderList:
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to write emitted shader list '{}'"), ConvertString(entry.sourceLabel));
-        break;
-    case AdhdOutputKind::GeneratedFile:
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to write generated output for '{}'"), ConvertString(entry.sourceLabel));
-        break;
+    case AdhdOutputKind::Depfile: kind = FOUNDATION_TEXT("depfile"); break;
+    case AdhdOutputKind::CppExterns: kind = FOUNDATION_TEXT("C++ externs"); break;
+    case AdhdOutputKind::SlangExterns: kind = FOUNDATION_TEXT("Slang externs"); break;
+    case AdhdOutputKind::ShaderList: kind = FOUNDATION_TEXT("shader list"); break;
+    case AdhdOutputKind::GeneratedFile: break;
     }
+    NWB_LOGGER_ERROR(
+        FOUNDATION_TEXT("AdhdCompiler: failed to write {} '{}' for '{}' (operation '{}', error {})"),
+        kind, PathToString<tchar>(entry.path), ConvertString(entry.sourceLabel), operation, error.value()
+    );
 }
 
 void AdhdOutputTransaction::rollbackOutputs()noexcept{

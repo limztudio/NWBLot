@@ -203,6 +203,7 @@ template<typename SubTypeFn, typename SubConstIdentFn>
             shadowedLocals.pop_back();
     }
 
+    dst->parallelNeedsGpuFlush = src.parallelNeedsGpuFlush;
     dst->parallelDependencies.reserve(src.parallelDependencies.size());
     for(const MStringView dep : src.parallelDependencies)
         dst->parallelDependencies.push_back(dep);

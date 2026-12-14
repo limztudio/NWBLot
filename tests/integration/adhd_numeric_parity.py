@@ -356,6 +356,23 @@ def run_generated_swizzle_tests(compiler: pathlib.Path, root: pathlib.Path) -> N
         kernels.append(f"    t.yzx[lane++] += 2.0{suffix};")
         kernels.append(f"    t.x = cast<{storage[:-2]}>(lane);")
         store("t", [1, 4, 6, 3])
+        kernels.append(f"    const {storage[:-2]} old = t.yzx[lane++]++;")
+        kernels.append(f"    const {storage[:-2]} next = --t.y;")
+        store(f"old, next, t.z, cast<{storage[:-2]}>(lane)", [6, 3, 7, 2])
+        kernels.append("    t.x = t.w--;")
+        kernels.append("    t.y = ++t.x;")
+        store("t", [4, 4, 7, 2])
+        kernels.append(f"    const {register} splat = (t = 3.0{suffix});")
+        kernels.append(f"    const {register} sum = (t += v);")
+        store("splat + sum", [7, 8, 9, 10])
+        if precision == "Half":
+            kernels.append("    f16 scalar = 1.0h;")
+            kernels.append("    const f16 first = scalar++;")
+            kernels.append("    const f16 second = ++scalar;")
+            kernels.append("    const f16 third = --scalar;")
+            kernels.append("    t = VectorHalf(2048.0h);")
+            kernels.append("    const VectorHalf rounded = (t += VectorHalf(1.0h));")
+            store("first, second, third, rounded.x - 2048.0h", [1, 3, 2, 0])
         kernels.append("}")
         checks.append(f"    {cpp_row} out{precision}[{len(rows)}]{{}};")
         checks.append(f"    {kernel}GpuKernel::RunCpu(1u, params, ::Span<{cpp_row}>(out{precision}, {len(rows)}));")
@@ -375,7 +392,11 @@ def run_generated_swizzle_tests(compiler: pathlib.Path, root: pathlib.Path) -> N
     bindings.write_text(
         "[gpu_kernel(1)] void BindType<Params>(in Params p, mut GpuSpan<Params> dst){ dst[0u] = p + Params(1u); }\n"
         "gpu_instantiate BindType<u32>;\n"
-        "[gpu_kernel(1)] void BindValue(in u32 Params, mut GpuSpan<u32> dst){ dst[0u] = Params; }\n",
+        "[gpu_kernel(1)] void BindValue(in u32 Params, mut GpuSpan<u32> dst){ dst[0u] = Params; }\n"
+        "[gpu_kernel(1)] void BindNames(in u32 countX, in u32 groupX, in u32 cmd, in u32 pass, in u32 variantName, "
+        "in u32 byteOffset, in u32 IsParallel, in u32 WaveSize, in u32 forEachIndex, mut GpuSpan<u32> dst){\n"
+        "    dst[0u] = countX + groupX + cmd + pass + variantName + byteOffset + IsParallel + WaveSize + forEachIndex;\n"
+        "}\n",
         encoding="utf-8",
     )
     run_adhd_compiler(compiler, ["--input", bindings, "--output", root, "--namespace", "NWB::Bindings"],
@@ -384,13 +405,16 @@ def run_generated_swizzle_tests(compiler: pathlib.Path, root: pathlib.Path) -> N
     bound = re.findall(r"void (BindType__u32__\w+)\(", shader.read_text(encoding="utf-8"))
     if len(bound) != 1:
         raise AssertionError(f"expected one BindType specialization, found {bound}")
-    for entry in (bound[0], "BindValue"):
+    for entry in (bound[0], "BindValue", "BindNames"):
         compile_slang_spirv(compiler, shader, "compute", entry, emit_directly=True)
     driver = root / "swizzles_driver.cpp"
     driver.write_text(
-        '#include "swizzles.adhd.h"\n#include <cassert>\n'
+        '#include "swizzles.adhd.h"\n#include "bindings.adhd.h"\n#include <cassert>\n'
         'int main(){\n    using namespace NWB::Swizzles;\n'
         '    const Params data[1]{};\n    const ::Span<const Params> params(data, 1);\n'
+        '    u32 names[1]{};\n'
+        '    NWB::Bindings::BindNamesGpuKernel::RunCpu(1u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, ::Span<u32>(names, 1));\n'
+        '    assert(names[0] == 45u);\n'
         + "\n".join(checks) + "\n}\n",
         encoding="utf-8",
     )
@@ -402,6 +426,7 @@ def run_generated_swizzle_tests(compiler: pathlib.Path, root: pathlib.Path) -> N
         ("v = v.xy.zw", "invalid SIMD swizzle component"),
         ("v = v.xyzwx", "invalid SIMD swizzle component"),
         ("v.xy[2u] = 1.0f", "swizzle index exceeds"),
+        ("u32 __adhd_countX = 1u", "reserved for compiler-generated names"),
     ):
         source.write_text("void Invalid(mut VectorSingle v){ " + assignment + "; }\n", encoding="utf-8")
         result = run_adhd_compiler(compiler, ["--input", source, "--output", root], cwd=root,

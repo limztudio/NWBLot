@@ -400,6 +400,14 @@ class GpuGraphGraphicsPass : IGpuGraphPass, IGpuGraphicsSpecializationTarget, No
         this.m_pass.markResourcePreparationFailed();
     }
 
+    public b8 canSubmit()const{
+        return this.m_pass.canSubmit();
+    }
+
+    public Expected<GpuTaskId> rejectDispatch(){
+        return this.m_pass.rejectDispatch();
+    }
+
     public Expected<GpuTaskId> submitCpuCompletedBarrier(){
         return this.m_pass.submitCpuCompletedBarrier();
     }
@@ -765,6 +773,14 @@ class GpuGraphRayTracingPass : IGpuGraphPass, IGpuRayTracingSpecializationTarget
 
     public void markResourcePreparationFailed()override{
         this.m_pass.markResourcePreparationFailed();
+    }
+
+    public b8 canSubmit()const{
+        return this.m_pass.canSubmit();
+    }
+
+    public Expected<GpuTaskId> rejectDispatch(){
+        return this.m_pass.rejectDispatch();
     }
 
     public Expected<GpuTaskId> submitCpuCompletedBarrier(){

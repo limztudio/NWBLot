@@ -1745,12 +1745,14 @@ class Group2CpuGpuRuntimeRunner{
         mut b8 prepRan,
         mut b8 postSawAll
     ){
+        u32 preparedCount = 0u;
         parallel prep{
+            preparedCount = 4u;
             prepRan = true;
         }
 
         // Write-only inference on hostMid (uploadInitial = false); depends on parallel prep
-        gpu_for step1(scope, u32 i = 0u; i < 4u; ++i) : prep {
+        gpu_for step1(scope, u32 i = 0u; i < preparedCount; ++i) : prep {
             hostMid[i] = hostSeed[i] + 5u;
             outSum += hostSeed[i];
             outVec += VectorSingle(1.0f, 2.0f, 3.0f, 4.0f);
@@ -1826,6 +1828,20 @@ void VerifyGroup2CpuGpuScopeAndRuntimeTracking(){
             Expected<GpuOwnedDualBuffer<u32>> indDualRes = CreateOwnedGpuDualBufferFromData<u32>(device, Span<u32>(indInit), Name("unit/g2/ind_dual"));
             ASSERT_TRUE(indDualRes.has_value());
             mut GpuOwnedDualBuffer<u32> indDual = indDualRes.value();
+            {
+                const GpuSpan<u32> words = indDual.gpuSpan();
+                const ResolvedIndirectBuffer full = ResolveIndirectBufferWithRange(device, words);
+                const ResolvedIndirectBuffer shortView = ResolveIndirectBufferWithRange(device, words.subspan(0u, 2u));
+                const ResolvedIndirectBuffer empty = ResolveIndirectBufferWithRange(device, words.subspan(0u, 0u));
+                u32 offset = 0u;
+                EXPECT_TRUE(ComputeIndirectEffectiveOffset<DispatchIndirectArguments>(full, 0u, 1u, offset));
+                EXPECT_FALSE(ComputeIndirectEffectiveOffset<DispatchIndirectArguments>(shortView, 0u, 1u, offset));
+                EXPECT_TRUE(ComputeIndirectEffectiveOffset<DispatchIndirectArguments>(full, 4u, 1u, offset));
+                EXPECT_FALSE(ComputeIndirectEffectiveOffset<DispatchIndirectArguments>(full, 2u, 1u, offset));
+                EXPECT_FALSE(ComputeIndirectEffectiveOffset<DispatchIndirectArguments>(full, 8u, 1u, offset));
+                EXPECT_FALSE(ComputeIndirectEffectiveOffset<DispatchIndirectArguments>(full, 0u, 2u, offset));
+                EXPECT_FALSE(empty.buffer.valid());
+            }
 
             Array<u32, 4u> thrInit(1u, 2u, 3u, 4u);
             Expected<GpuOwnedDualBuffer<u32>> thrDualRes = CreateOwnedGpuDualBufferFromData<u32>(device, Span<u32>(thrInit), Name("unit/g2/thr_dual"));
@@ -2578,6 +2594,23 @@ void VerifyDualOwnershipAndCancellation(){
         rawResult.value().release(heap);
         texResult.value().release(heap);
         EXPECT_EQ(heap.lifecycleStatistics().resourceLiveSlotCount, liveBefore + 4u);
+
+        GpuDescriptorTracker aliases;
+        const auto alias = aliases.registerRWBuffer<u32>(heap, values.gpuBuffer());
+        ASSERT_TRUE(alias.has_value());
+        const u32 aliasSlot = alias.value().slot;
+        EXPECT_NE(aliasSlot, slot);
+        EXPECT_TRUE(heap.resourceViewsOverlap(slot, 0ull, 8ull, aliasSlot, 4ull, 8ull));
+        EXPECT_TRUE(heap.resourceViewsOverlap(aliasSlot, 12ull, u64.max, slot, 0ull, u64.max));
+        EXPECT_FALSE(heap.resourceViewsOverlap(slot, 0ull, 8ull, aliasSlot, 8ull, 8ull));
+        EXPECT_FALSE(heap.resourceViewsOverlap(slot, 0ull, 16ull, aliasSlot, 16ull, u64.max));
+        EXPECT_FALSE(heap.resourceViewsOverlap(slot, 0ull, 16ull, aliasSlot, 0ull, 0ull));
+        EXPECT_FALSE(heap.resourceViewsOverlap(slot, 0ull, 16ull, raw.gpuRaw().slot, 0ull, 16ull));
+        EXPECT_FALSE(heap.resourceViewsOverlap(slot, 0ull, 16ull, u32.max, 0ull, 16ull));
+        EXPECT_TRUE(heap.resourceViewsOverlap(tex.gpuSrv().slot, 0ull, u64.max, tex.gpuUav().slot, 0ull, u64.max));
+        EXPECT_FALSE(heap.resourceViewsOverlap(slot, 0ull, 16ull, tex.gpuUav().slot, 0ull, u64.max));
+        aliases.releaseAll(heap);
+        EXPECT_FALSE(heap.resourceViewsOverlap(slot, 0ull, 16ull, aliasSlot, 0ull, 16ull));
 
         const auto commands = BeginOwnedDualReadbackCommandList(device);
         ASSERT_TRUE(commands.has_value());

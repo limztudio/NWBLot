@@ -1431,7 +1431,7 @@ b8 ShaderMetadataExtractor::TryParseNumThreadsAttribute(
 
 b8 ShaderMetadataExtractor::TryParseCpuThresholdAttribute(
     const ParsedAttribute& attr,
-    MetaArena& arena,
+    ExprParser& parser,
     b8& inOutHasThreshold,
     b8& outParallel,
     Expr*& outExpr,
@@ -1445,16 +1445,11 @@ b8 ShaderMetadataExtractor::TryParseCpuThresholdAttribute(
         outErrorMsg = "'[cpu_threshold(N[, parallel])]' expects 1 or 2 arguments";
         return false;
     }
-    if(attr.arguments[0].kind != TokenType::IntegerLiteral && attr.arguments[0].kind != TokenType::Identifier){
-        outErrorMsg = "'[cpu_threshold(...)]' threshold must be an integer literal or identifier";
+    Expr* expr = parser.parseAttributeArgExpr(attr.arguments[0]);
+    if(!expr){
+        outErrorMsg = "'[cpu_threshold(...)]' expects an integer expression";
         return false;
     }
-    Expr* expr = AllocateAstNode<Expr>(arena);
-    expr->kind = (attr.arguments[0].kind == TokenType::IntegerLiteral)
-        ? ExprKind::IntegerLiteral
-        : ExprKind::Identifier;
-    expr->text = attr.arguments[0].text;
-    expr->span = SourceSpan{ attr.line, attr.column, attr.fileIndex };
     outParallel = false;
     if(attr.arguments.size() == 2u){
         if(attr.arguments[1].kind != TokenType::Identifier || attr.arguments[1].text != KeywordSemantics::s_Parallel){

@@ -153,8 +153,16 @@ b8 SourceEmitter::tryEmitSimdVarDeclStmt(MString& out, const Stmt& stmt, const u
     return false;
 }
 
-void SourceEmitter::emitSimdSwizzleAssignment(MString& out, const Expr& expr)const{
+void SourceEmitter::emitSimdAssignment(MString& out, const Expr& expr)const{
     const Expr& lhs = *expr.lhs;
+    if(!lhs.isSwizzle && IsRegisterPromotableSimdType(lhs.resolvedSimdType)){
+        const MStringView simdType = lhs.resolvedSimdType;
+        emitExpr(out, lhs);
+        out.append(" = ");
+        if(expr.op == TokenType::Equal || !SimdBinaryEmitter(*this).tryEmit(out, MapSimdAssignToBinaryOp(expr.op), lhs, *expr.rhs, simdType))
+            emitSimdRegExpr(out, *expr.rhs, simdType);
+        return;
+    }
     const MStringView type = lhs.lhs->resolvedSimdType;
     const b8 isDouble = IsDoubleSimdType(type);
     if(!lhs.isSwizzle){
@@ -172,14 +180,23 @@ void SourceEmitter::emitSimdSwizzleAssignment(MString& out, const Expr& expr)con
         index.kind = ExprKind::Identifier;
         index.text = "__adhd_lane";
 
-        out.append("([&]()").append(lambdaExceptionSpec()).append("{ const auto __adhd_src = ");
-        emitExpr(out, *expr.rhs);
-        out.append("; auto& __adhd_dst = ");
+        const b8 unary = expr.kind == ExprKind::Unary;
+        out.append("([&]()").append(lambdaExceptionSpec()).append("{ ");
+        if(!unary){
+            out.append("const auto __adhd_src = ");
+            emitExpr(out, *expr.rhs);
+            out.append("; ");
+        }
+        out.append("auto& __adhd_dst = ");
         emitExpr(out, *lhs.lhs);
         if(dynamic){
             out.append("; const usize __adhd_lane = static_cast<usize>(");
             emitExpr(out, *lhs.rhs);
             out.push_back(')');
+        }
+        if(expr.op != TokenType::Equal){
+            out.append("; const auto __adhd_old = ");
+            emitSimdLaneGetExpr(out, dst, lane, dynamic ? &index : nullptr);
         }
         out.append("; __adhd_dst = ");
         if(isInt)
@@ -191,17 +208,22 @@ void SourceEmitter::emitSimdSwizzleAssignment(MString& out, const Expr& expr)con
             out.append(isDouble ? "static_cast<u64>(" : "static_cast<u32>(");
         else if(isHalf)
             out.append("::Float16(");
-        if(expr.op != TokenType::Equal){
-            emitSimdLaneGetExpr(out, dst, lane, dynamic ? &index : nullptr);
-            out.append(SimdBinaryScalarOpSymbol(MapSimdAssignToBinaryOp(expr.op)));
+        if(unary)
+            out.append(expr.op == TokenType::PlusPlus ? "__adhd_old + " : "__adhd_old - ").append(isHalf ? "::Float16(1.0f)" : "1");
+        else{
+            if(expr.op != TokenType::Equal)
+                out.append("__adhd_old").append(SimdBinaryScalarOpSymbol(MapSimdAssignToBinaryOp(expr.op)));
+            out.append("__adhd_src");
         }
-        out.append("__adhd_src");
         if(isInt || isHalf)
             out.push_back(')');
         if(dynamic)
             out.append(", __adhd_lane");
         out.append("); return ");
-        emitSimdLaneGetExpr(out, dst, lane, dynamic ? &index : nullptr);
+        if(unary && expr.isPostfix)
+            out.append("__adhd_old");
+        else
+            emitSimdLaneGetExpr(out, dst, lane, dynamic ? &index : nullptr);
         out.append("; }())");
         return;
     }
@@ -261,19 +283,9 @@ b8 SourceEmitter::tryEmitSimdAssignStmt(MString& out, const Stmt& stmt, const u3
         const Expr& lhs = *stmt.expr->lhs;
         const Expr& rhs = *stmt.expr->rhs;
 
-        if(lhs.isSwizzle){
+        if(lhs.isSwizzle || IsRegisterPromotableSimdType(lhs.resolvedSimdType)){
             emitIndent(out, indent);
-            emitSimdSwizzleAssignment(out, *stmt.expr);
-            out.append(";\r\n");
-            return true;
-        }
-        if(IsRegisterPromotableSimdType(lhs.resolvedSimdType)){
-            const MStringView simdType = lhs.resolvedSimdType;
-            emitIndent(out, indent);
-            emitExpr(out, lhs);
-            out.append(" = ");
-            if(stmt.expr->op == TokenType::Equal || !SimdBinaryEmitter(*this).tryEmit(out, MapSimdAssignToBinaryOp(stmt.expr->op), lhs, rhs, simdType))
-                emitSimdRegExpr(out, rhs, simdType);
+            emitSimdAssignment(out, *stmt.expr);
             out.append(";\r\n");
             return true;
         }
@@ -337,7 +349,6 @@ b8 SourceEmitter::tryEmitSimdAssignStmt(MString& out, const Stmt& stmt, const u3
             out.append(");\r\n");
             return true;
         }
-
     }
     return false;
 }

@@ -1516,9 +1516,10 @@ b8 SlangPortabilityChecker::checkExpr(
         if(expr.rhs && !checkExpr(*expr.rhs, outerTemplateParams, innerTemplateParams, errors))
             ok = false;
         const ClassDecl* const activeClass = m_activeMethod ? m_activeMethod->declaringClass : nullptr;
-        if(expr.kind == ExprKind::Binary && expr.op == TokenType::Equal && expr.rhs && expr.rhs->cachedTypeRef
-            && GpuPartitionAnalyzer::ContainsGpuBufferOrSpanHandle(*expr.rhs->cachedTypeRef, m_symbols)
-            && __hidden_adhd_slang_portability_checker::IsImmutableGpuHandleSource(*expr.rhs, activeClass, m_activeMethod, m_symbols)
+        if(expr.kind == ExprKind::Binary && expr.op == TokenType::Equal && expr.rhs
+            && (expr.rhs->isReadOnlyGpuView || (expr.rhs->cachedTypeRef
+                && GpuPartitionAnalyzer::ContainsGpuBufferOrSpanHandle(*expr.rhs->cachedTypeRef, m_symbols)
+                && __hidden_adhd_slang_portability_checker::IsImmutableGpuHandleSource(*expr.rhs, activeClass, m_activeMethod, m_symbols)))
             && !(expr.lhs && __hidden_adhd_slang_portability_checker::IsReadOnlyGpuHandleTarget(*expr.lhs, activeClass, m_symbols))){
             ReportAdhdDiagnostic(m_arena, errors, expr.span, "cannot assign read-only GPU buffer/span handle to a mutable target; pass the owning parameter as 'mut'");
             ok = false;

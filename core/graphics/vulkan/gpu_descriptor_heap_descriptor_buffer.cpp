@@ -499,6 +499,40 @@ b8 GpuDescriptorHeap::resolveBindlessResources(
     return true;
 }
 
+b8 GpuDescriptorHeap::resourceViewsOverlap(
+    const u32 a, const u64 aOffset, const u64 aSize,
+    const u32 b, const u64 bOffset, const u64 bSize
+)const noexcept{
+    if(!aSize || !bSize || a == Limit<u32>::s_Max || b == Limit<u32>::s_Max)
+        return false;
+
+    ScopedLock lock(m_mutex);
+    if(!m_initialized.load(MemoryOrder::relaxed))
+        return false;
+    const auto live = [&](const u32 slot){
+        return slot < m_resourceSlots.slotStates.size() && m_resourceSlots.slotStates[slot] == SlotState::Live;
+    };
+    if(!live(a) || !live(b))
+        return false;
+
+    const BufferHandle& buffer = m_resourceDescriptorBuffers[a];
+    if(buffer){
+        if(buffer.get() != m_resourceDescriptorBuffers[b].get())
+            return false;
+        const auto view = [&](const u32 slot, const u64 offset, const u64 size){
+            const BufferRange& base = m_resourceDescriptorBufferRanges[slot];
+            if(offset >= base.byteSize)
+                return BufferRange{};
+            return BufferRange(base.byteOffset + offset, Min(size, base.byteSize - offset));
+        };
+        return view(a, aOffset, aSize).overlaps(view(b, bOffset, bSize));
+    }
+
+    const TextureHandle& texture = m_resourceDescriptorTextures[a];
+    return texture && texture.get() == m_resourceDescriptorTextures[b].get()
+        && m_resourceDescriptorTextureSubresources[a].overlaps(m_resourceDescriptorTextureSubresources[b]);
+}
+
 b8 GpuDescriptorHeap::resolveBufferSlot(const u32 slot, BufferHandle& outBuffer, BufferRange& outRange)const noexcept{
     outBuffer.reset();
     outRange = s_EntireBuffer;

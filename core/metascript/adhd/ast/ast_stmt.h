@@ -155,6 +155,7 @@ struct Stmt{
     ParamPassingMode::Enum rangeMode = ParamPassingMode::None;
     MVector<SwitchCase> switchCases;
     MVector<MStringView> parallelDependencies;
+    b8 parallelNeedsGpuFlush = false;
     MStringView cppNamespace;
     MStringView cppExportName;
     MStringView requiredHeader;

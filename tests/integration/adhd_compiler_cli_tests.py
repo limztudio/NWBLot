@@ -5593,6 +5593,7 @@ def run_wave4_gpu_for_enhancements_e2e_cli_tests(compiler: pathlib.Path, root: p
         + make_mock_resident_methods_cpp()
         + "};\n\n"
         "struct MockW4GraphPass final{\n"
+        "    template<typename Bindings> bool hasUpstreamGraphDependencies(const Bindings&)const{ return false; }\n"
         "    bool submitCpuCompletedBarrier(){ return true; }\n"
         "    MockW4Cmd cmd;\n"
         "    u32 submitCount = 0u;\n"
@@ -7397,6 +7398,9 @@ def run_group2_cpu_gpu_unification_e2e_cli_tests(compiler: pathlib.Path, root: p
         "#include \"impl/g2/mock_g2.adhd\"\r\n\r\n"
         "class GpuOwnedDualRawBuffer{\r\n"
         "    private GpuRawBuffer m_ro;\r\n"
+        "    private Array<u8, 12u> m_host;\r\n"
+        "    public in Array<u8, 12u> readCpu()const{ return this.m_host; }\r\n"
+        "    public GpuRWRawBuffer gpuRaw()const{ return GpuRWRawBuffer(this.m_ro.slot); }\r\n"
         "    public void setSlot(in u32 slot){ this.m_ro = GpuRawBuffer(slot); }\r\n"
         "    public GpuRawBuffer acquireGpuRead(mut MockG2Cmd c)const{ return this.m_ro; }\r\n"
         "    public GpuRawBuffer prepareGraphRead(mut MockG2GraphPass p)const{ return this.m_ro; }\r\n"
@@ -8791,6 +8795,44 @@ def run_buckets1_to_3_regressions_e2e_cli_tests(compiler: pathlib.Path, root: pa
     print("PASS: buckets 1-3 regressions e2e CLI tests")
 
 
+def run_windows_output_publication_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+    work = root / "publication"
+    work.mkdir()
+    source = work / "source.adhd"
+    source.write_text("const u32 k = 1u;", encoding="utf-8")
+    depfile = work / "source.d"
+    depfile.write_text("sentinel", encoding="utf-8")
+    command = [compiler, "--input", source, "--output", work / "out", "--depfile", depfile]
+    with depfile.open("rb") as original, subprocess.Popen(
+        command, cwd=work, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace"
+    ) as process:
+        observed_backup = False
+        deadline = time.monotonic() + 10
+        while process.poll() is None and time.monotonic() < deadline:
+            try:
+                reservation = next(work.glob(".source.d.*.backup")).open("rb")
+            except (StopIteration, FileNotFoundError, PermissionError):
+                time.sleep(0.001)
+                continue
+            with reservation:
+                observed_backup = True
+                original.close()
+                time.sleep(0.030)
+            break
+        stdout, stderr = process.communicate(timeout=15)
+        if not observed_backup or process.returncode or depfile.read_text(encoding="utf-8") == "sentinel":
+            raise AssertionError(f"temporary backup reader prevented publication: {stdout}\n{stderr}")
+
+    depfile.write_text("sentinel", encoding="utf-8")
+    with depfile.open("rb"):
+        result = run_subprocess_captured(command, cwd=work, timeout=10)
+    message = result.stdout + result.stderr
+    if result.returncode == 0 or not all(part in message for part in ("source.d", "back up destination", "error 32")):
+        raise AssertionError(f"locked depfile did not report the failed operation: {message}")
+    if depfile.read_text(encoding="utf-8") != "sentinel" or any(work.glob(".source.d.*")):
+        raise AssertionError("locked depfile changed or left unused staging files")
+
+
 def main() -> None:
     sys.modules.setdefault("adhd_compiler_cli_tests", sys.modules[__name__])
     global _CONFIGURED_CXX_COMPILER, _REQUIRE_CXX_COMPILER, _CONFIGURED_SPIRV_VAL, _REQUIRE_SPIRV_VAL
@@ -8824,6 +8866,8 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="nwb_adhd_include_") as name:
         root = pathlib.Path(name)
         run_layout_cli_tests(compiler, root)
+        if sys.platform == "win32":
+            run_windows_output_publication_tests(compiler, root)
         source_dir = root / "source"
         include_dir = root / "include"
         output_dir = root / "output"

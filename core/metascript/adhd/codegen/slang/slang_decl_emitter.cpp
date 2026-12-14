@@ -1112,6 +1112,21 @@ void EmitBindlessBufferPreamble(
             .append(arrName).append("[NonUniformResourceIndex(slot)].InterlockedCompareExchange(byteOffset, asuint(compareValue), asuint(newValue), prev); return asfloat(prev); }\r\n");
     };
 
+    if(emitSpan){
+        out.append("struct __AdhdGpuViewRange\r\n{\r\n    uint value;\r\n    bool valid;\r\n");
+        for(const MStringView type : { "int8_t", "uint8_t", "int16_t", "uint16_t", "int", "uint", "int64_t", "uint64_t" }){
+            out.append("    __implicit_conversion(0) __init(").append(type).append(" n) { value = uint(n); valid = ");
+            if(type == "int64_t")
+                out.append("n >= 0 && n <= int64_t(0xffffffffu)");
+            else if(type == "uint64_t")
+                out.append("n <= 0xffffffffu");
+            else
+                out.append(type.starts_with("u") ? "true" : "n >= 0");
+            out.append("; }\r\n");
+        }
+        out.append("};\r\n\r\n");
+    }
+
     const auto emitBufStruct = [&](const MStringView structName, const b8 hasSpanFields, const b8 isRw, const b8 isCoherent){
         const MStringView arrName = isRw
             ? (isCoherent ? MStringView("__adhd_gpu_rw_buffers_coherent") : MStringView("__adhd_gpu_rw_buffers"))
@@ -1136,15 +1151,20 @@ void EmitBindlessBufferPreamble(
             const MStringView spanType = isRw
                 ? (isCoherent ? MStringView("__AdhdGpuSpanRWCoherent") : MStringView("__AdhdGpuSpanRW"))
                 : MStringView("__AdhdGpuSpanRO");
-            out.append("    ").append(spanType).append("<T> __view(uint length, uint relativeBytes = 0u) {\r\n")
-                .append("        uint base = ").append(hasSpanFields ? "byteOffset" : "0u").append("; uint available = ").append(hasSpanFields ? "count" : "0xffffffffu").append(";\r\n")
-                .append("        uint first = relativeBytes / sizeof(T);\r\n")
+            out.append("    ").append(spanType).append("<T> __view(__AdhdGpuViewRange length, __AdhdGpuViewRange offset = 0u) {\r\n")
+                .append("        if(!length.valid || !offset.valid || slot == 0xffffffffu) return ").append(spanType).append("<T>.__make(0xffffffffu, 0u);\r\n")
+                .append("        uint relativeBytes = offset.value;\r\n");
+            if(hasSpanFields)
+                out.append("        uint base = byteOffset; uint available = count;\r\n");
+            else
+                out.append("        uint base = 0u; uint bytes; ").append(arrName).append("[NonUniformResourceIndex(slot)].GetDimensions(bytes); uint available = bytes / sizeof(T);\r\n");
+            out.append("        uint first = relativeBytes / sizeof(T);\r\n")
                 .append("        if(relativeBytes % sizeof(T) != 0u || relativeBytes > 0xffffffffu - base || first > available) return ")
                 .append(spanType).append("<T>.__make(0xffffffffu, 0u);\r\n")
-                .append("        return ").append(spanType).append("<T>.__make(slot, min(length, available - first), base + relativeBytes);\r\n    }\r\n")
-                .append("    ").append(spanType).append("<T> subspan(uint first, uint length").append(hasSpanFields ? " = 0xffffffffu" : "").append(") {\r\n")
-                .append("        if(first > 0xffffffffu / sizeof(T)) return ").append(spanType).append("<T>.__make(0xffffffffu, 0u);\r\n")
-                .append("        return __view(length, first * sizeof(T));\r\n    }\r\n");
+                .append("        return ").append(spanType).append("<T>.__make(slot, min(length.value, available - first), base + relativeBytes);\r\n    }\r\n")
+                .append("    ").append(spanType).append("<T> subspan(__AdhdGpuViewRange first, __AdhdGpuViewRange length").append(hasSpanFields ? " = 0xffffffffu" : "").append(") {\r\n")
+                .append("        if(!first.valid || first.value > 0xffffffffu / sizeof(T)) return ").append(spanType).append("<T>.__make(0xffffffffu, 0u);\r\n")
+                .append("        return __view(length, uint(first.value * sizeof(T)));\r\n    }\r\n");
         }
         out.append("    bool valid() { return slot != 0xFFFFFFFFu; }\r\n");
         out.append("    T loadUniform(uint i) { return ").append(arrName).append("[slot].Load<T>(").append(offsetPrefix).append("i * sizeof(T)); }\r\n");
@@ -3385,8 +3405,15 @@ void SlangDeclEmitter::emitMethodDecl(MString& out, const ClassDecl* const owner
         return nullptr;
     };
 
-    if(method.returnType)
-        m_typeEmitter.emitType(out, *method.returnType);
+    if(method.returnType){
+        const TypeRef* result = m_symbols.unwrapTypeAlias(method.returnType);
+        const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(m_symbols.resolveBaseTypeName(result->name));
+        if((hk == GpuHandleKind::Span || hk == GpuHandleKind::Buffer) && !result->templateArgs.empty()
+            && !GpuPartitionAnalyzer::GpuHelperReturnsMutable(method, ownerClass, m_symbols))
+            m_typeEmitter.emitGpuHandleType(out, hk, ParamPassingMode::In, result->templateArgs[0].type);
+        else
+            m_typeEmitter.emitType(out, *method.returnType);
+    }
     else
         out.append("void");
     out.push_back(' ');

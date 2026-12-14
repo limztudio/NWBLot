@@ -333,7 +333,7 @@ void VerifyAdhdCompiler_Phase4SamplersArrayHandlesAndHelperBarriers(){
     const StringView hdr = GeneratedHeaderView(res);
     EXPECT_NE(hdr.find("CpuHelperTask<"), usize.max);
     EXPECT_NE(hdr.find("CpuCoroutineSlabScope"), usize.max);
-    EXPECT_NE(hdr.find("template<bool IsParallel, ::u32 WaveSize = 32u"), usize.max);
+    EXPECT_NE(hdr.find("template<bool __adhd_IsParallel, ::u32 __adhd_WaveSize = 32u"), usize.max);
 }
 
 

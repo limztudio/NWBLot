@@ -27,6 +27,10 @@ struct LaunchInteger{
         return { static_cast<u64>(value), value < 0 };
     }
 
+    [[nodiscard]] constexpr b8 fitsU32()const noexcept{
+        return !negative && bits <= Limit<u32>::s_Max;
+    }
+
     [[nodiscard]] constexpr b8 fits(const i64 min, const u64 max)const noexcept{
         return negative ? min < 0 && bits >= static_cast<u64>(min) : bits <= max;
     }
@@ -35,7 +39,13 @@ struct LaunchInteger{
 
 template<typename T>
 [[nodiscard]] constexpr u32 LaunchCount(const T value)noexcept{
-    return LaunchInteger::From(value).fits(0, Limit<u32>::s_Max) ? static_cast<u32>(value) : 0u;
+    return LaunchInteger::From(value).fitsU32() ? static_cast<u32>(value) : 0u;
+}
+
+
+template<typename T>
+[[nodiscard]] constexpr b8 BelowCpuThreshold(const u64 invocations, const T threshold)noexcept{
+    return threshold > 0 && invocations < static_cast<u64>(threshold);
 }
 
 

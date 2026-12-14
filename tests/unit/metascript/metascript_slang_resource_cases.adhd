@@ -129,9 +129,9 @@ void VerifyAdhdCompiler_Phase1BindlessStructsAndOrder(){
     const StringView gfxHdr = GeneratedHeaderView(gfxOrderRes);
     const usize drawVarPos = gfxHdr.find("DrawVariant(");
     ASSERT_NE(drawVarPos, usize.max);
-    const usize declBeforeBind = gfxHdr.find("cmd.declareKernelResources(CollectResources(", drawVarPos);
-    const usize bindGfxPos = gfxHdr.find("bindDeclaredGraphicsPipeline<SelfT>(variantName)", drawVarPos);
-    const usize bindPcPos = gfxHdr.find("BindPushConstants(cmd", drawVarPos);
+    const usize declBeforeBind = gfxHdr.find("__adhd_cmd.declareKernelResources(CollectResources(", drawVarPos);
+    const usize bindGfxPos = gfxHdr.find("bindDeclaredGraphicsPipeline<SelfT>(__adhd_variantName)", drawVarPos);
+    const usize bindPcPos = gfxHdr.find("BindPushConstants(__adhd_cmd", drawVarPos);
     EXPECT_NE(declBeforeBind, usize.max);
     EXPECT_NE(bindGfxPos, usize.max);
     EXPECT_NE(bindPcPos, usize.max);
@@ -178,9 +178,9 @@ void VerifyAdhdCompiler_Phase1BindlessStructsAndOrder(){
     const StringView diagHdr = GeneratedHeaderView(diagRes);
     const usize diagDispatchPos = diagHdr.find("DispatchVariant(");
     ASSERT_NE(diagDispatchPos, usize.max);
-    const usize diagDeclPos = diagHdr.find("cmd.declareKernelResources(CollectResources(", diagDispatchPos);
-    const usize diagBindPos = diagHdr.find("cmd.bindKernel(s_ShaderAssetId, variantName, s_WaveSize);", diagDispatchPos);
-    const usize diagPcPos = diagHdr.find("cmd.setPushConstants(__adhd_params);", diagDispatchPos);
+    const usize diagDeclPos = diagHdr.find("__adhd_cmd.declareKernelResources(CollectResources(", diagDispatchPos);
+    const usize diagBindPos = diagHdr.find("__adhd_cmd.bindKernel(s_ShaderAssetId, __adhd_variantName, s_WaveSize);", diagDispatchPos);
+    const usize diagPcPos = diagHdr.find("__adhd_cmd.setPushConstants(__adhd_params);", diagDispatchPos);
     EXPECT_NE(diagDeclPos, usize.max);
     EXPECT_NE(diagBindPos, usize.max);
     EXPECT_NE(diagPcPos, usize.max);

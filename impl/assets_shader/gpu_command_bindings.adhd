@@ -233,16 +233,8 @@ ResolvedIndirectBuffer ResolveIndirectBufferWithRange<T>(mut Device device, in G
         return resolved;
     }
     const u64 remainingBytes = slotRange.byteSize - spanOffset;
-    u64 effectiveSize = remainingBytes;
-    if(span.count > 0u){
-        const u64 elemSize = cast<u64>(size_of<T>());
-        if(elemSize == 0ull || cast<u64>(span.count) > remainingBytes / elemSize){
-            resolved.buffer = BufferHandle();
-            return resolved;
-        }
-        effectiveSize = cast<u64>(span.count) * elemSize;
-    }
-    if(effectiveSize == 0ull){
+    const u64 effectiveSize = span.byteSize();
+    if(effectiveSize == 0ull || effectiveSize > remainingBytes){
         resolved.buffer = BufferHandle();
         return resolved;
     }
@@ -281,15 +273,18 @@ ResolvedIndirectBuffer ResolveIndirectBufferWithRange<T>(mut Device device, in P
     return resolved;
 }
 
-b8 ComputeIndirectEffectiveOffset(in ResolvedIndirectBuffer indirect, in u32 relativeByteOffset, out u32 outEffectiveOffset){
+b8 ComputeIndirectEffectiveOffset<CommandT>(in ResolvedIndirectBuffer indirect, in u32 relativeByteOffset, in u32 commandCount, out u32 outEffectiveOffset){
     outEffectiveOffset = 0u;
     if(!indirect.buffer.valid())
         return false;
     const u64 rel = cast<u64>(relativeByteOffset);
-    if(rel > indirect.byteSize)
+    const u64 commandSize = cast<u64>(size_of<CommandT>());
+    if(commandCount == 0u || rel > indirect.byteSize || cast<u64>(commandCount) > (indirect.byteSize - rel) / commandSize)
         return false;
     const u64 u32Max = cast<u64>(0xffffffffu);
     if(indirect.baseByteOffset > u32Max || rel > u32Max - indirect.baseByteOffset)
+        return false;
+    if((indirect.baseByteOffset + rel) % 4ull != 0ull)
         return false;
     outEffectiveOffset = cast<u32>(indirect.baseByteOffset + rel);
     return true;

@@ -33,10 +33,17 @@ struct GpuTemplateInstantiation;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+struct GpuLaunchResource{
+    usize index;
+    MStringView path;
+    b8 writable;
+};
+
 struct GpuLaunchOverlapCheck{
     usize first;
     usize second;
     const GpuLaunchOverlapCheck* next;
+    Span<const GpuLaunchResource> resources{};
 };
 
 struct LayoutQuery{

@@ -274,7 +274,7 @@ void VerifyAdhdCompiler_Wave3CTessellationAndGeometryStages(){
         EXPECT_NE(hdr.find("s_HasGeometryStage = true;"), usize.max);
         EXPECT_NE(hdr.find("s_PrimitiveTypeName = \"PatchList\";"), usize.max);
         EXPECT_NE(hdr.find("s_PatchControlPoints = 3u;"), usize.max);
-        EXPECT_NE(hdr.find("cmd.template bindDeclaredGraphicsPipeline<SelfT>(variantName);"), usize.max);
+        EXPECT_NE(hdr.find("__adhd_cmd.template bindDeclaredGraphicsPipeline<SelfT>(__adhd_variantName);"), usize.max);
         EXPECT_NE(hdr.find("s_HullShaderAssetId"), usize.max);
         EXPECT_NE(hdr.find("s_DomainShaderAssetId"), usize.max);
         EXPECT_NE(hdr.find("s_GeometryShaderAssetId"), usize.max);

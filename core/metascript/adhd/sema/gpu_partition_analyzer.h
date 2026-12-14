@@ -223,6 +223,7 @@ public:
         const SymbolTable& symbols
     )noexcept;
 
+    [[nodiscard]] static b8 GpuHelperReturnsMutable(const MethodDecl& helper, const ClassDecl* ownerPipeline, const SymbolTable& symbols)noexcept;
     [[nodiscard]] static b8 NeedsCpuRunnerStruct(
         const TypeRef& typeRef,
         const SymbolTable& symbols

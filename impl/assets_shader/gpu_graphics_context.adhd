@@ -810,8 +810,8 @@ class GpuGraphicsCommandContext : IGpuCommandListProvider, IGpuGraphCommandConte
         this.m_declaredAccelStructHandles.clear();
     }
 
-    private b8 resolveIndirectOffset(in ResolvedIndirectBuffer indirect, in u32 byteOffset, out u32 outEffectiveOffset){
-        if(!ComputeIndirectEffectiveOffset(indirect, byteOffset, outEffectiveOffset)){
+    private b8 resolveIndirectOffset<CommandT>(in ResolvedIndirectBuffer indirect, in u32 byteOffset, in u32 drawCount, out u32 outEffectiveOffset){
+        if(!ComputeIndirectEffectiveOffset<CommandT>(indirect, byteOffset, drawCount, outEffectiveOffset)){
             this.m_recordingOk = false;
             this.m_declaredAccelStructHandles.clear();
             return false;
@@ -830,7 +830,7 @@ class GpuGraphicsCommandContext : IGpuCommandListProvider, IGpuGraphCommandConte
 
     public void drawIndirect(in ResolvedIndirectBuffer indirect, in u32 byteOffset, in u32 drawCount){
         u32 effectiveOffset = 0u;
-        if(!this.resolveIndirectOffset(indirect, byteOffset, effectiveOffset))
+        if(!this.resolveIndirectOffset<DrawIndirectArguments>(indirect, byteOffset, drawCount, effectiveOffset))
             return;
         this.drawIndirect(indirect.buffer, effectiveOffset, drawCount);
     }
@@ -846,7 +846,7 @@ class GpuGraphicsCommandContext : IGpuCommandListProvider, IGpuGraphCommandConte
 
     public void drawIndexedIndirect(in ResolvedIndirectBuffer indirect, in u32 byteOffset, in u32 drawCount){
         u32 effectiveOffset = 0u;
-        if(!this.resolveIndirectOffset(indirect, byteOffset, effectiveOffset))
+        if(!this.resolveIndirectOffset<DrawIndexedIndirectArguments>(indirect, byteOffset, drawCount, effectiveOffset))
             return;
         this.drawIndexedIndirect(indirect.buffer, effectiveOffset, drawCount);
     }
@@ -867,7 +867,7 @@ class GpuGraphicsCommandContext : IGpuCommandListProvider, IGpuGraphCommandConte
 
     public void dispatchMeshIndirect(in ResolvedIndirectBuffer indirect, in u32 byteOffset, in u32 drawCount){
         u32 effectiveOffset = 0u;
-        if(!this.resolveIndirectOffset(indirect, byteOffset, effectiveOffset))
+        if(!this.resolveIndirectOffset<DispatchMeshIndirectArguments>(indirect, byteOffset, drawCount, effectiveOffset))
             return;
         this.dispatchMeshIndirect(indirect.buffer, effectiveOffset, drawCount);
     }

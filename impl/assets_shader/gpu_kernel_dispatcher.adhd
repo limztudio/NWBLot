@@ -415,8 +415,7 @@ class GpuGraphComputePass : IGpuGraphPass, IGpuKernelSpecializationTarget, NoCop
 
     public Expected<GpuTaskId> rejectDispatch(){
         this.m_dispatchFailed = true;
-        this.discardSubmission();
-        return MakeUnexpected(Failure());
+        return this.m_pass.rejectDispatch();
     }
 
     private b8 finishWriteBacks(in b8 applied){

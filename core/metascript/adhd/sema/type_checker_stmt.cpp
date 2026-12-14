@@ -2138,10 +2138,8 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 if(!checkExpr(ownerClass, scope, false, method, *stmt.gpuForIndirectOffset, errors))
                     ok = false;
                 const MStringView offBase = inferExprBaseType(ownerClass, &method, *stmt.gpuForIndirectOffset, scope);
-                if(!offBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(offBase)){
-                    reportError(errors, stmt.gpuForIndirectOffset->span, "indirect 'gpu_for' byte offset must be an integer scalar");
+                if(!checkIndirectOffset(*stmt.gpuForIndirectOffset, offBase, errors))
                     ok = false;
-                }
             }
             for(u8 axis = 0u; axis < dim; ++axis){
                 Stmt* initStmt = stmt.gpuForInitStmts[axis];
@@ -2603,7 +2601,12 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             if(!checkExpr(ownerClass, scope, false, method, *threshExpr, errors))
                 ok = false;
             const MStringView threshBase = inferExprBaseType(ownerClass, &method, *threshExpr, scope);
-            if(!threshBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(threshBase)){
+            GpuSpanDetail::LaunchInteger threshold{};
+            if(TryEvaluateLaunchInteger(threshExpr, m_symbols, threshBase, threshold) && threshold.negative){
+                reportError(errors, threshExpr->span, "'[cpu_threshold(...)]' value cannot be negative");
+                ok = false;
+            }
+            else if(!threshBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(threshBase)){
                 reportError(errors, threshExpr->span, "'[cpu_threshold(...)]' value must be an integer scalar");
                 ok = false;
             }
@@ -3250,6 +3253,8 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             passArg->isMutArg = (capMode == ParamPassingMode::Mut);
             if(!checkExpr(ownerClass, scope, passArg->isMutArg, method, *passArg, errors))
                 ok = false;
+            passArg->cachedTypeRef = rawCapType;
+            passArg->hasCachedTypeRef = rawCapType != nullptr;
             stmt.arguments.push_back(passArg);
             stmt.gpuForArgAdaptKind.push_back(adaptKind);
             if(cap.writeOnlyKind == GpuForWriteOnlyKind::FullStatic && cap.needsIndexedExtentCheck){
@@ -3325,14 +3330,18 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             rangePassExpr->isMutArg = rangeMut;
             if(!checkExpr(ownerClass, scope, rangeMut, method, *rangePassExpr, errors))
                 ok = false;
+            rangePassExpr->cachedTypeRef = inferExprTypeRef(ownerClass, &method, *rangePassExpr, scope);
+            rangePassExpr->hasCachedTypeRef = rangePassExpr->cachedTypeRef != nullptr;
             stmt.arguments.push_back(rangePassExpr);
             stmt.gpuForArgAdaptKind.push_back(rangeAdaptKind);
             stmt.gpuForArgWriteOnly.push_back(stmt.gpuForRangeElemMode == ParamPassingMode::Out ? static_cast<u8>(GpuForWriteOnlyKind::FullStatic) : static_cast<u8>(GpuForWriteOnlyKind::None));
             stmt.gpuForArgVecLanes.push_back(0u);
         }
 
-        if(stmt.arguments.size() > 1u && kernel->params.size() >= stmt.arguments.size()){
+        if(!stmt.arguments.empty() && kernel->params.size() >= stmt.arguments.size()){
             MVector<GpuLaunchAccess> accesses(m_arena);
+            if(stmt.gpuForIsIndirect && stmt.gpuForIndirectBuf)
+                accesses.push_back({ stmt.arguments.size(), stmt.gpuForIndirectBuf, false });
             const usize firstCapture = kernel->params.size() - stmt.arguments.size();
             for(usize i = 0u; i < stmt.arguments.size(); ++i){
                 const ParamDecl& param = kernel->params[firstCapture + i];

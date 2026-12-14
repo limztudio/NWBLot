@@ -1006,8 +1006,7 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
         in LaunchFnT launchFn
     ){
         if(!this.canSubmit()){
-            this.discardPendingPerSubmissionHooksAndResetLastTask();
-            return MakeUnexpected(Failure());
+            return this.rejectDispatch();
         }
         GpuTaskDesc desc = this.m_desc;
         desc.setResourceUses(uses);
@@ -1019,8 +1018,7 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
             desc.setExternalDependencies(mergedExts);
         const auto recordStateRes = MakeGpuDualShared<GpuGraphDirectPassRecordState>();
         if(!recordStateRes.has_value()){
-            this.discardPendingPerSubmissionHooksAndResetLastTask();
-            return MakeUnexpected(Failure());
+            return this.rejectDispatch();
         }
         const Expected<GpuTaskId> submitted = this.m_graph.addPayloadTaskWithUploads(
             desc,
@@ -1079,8 +1077,7 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
             });
         }
         if(!this.canSubmit()){
-            this.discardPendingPerSubmissionHooksAndResetLastTask();
-            return MakeUnexpected(Failure());
+            return this.rejectDispatch();
         }
         GpuTaskDesc desc = this.m_desc;
         const Vector<GpuTaskId> mergedDeps = this.buildMergedDependencies();
@@ -1106,8 +1103,7 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
     ){
         Vector<GpuTaskResourceUse> uses = this.buildBaseUses();
         if(!this.m_graph.collectBindlessResourceUses(this.m_graphics.getDevice().getDescriptorHeap(), bindings, uses)){
-            this.discardPendingPerSubmissionHooksAndResetLastTask();
-            return MakeUnexpected(Failure());
+            return this.rejectDispatch();
         }
 
         return this.submitImpl(
@@ -1128,13 +1124,11 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
     ){
         const ResolvedIndirectBuffer resolvedIndirect = ResolveIndirectBufferWithRange(this.m_graphics.getDevice(), indirectBuf);
         if(!resolvedIndirect.buffer.valid()){
-            this.discardPendingPerSubmissionHooksAndResetLastTask();
-            return MakeUnexpected(Failure());
+            return this.rejectDispatch();
         }
         Vector<GpuTaskResourceUse> uses = this.buildBaseUses();
         if(!this.m_graph.collectBindlessResourceUses(this.m_graphics.getDevice().getDescriptorHeap(), bindings, uses, resolvedIndirect.buffer.deref(), resolvedIndirect.range)){
-            this.discardPendingPerSubmissionHooksAndResetLastTask();
-            return MakeUnexpected(Failure());
+            return this.rejectDispatch();
         }
 
         return this.submitImpl(
@@ -1145,6 +1139,11 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
                 launchFn(cmdContext, resolvedVariant, resolvedIndirect);
                 return true;
             });
+    }
+
+    public Expected<GpuTaskId> rejectDispatch(){
+        this.discardSubmission();
+        return MakeUnexpected(Failure());
     }
 
     public void discardSubmission(){
@@ -1168,8 +1167,7 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
     public Expected<GpuTaskId> submitBatch<const usize N, BodyFnT>(in GpuResourceBindings<N> bindings, in BodyFnT bodyFn){
         Vector<GpuTaskResourceUse> uses = this.buildBaseUses();
         if(!this.m_graph.collectBindlessResourceUses(this.m_graphics.getDevice().getDescriptorHeap(), bindings, uses)){
-            this.discardSubmission();
-            return MakeUnexpected(Failure());
+            return this.rejectDispatch();
         }
         return this.submitBatchUses(uses, bodyFn);
     }
@@ -1177,8 +1175,7 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
     public Expected<GpuTaskId> submitCollectedBatch<BodyFnT>(in GpuGraphBatchResources resources, in BodyFnT bodyFn){
         Vector<GpuTaskResourceUse> uses = this.buildBaseUses();
         if(!resources.collect(this.m_graph, this.m_graphics.getDevice().getDescriptorHeap(), uses)){
-            this.discardSubmission();
-            return MakeUnexpected(Failure());
+            return this.rejectDispatch();
         }
         return this.submitBatchUses(uses, bodyFn);
     }

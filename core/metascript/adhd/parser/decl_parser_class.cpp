@@ -927,7 +927,7 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
                 return nullptr;
             }
             MStringView threshErr;
-            if(!ShaderMetadataExtractor::TryParseCpuThresholdAttribute(attr, m_cursor.arena(), decl->hasGpuCpuThreshold, decl->gpuCpuThresholdParallel, decl->gpuCpuThresholdExpr, threshErr)){
+            if(!ShaderMetadataExtractor::TryParseCpuThresholdAttribute(attr, m_exprParser, decl->hasGpuCpuThreshold, decl->gpuCpuThresholdParallel, decl->gpuCpuThresholdExpr, threshErr)){
                 m_cursor.error(attr.line, attr.column, threshErr);
                 return nullptr;
             }

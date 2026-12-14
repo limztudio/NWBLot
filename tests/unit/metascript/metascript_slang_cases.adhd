@@ -455,7 +455,7 @@ void VerifyAdhdCompiler_SeamlessCpuGpuEnhancements(){
     EXPECT_NE(typedHdr.find("::GpuResourceAccess::ReadWrite"), usize.max);
     EXPECT_NE(typedHdr.find("PortableScaleKernelGpuKernel"), usize.max);
     EXPECT_NE(typedHdr.find("s_SupportsCpuRun = true;"), usize.max);
-    EXPECT_NE(typedHdr.find("static void RunCpu(const ::u32 countX, const ::Span<f32> values, const f32 scale);"), usize.max);
+    EXPECT_NE(typedHdr.find("static void RunCpu(const ::u32 __adhd_countX, const ::Span<f32> values, const f32 scale);"), usize.max);
     EXPECT_NE(typedSrc.find("void PortableScaleKernelGpuKernel::RunCpu("), usize.max);
     EXPECT_NE(typedSrc.find("PortableScaleKernelGpuKernel::RunCpu("), usize.max);
 
@@ -469,7 +469,7 @@ void VerifyAdhdCompiler_SeamlessCpuGpuEnhancements(){
     EXPECT_NE(GeneratedSlangView(spillRes).find("struct __AdhdSpill_SpilledKernel"), usize.max);
     EXPECT_NE(GeneratedSlangView(spillRes).find("struct __AdhdSpill_SpilledPipe"), usize.max);
     EXPECT_NE(GeneratedHeaderView(spillRes).find("s_UsesParamSpill = true;"), usize.max);
-    EXPECT_NE(GeneratedHeaderView(spillRes).find("cmd.uploadKernelParams(__adhd_params)"), usize.max);
+    EXPECT_NE(GeneratedHeaderView(spillRes).find("__adhd_cmd.uploadKernelParams(__adhd_params)"), usize.max);
 
     // 3. GPU ABI layout validation rejections (aligned vector after u32)
     ExpectSlangDirCompileFailsWithMessage(
@@ -575,7 +575,7 @@ void VerifyAdhdCompiler_SeamlessCpuGpuNextGen(){
     EXPECT_NE(hdr.find("static constexpr ::StringView VariantName("), usize.max);
     EXPECT_NE(hdr.find("static ::b8 DispatchIndirect("), usize.max);
     EXPECT_NE(hdr.find("declareKernelResourcesWithIndirect("), usize.max);
-    EXPECT_NE(hdr.find("cmd.dispatchIndirect(__adhd_indirect, byteOffset);"), usize.max);
+    EXPECT_NE(hdr.find("__adhd_cmd.dispatchIndirect(__adhd_indirect, __adhd_byteOffset);"), usize.max);
     EXPECT_NE(hdr.find("static constexpr ::Name s_VertexShaderAssetId = ::Name(\"impl/fx/nextgen/DualModePipe_vertex\");"), usize.max);
     EXPECT_NE(hdr.find("static constexpr ::Name s_FragmentShaderAssetId = ::Name(\"impl/fx/nextgen/DualModePipe_fragment\");"), usize.max);
     EXPECT_NE(hdr.find("static constexpr ::b8 s_HasVertexStage = true;"), usize.max);
@@ -662,9 +662,9 @@ void VerifyAdhdCompiler_SeamlessWave4(){
     EXPECT_NE(hdr.find("static constexpr VertexAttributeInfo s_VertexAttributes[s_VertexAttributeCount]"), usize.max);
     EXPECT_NE(hdr.find("BuildVertexAttributes(const ::u32 bufferIndex = 0u)noexcept"), usize.max);
     EXPECT_NE(hdr.find("::GpuResourceKind::RWTexture2DArray"), usize.max);
-    EXPECT_NE(hdr.find("template<bool IsParallel, ::u32 WaveSize = 32u, typename ParallelForFn>"), usize.max);
+    EXPECT_NE(hdr.find("template<bool __adhd_IsParallel, ::u32 __adhd_WaveSize = 32u, typename __adhd_ParallelForFn>"), usize.max);
     EXPECT_NE(hdr.find("static void RunCpuWith("), usize.max);
-    EXPECT_NE(hdr.find("template<typename ParallelForFn>"), usize.max);
+    EXPECT_NE(hdr.find("template<typename __adhd_ParallelForFn>"), usize.max);
     EXPECT_NE(hdr.find("const UboParams& cfg"), usize.max);
     EXPECT_NE(hdr.find("const ::Span<const ::u8> bytesIn"), usize.max);
     EXPECT_NE(hdr.find("const ::Span<::u8> bytesOut"), usize.max);
@@ -957,7 +957,7 @@ void VerifyAdhdCompiler_HighLeverageGaps(){
         EXPECT_NE(graphHdr.find("prepareGraphWrite(__adhd_cmd, true)"), usize.max);
         EXPECT_NE(graphHdr.find("__adhd_arg_5 = (borrowedIn)"), usize.max);
         EXPECT_NE(graphHdr.find("__adhd_arg_6 = (borrowedOut)"), usize.max);
-        EXPECT_NE(graphHdr.find("AdhdLaunchOverlaps(__adhd_arg_5, __adhd_arg_6)"), usize.max);
+        EXPECT_NE(graphHdr.find("AdhdLaunchOverlaps(__adhd_arg_5, __adhd_arg_6, __adhd_cmd)"), usize.max);
         EXPECT_NE(graphHdr.find("(__adhd_arg_5).prepareGraphRead(__adhd_cmd)"), usize.max);
         EXPECT_NE(graphHdr.find("(__adhd_arg_6).prepareGraphWrite(__adhd_cmd, true)"), usize.max);
         EXPECT_NE(graphHdr.find("GraphDualPipe::GraphDispatchGroups(__adhd_cmd,"), usize.max);

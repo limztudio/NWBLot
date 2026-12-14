@@ -26,7 +26,8 @@ void VerifyAdhdCompiler_Wave4GpuForEnhancements(){
     const StringView slang = GeneratedSlangView(res);
 
     EXPECT_NE(src.find("RunCpu("), usize.max);
-    EXPECT_NE(hdr.find("GraphDispatchVariant(__adhd_gf_target, ::StringView(dynVar)"), usize.max);
+    EXPECT_NE(hdr.find("__adhd_gf_variant = (dynVar)"), usize.max);
+    EXPECT_NE(hdr.find("GraphDispatchVariant(__adhd_gf_target, ::StringView(__adhd_gf_variant)"), usize.max);
     EXPECT_NE(hdr.find("commitWriteBackSpan(__adhd_gf_wb_"), usize.max);
     EXPECT_NE(hdr.find("__adhd_gf_task_res = GpuFor_W4Derived_runAll_0GpuKernel::GraphDispatchVariant("), usize.max);
     EXPECT_NE(hdr.find("AdhdCheckLaunch(__adhd_gf_target, __adhd_gf_task_res)"), usize.max);
@@ -138,6 +139,7 @@ void VerifyAdhdCompiler_Group2CpuGpuDagAndGpuForUnification(){
         EXPECT_NE(hdr.find("GpuGraphComputeScopeAutoFlushGuard __adhd_gpu_scope_guard_"), usize.max);
         EXPECT_NE(hdr.find("::NWB::Core::CpuTaskScope::JoinGuard"), usize.max);
         EXPECT_NE(hdr.find("addCpuTaskDependency(__adhd_task_prep"), usize.max);
+        EXPECT_LT(hdr.find("s_AdhdTaskScheduler.wait(__adhd_task_prep)"), hdr.find("auto&& __adhd_gf_range"));
         EXPECT_NE(hdr.find("addTaskDependency(__adhd_gpu_task_step1)"), usize.max);
         EXPECT_NE(hdr.find("bindTaskCompletion(__adhd_gf_task_res.value(), __adhd_gf_gpu_done, s_AdhdTaskScheduler)"), usize.max);
         EXPECT_NE(hdr.find(".applyEntry(__adhd_gf_wb_idx_"), usize.max);
@@ -645,16 +647,16 @@ void VerifyAdhdCompiler_Buckets1To3Regressions(){
         EXPECT_NE(hdr.find("static constexpr ::u32 s_VertexWaveSize = 0u;"), usize.max);
         EXPECT_NE(hdr.find("static constexpr ::u32 s_FragmentWaveSize = 32u;"), usize.max);
         EXPECT_NE(hdr.find("const ::u32 __adhd_vertexCount, const ::u32 __adhd_instanceCount, const ::u32 __adhd_startVertex, const ::u32 __adhd_startInstance"), usize.max);
-        EXPECT_NE(hdr.find("cmd.draw(__adhd_vertexCount, __adhd_instanceCount, __adhd_startVertex, __adhd_startInstance);"), usize.max);
+        EXPECT_NE(hdr.find("__adhd_cmd.draw(__adhd_vertexCount, __adhd_instanceCount, __adhd_startVertex, __adhd_startInstance);"), usize.max);
         EXPECT_NE(hdr.find("const ::u32 __adhd_indexCount, const ::u32 __adhd_instanceCount, const ::u32 __adhd_startIndex, const ::i32 __adhd_baseVertex, const ::u32 __adhd_startInstance"), usize.max);
-        EXPECT_NE(hdr.find("cmd.drawIndexed(__adhd_indexCount, __adhd_instanceCount, __adhd_startIndex, __adhd_baseVertex, __adhd_startInstance);"), usize.max);
+        EXPECT_NE(hdr.find("__adhd_cmd.drawIndexed(__adhd_indexCount, __adhd_instanceCount, __adhd_startIndex, __adhd_baseVertex, __adhd_startInstance);"), usize.max);
         const usize zeroDrawPos = hdr.find("if(__adhd_vertexCount == 0u || __adhd_instanceCount == 0u) return true;");
-        const usize drawBindPos = hdr.find("cmd.template bindDeclaredGraphicsPipeline<SelfT>(variantName);", zeroDrawPos);
+        const usize drawBindPos = hdr.find("__adhd_cmd.template bindDeclaredGraphicsPipeline<SelfT>(__adhd_variantName);", zeroDrawPos);
         EXPECT_NE(zeroDrawPos, usize.max);
         EXPECT_NE(drawBindPos, usize.max);
         EXPECT_LT(zeroDrawPos, drawBindPos);
         const usize zeroDispPos = hdr.find("if(__adhd_groupX == 0u || __adhd_groupY == 0u || __adhd_groupZ == 0u) return true;");
-        const usize dispBindPos = hdr.find("cmd.bindKernel", zeroDispPos);
+        const usize dispBindPos = hdr.find("__adhd_cmd.bindKernel", zeroDispPos);
         EXPECT_NE(zeroDispPos, usize.max);
         EXPECT_NE(dispBindPos, usize.max);
         EXPECT_LT(zeroDispPos, dispBindPos);

@@ -706,6 +706,11 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
                 reportError(errors, expr.span, "cannot write through a 'const' GPU handle field");
                 ok = false;
             }
+            else if(expr.isGpuHandleIndex && expr.lhs && expr.lhs->kind == ExprKind::Call
+                && expr.lhs->lhs && expr.lhs->lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs->text == "subspan"){
+                reportError(errors, expr.span, "bind the GPU subspan to a mutable variable before writing through its index");
+                ok = false;
+            }
             if(elemRefMode == ParamPassingMode::In){
                 reportError(errors, expr.span, "cannot mutate 'in' parameter or read-only borrow");
                 ok = false;

@@ -212,6 +212,7 @@ public:
         Vector<ResolvedBindlessResource, Alloc::ScratchArena>& outResolved
     )const;
     [[nodiscard]] b8 resolveBufferSlot(u32 slot, BufferHandle& outBuffer, BufferRange& outRange)const noexcept;
+    [[nodiscard]] b8 resourceViewsOverlap(u32 a, u64 aOffset, u64 aSize, u32 b, u64 bOffset, u64 bSize)const noexcept;
 
 
 private:

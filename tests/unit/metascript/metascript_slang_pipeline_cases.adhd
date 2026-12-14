@@ -503,7 +503,7 @@ void VerifyAdhdCompiler_Wave2DeclarativePipelineState(){
         EXPECT_NE(hdr.find("HitGroupInfo{ \"PrimaryHit\", true, true, false, false, s_ClosesthitShaderAssetId, s_AnyhitShaderAssetId, ::Name(), s_ClosesthitWaveSize, s_AnyhitWaveSize, 0u }"), usize.max);
         EXPECT_NE(hdr.find("HitGroupInfo{ \"ProcHit\", true, false, true, true, s_ClosesthitShaderAssetId, ::Name(), s_IntersectionShaderAssetId, s_ClosesthitWaveSize, 0u, s_IntersectionWaveSize }"), usize.max);
         EXPECT_NE(hdr.find("static constexpr ::u64 s_StateKey ="), usize.max);
-        EXPECT_NE(hdr.find("bindDeclaredGraphicsPipeline<SelfT>(variantName)"), usize.max);
+        EXPECT_NE(hdr.find("bindDeclaredGraphicsPipeline<SelfT>(__adhd_variantName)"), usize.max);
         EXPECT_NE(cpp.find("Wave2GfxPipe::s_StateKey"), usize.max);
         EXPECT_NE(cpp.find("Wave2GfxPipe::BuildRenderState<"), usize.max);
         EXPECT_NE(cpp.find("Wave2GfxPipe::BuildPipelineDesc<"), usize.max);
@@ -649,7 +649,7 @@ void VerifyAdhdCompiler_Wave5CSpecConstantsAndWaveSize(){
     EXPECT_NE(hdr.find("struct SpecConstants final"), usize.max);
     EXPECT_NE(hdr.find("BuildSpecializations(const SpecConstants& spec)"), usize.max);
     EXPECT_NE(hdr.find("pushSpecializations("), usize.max);
-    EXPECT_NE(hdr.find("cmd.bindKernel(s_ShaderAssetId, variantName, s_WaveSize)"), usize.max);
+    EXPECT_NE(hdr.find("__adhd_cmd.bindKernel(s_ShaderAssetId, __adhd_variantName, s_WaveSize)"), usize.max);
     EXPECT_NE(cpp.find("BuildSpecializations<"), usize.max);
     EXPECT_NE(cpp.find("static_cast<::u32>(7u)"), usize.max);
     EXPECT_NE(slang.find(")]] const uint c_Mode"), usize.max);

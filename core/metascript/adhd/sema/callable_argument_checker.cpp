@@ -306,12 +306,19 @@ b8 CallableArgumentChecker::check(
             if(actualByteType != BuiltinTypeSemantics::BinaryByteViewTypeName() || m_checker.m_symbols.hasTypeSymbol(actualByteType))
                 arg->adaptToByteView = true;
         }
-        if(paramIsMut && m_checker.isConstGpuHandleFieldExpr(ownerClass, method, *arg, scope)){
-            m_checker.reportError(errors, arg->span, "cannot pass 'const' GPU handle field to a 'mut' or 'out' parameter");
-            ok = false;
-        }
         if(!m_checker.checkExpr(ownerClass, scope, paramIsMut, method, *arg, errors))
             ok = false;
+        if(paramIsMut && m_checker.isConstGpuHandleFieldExpr(ownerClass, method, *arg, scope)){
+            m_checker.reportError(errors, arg->span, arg->isReadOnlyGpuView
+                ? "cannot pass a read-only GPU view to a 'mut' or 'out' parameter"
+                : "cannot pass 'const' GPU handle field to a 'mut' or 'out' parameter");
+            ok = false;
+        }
+        else if(paramIsMut && arg->kind == ExprKind::Call && arg->lhs && arg->lhs->kind == ExprKind::MemberAccess
+            && arg->lhs->text == "subspan" && m_checker.inferExprBaseType(ownerClass, &method, *arg, scope) == "GpuSpan"){
+            m_checker.reportError(errors, arg->span, "bind the GPU subspan to a mutable variable before passing it to a 'mut' or 'out' parameter");
+            ok = false;
+        }
         if(builtinArgRule){
             if(const BuiltinVisitorRuleInfo* visitor = FindBuiltinVisitorRule(builtinArgRule->rule); visitor && !checkBuiltinVisitor(ownerClass, scope, method, *arg, *visitor, builtinReceiverIsConst, errors))
                 ok = false;

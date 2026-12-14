@@ -605,7 +605,7 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
         }
         if(attr.name == KeywordSemantics::s_CpuThreshold){
             MStringView threshErr;
-            if(!ShaderMetadataExtractor::TryParseCpuThresholdAttribute(attr, m_cursor.arena(), hasGpuCpuThreshold, gpuCpuThresholdParallel, gpuCpuThresholdExpr, threshErr)){
+            if(!ShaderMetadataExtractor::TryParseCpuThresholdAttribute(attr, m_exprParser, hasGpuCpuThreshold, gpuCpuThresholdParallel, gpuCpuThresholdExpr, threshErr)){
                 m_cursor.error(attr.line, attr.column, threshErr);
                 return nullptr;
             }
@@ -623,12 +623,19 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
                 m_cursor.error(attr.line, attr.column, "'[shader_variant(...)]' expects a non-empty string literal or identifier argument");
                 return nullptr;
             }
-            gpuShaderVariantExpr = AllocateAstNode<Expr>(m_cursor.arena());
-            gpuShaderVariantExpr->kind = (attr.arguments[0].kind == TokenType::StringLiteral)
-                ? ExprKind::StringLiteral
-                : ExprKind::Identifier;
-            gpuShaderVariantExpr->text = attr.arguments[0].text;
-            gpuShaderVariantExpr->span = SourceSpan{ attr.line, attr.column, attr.fileIndex };
+            if(attr.arguments[0].kind == TokenType::StringLiteral){
+                gpuShaderVariantExpr = AllocateAstNode<Expr>(m_cursor.arena());
+                gpuShaderVariantExpr->kind = ExprKind::StringLiteral;
+                gpuShaderVariantExpr->text = attr.arguments[0].text;
+                gpuShaderVariantExpr->span = SourceSpan{ attr.line, attr.column, attr.fileIndex };
+            }
+            else{
+                gpuShaderVariantExpr = m_exprParser.parseAttributeArgExpr(attr.arguments[0]);
+                if(!gpuShaderVariantExpr){
+                    m_cursor.error(attr.line, attr.column, "'[shader_variant(...)]' expects a string expression");
+                    return nullptr;
+                }
+            }
             continue;
         }
         if(attr.name == KeywordSemantics::s_NoParamSpill){

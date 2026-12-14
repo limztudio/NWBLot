@@ -192,7 +192,7 @@ private:
     [[nodiscard]] b8 tryEmitSimdReturnStmt(MString& out, const Stmt& stmt, u32 indent)const;
     void emitSimdLaneGetExpr(MString& out, const Expr& vecExpr, u32 lane, const Expr* dynamicIndexExpr)const;
     void emitSimdRegExpr(MString& out, const Expr& expr, MStringView expectedSimdType, u32 consumedLanes = 4u)const;
-    void emitSimdSwizzleAssignment(MString& out, const Expr& expr)const;
+    void emitSimdAssignment(MString& out, const Expr& expr)const;
     [[nodiscard]] b8 tryEmitScalarFloatExpr(MString& out, const Expr& expr)const;
     [[nodiscard]] b8 tryEmitScalarFloatCall(MString& out, const Expr& expr)const;
     [[nodiscard]] b8 tryEmitSimdRegisterCall(MString& out, MStringView callee, const Expr& expr)const;

@@ -1670,11 +1670,11 @@ void HeaderEmitter::emitGpuKernelStruct(MString& out, const MethodDecl& kernel, 
     launch.emitKernelPackArgs(out);
     out.append(")noexcept{\r\n");
     out.append("        struct ").append(packedType).append(" __adhd_params{};\r\n");
-    out.append("        __adhd_params.__adhd_count_x = countX;\r\n");
+    out.append("        __adhd_params.__adhd_count_x = __adhd_countX;\r\n");
     if(dim >= 2u)
-        out.append("        __adhd_params.__adhd_count_y = countY;\r\n");
+        out.append("        __adhd_params.__adhd_count_y = __adhd_countY;\r\n");
     if(dim >= 3u)
-        out.append("        __adhd_params.__adhd_count_z = countZ;\r\n");
+        out.append("        __adhd_params.__adhd_count_z = __adhd_countZ;\r\n");
     for(const ParamDecl& p : kernel.params)
         __hidden_adhd_header_emitter::EmitGpuPushConstantPackStmtCpp(out, m_symbols, p.type, p.name);
     out.append("        return __adhd_params;\r\n");
@@ -2514,8 +2514,8 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
         out.append("        return __adhd_params;\r\n");
         out.append("    }\r\n\r\n");
 
-        out.append("    template<typename CommandListT>\r\n");
-        out.append("    static void BindPushConstants(CommandListT& cmd, ");
+        out.append("    template<typename __adhd_CommandListT>\r\n");
+        out.append("    static void BindPushConstants(__adhd_CommandListT& __adhd_cmd, ");
         out.append(launch.typedParams);
         out.append("){\r\n");
         out.append("        const auto __adhd_params = Pack(");

@@ -82,6 +82,42 @@ namespace __hidden_adhd_type_checker_call{
 };
 
 
+b8 TypeChecker::checkGpuViewRange(
+    const ClassDecl* owner,
+    const MethodDecl& method,
+    const Span<Expr* const> args,
+    const Span<const ScopedVarInfo> scope,
+    MVector<ParseError>& errors
+)const{
+    for(const Expr* arg : args){
+        if(!arg)
+            continue;
+        const MStringView type = inferExprBaseType(owner, &method, *arg, scope);
+        if(type.empty() || FindTemplateParam(owner, &method, type))
+            continue;
+        GpuSpanDetail::LaunchInteger value{};
+        if(!BuiltinTypeSemantics::IsIntegerScalarType(type)
+            || (TryEvaluateLaunchInteger(arg, m_symbols, type, value) && !value.fitsU32())){
+            reportError(errors, arg->span, "GPU view offsets and lengths must fit an unsigned 32-bit integer");
+            return false;
+        }
+    }
+    return true;
+}
+
+b8 TypeChecker::checkIndirectOffset(const Expr& offset, const MStringView base, MVector<ParseError>& errors)const{
+    if(!base.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(base)){
+        reportError(errors, offset.span, "indirect dispatch/draw byte offset must be an integer scalar");
+        return false;
+    }
+    GpuSpanDetail::LaunchInteger value{};
+    if(TryEvaluateLaunchInteger(&offset, m_symbols, base, value) && !value.fitsU32()){
+        reportError(errors, offset.span, "indirect byte offset must fit an unsigned 32-bit integer");
+        return false;
+    }
+    return true;
+}
+
 b8 TypeChecker::checkGpuSpanView(
     const ClassDecl* owner,
     const MethodDecl& method,
@@ -111,7 +147,7 @@ b8 TypeChecker::checkGpuSpanView(
         reportError(errors, source.span, "typed GpuSpan view must preserve the source element type");
         return false;
     }
-    return true;
+    return checkGpuViewRange(owner, method, args.subspan(1u), scope, errors);
 }
 
 b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope, const b8 isMutationTarget, MethodDecl& method, Expr& expr, MVector<ParseError>& errors){
@@ -365,6 +401,8 @@ b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> s
                     reportError(errors, expr.span, "GPU subspan requires an element offset and length (length optional for a sized GpuSpan)");
                     ok = false;
                 }
+                else if(!checkGpuViewRange(ownerClass, method, expr.arguments, scope, errors))
+                    ok = false;
             }
             builtinReceiverIsConst = recvIsConst;
             const ClassDecl* targetCls = m_symbols.findClass(objType);
@@ -1040,6 +1078,12 @@ b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> s
 
     if(targetCallable && expr.callTemplateArgs.empty() && !targetCallable->templateParams.empty())
         CallableTemplateDeduction(*this).deduce(ownerClass, &method, *targetCallable, expr.arguments, scope, expr.deducedTemplateArgs);
+
+    if(ok && targetCallable && targetCallable->returnType){
+        const MStringView result = m_symbols.resolveBaseTypeName(targetCallable->returnType->name);
+        if(result == "GpuSpan" || result == "GpuBuffer")
+            expr.isReadOnlyGpuView = !GpuPartitionAnalyzer::GpuHelperReturnsMutable(*targetCallable, targetCallable->declaringClass, m_symbols);
+    }
 
     if(ok && targetCallable && expr.lhs && IsNumericHelperTemplate(*targetCallable)){
         const TypeRef* receiver = recvTypeRef;
@@ -2908,7 +2952,7 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
 
     const auto checkLaunchCount = [&](const Expr& arg, const MStringView type){
         GpuSpanDetail::LaunchInteger count{};
-        if(TryEvaluateLaunchInteger(&arg, m_symbols, type, count) && !count.fits(0, Limit<u32>::s_Max)){
+        if(TryEvaluateLaunchInteger(&arg, m_symbols, type, count) && !count.fitsU32()){
             reportError(errors, arg.span, "GPU launch count must fit an unsigned 32-bit integer");
             ok = false;
         }
@@ -2935,13 +2979,15 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
                 if(!checkExpr(ownerClass, scope, false, method, *scalarArg, errors))
                     ok = false;
                 const MStringView scalarBase = inferExprBaseType(ownerClass, &method, *scalarArg, scope);
-                if(!scalarBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(scalarBase)){
-                    reportError(errors, scalarArg->span, (k == 1u)
-                        ? "indirect dispatch/draw byte offset must be an integer scalar"
-                        : "indirect draw count must be an integer scalar");
+                if(k == 1u){
+                    if(!checkIndirectOffset(*scalarArg, scalarBase, errors))
+                        ok = false;
+                }
+                else if(!scalarBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(scalarBase)){
+                    reportError(errors, scalarArg->span, "indirect draw count must be an integer scalar");
                     ok = false;
                 }
-                else if(k > 1u)
+                else
                     checkLaunchCount(*scalarArg, scalarBase);
             }
             return;

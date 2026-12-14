@@ -7,6 +7,7 @@
 #include "const_eval.h"
 
 #include <core/metascript/adhd/ast/operator_semantics.h>
+#include <global/numeric_text.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -367,7 +368,7 @@ struct ResourceRange{
 }
 
 [[nodiscard]] b8 IsBorrowedBuffer(const MStringView type)noexcept{
-    return type == "Span" || type == "GpuSpan" || type == "GpuBuffer" || type == "GpuRawBuffer" || type == "GpuRWRawBuffer"
+    return type == "Span" || type == "GpuSpan" || type == "GpuBuffer" || type == "GpuConstant" || type == "GpuRawBuffer" || type == "GpuRWRawBuffer"
         || BuiltinTypeSemantics::IsGpuDualSpanTypeName(type) || BuiltinTypeSemantics::IsGpuDualBufferTypeName(type)
         || BuiltinTypeSemantics::IsGpuDualRawBufferTypeName(type);
 }
@@ -375,6 +376,13 @@ struct ResourceRange{
 [[nodiscard]] b8 IsTrackedBuffer(const MStringView type)noexcept{
     return IsHostContainer(type) || IsBorrowedBuffer(type) || BuiltinTypeSemantics::IsGpuOwnedDualBufferTypeName(type)
         || BuiltinTypeSemantics::IsGpuOwnedDualRawBufferTypeName(type);
+}
+
+[[nodiscard]] b8 IsTrackedTexture(const MStringView name)noexcept{
+    return BuiltinTypeSemantics::IsGpuHandleCpuTextureCompatible(BuiltinTypeSemantics::ClassifyGpuHandleType(name))
+        || BuiltinTypeSemantics::IsGpuOwnedDualTextureTypeName(name)
+        || BuiltinTypeSemantics::IsGpuCpuTextureTypeName(name)
+        || BuiltinTypeSemantics::IsGpuDualTextureCubeTypeName(name);
 }
 
 [[nodiscard]] ResourceRange TraceRange(const Expr* expr, const SymbolTable& symbols, const b8 pointer = false){
@@ -385,19 +393,19 @@ struct ResourceRange{
     if(expr->kind == ExprKind::Identifier && expr->resolvedLocalDecl){
         const Stmt& decl = *expr->resolvedLocalDecl;
         const Expr* init = Initializer(decl);
-        if(!init)
-            return { expr };
         const MStringView type = ExprTypeName(*expr, symbols);
+        if(!init && type != "Array")
+            return { expr };
         if(type == "Span"){
             ResourceRange view = TraceRange(init, symbols, decl.isCtorInit && decl.arguments.size() > 1u);
             if(decl.isCtorInit && decl.arguments.size() > 1u)
                 view.slice(nullptr, decl.arguments[1], symbols);
             return view;
         }
-        if((pointer && !IsHostContainer(type)) || symbols.resolveRefMode(decl.varType) != ParamPassingMode::None
-            || (IsBorrowedBuffer(type) && (!decl.isCtorInit || decl.arguments.size() == 1u) && ExprTypeName(*init, symbols) == type))
+        if(init && ((pointer && !IsHostContainer(type)) || symbols.resolveRefMode(decl.varType) != ParamPassingMode::None
+            || (IsBorrowedBuffer(type) && (!decl.isCtorInit || decl.arguments.size() == 1u) && ExprTypeName(*init, symbols) == type)))
             return TraceRange(init, symbols, pointer);
-        if(IsBorrowedBuffer(type) && init->kind == ExprKind::Call && init->lhs && init->lhs->kind == ExprKind::MemberAccess)
+        if(init && IsBorrowedBuffer(type) && init->kind == ExprKind::Call && init->lhs && init->lhs->kind == ExprKind::MemberAccess)
             return TraceRange(init, symbols);
         if(type == "Array" && decl.varType && decl.varType->templateArgs.size() > 1u){
             ResourceRange array{ expr };
@@ -424,7 +432,8 @@ struct ResourceRange{
         }
         if(expr->lhs->kind == ExprKind::MemberAccess){
             const Expr* receiver = expr->lhs->lhs;
-            if(name == "data" || name == "borrowSpan" || name == "borrowBuffer" || name == "borrowRaw")
+            if(name == "data" || name == "borrowSpan" || name == "borrowBuffer" || name == "borrowRaw"
+                || ((name == "gpuSrv" || name == "gpuUav") && receiver && BuiltinTypeSemantics::IsGpuOwnedDualTextureTypeName(ExprTypeName(*receiver, symbols))))
                 return TraceRange(receiver, symbols);
             if((name == "subspan" || name == "first" || name == "last") && !expr->arguments.empty()){
                 ResourceRange view = TraceRange(receiver, symbols);
@@ -580,6 +589,7 @@ void CollectWriteBackWaits(const WriteBackBlock& site, MetaArena& arena, MVector
 
 struct CallBinding{
     const Expr& call;
+    const MethodDecl* method;
     const CallBinding* outer;
 
     [[nodiscard]] static ResourceRange resolve(MetaArena& arena, const SymbolTable& symbols, ResourceRange view, const CallBinding* binding){
@@ -587,7 +597,7 @@ struct CallBinding{
         if(!binding || !base)
             return view;
         const Expr& call = binding->call;
-        const MethodDecl* method = call.resolvedCallee;
+        const MethodDecl* method = binding->method;
         if(base->kind == ExprKind::Identifier && !base->resolvedLocalDecl){
             for(usize i = 0u; i < method->params.size() && i < call.arguments.size(); ++i){
                 if(method->params[i].name != base->text)
@@ -668,10 +678,23 @@ struct WriteBackUse{
 
     [[nodiscard]] u32 inspectCall(const Expr& expr)const{
         const MethodDecl* callee = expr.resolvedCallee;
+        if(!callee && binding && binding->method->isImported && expr.lhs){
+            const Expr& fn = *expr.lhs;
+            if(fn.kind == ExprKind::Identifier){
+                b8 ambiguous = false;
+                callee = symbols.findUniqueFreeFunction(fn.text, ambiguous);
+            }
+            else if(fn.kind == ExprKind::ThisMember || fn.kind == ExprKind::MemberAccess){
+                const Expr* receiver = range(fn.lhs).owner;
+                const ClassDecl* owner = receiver ? symbols.findClass(ExprTypeName(*receiver, symbols)) : binding->method->declaringClass;
+                if(owner && !symbols.hasMultipleClassMethods(*owner, fn.text))
+                    callee = symbols.findClassMethod(*owner, fn.text);
+            }
+        }
         if(!callee || callee->isExtern || !callee->hasBody)
             return Pending;
         for(const CallBinding* frame = binding; frame; frame = frame->outer){
-            if(frame->call.resolvedCallee == callee)
+            if(frame->method == callee)
                 return Pending;
         }
         const auto relevant = [&](const Expr* value){
@@ -685,7 +708,7 @@ struct WriteBackUse{
         }
         if(!involved)
             return Pending;
-        const CallBinding frame{ expr, binding };
+        const CallBinding frame{ expr, callee, binding };
         WriteBackUse nested = *this;
         nested.binding = &frame;
         const u32 flow = nested.after(callee->body);
@@ -897,7 +920,7 @@ b8 BorrowLifetimeAnalyzer::checkGpuAliasing(
     using namespace __hidden_adhd_borrow_lifetime;
     const SymbolTable& symbols = m_checker.m_symbols;
     checks = nullptr;
-    if(accesses.size() < 2u)
+    if(accesses.empty())
         return true;
 
     const auto staticField = [&](const Expr* value) -> const FieldDecl*{
@@ -914,9 +937,69 @@ b8 BorrowLifetimeAnalyzer::checkGpuAliasing(
         return nullptr;
     };
 
-    MVector<ResourceRange> views(m_checker.m_arena);
-    for(const GpuLaunchAccess& access : accesses)
+    MetaArena& arena = m_checker.m_arena;
+    MVector<ResourceRange> views(arena);
+    MVector<GpuLaunchResource> resources(arena);
+    MString path(arena);
+    b8 nested = false;
+    b8 writes = false;
+    for(const GpuLaunchAccess& access : accesses){
         views.push_back(TraceRange(access.argument, symbols));
+        const auto flatten = [&](const auto& self, const TypeRef* raw, const b8 writable, const u32 depth) -> void{
+            const TypeRef* type = symbols.unwrapTypeAlias(raw);
+            if(!type || depth > 16u)
+                return;
+            const MStringView name = symbols.resolveBaseTypeName(type->name);
+            const GpuHandleKind::Enum kind = BuiltinTypeSemantics::ClassifyGpuHandleType(name);
+            const b8 array = name == "Array" && type->templateArgs.size() == 2u && type->templateArgs[0].type
+                && GpuPartitionAnalyzer::ContainsGpuHandleField(*type->templateArgs[0].type, symbols, false);
+            if(!array && (IsTrackedBuffer(name) || IsTrackedTexture(name))){
+                const b8 write = BuiltinTypeSemantics::IsGpuInherentWritableHandleKind(kind)
+                    || (writable && (kind == GpuHandleKind::None || BuiltinTypeSemantics::IsGpuWritableHandleKind(kind)));
+                resources.push_back({ access.index, InternArenaString(arena, MStringView(path.data(), path.size())), write });
+                nested |= !path.empty();
+                writes |= write;
+                return;
+            }
+            const usize prefix = path.size();
+            if(array){
+                u64 count = 0u;
+                if(!TryEvaluateGpuHandleArrayExtent(type->templateArgs[1], symbols, count))
+                    return;
+                for(u64 i = 0u; i < count; ++i){
+                    path.push_back('[');
+                    AppendUnsignedDecimal(path, i);
+                    path.push_back(']');
+                    self(self, type->templateArgs[0].type, writable, depth + 1u);
+                    path.resize(prefix);
+                }
+                return;
+            }
+            const ClassDecl* cls = symbols.findClass(name);
+            if(kind != GpuHandleKind::None || !cls || (cls->isExtern && !cls->isSlangStruct) || cls->isGpuPipeline)
+                return;
+            for(const FieldDecl* field : cls->fields){
+                if(!field || field->isStatic || !field->type)
+                    continue;
+                const TypeRef* ft = cls->templateParams.empty() ? field->type : symbols.substituteTypeParams(field->type, cls->templateParams, type);
+                if(!ft || !GpuPartitionAnalyzer::ContainsGpuHandleField(*ft, symbols, false))
+                    continue;
+                path.push_back('.');
+                path.append(field->name);
+                self(self, ft, writable && !field->isConst, depth + 1u);
+                path.resize(prefix);
+            }
+        };
+        flatten(flatten, access.argument->cachedTypeRef, access.writable, 0u);
+    }
+    if(nested && writes && resources.size() > 1u){
+        const usize size = resources.size() * sizeof(GpuLaunchResource);
+        auto* leaves = static_cast<GpuLaunchResource*>(arena.allocate(alignof(GpuLaunchResource), size));
+        for(usize i = 0u; i < resources.size(); ++i)
+            ::new(leaves + i) GpuLaunchResource(resources[i]);
+        void* memory = arena.allocate(alignof(GpuLaunchOverlapCheck), sizeof(GpuLaunchOverlapCheck));
+        checks = ::new(memory) GpuLaunchOverlapCheck{ 0u, 0u, nullptr, { leaves, resources.size() } };
+    }
     b8 ok = true;
     for(usize i = 0u; i < accesses.size(); ++i){
         for(usize j = i + 1u; j < accesses.size(); ++j){
@@ -939,10 +1022,10 @@ b8 BorrowLifetimeAnalyzer::checkGpuAliasing(
             }
             const MStringView leftType = ExprTypeName(*a.argument, symbols);
             const MStringView rightType = ExprTypeName(*b.argument, symbols);
-            if(IsTrackedBuffer(leftType) && IsTrackedBuffer(rightType)
-                && (same || IsBorrowedBuffer(leftType) || IsBorrowedBuffer(rightType)
-                    || (!LocalStorage(x.owner, symbols) && !LocalStorage(y.owner, symbols)))){
-                MetaArena& arena = m_checker.m_arena;
+            if(!nested && ((IsTrackedTexture(leftType) && IsTrackedTexture(rightType)) ||
+                (IsTrackedBuffer(leftType) && IsTrackedBuffer(rightType)
+                    && (same || IsBorrowedBuffer(leftType) || IsBorrowedBuffer(rightType)
+                        || (!LocalStorage(x.owner, symbols) && !LocalStorage(y.owner, symbols)))))){
                 void* memory = arena.allocate(alignof(GpuLaunchOverlapCheck), sizeof(GpuLaunchOverlapCheck));
                 checks = ::new(memory) GpuLaunchOverlapCheck{ a.index, b.index, checks };
             }
@@ -960,6 +1043,7 @@ b8 BorrowLifetimeAnalyzer::checkGpuWriteBackLifetimes(const Span<const MethodDec
         const Expr* cmd;
         ResourceRange dst;
         LaunchCounts counts;
+        const Expr* origin;
     };
     MVector<RetainedWrite> retained(arena);
     const MethodDecl* current = nullptr;
@@ -992,12 +1076,17 @@ b8 BorrowLifetimeAnalyzer::checkGpuWriteBackLifetimes(const Span<const MethodDec
             const Expr* command = batch && !batch->resolvedLocalDecl ? batch : use.cmd;
             if(!command || LocalStorage(command, symbols))
                 return;
+            ResourceRange retainedRange = dst;
             for(const RetainedWrite& effect : retained){
-                if(effect.method == current && effect.counts == counts && SameReceiver(effect.cmd, command, symbols) && SameReceiver(effect.dst.owner, dst.owner, symbols)
-                    && effect.dst.begin <= dst.begin && effect.dst.end >= dst.end)
+                if(effect.method != current || effect.counts != counts || !SameReceiver(effect.cmd, command, symbols)
+                    || !SameReceiver(effect.dst.owner, dst.owner, symbols))
+                    continue;
+                if(effect.dst.begin <= dst.begin && effect.dst.end >= dst.end)
                     return;
+                if(effect.origin == call && call && call->resolvedCallee)
+                    retainedRange = { dst.owner, 0u, Limit<u64>::s_Max, true };
             }
-            retained.push_back({ current, command, dst, counts });
+            retained.push_back({ current, command, retainedRange, counts, call });
             return;
         }
         MString message(m_checker.m_arena);
@@ -1028,7 +1117,7 @@ b8 BorrowLifetimeAnalyzer::checkGpuWriteBackLifetimes(const Span<const MethodDec
                     const RetainedWrite effect = retained[i];
                     if(effect.method != expr->resolvedCallee)
                         continue;
-                    const CallBinding binding{ *expr, nullptr };
+                    const CallBinding binding{ *expr, expr->resolvedCallee, nullptr };
                     const ResourceRange destination = CallBinding::resolve(arena, symbols, effect.dst, &binding);
                     const ResourceRange command = CallBinding::resolve(arena, symbols, { effect.cmd }, &binding);
                     if(command.owner){

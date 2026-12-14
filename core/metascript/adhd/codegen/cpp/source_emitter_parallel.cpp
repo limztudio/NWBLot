@@ -100,6 +100,28 @@ void ParallelStatementEmitter::BlockTaskScopeTracker::beforeStatement(MString& o
     }
     if(index < m_statements.size()){
         const Stmt* const s = m_statements[index];
+        if(s && s->kind == StmtKind::GpuFor && !s->parallelDependencies.empty()){
+            const auto isGpuTask = [&](const MStringView name){
+                for(const Stmt* task : m_emitter.m_activeScopeGpuForTasks){
+                    if(task && task->name == name)
+                        return true;
+                }
+                return false;
+            };
+            b8 flush = s->parallelNeedsGpuFlush;
+            if(!s->gpuForUsesGraphPass){
+                for(const MStringView dep : s->parallelDependencies)
+                    flush = flush || isGpuTask(dep);
+            }
+            if(flush)
+                ParallelStatementEmitter(m_emitter).emitFlushActiveGpuScopes(out, indent);
+            for(const MStringView dep : s->parallelDependencies){
+                if(!flush && isGpuTask(dep))
+                    continue;
+                m_emitter.emitIndent(out, indent);
+                out.append("s_AdhdTaskScheduler.wait(__adhd_task_").append(dep).append(");\r\n");
+            }
+        }
         if(s && s->kind == StmtKind::GpuFor && s->gpuForUsesGraphScope && s->gpuCommandExpr){
             const Expr& cmdExpr = *s->gpuCommandExpr;
             const Stmt* localDecl = nullptr;

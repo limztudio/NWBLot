@@ -20,6 +20,8 @@ NWB_METASCRIPT_END
 
 NWB_ADHD_BEGIN
 
+class ExprParser;
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -187,7 +189,7 @@ public:
 
     [[nodiscard]] static b8 TryParseCpuThresholdAttribute(
         const ParsedAttribute& attr,
-        MetaArena& arena,
+        ExprParser& parser,
         b8& inOutHasThreshold,
         b8& outParallel,
         Expr*& outExpr,

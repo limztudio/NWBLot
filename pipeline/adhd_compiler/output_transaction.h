@@ -64,7 +64,7 @@ public:
 
 private:
     [[nodiscard]] b8 isDepfileOutput(usize outputIndex)const noexcept;
-    void logOutputWriteFailure(usize outputIndex)const;
+    void logOutputWriteFailure(usize outputIndex, const tchar* operation, const ErrorCode& error)const;
     void rollbackOutputs()noexcept;
 
 

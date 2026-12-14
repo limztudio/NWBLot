@@ -597,7 +597,7 @@ class GpuRayTracingCommandContext : IGpuCommandListProvider, IGpuGraphCommandCon
 
     public void dispatchRaysIndirect(in ResolvedIndirectBuffer indirect, in u32 byteOffset){
         u32 effectiveOffset = 0u;
-        if(!ComputeIndirectEffectiveOffset(indirect, byteOffset, effectiveOffset)){
+        if(!ComputeIndirectEffectiveOffset<RayTracingDispatchRaysIndirectArguments>(indirect, byteOffset, 1u, effectiveOffset)){
             this.m_recordingOk = false;
             this.m_declaredAccelStructHandles.clear();
             return;

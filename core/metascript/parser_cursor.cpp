@@ -145,11 +145,14 @@ b8 ParserCursor::matchIdentifier(const MStringView text){
 }
 
 void ParserCursor::advance(){
+    const b8 memberAccess = m_current.type == TokenType::Dot;
     m_current = m_lexer.next();
     resolveTokenFileIndex(m_current);
 
     if(m_current.type == TokenType::Error)
         error(m_current.text);
+    else if(!memberAccess && m_current.type == TokenType::Identifier && m_current.text.starts_with("__adhd_"))
+        error("the '__adhd_' identifier prefix is reserved for compiler-generated names");
 }
 
 b8 ParserCursor::expect(TokenType::Enum type, MStringView expected){

@@ -62,6 +62,7 @@ b8 ParallelGraphValidator::validateBlock(const Span<Stmt* const> statements, MVe
         switch(stmt->kind){
         case StmtKind::ParallelBlock:
         case StmtKind::GpuFor:{
+            stmt->parallelNeedsGpuFlush = false;
             if(stmt->kind == StmtKind::GpuFor)
                 stmt->gpuForHasCpuConsumer = false;
 
@@ -91,8 +92,18 @@ b8 ParallelGraphValidator::validateBlock(const Span<Stmt* const> statements, MVe
                     ok = false;
                 }
                 else if(depStmt->kind == StmtKind::GpuFor){
-                    if(stmt->kind == StmtKind::ParallelBlock)
+                    if(stmt->kind == StmtKind::ParallelBlock){
                         depStmt->gpuForHasCpuConsumer = true;
+                        stmt->parallelNeedsGpuFlush = true;
+                    }
+                }
+                else if(depStmt->parallelNeedsGpuFlush)
+                    stmt->parallelNeedsGpuFlush = true;
+            }
+            if(stmt->kind == StmtKind::GpuFor && stmt->parallelNeedsGpuFlush){
+                for(const MStringView dep : stmt->parallelDependencies){
+                    if(Stmt* producer = findDeclaredTask(dep); producer && producer->kind == StmtKind::GpuFor)
+                        producer->gpuForHasCpuConsumer = true;
                 }
             }
 

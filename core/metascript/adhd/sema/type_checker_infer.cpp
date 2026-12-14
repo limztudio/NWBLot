@@ -779,6 +779,13 @@ const TypeRef* TypeChecker::inferExprTypeRefUncached(const ClassDecl* ownerClass
             return m_symbols.unwrapTypeAlias(sg->type);
     }
     else if(expr.kind == ExprKind::ThisMember && ownerClass){
+        if(method && method->numericSpecialization){
+            const TypeRef& ownerType = method->numericSpecialization->owner;
+            if(expr.text.empty())
+                return &ownerType;
+            if(const FieldDecl* field = SymbolTable::FindClassField(*ownerClass, expr.text); field && field->type)
+                return m_symbols.unwrapTypeAlias(m_symbols.substituteTypeParams(*field->type, ownerClass->templateParams, ownerType.templateArgs));
+        }
         if(expr.text.empty()){
             TypeRef* synth = AllocateAstNode<TypeRef>(m_arena);
             synth->name = ownerClass->name;

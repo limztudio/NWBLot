@@ -5304,6 +5304,108 @@ b8 GpuPartitionAnalyzer::IsGpuHandleStructType(
     return BuiltinTypeSemantics::ClassifyGpuHandleType(baseName) == GpuHandleKind::None && ContainsGpuHandleField(effective, symbols, false);
 }
 
+b8 GpuPartitionAnalyzer::GpuHelperReturnsMutable(
+    const MethodDecl& helper,
+    const ClassDecl* const ownerPipeline,
+    const SymbolTable& symbols
+)noexcept{
+    const auto isExprMutable = [&](const auto& selfExpr, const Expr& e)noexcept -> b8{
+        if(e.isReadOnlyGpuView)
+            return false;
+        switch(e.kind){
+        case ExprKind::Identifier:{
+            for(const ParamDecl& p : helper.params){
+                if(p.name != e.text)
+                    continue;
+                if(p.mode == ParamPassingMode::Mut || p.mode == ParamPassingMode::Out)
+                    return true;
+                if(p.type){
+                    const TypeRef* unw = symbols.unwrapTypeAlias(p.type);
+                    const MStringView bn = symbols.resolveBaseTypeName(unw ? unw->name : p.type->name);
+                    if(BuiltinTypeSemantics::ClassifyGpuHandleType(bn) == GpuHandleKind::Constant)
+                        return true;
+                }
+                return false;
+            }
+            if(const Stmt* d = e.resolvedLocalDecl){
+                if(d->kind == StmtKind::ForRange || d->kind == StmtKind::ParallelForRange)
+                    return d->rangeMode != ParamPassingMode::In;
+                return !d->isConst;
+            }
+            if(symbols.findGlobalConstant(e.text) != nullptr)
+                return false;
+            return true;
+        }
+        case ExprKind::ThisMember:{
+            if(helper.isConst)
+                return false;
+            if(ownerPipeline){
+                if(const FieldDecl* f = SymbolTable::FindClassField(*ownerPipeline, e.text))
+                    return !f->isConst;
+            }
+            return true;
+        }
+        case ExprKind::MemberAccess:{
+            if(!e.lhs)
+                return true;
+            if(e.lhs->cachedTypeRef){
+                const TypeRef* unw = symbols.unwrapTypeAlias(e.lhs->cachedTypeRef);
+                const MStringView baseName = symbols.resolveBaseTypeName(unw ? unw->name : e.lhs->cachedTypeRef->name);
+                if(const ClassDecl* cls = symbols.findClass(baseName)){
+                    if(const FieldDecl* f = SymbolTable::FindClassField(*cls, e.text); f && f->isConst)
+                        return false;
+                }
+            }
+            return selfExpr(selfExpr, *e.lhs);
+        }
+        case ExprKind::Index:
+            return !e.lhs || selfExpr(selfExpr, *e.lhs);
+        case ExprKind::Cast:
+            return !e.lhs || selfExpr(selfExpr, *e.lhs);
+        case ExprKind::Call:{
+            if(e.lhs && e.lhs->kind == ExprKind::MemberAccess && e.lhs->lhs){
+                if(e.lhs->lhs->cachedTypeRef){
+                    const TypeRef* unw = symbols.unwrapTypeAlias(e.lhs->lhs->cachedTypeRef);
+                    const MStringView baseName = symbols.resolveBaseTypeName(unw ? unw->name : e.lhs->lhs->cachedTypeRef->name);
+                    if(BuiltinTypeSemantics::ClassifyGpuHandleType(baseName) == GpuHandleKind::Constant)
+                        return true;
+                }
+                return selfExpr(selfExpr, *e.lhs->lhs);
+            }
+            return true;
+        }
+        default:
+            return true;
+        }
+    };
+
+    b8 sawReturnExpr = false;
+    b8 allMutable = true;
+    const auto visitStmts = [&](const auto& selfStmt, const Span<const Stmt* const> stmts)noexcept -> void{
+        for(const Stmt* const s : stmts){
+            if(!s || !allMutable)
+                continue;
+            if(s->kind == StmtKind::Return && s->expr){
+                sawReturnExpr = true;
+                if(!isExprMutable(isExprMutable, *s->expr)){
+                    allMutable = false;
+                    return;
+                }
+            }
+            if(s->initStmt){
+                const Stmt* const p = s->initStmt;
+                selfStmt(selfStmt, Span<const Stmt* const>(&p, 1u));
+            }
+            selfStmt(selfStmt, Span<const Stmt* const>(s->statements.data(), s->statements.size()));
+            selfStmt(selfStmt, Span<const Stmt* const>(s->elseStatements.data(), s->elseStatements.size()));
+            for(const SwitchCase& sc : s->switchCases)
+                selfStmt(selfStmt, Span<const Stmt* const>(sc.statements.data(), sc.statements.size()));
+        }
+    };
+    visitStmts(visitStmts, Span<const Stmt* const>(helper.body.data(), helper.body.size()));
+    return !sawReturnExpr || allMutable;
+}
+
 b8 GpuPartitionAnalyzer::NeedsCpuRunnerStruct(const TypeRef& typeRef, const SymbolTable& symbols)noexcept{
     if(IsGpuHandleStructType(typeRef, symbols))
         return true;

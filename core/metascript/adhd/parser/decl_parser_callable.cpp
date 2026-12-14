@@ -376,7 +376,7 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
                 return false;
             }
             MStringView threshErr;
-            if(!ShaderMetadataExtractor::TryParseCpuThresholdAttribute(attr, m_cursor.arena(), decl.hasGpuCpuThreshold, decl.gpuCpuThresholdParallel, decl.gpuCpuThresholdExpr, threshErr)){
+            if(!ShaderMetadataExtractor::TryParseCpuThresholdAttribute(attr, m_exprParser, decl.hasGpuCpuThreshold, decl.gpuCpuThresholdParallel, decl.gpuCpuThresholdExpr, threshErr)){
                 m_cursor.error(attr.line, attr.column, threshErr);
                 return false;
             }

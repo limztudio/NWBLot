@@ -230,6 +230,7 @@ extern class GpuDescriptorHeap{
     b8 hasAccelStructLayout(...)const;
     u32 getRegisterSlot(...)const;
     b8 resolveBufferSlot(in u32 slot, out BufferHandle outBuffer, out BufferRange outRange)const;
+    b8 resourceViewsOverlap(in u32 a, in u64 aOffset, in u64 aSize, in u32 b, in u64 bOffset, in u64 bSize)const;
 };
 
 [cpp_name("::NWB::Core::GpuDescriptorHeap::PendingRecordingLease")]

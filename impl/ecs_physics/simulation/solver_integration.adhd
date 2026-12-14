@@ -9,15 +9,21 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle ApplyGyroscopicTorqueStep(in Span<Body> bodies, in BodySim sim, in VectorSingle curRot, in VectorSingle w, in f32 h){
-    VectorSingle outW = w;
-    if(sim.bodyId < bodies.size()){
-        in SymMat3 inertiaLocal = bodies[sim.bodyId].inertiaLocal;
-        NwbPhysicsApplyGyroscopicStepFromInertia(curRot, SymMat3PackM0(inertiaLocal), SymMat3PackM1(inertiaLocal), h, outW);
-        return outW;
+NwbPhysicsBodyVelocityStep PrepareBodyVelocityStep(in Span<Body> bodies, in BodySim sim, in VectorSingle gravity, in f32 h, in u32 flags){
+    NwbPhysicsBodyVelocityStep step = NwbPhysicsPrepareBodyVelocityStep(
+        VectorSingle(sim.forceLinearDamping), VectorSingle(sim.torqueAngularDamping), sim.invMass(), sim.gravityScale, gravity,
+        SymMat3PackM0(sim.invInertiaWorld), SymMat3PackM1(sim.invInertiaWorld), h, flags
+    );
+    if(step.hasGyro){
+        if(sim.bodyId < bodies.size()){
+            in SymMat3 inertiaLocal = bodies[sim.bodyId].inertiaLocal;
+            step.inertiaLocal0 = f32x4(SymMat3PackM0(inertiaLocal));
+            step.inertiaLocal1 = SymMat3PackM1(inertiaLocal);
+        }
+        else
+            NwbPhysicsSetGyroInertiaFromInverse(SymMat3PackM0(sim.invInertiaLocal), SymMat3PackM1(sim.invInertiaLocal), step);
     }
-    NwbPhysicsApplyGyroscopicStep(curRot, SymMat3PackM0(sim.invInertiaLocal), SymMat3PackM1(sim.invInertiaLocal), h, outW);
-    return outW;
+    return step;
 }
 
 void ClampAngularVelocityForBody(
@@ -57,39 +63,15 @@ void IntegrateBodyVelocitiesRange(
     VectorSingle v = VectorSingle(state.linearVelocity);
     VectorSingle w = VectorSingle(state.angularVelocity);
 
-    v = v + sim.force() * (h * invMass) + gravity * (h * sim.gravityScale);
-    const f32 linDamp = sim.linearDamping();
-    if(linDamp > 0.0f)
-        v = v * (1.0f / (1.0f + h * linDamp));
-
-    const VectorSingle torque = sim.torque();
-    const b8 hasTorque = torque.x != 0.0f || torque.y != 0.0f || torque.z != 0.0f;
-    const b8 hasGyro = (stateFlags & cast<u32>(BodyFlags::EnableGyroscopicTorque)) != 0u;
-    if(hasTorque || hasGyro){
-        VectorSingle curRot = VectorSingle(sim.transform.rotation);
-        const b8 hasDeltaRot = (state.deltaRotation.x != 0.0f || state.deltaRotation.y != 0.0f || state.deltaRotation.z != 0.0f);
-        if(hasDeltaRot){
-            curRot = SafeNormalizeQuat(QuaternionMultiply(VectorSingle(state.deltaRotation), curRot));
-            if(hasTorque){
-                const MatrixSingle curInvInertiaWorld = RotateSymMatrix3(curRot, Matrix3FromSymMat3(sim.invInertiaLocal));
-                w = w + Matrix3SymMulVec(curInvInertiaWorld, torque) * h;
-            }
-        }
-        else if(hasTorque){
-            w = w + SymMat3MulVec(sim.invInertiaWorld, torque) * h;
-        }
-        if(hasGyro)
-            w = ApplyGyroscopicTorqueStep(bodies, sim, curRot, w, h);
-    }
-    const f32 angDamp = sim.angularDamping();
-    if(angDamp > 0.0f)
-        w = w * (1.0f / (1.0f + h * angDamp));
-
+    const NwbPhysicsBodyVelocityStep step = PrepareBodyVelocityStep(bodies, sim, gravity, h, stateFlags);
     u32 outFlags = stateFlags;
     f32 maxAngSpeed = -1.0f;
     if(h > 0.0f)
         maxAngSpeed = NwbPhysicsResolveBodyMaxAngSpeed(stateFlags, sim.maxAngularVelocity, defaultMaxAngSpeed);
-    NwbPhysicsFinalizeIntegratedBodyVelocity(maxLinearVelocity, maxAngSpeed, v, w, outFlags);
+    NwbPhysicsApplyBodyVelocityStep(
+        step, VectorSingle(sim.transform.rotation), VectorSingle(state.deltaRotation),
+        SymMat3PackM0(sim.invInertiaLocal), SymMat3PackM1(sim.invInertiaLocal), h, maxLinearVelocity, maxAngSpeed, v, w, outFlags
+    );
 
     state.linearVelocity = f32x4(v, 0.0f);
     state.angularVelocity = f32x4(w, 0.0f);
@@ -183,71 +165,12 @@ void IntegrateFreeBodySubSteps(
 
     const f32 invMass = sim.invMass();
     const b8 isDyn = (outFlags & cast<u32>(BodyFlags::Dynamic)) != 0u && invMass > 0.0f;
-    const VectorSingle forceAcc = sim.force() * (h * invMass) + gravity * (h * sim.gravityScale);
-    const f32 linDamp = sim.linearDamping();
-    const f32 angDamp = sim.angularDamping();
-    const f32 linDampScale = 1.0f / (1.0f + h * linDamp);
-    const f32 angDampScale = 1.0f / (1.0f + h * angDamp);
-    const VectorSingle torque = sim.torque();
-    const b8 hasTorque = torque.x != 0.0f || torque.y != 0.0f || torque.z != 0.0f;
-    VectorSingle torqueImp(0.0f);
-    if(hasTorque)
-        torqueImp = SymMat3MulVec(sim.invInertiaWorld, torque) * h;
-    const b8 hasGyro = (outFlags & cast<u32>(BodyFlags::EnableGyroscopicTorque)) != 0u;
-    const b8 hasLinLocks = (outFlags & 0x07u) != 0u;
-    const b8 hasAngLocks = (outFlags & 0x38u) != 0u;
-    const f32 maxLinVelSq = maxLinearVelocity * maxLinearVelocity;
-    const u32 speedCapBit = cast<u32>(BodyFlags::IsSpeedCapped);
-
-    for(u32 subStep = 0u; subStep < subStepCount; ++subStep){
-        if(isDyn){
-            v = v + forceAcc;
-            if(linDamp > 0.0f)
-                v = v * linDampScale;
-            VectorSingle curRot = VectorSingle(sim.transform.rotation);
-            const b8 hasSubRot = (deltaQ.x != 0.0f || deltaQ.y != 0.0f || deltaQ.z != 0.0f);
-            if(hasTorque){
-                if(hasSubRot){
-                    curRot = SafeNormalizeQuat(QuaternionMultiply(deltaQ, curRot));
-                    const MatrixSingle curInvI = RotateSymMatrix3(curRot, Matrix3FromSymMat3(sim.invInertiaLocal));
-                    w = w + Matrix3SymMulVec(curInvI, torque) * h;
-                }
-                else{
-                    w = w + torqueImp;
-                }
-            }
-            if(hasGyro){
-                if(!hasTorque && hasSubRot)
-                    curRot = SafeNormalizeQuat(QuaternionMultiply(deltaQ, curRot));
-                w = ApplyGyroscopicTorqueStep(bodies, sim, curRot, w, h);
-            }
-            if(angDamp > 0.0f)
-                w = w * angDampScale;
-            if(hasLinLocks)
-                v = ApplyLinearLocks(v, outFlags);
-            if(hasAngLocks)
-                w = ApplyAngularLocks(w, outFlags);
-            const f32 speedSq = LengthSq(VectorSingle(v, 0.0f).xyz);
-            if(speedSq > maxLinVelSq && speedSq > s_NormalizeEpsilonSq){
-                v = v * (maxLinearVelocity * Rsqrt(VectorSingle(speedSq)).x);
-                outFlags |= speedCapBit;
-            }
-            ClampAngularVelocityForBody(sim, outFlags, h, defaultMaxAngSpeed, w, outFlags);
-            deltaP = deltaP + v * h;
-            deltaQ = IntegrateDeltaQuaternion(deltaQ, w, h);
-        }
-        else{
-            if(hasLinLocks)
-                v = ApplyLinearLocks(v, outFlags);
-            if(hasAngLocks)
-                w = ApplyAngularLocks(w, outFlags);
-            VectorSingle wPos = w;
-            u32 unusedKinFlags = outFlags;
-            ClampAngularVelocityForBody(sim, outFlags, h, defaultMaxAngSpeed, wPos, unusedKinFlags);
-            deltaP = deltaP + v * h;
-            deltaQ = IntegrateDeltaQuaternion(deltaQ, wPos, h);
-        }
-    }
+    const NwbPhysicsBodyVelocityStep step = PrepareBodyVelocityStep(bodies, sim, gravity, h, outFlags);
+    const f32 maxAngSpeed = NwbPhysicsResolveBodyMaxAngSpeed(outFlags, sim.maxAngularVelocity, defaultMaxAngSpeed);
+    NwbPhysicsIntegrateFreeBodySteps(
+        step, isDyn, VectorSingle(sim.transform.rotation), SymMat3PackM0(sim.invInertiaLocal), SymMat3PackM1(sim.invInertiaLocal),
+        subStepCount, h, maxLinearVelocity, maxAngSpeed, v, w, outFlags, deltaP, deltaQ
+    );
 
     state.linearVelocity = f32x4(v, 0.0f);
     state.angularVelocity = f32x4(w, 0.0f);

@@ -104,6 +104,42 @@ b8 ExecuteSmokeSingleTrsPatchNoSync(
     return ok;
 }
 
+b8 CheckPhysicsAutoResidentTransition(mut World world, mut PhysicsSystem system, in f32 dt){
+    world.view<PhysicsWorldConfigComponent>().each(
+        lambda[in dt](in EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
+            cfg.fixedDeltaTime = dt;
+            cfg.backendMode = PhysicsBackendMode::Auto;
+            cfg.gpuDispatchThreshold = 2u;
+            cfg.dirty = true;
+        });
+    Entity body = SpawnSmokeGpuResidentBodyEntity(world, VectorSingle(0.0f), VectorSingle(6.0f, 0.0f, 0.0f, 0.0f), false, VectorSingle(0.0f), 0.5f, VectorSingle(1.0f));
+    if(!world.tick(dt).has_value() || system.lastStepStats().backendUsed != ExecutionBackendUsed::Cpu)
+        return false;
+    system.physicsWorld().setGpuDispatchThreshold(1u);
+    if(!world.tick(dt).has_value() || system.lastStepStats().backendUsed != ExecutionBackendUsed::Gpu || !system.isGpuResidentDirtyCpu())
+        return false;
+    system.physicsWorld().setGpuDispatchThreshold(2u);
+    if(!world.tick(dt).has_value() || !system.isGpuResidentDirtyCpu())
+        return false;
+    system.physicsWorld().setBackendMode(PhysicsBackendMode::CpuOnly);
+    if(!world.tick(dt).has_value() || system.lastStepStats().backendUsed != ExecutionBackendUsed::Cpu || system.isGpuResidentDirtyCpu())
+        return false;
+    if(Abs(body.getComponent<TransformComponent>().position.x - 4.0f * dt * 6.0f) > 1.0e-4f)
+        return false;
+    system.physicsWorld().setBackendMode(PhysicsBackendMode::Auto);
+    system.physicsWorld().setGpuDispatchThreshold(1u);
+    if(!world.tick(dt).has_value() || !system.isGpuResidentDirtyCpu())
+        return false;
+    world.view<PhysicsWorldConfigComponent>().each(
+        lambda[](in EntityID ent, mut PhysicsWorldConfigComponent cfg) -> void{
+            cfg.backendMode = PhysicsBackendMode::CpuOnly;
+            cfg.dirty = true;
+        });
+    if(!world.tick(dt).has_value() || system.lastStepStats().backendUsed != ExecutionBackendUsed::Cpu || system.isGpuResidentDirtyCpu())
+        return false;
+    return Abs(body.getComponent<TransformComponent>().position.x - 6.0f * dt * 6.0f) <= 1.0e-4f;
+}
+
 b8 RunGpuParityStageF3ZeroReadbackUnblockSubtest(
     mut GraphicsRuntime graphics,
     mut ProjectRuntimeContext context,
@@ -117,6 +153,19 @@ b8 RunGpuParityStageF3ZeroReadbackUnblockSubtest(
     }
     const GpuPhysicalQueueId graphicsQueue = device.getPrimaryPhysicalQueue(CommandQueue::Graphics);
     const f32 fixedDt = 1.0f / 60.0f;
+
+    {
+        World world(context.objectArena, context.cpuTasks);
+        mut PhysicsSystem system = world.addSystem<PhysicsSystem>(world, graphics, context.assetManager, context.shaderPathResolver);
+        const b8 ok = ConfigureSmokeGpuResidentEcsWorld(world, system, activeSubsystems, "AutoResidentTransition")
+            && CheckPhysicsAutoResidentTransition(world, system, fixedDt);
+        system.invalidateResources();
+        world.taskScope().wait();
+        if(!ok){
+            error("PhysicsStressSmoke: Auto resident transition lost a step or selected the wrong backend");
+            return false;
+        }
+    }
 
     {
         World gpuWorld(context.objectArena, context.cpuTasks);

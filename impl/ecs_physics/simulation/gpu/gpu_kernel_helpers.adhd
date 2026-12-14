@@ -85,42 +85,20 @@ GpuPhysicsBodyOut NwbPhysicsBuildBodyOut(
     );
 }
 
-void NwbPhysicsIntegrateBodyVelocityValues(
-    in GpuPhysicsBodySim sim,
-    in VectorSingle deltaRot,
-    in f32 h,
-    in f32 maxLinearVelocity,
-    in VectorSingle gravity,
-    mut VectorSingle v,
-    mut VectorSingle w,
-    mut u32 flags
-){
-    const f32 invMass = sim.positionInvMass.w;
-    const VectorSingle forceLinDamp = sim.forceLinearDamping;
-    const VectorSingle torqueAngDamp = sim.torqueAngularDamping;
-    const VectorSingle invIWorld1 = sim.invInertiaWorld1;
-    const VectorSingle invILocal1 = sim.invInertiaLocal1;
-    const VectorSingle force = VectorSingle(forceLinDamp.xyz, 0.0f);
-    const VectorSingle gravity3 = VectorSingle(gravity.xyz, 0.0f);
-    const VectorSingle dvStep = (h * invMass) * force + (h * invIWorld1.z) * gravity3;
-    const f32 linDampScale = 1.0f / (1.0f + h * forceLinDamp.w);
-    v = (v + dvStep) * linDampScale;
+NwbPhysicsBodyVelocityStep NwbPhysicsPrepareGpuBodyVelocityStep(in GpuPhysicsBodySim sim, in VectorSingle gravity, in f32 h, in u32 flags){
+    NwbPhysicsBodyVelocityStep step = NwbPhysicsPrepareBodyVelocityStep(
+        VectorSingle(sim.forceLinearDamping), VectorSingle(sim.torqueAngularDamping), sim.positionInvMass.w, sim.invInertiaWorld1.z, gravity,
+        VectorSingle(sim.invInertiaWorld0), f32x2u(sim.invInertiaWorld1.x, sim.invInertiaWorld1.y), h, flags
+    );
+    if(step.hasGyro)
+        NwbPhysicsSetGyroInertiaFromInverse(VectorSingle(sim.invInertiaLocal0), f32x2u(sim.invInertiaLocal1.x, sim.invInertiaLocal1.y), step);
+    return step;
+}
 
-    const VectorSingle torque = VectorSingle(torqueAngDamp.xyz, 0.0f);
-    const b8 hasTorque = (torque.x != 0.0f || torque.y != 0.0f || torque.z != 0.0f);
-    VectorSingle dwStep = VectorSingle(0.0f);
-    if(hasTorque)
-        dwStep = h * NwbPhysicsMulSymmetric3(VectorSingle(sim.invInertiaWorld0), f32x2u(invIWorld1.x, invIWorld1.y), torque);
-    const b8 hasGyro = (flags & cast<u32>(BodyFlags::EnableGyroscopicTorque)) != 0u;
-    const b8 hasDeltaRot = Dot(deltaRot.xyz, deltaRot.xyz) > 1.0e-12f;
-    NwbPhysicsApplyBodyTorqueAndGyroStep(VectorSingle(sim.rotation), deltaRot, hasDeltaRot, hasTorque, hasGyro, torque, dwStep, VectorSingle(sim.invInertiaLocal0), f32x2u(invILocal1.x, invILocal1.y), h, w);
-    w *= 1.0f / (1.0f + h * torqueAngDamp.w);
-
-    f32 defaultMaxAngSpeed = 0.0f;
-    if(h > 0.0f)
-        defaultMaxAngSpeed = s_MaxRotation / h;
-    const f32 maxAngSpeed = NwbPhysicsResolveBodyMaxAngSpeed(flags, invILocal1.w, defaultMaxAngSpeed);
-    NwbPhysicsFinalizeIntegratedBodyVelocity(maxLinearVelocity, maxAngSpeed, v, w, flags);
+f32 NwbPhysicsGpuBodyMaxAngularSpeed(in u32 flags, in f32 customMaxAngSpeed, in f32 h){
+    if(h <= 0.0f)
+        return -1.0f;
+    return NwbPhysicsResolveBodyMaxAngSpeed(flags, customMaxAngSpeed, s_MaxRotation * (1.0f / h));
 }
 
 b8 NwbPhysicsIntegrateBodyVelocityState(
@@ -139,7 +117,12 @@ b8 NwbPhysicsIntegrateBodyVelocityState(
     VectorSingle v = VectorSingle(linVel.x, linVel.y, linVel.z, 0.0f);
     VectorSingle w = VectorSingle(angVelPad.xyz, 0.0f);
     const u32 prevFlags = flags;
-    NwbPhysicsIntegrateBodyVelocityValues(sim, VectorSingle(state.deltaRotation), h, maxLinearVelocity, gravity, v, w, flags);
+    const NwbPhysicsBodyVelocityStep step = NwbPhysicsPrepareGpuBodyVelocityStep(sim, gravity, h, flags);
+    const f32 maxAngSpeed = NwbPhysicsGpuBodyMaxAngularSpeed(flags, sim.invInertiaLocal1.w, h);
+    NwbPhysicsApplyBodyVelocityStep(
+        step, VectorSingle(sim.rotation), VectorSingle(state.deltaRotation),
+        VectorSingle(sim.invInertiaLocal0), f32x2u(sim.invInertiaLocal1.x, sim.invInertiaLocal1.y), h, maxLinearVelocity, maxAngSpeed, v, w, flags
+    );
     if(flags != prevFlags){
         state.flags = flags;
         state.deltaFlags = flags;
@@ -164,10 +147,7 @@ void NwbPhysicsIntegrateBodyPositionFromCustomMaxAng(
     const u32 prevFlags = flags;
     VectorSingle deltaPos = VectorSingle(prevDelta.x, prevDelta.y, prevDelta.z, 0.0f);
     VectorSingle deltaRot = state.deltaRotation;
-    f32 defaultMaxAng = 0.0f;
-    if(h > 0.0f)
-        defaultMaxAng = s_MaxRotation / h;
-    const f32 maxAngSpeed = NwbPhysicsResolveBodyMaxAngSpeed(flags, customMaxAng, defaultMaxAng);
+    const f32 maxAngSpeed = NwbPhysicsGpuBodyMaxAngularSpeed(flags, customMaxAng, h);
     NwbPhysicsIntegrateBodyPositionWithMaxAng(v, h, maxAngSpeed, w, flags, deltaPos, deltaRot);
     if(w.x != prevW.x || w.y != prevW.y || w.z != prevW.z)
         state.angularVelocityPad = VectorSingle(w.xyz, 0.0f);
@@ -209,38 +189,13 @@ GpuPhysicsBodyOut NwbPhysicsSolveFreeBodyValues(
     VectorSingle deltaRot = state.deltaRotation;
     u32 outFlags = state.deltaFlags;
 
-    const f32 invMass = sim.positionInvMass.w;
-    const b8 invMassPositive = (invMass > 0.0f);
-    const VectorSingle forceLinDamp = sim.forceLinearDamping;
-    const VectorSingle torqueAngDamp = sim.torqueAngularDamping;
-    const VectorSingle invIWorld1 = sim.invInertiaWorld1;
-    const VectorSingle invILocal1 = sim.invInertiaLocal1;
-    const VectorSingle force = VectorSingle(forceLinDamp.xyz, 0.0f);
-    const VectorSingle gravity3 = VectorSingle(gravity.xyz, 0.0f);
-    const VectorSingle dvStep = (h * invMass) * force + (h * invIWorld1.z) * gravity3;
-    const f32 linDampScale = 1.0f / (1.0f + h * forceLinDamp.w);
-    const VectorSingle torque = VectorSingle(torqueAngDamp.xyz, 0.0f);
-    const b8 hasTorque = (torque.x != 0.0f || torque.y != 0.0f || torque.z != 0.0f);
-    VectorSingle dwStep = VectorSingle(0.0f);
-    if(hasTorque)
-        dwStep = h * NwbPhysicsMulSymmetric3(VectorSingle(sim.invInertiaWorld0), f32x2u(invIWorld1.x, invIWorld1.y), torque);
-    const f32 angDampScale = 1.0f / (1.0f + h * torqueAngDamp.w);
-    f32 defaultMaxAngSpeed = 0.0f;
-    if(h > 0.0f)
-        defaultMaxAngSpeed = s_MaxRotation * (cast<f32>(subStepCount) / dt);
-    const f32 maxAngSpeed = NwbPhysicsResolveBodyMaxAngSpeed(outFlags, invILocal1.w, defaultMaxAngSpeed);
-
-    for(u32 subStep = 0u; subStep < subStepCount; ++subStep){
-        if((outFlags & cast<u32>(BodyFlags::Dynamic)) != 0u && invMassPositive){
-            v = (v + dvStep) * linDampScale;
-            const b8 hasGyro = (outFlags & cast<u32>(BodyFlags::EnableGyroscopicTorque)) != 0u;
-            const b8 hasDeltaRot = Dot(deltaRot.xyz, deltaRot.xyz) > 1.0e-12f;
-            NwbPhysicsApplyBodyTorqueAndGyroStep(VectorSingle(sim.rotation), deltaRot, hasDeltaRot, hasTorque, hasGyro, torque, dwStep, VectorSingle(sim.invInertiaLocal0), f32x2u(invILocal1.x, invILocal1.y), h, w);
-            w *= angDampScale;
-            NwbPhysicsFinalizeIntegratedBodyVelocity(maxLinearVelocity, maxAngSpeed, v, w, outFlags);
-        }
-        NwbPhysicsIntegrateBodyPositionWithMaxAng(v, h, maxAngSpeed, w, outFlags, deltaPos, deltaRot);
-    }
+    const b8 isDynamic = (outFlags & cast<u32>(BodyFlags::Dynamic)) != 0u && sim.positionInvMass.w > 0.0f;
+    const NwbPhysicsBodyVelocityStep step = NwbPhysicsPrepareGpuBodyVelocityStep(sim, gravity, h, outFlags);
+    const f32 maxAngSpeed = NwbPhysicsGpuBodyMaxAngularSpeed(outFlags, sim.invInertiaLocal1.w, h);
+    NwbPhysicsIntegrateFreeBodySteps(
+        step, isDynamic, VectorSingle(sim.rotation), VectorSingle(sim.invInertiaLocal0), f32x2u(sim.invInertiaLocal1.x, sim.invInertiaLocal1.y),
+        subStepCount, h, maxLinearVelocity, maxAngSpeed, v, w, outFlags, deltaPos, deltaRot
+    );
 
     return NwbPhysicsBuildBodyOut(sim, deltaPos, deltaRot, v, w, outFlags, dt);
 }

@@ -460,6 +460,8 @@ b8 PhysicsSystem::syncGpuResidentBodiesToWorldOnly(){
     if(!this.m_gpuDispatcher.isGpuResidentDirtyCpu())
         return true;
     this.m_gpuDispatcher.syncGpuResidentToWorld(this.m_physicsWorld);
+    if(this.m_gpuDispatcher.isGpuResidentDirtyCpu())
+        return false;
     PreparePrevEcsBodyTransformSnapshots(
         this.m_physicsWorld,
         this.m_physicsWorld.bodyMoveEvents(),

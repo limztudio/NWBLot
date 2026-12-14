@@ -312,6 +312,7 @@ class PhysicsGpuDispatcherState{
     private u64 m_cachedResidentAwakeStamp = 0u;
     private u64 m_cachedResidentAwakeVersion = 0u;
     private u64 m_cachedResidentPoseVersion = 0u;
+    private u64 m_cachedResidentStepPoseVersion = 0u;
     private Vector<u32> m_residentBodyIdToSlotScratch;
     private Vector<u32> m_residentSlotToBodyIdScratch;
     private Vector<GpuPhysicsKinematicVelocityPatch> m_pendingResidentKinematicPatches;
@@ -3099,10 +3100,8 @@ class PhysicsGpuDispatcherState{
 
         mut GraphicsRuntime graphics = this.m_graphics.value();
         mut Device device = graphics.getDevice();
-        if(!this.completePendingBodyOutReadback(device, world)){
-            this.m_gpuResidentDirtyCpu = false;
+        if(!this.completePendingBodyOutReadback(device, world))
             return false;
-        }
         this.applyOutBodiesScratchToWorld(world);
 
         u32 maxEvDummy = 0u;
@@ -3808,6 +3807,10 @@ void StepWorldWithGpu(
 ){
     if(gpuDispatcher.stepWorldGpu(world, dt, subStepCount)){
         world.dispatchEventListeners();
+        return;
+    }
+    if(gpuDispatcher.isGpuResidentDirtyCpu()){
+        error("Physics: CPU fallback requires synchronized resident body results");
         return;
     }
     SolveStepCpu(world, dt, subStepCount);

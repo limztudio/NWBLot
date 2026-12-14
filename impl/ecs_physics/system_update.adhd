@@ -9,8 +9,8 @@
 
 
 Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, in f32 delta){
-    if(this.m_gpuDispatcher.hasPendingFrameGraphTasks())
-        this.m_gpuDispatcher.flushPendingFrameGraphTasksStandalone();
+    if(this.m_gpuDispatcher.hasPendingFrameGraphTasks() && !this.m_gpuDispatcher.flushPendingFrameGraphTasksStandalone())
+        return MakeUnexpected(CpuTaskAdmissionError::Aborting);
     ClearDestroyedSlotOwners(this.m_syncScratch);
     this.clearFrameEvents();
 
@@ -23,6 +23,14 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, in 
     b8 cfgPublishEventsToMessageBus = false;
     b8 cfgPublishContinuousEventsToMessageBus = false;
     f32 cfgSplashImpulseThreshold = 1.5f;
+    if(this.m_gpuDispatcher.isGpuResidentDirtyCpu()){
+        const auto configView = world.view<PhysicsWorldConfigComponent>();
+        for(in auto row : configView){
+            if(Get<1>(row).dirty && !this.syncGpuResidentToWorld())
+                return MakeUnexpected(CpuTaskAdmissionError::Aborting);
+            break;
+        }
+    }
     ResolvePhysicsConfigSettings(
         world,
         this.m_physicsWorld,
@@ -43,8 +51,8 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, in 
     this.m_cfgPublishContinuousEventsToMessageBus = hasConfig && cfgPublishContinuousEventsToMessageBus;
     this.m_debugDrawScratch.worldLabelsCacheValid = false;
     this.m_environmentScratch.splashImpulseThreshold = cfgSplashImpulseThreshold;
-    if((!this.m_physicsWorld.m_def.gpuResidentMode || this.m_physicsWorld.m_backendMode == PhysicsBackendMode::CpuOnly) && this.m_gpuDispatcher.isGpuResidentDirtyCpu())
-        this.syncGpuResidentToWorld();
+    if((!this.m_physicsWorld.m_def.gpuResidentMode || this.m_physicsWorld.m_backendMode == PhysicsBackendMode::CpuOnly) && this.m_gpuDispatcher.isGpuResidentDirtyCpu() && !this.syncGpuResidentToWorld())
+        return MakeUnexpected(CpuTaskAdmissionError::Aborting);
 
     const b8 collisionLayerMatrixDirty = this.m_syncScratch.collisionLayerMatrixChanged;
     b8 hasAnyPhysicsParents = false;
@@ -209,15 +217,21 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, in 
     }
     if(gpuResidentNoReadbackEligible && !AllEnabledSoftBodiesGpuCoexistEligible(world, wantSoftBodyImpactEvents, allEnvGpuSupported))
         gpuResidentNoReadbackEligible = false;
-    const b8 gpuResidentHybridEligible = gpuResidentBaseEligible && !gpuResidentNoReadbackEligible;
-    const b8 gpuResidentNoReadbackActive = gpuResidentNoReadbackEligible && this.m_gpuDispatcher.isReady();
-    const b8 gpuResidentHybridActive = gpuResidentHybridEligible && this.m_gpuDispatcher.isReady();
-    if(useCollectedEnv || (gpuResidentNoReadbackEligible && hasAnyEnvEntities)){
+    const b8 wantGpuBodyMoveEvents = this.m_onBodyMove.has_value() || (this.publishEventsToMessageBus() && this.publishContinuousEventsToMessageBus());
+    const b8 gpuResidentActive = gpuResidentBaseEligible && this.m_gpuDispatcher.isReady() && ShouldUseGpuWorldStep(
+        this.m_physicsWorld.m_backendMode,
+        this.m_physicsWorld.awakeBodyCount(),
+        this.m_physicsWorld.m_gpuDispatchThreshold,
+        gpuResidentNoReadbackEligible && !wantGpuBodyMoveEvents && this.m_gpuDispatcher.isGpuResidentDirtyCpu() && this.m_gpuDispatcher.hasAnyLiveResidentBodies(this.m_physicsWorld)
+    );
+    const b8 gpuResidentNoReadbackActive = gpuResidentActive && gpuResidentNoReadbackEligible;
+    const b8 gpuResidentHybridActive = gpuResidentActive && !gpuResidentNoReadbackEligible;
+    if(useCollectedEnv || (gpuResidentNoReadbackActive && hasAnyEnvEntities)){
         if(useCollectedEnv && hasDrivenKinematic)
             SnapshotDrivenKinematicTargets(this.m_physicsWorld, this.m_syncScratch.drivenKinematicEntries, hasAnyPhysicsParents, world, this.m_syncScratch.writeBackPoseCache, this.m_syncScratch.kinematicTargets);
         CollectEcsPhysicsEnvironment(hasAnyPhysicsParents, this.m_collisionLayerMatrix, world, this.m_syncScratch, this.m_environmentScratch);
     }
-    else if(gpuResidentNoReadbackEligible){
+    else if(gpuResidentNoReadbackActive){
         this.m_environmentScratch.fluids.clear();
         this.m_environmentScratch.forceFields.clear();
         this.m_syncScratch.envFluidEntitiesScratch.clear();
@@ -226,10 +240,10 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, in 
         this.m_syncScratch.envFluidStepScratch.clear();
         this.m_syncScratch.envForceFieldStepScratch.clear();
     }
-    if(!gpuResidentBaseEligible)
+    if(!gpuResidentActive)
         this.m_gpuEventDecoder.clearPairs();
-    if(!gpuResidentNoReadbackEligible && this.m_gpuDispatcher.isGpuResidentDirtyCpu())
-        this.syncGpuResidentToWorld();
+    if(!gpuResidentNoReadbackActive && this.m_gpuDispatcher.isGpuResidentDirtyCpu() && !this.syncGpuResidentToWorld())
+        return MakeUnexpected(CpuTaskAdmissionError::Aborting);
 
     b8 usedGpuResidentNoReadback = false;
     u32 stepsExecuted = 0u;
@@ -240,7 +254,7 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, in 
             this.m_accumulator = 0.0f;
 
         const b8 isFinalStep = ((stepsExecuted + 1u) == plannedSteps);
-        if(isFinalStep && !gpuResidentNoReadbackEligible)
+        if(isFinalStep && !gpuResidentNoReadbackActive)
             PreparePrevEcsBodyTransformSnapshots(this.m_physicsWorld, this.bodyMoveEvents(), this.m_syncScratch.dirtyPrevSnapshotBodyIndices, this.m_syncScratch.snapshotBodyStamps, this.m_syncScratch.snapshotStamp, this.m_bodyTransformSnapshots, this.m_bodyTransformSnapshotMeta);
         b8 usedResidentKinematicPatch = false;
         if(hasDrivenKinematic){
@@ -278,8 +292,8 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, in 
                     usedResidentKinematicPatch = true;
                 }
                 else{
-                    if(this.m_gpuDispatcher.isGpuResidentDirtyCpu())
-                        this.syncGpuResidentToWorld();
+                    if(this.m_gpuDispatcher.isGpuResidentDirtyCpu() && !this.syncGpuResidentToWorld())
+                        return MakeUnexpected(CpuTaskAdmissionError::Aborting);
                     if(plannedSteps <= 1u)
                         ApplyKinematicTargetsFromEcs(this.m_syncScratch.drivenKinematicEntries, fixedDt, hasAnyPhysicsParents, world, this.m_syncScratch.writeBackPoseCache, this.m_physicsWorld);
                     else
@@ -287,8 +301,8 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, in 
                 }
             }
             else{
-                if(this.m_gpuDispatcher.isGpuResidentDirtyCpu())
-                    this.syncGpuResidentToWorld();
+                if(this.m_gpuDispatcher.isGpuResidentDirtyCpu() && !this.syncGpuResidentToWorld())
+                    return MakeUnexpected(CpuTaskAdmissionError::Aborting);
                 if(plannedSteps <= 1u)
                     ApplyKinematicTargetsFromEcs(this.m_syncScratch.drivenKinematicEntries, fixedDt, hasAnyPhysicsParents, world, this.m_syncScratch.writeBackPoseCache, this.m_physicsWorld);
                 else
@@ -337,7 +351,6 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, in 
             }
         }
         const b8 hasBullets = (this.m_physicsWorld.m_bulletBodyCount > 0u);
-        const b8 wantGpuBodyMoveEvents = this.m_onBodyMove.has_value() || (this.publishEventsToMessageBus() && this.publishContinuousEventsToMessageBus());
         PhysicsResidentBodyOutReadbackMode zeroRbBodyMode = PhysicsResidentBodyOutReadbackMode::None;
         if(wantGpuBodyMoveEvents)
             zeroRbBodyMode = PhysicsResidentBodyOutReadbackMode::AsyncRing;
@@ -374,8 +387,11 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, in 
             this.m_gpuEventDecoder.clearPairs();
             this.m_gpuDispatcher.clearEnvSplashPending();
             this.m_gpuDispatcher.clearPendingResidentKinematicPatches();
-            if(this.m_gpuDispatcher.isGpuResidentDirtyCpu())
+            if(this.m_gpuDispatcher.isGpuResidentDirtyCpu()){
                 this.m_gpuDispatcher.syncGpuResidentToWorld(this.m_physicsWorld);
+                if(this.m_gpuDispatcher.isGpuResidentDirtyCpu())
+                    return MakeUnexpected(CpuTaskAdmissionError::Aborting);
+            }
             if(hasDrivenKinematic && usedResidentKinematicPatch){
                 if(plannedSteps <= 1u)
                     ApplyKinematicTargetsFromEcs(this.m_syncScratch.drivenKinematicEntries, fixedDt, hasAnyPhysicsParents, world, this.m_syncScratch.writeBackPoseCache, this.m_physicsWorld);

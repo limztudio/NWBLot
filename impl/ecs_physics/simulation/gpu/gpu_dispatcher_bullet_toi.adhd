@@ -15,7 +15,7 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
         return true;
     if(!this.validateResources() || !this.isReady())
         return false;
-    if(!this.m_gpuResidentValid || this.m_gpuResidentBodyCount == 0u)
+    if(!this.hasAnyLiveResidentBodies(world))
         return true;
 
     const u32 resCount = this.m_gpuResidentBodyCount;
@@ -70,13 +70,8 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
 
     if(
         this.m_resCollisionSetupValid
-        && this.m_gpuResidentValid
         && this.m_cachedResidentTopologyVersion == world.m_topologyVersion
-        && this.m_cachedResidentPoseVersion == world.m_poseMutationVersion
         && !world.m_customFilterCallback.has_value()
-        && this.m_solverBodySimSlot.hasValidUav()
-        && this.m_bodyStateSlot.hasValidUav()
-        && this.m_bodyOutSlot.hasValidUav()
         && this.m_bodyPoseSlot.hasValidUav()
         && this.m_shapeSlot.hasValidUav()
         && this.m_shapeAabbSlot.hasValidUav()

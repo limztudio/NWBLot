@@ -217,6 +217,17 @@ void ComputeMaxAwakeBodySolverIters(in PhysicsWorld world, mut u32 outVelIters, 
     }
 }
 
+b8 ShouldUseGpuWorldStep(
+    in PhysicsBackendMode mode,
+    in u32 awakeCount,
+    in u32 dispatchThreshold,
+    in b8 reuseDirtyBodiesWithoutReadback
+){
+    if(mode == PhysicsBackendMode::CpuOnly || awakeCount == 0u)
+        return false;
+    return mode == PhysicsBackendMode::GpuPreferred || awakeCount >= dispatchThreshold || reuseDirtyBodiesWithoutReadback;
+}
+
 b8 CanGpuHandleResidentWorldStep(in PhysicsWorld world){
     if(
         !CanGpuHandleWorldStep(world)

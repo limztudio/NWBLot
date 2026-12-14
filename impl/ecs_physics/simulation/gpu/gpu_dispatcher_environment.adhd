@@ -408,6 +408,7 @@ void PhysicsGpuDispatcherState::commitResidentEnvCacheState(
     this.m_cachedResidentAwakeStamp = world.m_awakeSetStamp;
     this.m_cachedResidentAwakeVersion = world.m_solverSets[s_AwakeSetIndex].membershipVersion;
     this.m_cachedResidentPoseVersion = world.m_poseMutationVersion;
+    this.m_cachedResidentStepPoseVersion = world.m_stepPoseVersion;
 }
 
 b8 PhysicsGpuDispatcherState::applyEnvironmentGpu(

@@ -207,16 +207,8 @@ PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitBatchSpatialQue
     const u64 poseVersion = world.m_poseMutationVersion;
     const u64 stepVersion = world.m_stepPoseVersion;
     const b8 residentDirtyActive =
-        this.m_gpuResidentValid
-        && this.m_gpuResidentDirtyCpu
-        && this.m_gpuResidentBodyCount > 0u
-        && this.m_cachedResidentWorldIndex == world.m_worldIndex
-        && this.m_cachedResidentWorldGen == world.m_worldGeneration
-        && this.m_cachedResidentAwakeStamp == world.m_awakeSetStamp
-        && this.m_cachedResidentAwakeVersion == awakeVersion
-        && this.m_cachedResidentPoseVersion == poseVersion
-        && this.m_solverBodySimSlot.hasValidUav()
-        && this.m_bodyOutSlot.hasValidUav()
+        this.m_gpuResidentDirtyCpu
+        && this.hasAnyLiveResidentBodies(world)
         && this.ensurePipeline(GpuShaderId(ResidentSyncPosesKernel), s_PhysicsShaderDefaultVariant)
     ;
     u32 resSyncCount = 0u;

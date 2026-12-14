@@ -302,6 +302,7 @@ b8 PhysicsGpuDispatcherState::executeResidentFreeBodiesStep(
     this.m_cachedResidentAwakeStamp = world.m_awakeSetStamp;
     this.m_cachedResidentAwakeVersion = awakeVersion;
     this.m_cachedResidentPoseVersion = world.m_poseMutationVersion;
+    this.m_cachedResidentStepPoseVersion = world.m_stepPoseVersion;
 
     MarkAwakeDynamicLastStepGpuSolvedFlags(world);
     world.m_lastStats.solveMs = DurationInMS<f32>(TimerNow(), tStepStart);
@@ -360,18 +361,7 @@ b8 PhysicsGpuDispatcherState::stepGpuResidentBodies(
 
     ClearAwakeLastStepGpuSolvedFlags(world);
     const u64 awakeVersion = world.m_solverSets[s_AwakeSetIndex].membershipVersion;
-    const b8 hasLiveResidentBodies =
-        this.m_gpuResidentValid
-        && this.m_cachedResidentWorldIndex == world.m_worldIndex
-        && this.m_cachedResidentWorldGen == world.m_worldGeneration
-        && this.m_cachedResidentAwakeStamp == world.m_awakeSetStamp
-        && this.m_cachedResidentAwakeVersion == awakeVersion
-        && this.m_cachedResidentPoseVersion == world.m_poseMutationVersion
-        && this.m_gpuResidentBodyCount == awakeCount
-        && this.m_solverBodySimSlot.hasValidUav()
-        && this.m_bodyStateSlot.hasValidUav()
-        && this.m_bodyOutSlot.hasValidUav()
-    ;
+    const b8 hasLiveResidentBodies = this.hasAnyLiveResidentBodies(world);
 
     const u32 activeShapeCount = world.m_activeShapeCount;
     const b8 hasActiveJoints = world.activeJointCount() > 0u;
@@ -1192,6 +1182,7 @@ b8 PhysicsGpuDispatcherState::stepGpuResidentBodies(
     this.m_cachedResidentAwakeStamp = world.m_awakeSetStamp;
     this.m_cachedResidentAwakeVersion = awakeVersion;
     this.m_cachedResidentPoseVersion = world.m_poseMutationVersion;
+    this.m_cachedResidentStepPoseVersion = world.m_stepPoseVersion;
 
     MarkAwakeDynamicLastStepGpuSolvedFlags(world);
     world.m_lastStats.solveMs = DurationInMS<f32>(TimerNow(), tStepStart);
@@ -1205,15 +1196,9 @@ b8 PhysicsGpuDispatcherState::stepGpuResidentBodies(
 }
 
 b8 PhysicsGpuDispatcherState::hasAnyLiveResidentBodies(in PhysicsWorld world)const{
-    return this.m_gpuResidentValid
-        && this.m_gpuResidentBodyCount > 0u
-        && this.m_cachedResidentWorldIndex == world.m_worldIndex
-        && this.m_cachedResidentWorldGen == world.m_worldGeneration
-        && this.m_cachedResidentAwakeStamp == world.m_awakeSetStamp
-        && s_AwakeSetIndex < world.m_solverSets.size()
-        && this.m_cachedResidentAwakeVersion == world.m_solverSets[s_AwakeSetIndex].membershipVersion
-        && this.m_cachedResidentPoseVersion == world.m_poseMutationVersion
-        && this.m_bodyOutSlot.hasValidUav()
+    return this.canSyncResidentWorld(world)
+        && this.m_gpuResidentBodyCount == world.awakeBodyCount()
+        && this.m_bodyStateSlot.hasValidUav()
         && this.m_solverBodySimSlot.hasValidUav();
 }
 
@@ -1328,6 +1313,7 @@ b8 PhysicsGpuDispatcherState::uploadAwakeBodiesToGpuResident(in PhysicsWorld wor
     }
 
     this.m_cachedResidentPoseVersion = world.m_poseMutationVersion;
+    this.m_cachedResidentStepPoseVersion = world.m_stepPoseVersion;
     this.m_gpuResidentDirtyCpu = false;
     this.m_resPrevPoseValid = false;
     this.m_pendingResidentKinematicPatches.clear();
@@ -1434,20 +1420,7 @@ b8 PhysicsGpuDispatcherState::ensureResidentBodyBuffers(
     mut b8 outNeedUploadInit
 ){
     outNeedUploadInit = false;
-    const u64 awakeVersion = world.m_solverSets[s_AwakeSetIndex].membershipVersion;
-    const b8 hasLive =
-        this.m_gpuResidentValid
-        && this.m_cachedResidentWorldIndex == world.m_worldIndex
-        && this.m_cachedResidentWorldGen == world.m_worldGeneration
-        && this.m_cachedResidentAwakeStamp == world.m_awakeSetStamp
-        && this.m_cachedResidentAwakeVersion == awakeVersion
-        && this.m_cachedResidentPoseVersion == world.m_poseMutationVersion
-        && this.m_gpuResidentBodyCount == awakeCount
-        && this.m_solverBodySimSlot.hasValidUav()
-        && this.m_bodyStateSlot.hasValidUav()
-        && this.m_bodyOutSlot.hasValidUav()
-    ;
-    if(hasLive)
+    if(this.hasAnyLiveResidentBodies(world))
         return true;
 
     this.m_gpuResidentValid = false;
@@ -1501,7 +1474,7 @@ b8 PhysicsGpuDispatcherState::stepWorldGpu(mut PhysicsWorld world, in f32 dt, in
     world.flushDirtyBodyMasses();
     WakeJointConnectedIslands(world);
     const u32 awakeCount = world.awakeBodyCount();
-    if(awakeCount == 0u || (world.m_backendMode == PhysicsBackendMode::Auto && awakeCount < world.m_gpuDispatchThreshold)){
+    if(!ShouldUseGpuWorldStep(world.m_backendMode, awakeCount, world.m_gpuDispatchThreshold, false)){
         this.syncDirtyGpuResidentToWorld(world);
         return false;
     }

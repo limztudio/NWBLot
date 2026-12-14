@@ -67,7 +67,8 @@ b8 PhysicsGpuDispatcherState::canSyncResidentWorld(in PhysicsWorld world)const{
         && world.m_awakeSetStamp == this.m_cachedResidentAwakeStamp
         && s_AwakeSetIndex < world.m_solverSets.size()
         && this.m_cachedResidentAwakeVersion == world.m_solverSets[s_AwakeSetIndex].membershipVersion
-        && this.m_cachedResidentPoseVersion == world.m_poseMutationVersion;
+        && this.m_cachedResidentPoseVersion == world.m_poseMutationVersion
+        && this.m_cachedResidentStepPoseVersion == world.m_stepPoseVersion;
 }
 
 b8 PhysicsGpuDispatcherState::completePendingBodyOutReadback(mut Device device, mut PhysicsWorld world){
@@ -99,8 +100,8 @@ b8 PhysicsGpuDispatcherState::completePendingBodyOutReadback(mut Device device, 
 }
 
 void PhysicsGpuDispatcherState::syncDirtyGpuResidentToWorld(mut PhysicsWorld world){
-    if(!this.m_pendingDeferredOps.empty())
-        this.flushPendingFrameGraphTasksStandalone();
+    if(!this.m_pendingDeferredOps.empty() && !this.flushPendingFrameGraphTasksStandalone())
+        return;
     if(!this.m_gpuResidentDirtyCpu)
         return;
     this.m_resAsyncBodyOutReadbackRing.discardPending();
@@ -116,7 +117,7 @@ void PhysicsGpuDispatcherState::syncDirtyGpuResidentToWorld(mut PhysicsWorld wor
     mut GraphicsRuntime graphics = this.m_graphics.value();
     mut Device device = graphics.getDevice();
     if(!this.completePendingBodyOutReadback(device, world)){
-        this.m_gpuResidentDirtyCpu = false;
+        error("Physics: failed to synchronize resident body results before CPU access");
         return;
     }
     this.applyOutBodiesScratchToWorld(world);

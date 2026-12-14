@@ -8,6 +8,8 @@
 #include <impl/ecs_mesh/soft_body/cpu_mesh.adhd>
 #include <impl/ecs_mesh/soft_body/factory.adhd>
 #include <impl/ecs_physics/system.adhd>
+#include <impl/ecs_physics/simulation/gpu/gpu_kernel_helpers.adhd>
+#include <impl/ecs_physics/simulation/solver_integration.adhd>
 #include <impl/ecs_physics/simulation/snapshot.adhd>
 #include <tests/common/capturing_logger.adhd>
 #include <tests/common/ecs_test_world.adhd>
@@ -59,6 +61,47 @@ static_assert(size_of<ClipVertex>() == 20u, "ClipVertex size");
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+void VerifyPhysicsEdgeCases_GpuWorldStepAdmission(){
+    EXPECT_FALSE(ShouldUseGpuWorldStep(PhysicsBackendMode::CpuOnly, 64u, 32u, true));
+    EXPECT_FALSE(ShouldUseGpuWorldStep(PhysicsBackendMode::GpuPreferred, 0u, 0u, true));
+    EXPECT_TRUE(ShouldUseGpuWorldStep(PhysicsBackendMode::GpuPreferred, 1u, 32u, false));
+    EXPECT_FALSE(ShouldUseGpuWorldStep(PhysicsBackendMode::Auto, 0u, 0u, false));
+    EXPECT_TRUE(ShouldUseGpuWorldStep(PhysicsBackendMode::Auto, 1u, 0u, false));
+    EXPECT_FALSE(ShouldUseGpuWorldStep(PhysicsBackendMode::Auto, 31u, 32u, false));
+    EXPECT_TRUE(ShouldUseGpuWorldStep(PhysicsBackendMode::Auto, 32u, 32u, false));
+    EXPECT_TRUE(ShouldUseGpuWorldStep(PhysicsBackendMode::Auto, 31u, 32u, true));
+}
+
+void VerifyPhysicsEdgeCases_RigidVelocityStepParity(){
+    Array<Body, 1u> bodies;
+    Array<BodySim, 1u> sims;
+    Array<BodyState, 1u> states;
+    sims[0u].bodyId = 0u;
+    sims[0u].setInvMass(1.0f);
+    sims[0u].transform.rotation = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+    sims[0u].forceLinearDamping = f32x4(16777216.0f, 0.0f, 0.0f, 0.0f);
+    sims[0u].torqueAngularDamping = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+    sims[0u].invInertiaLocal = SymMat3(1.0f, 0.0f, 0.0f, 2.0f, 0.0f, 4.0f);
+    sims[0u].invInertiaWorld = sims[0u].invInertiaLocal;
+    states[0u].setFlags(cast<u32>(BodyFlags::Dynamic) | cast<u32>(BodyFlags::AllowFastRotation));
+    states[0u].linearVelocity = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+    states[0u].deltaRotation = f32x4(5.0e-7f, 0.0f, 0.0f, 1.0f);
+    const VectorSingle gravity(-16777216.0f, 0.0f, 0.0f, 0.0f);
+    const GpuPhysicsBodySim packedSim = PackGpuBodySim(bodies[0u], sims[0u]);
+    GpuPhysicsBodyState packedState = PackGpuBodyState(states[0u]);
+    const GpuPhysicsBodyOut freeBody = NwbPhysicsSolveFreeBodyValues(packedSim, packedState, 1.0f, 1u, 1.0f, 100.0f, gravity);
+    ASSERT_TRUE(NwbPhysicsIntegrateBodyVelocityState(packedSim, 1.0f, 100.0f, gravity, packedState));
+    mut Span<BodySim> simSpan(sims);
+    mut Span<BodyState> stateSpan(states);
+    IntegrateBodyVelocitiesRange(Span<Body>(bodies), simSpan, stateSpan, gravity, 1.0f, 100.0f, s_MaxRotation, 0u);
+    EXPECT_EQ(states[0u].linearVelocity.x, 1.0f);
+    EXPECT_EQ(packedState.linearVelocity.x, states[0u].linearVelocity.x);
+    EXPECT_EQ(freeBody.linearVelocity.x, states[0u].linearVelocity.x);
+    EXPECT_NEAR(Abs(states[0u].angularVelocity.z), 2.0e-6f, 1.0e-8f);
+    EXPECT_NEAR(packedState.angularVelocityPad.z, states[0u].angularVelocity.z, 1.0e-8f);
+    EXPECT_NEAR(freeBody.angularVelocityPad.z, states[0u].angularVelocity.z, 1.0e-8f);
+}
 
 void VerifyPhysicsEdgeCases_GpuLayoutAndEcsCpuFallbackContract(){
     EXPECT_EQ(size_of<GpuPhysicsBodyState>(), 64u);
@@ -931,6 +974,8 @@ void VerifyPhysicsEdgeCases_Wave3BGpuSubsystems(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+NWB_ADHD_GTEST(PhysicsEdgeCases, GpuWorldStepAdmission, VerifyPhysicsEdgeCases_GpuWorldStepAdmission)
+NWB_ADHD_GTEST(PhysicsEdgeCases, RigidVelocityStepParity, VerifyPhysicsEdgeCases_RigidVelocityStepParity)
 NWB_ADHD_GTEST(PhysicsEdgeCases, GpuLayoutAndEcsCpuFallbackContract, VerifyPhysicsEdgeCases_GpuLayoutAndEcsCpuFallbackContract)
 NWB_ADHD_GTEST(PhysicsEdgeCases, GpuStructParityAndAssetParentCodec, VerifyPhysicsEdgeCases_GpuStructParityAndAssetParentCodec)
 NWB_ADHD_GTEST(PhysicsEdgeCases, Phase2BGpuParityAndPacking, VerifyPhysicsEdgeCases_Phase2BGpuParityAndPacking)

@@ -17,7 +17,7 @@ b8 NwbOpticalReadInstance(in NwbOpticalTraceConfig config, in u32 instance, mut 
         result.termination = s_ShaderOpticalTerminationUnsupported;
         return false;
     }
-    optical = config.opticalScene.loadUniform<NwbOpticalInstance>(NwbOpticalInstanceByteOffset(instance));
+    optical = NwbOpticalLoadInstanceRecord(config.opticalScene.slot, instance);
     if((optical.flags & s_ShaderRtOpticalInstanceFlagTransparent) != 0u && (optical.flags & s_ShaderRtOpticalInstanceFlagBoundsValid) == 0u){
         result.termination = s_ShaderOpticalTerminationUnsupported;
         return false;

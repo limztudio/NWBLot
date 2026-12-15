@@ -63,12 +63,27 @@ NwbRayTriangleHit NwbSwShadowRayTriangleWoop(
     const VectorSingle relA = VectorSingle(v0.xyz, 0.0f) - rayOrigin;
     const VectorSingle relB = VectorSingle(v1.xyz, 0.0f) - rayOrigin;
     const VectorSingle relC = VectorSingle(v2.xyz, 0.0f) - rayOrigin;
-    const u32 kx = ray.x;
-    const u32 ky = ray.y;
-    const u32 kz = ray.z;
-    const VectorSingle relKz = VectorSingle(relA[kz], relB[kz], relC[kz], 0.0f);
-    const VectorSingle relKx = VectorSingle(relA[kx], relB[kx], relC[kx], 0.0f);
-    const VectorSingle relKy = VectorSingle(relA[ky], relB[ky], relC[ky], 0.0f);
+    const VectorSingle tx = VectorSingle(relA.x, relB.x, relC.x, 0.0f);
+    const VectorSingle ty = VectorSingle(relA.y, relB.y, relC.y, 0.0f);
+    const VectorSingle tz = VectorSingle(relA.z, relB.z, relC.z, 0.0f);
+    VectorSingle relKx = tx;
+    VectorSingle relKy = ty;
+    VectorSingle relKz = tz;
+    if(ray.z == 0u){
+        relKx = ty;
+        relKy = tz;
+        relKz = tx;
+    }
+    else if(ray.z == 1u){
+        relKx = tz;
+        relKy = tx;
+        relKz = ty;
+    }
+    if(ray.dirZ < 0.0f){
+        const VectorSingle tmp = relKx;
+        relKx = relKy;
+        relKy = tmp;
+    }
     const VectorSingle px = Fma(VectorSingle(-ray.shear.x), relKz, relKx);
     const VectorSingle py = Fma(VectorSingle(-ray.shear.y), relKz, relKy);
 

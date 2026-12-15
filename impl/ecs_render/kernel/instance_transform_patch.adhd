@@ -83,7 +83,7 @@ b8 AppendInstanceTransformPatch(
         cast<u32>(size_of<NwbMeshInstanceData>() / size_of<f32x4>()),
         GpuTaskGraphInstanceTransformPatchLayout::InstanceTrs,
         passIdentityPrefix,
-        false,
+        true,
         graph,
         dependency
     );

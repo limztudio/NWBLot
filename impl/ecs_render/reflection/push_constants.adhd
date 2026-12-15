@@ -74,7 +74,7 @@ Expected<u32> TryResolveReflectionQueueCapacity(in u32 width, in u32 height, in 
 
 u32 ResolveReflectionIndirectArgumentCount(in u32 capacity, in b8 sliced){
     if(sliced)
-        return DivideUp(capacity, s_ReflectionTraceSliceRays);
+        return Max(DivideUp(capacity, s_ReflectionTraceSliceRays), 3u);
     return 2u;
 }
 

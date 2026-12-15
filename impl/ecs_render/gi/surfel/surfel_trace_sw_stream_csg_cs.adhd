@@ -1,0 +1,69 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#define NWB_GI_CSG_ENABLED 0
+#define NWB_GI_CSG_FAST 0
+#define NWB_GI_CSG_STREAM 1
+#define NWB_SURFEL_RAY_LIST 1
+
+#include "impl/ecs_render/gi/gi_sw_trace.adhd"
+#include "surfel_trace_common.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class SurfelTraceSwStreamCsgPipeline{
+    [numthreads(s_ShaderSurfelTraceRayListGroupSize)]
+    public void compute(
+        in GpuConstant<NwbSurfelConstants> constantsBuffer,
+        in GpuBuffer<NwbSurfel> snapshotPool,
+        in GpuBuffer<u32> snapshotCellHead,
+        in GpuConstant<NwbSceneShadingBuffer> sceneShading,
+        in GpuBuffer<NwbSceneLight> lightList,
+        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        in GpuBuffer<NwbSurfel> pool,
+        in GpuBuffer<f32x4> guidePool,
+        in GpuBuffer<u32> streamRayList,
+        in GpuBuffer<NwbSurfelCsgPartialState> partialStates,
+        in GpuBuffer<u32> streamRayArgs,
+        mut GpuBuffer<u32> counter,
+        mut GpuBuffer<NwbSurfelCsgRayResult> streamRayResults,
+        mut GpuBuffer<u32> fallbackRayList,
+        mut GpuBuffer<u32> fallbackArgs
+    ){
+        const u32x3u groupID = GpuGroupId3();
+        const u32x3u groupThreadID = GpuLocalIndex3();
+        NwbGiSwTraceBackend backend;
+        NwbSurfelTraceStreamRayDispatch<NwbGiSwTraceBackend>(
+            backend,
+            groupID,
+            groupThreadID,
+            constantsBuffer,
+            snapshotPool,
+            snapshotCellHead,
+            sceneShading,
+            lightList,
+            materialContextSlots,
+            pool,
+            guidePool,
+            streamRayList,
+            partialStates,
+            streamRayArgs,
+            counter,
+            streamRayResults,
+            fallbackRayList,
+            fallbackArgs
+        );
+    }
+}
+
+#undef NWB_SURFEL_RAY_LIST
+#undef NWB_GI_CSG_STREAM
+#undef NWB_GI_CSG_FAST
+#undef NWB_GI_CSG_ENABLED
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

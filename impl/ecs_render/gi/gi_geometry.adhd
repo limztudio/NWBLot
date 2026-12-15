@@ -7,8 +7,19 @@
 #include "impl/ecs_render/mesh/surface_dispatch.adhd"
 #include "impl/ecs_render/bvh/ray_vertex_attrib.adhd"
 #include "impl/ecs_render/bvh/bindless_heap_rt.adhd"
+#ifndef NWB_GI_CSG_STREAM
+#define NWB_GI_CSG_STREAM 0
+#endif
 #if NWB_GI_CSG_ENABLED
 #include "impl/ecs_render/csg/ray_collect.adhd"
+#elif NWB_GI_CSG_STREAM
+#if NWB_CSG_RAY_HARDWARE
+#include "impl/ecs_render/csg/ray_streaming_hw.adhd"
+#else
+#include "impl/ecs_render/csg/ray_streaming_sw.adhd"
+#endif
+#elif NWB_GI_CSG_FAST
+#include "impl/ecs_render/csg/ray_streaming_common.adhd"
 #endif
 
 
@@ -152,7 +163,7 @@ NwbGiTraceHit NwbGiReconstructHit(
     surfaceHit.materialConstantByteOffset = material.materialConstantByteOffset;
     surfaceHit.worldPosition = (VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * geometry.distance).xyz;
     surfaceHit.rayDirection = VectorSingle(direction.xyz, 0.0f).xyz;
-#if NWB_GI_CSG_ENABLED
+#if NWB_GI_CSG_ENABLED || NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
     if(geometry.primitive == s_ShaderCsgRayInvalidIndex){
         surfaceHit.uv0 = f32x2u(0.0f);
         surfaceHit.worldNormal = geometry.normal;
@@ -187,4 +198,5 @@ NwbGiTraceHit NwbGiReconstructHit(
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 

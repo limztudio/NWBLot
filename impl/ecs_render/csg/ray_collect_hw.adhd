@@ -27,11 +27,11 @@ NwbCsgRayCollection NwbCsgRayCollectCrossingsHw<T : NwbCsgRayOpenVisitor>(
     in u32 materialSlot,
 #if NWB_CSG_RAY_RETAINED_POSE
     in u32 instanceHeapSlot,
-#else
-    in VectorSingle segment,
 #endif
+    in VectorSingle segment,
     in u32 instanceIndex,
     in u32 membershipOffset,
+    in b8 allClosed,
     in VectorSingle worldOrigin,
     in VectorSingle worldDirection,
     in f32 minimum,
@@ -59,15 +59,17 @@ NwbCsgRayCollection NwbCsgRayCollectCrossingsHw<T : NwbCsgRayOpenVisitor>(
 #endif
     ray.TMin = 0.0f;
     ray.TMax = AsFloat(s_FloatMaxBits);
-#if !NWB_CSG_RAY_RETAINED_POSE
     if(segment.y > segment.x){
         ray.TMin = segment.x;
         ray.TMax = segment.y;
     }
-#endif
+
+    u32 csgMask = s_ShaderRtCsgOpaqueInstanceMask;
+    if((NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex].flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u)
+        csgMask = s_ShaderRtCsgTransparentInstanceMask;
 
     RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> query;
-    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtCsgInstanceMask, ray);
+    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, csgMask, ray);
     ++result.physicalQueries;
     while(query.Proceed()){
         if(query.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE || query.CandidateInstanceID() != instanceIndex)
@@ -76,7 +78,7 @@ NwbCsgRayCollection NwbCsgRayCollectCrossingsHw<T : NwbCsgRayOpenVisitor>(
             continue;
 
         const u32 primitive = query.CandidatePrimitiveIndex();
-        if(!NwbCsgRayPrimitiveClosed(contextSlot, membershipOffset, primitive)){
+        if(!allClosed && !NwbCsgRayPrimitiveClosed(contextSlot, membershipOffset, primitive)){
             const u32 failure = openVisitor.visit(primitive, query.CandidateTriangleRayT(), query.CandidateTriangleBarycentrics(), minimum, maximum, cuts, cutCount);
             if(failure != 0u){
                 result.failure = failure;

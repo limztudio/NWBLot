@@ -115,7 +115,7 @@ b8 RendererAvboitSystem::prepareAvboitPassResources(in CsgFrameState csgFrameSta
     FixedVector<TransparentPassPrepareDesc, 5u> passes;
     const b8 hasTransparentCsgWork = HasTransparentCsgWork(csgFrameState.hasTransparentStaticWork, csgFrameState.hasTransparentSkinnedWork);
     if(hasTransparentCsgWork)
-        passes.push_back(TransparentPassPrepareDesc(targets.framebuffer, MaterialPipelinePass::CsgReceiverSurface));
+        passes.push_back(TransparentPassPrepareDesc(targets.depthReadOnlyFramebuffer, MaterialPipelinePass::CsgReceiverSurface));
     passes.push_back(TransparentPassPrepareDesc(avboitTargets.lowFramebuffer, MaterialPipelinePass::AvboitOccupancy));
     passes.push_back(TransparentPassPrepareDesc(avboitTargets.lowFramebuffer, MaterialPipelinePass::AvboitExtinction));
     passes.push_back(TransparentPassPrepareDesc(avboitTargets.accumulationFramebuffer, MaterialPipelinePass::AvboitAccumulate));
@@ -137,7 +137,7 @@ void RendererAvboitSystem::renderAvboitTransparentCsgIntervals(
     mut Optional<GpuTimingMeasure> intervalTiming
 ){
     if(!CanRenderAvboitTransparentCsgIntervals(
-        targets.framebuffer.valid(),
+        targets.depthReadOnlyFramebuffer.valid(),
         receiverSurfaceDrawItems.empty(),
         csgFrameData.hasWork(),
         csgResources.frameReady(csgFrameData),
@@ -162,7 +162,7 @@ void RendererAvboitSystem::renderAvboitTransparentCsgIntervals(
     }
 
     ViewportState viewportState;
-    viewportState.addViewport(targets.framebuffer.deref().getFramebufferInfo().getViewport()).addScissorRect(ToCoreRect(csgFrameData.workRegion.resolveRect(targets.width, targets.height)));
+    viewportState.addViewport(targets.depthReadOnlyFramebuffer.deref().getFramebufferInfo().getViewport()).addScissorRect(ToCoreRect(csgFrameData.workRegion.resolveRect(targets.width, targets.height)));
 
     if(!this.m_csgSystem.dispatchCsgIntervalPeels(commandList, targets, csgFrameData, csgResources, frameBindings)){
         if(FinishSplitGpuTimingMarker(intervalTiming)){
@@ -179,7 +179,7 @@ void RendererAvboitSystem::renderAvboitTransparentCsgIntervals(
         MaterialPipelinePass::CsgReceiverSurface,
         false
     );
-    csgReceiverSurfaceDrawContext.setFramebuffer(targets.framebuffer).setCsgResources(csgResources);
+    csgReceiverSurfaceDrawContext.setFramebuffer(targets.depthReadOnlyFramebuffer).setCsgResources(csgResources);
     this.m_materialSystem.drawRecorder().renderMaterialPassDrawItems(csgReceiverSurfaceDrawContext, receiverSurfaceDrawItems);
 
     if(!FinishSplitGpuTimingMarker(intervalTiming))

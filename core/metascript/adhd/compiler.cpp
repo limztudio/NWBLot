@@ -748,8 +748,6 @@ void RewriteMethodDecl(const ClassDecl* const ownerClass, const ModuleRenameMaps
         inst->targetName = targetName;
         inst->templateArgs = Move(parsedArgs);
         inst->shaderCustomName = InternArenaString(arena, pInst.shaderCustomName);
-        inst->shaderOptLevel = InternArenaString(arena, pInst.shaderOptLevel);
-        inst->hasShaderOpt = pInst.hasShaderOpt;
         inst->span = SourceSpan{1u, 1u, 0u};
         inst->isImported = false;
         inst->isProgrammatic = true;

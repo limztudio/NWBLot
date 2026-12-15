@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
 void SolverIntegratePositionsKernel(
     in GpuSpan<GpuPhysicsBodySim> bodySims,
     in f32 deltaTime,

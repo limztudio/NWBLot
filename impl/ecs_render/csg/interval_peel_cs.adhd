@@ -227,28 +227,33 @@ class CsgIntervalPeelPipeline{
 
         const u32 viewSlot = push.meshView.slot;
         const u32 csgContextHeapSlot = NwbCsgIntervalDispatchContextHeapSlot(push);
-        const NwbMeshViewBuffer viewBuffer = NwbHeapMeshViewBuffer(viewSlot);
-        const MatrixSingle worldToClip = MatrixSingle(viewBuffer.worldToClip);
-        const VectorSingle cameraPosition = VectorSingle(viewBuffer.cameraPosition);
-
-        VectorSingle rayBegin = VectorSingle(0.0f);
-        VectorSingle rayEnd = VectorSingle(0.0f);
-        NwbCsgBuildPixelRay(viewSlot, pixel, u32x2u(frameWidth, frameHeight), rayBegin, rayEnd);
-        const VectorSingle rayVector = rayEnd - rayBegin;
-
-        Array<NwbCsgIntervalPeelEntry, s_ShaderCsgPeelLayerCount> entries;
-        [unroll] for(u32 layerIndex = 0u; layerIndex < s_ShaderCsgPeelLayerCount; ++layerIndex)
-            entries[layerIndex] = NwbCsgInvalidIntervalPeelEntry();
-
         const GpuBuffer<NwbCsgReceiverRange> receiverRanges = NwbCsgReceiverRanges(csgContextHeapSlot);
-        const GpuBuffer<NwbCsgCutter> cutters = NwbCsgCutters(csgContextHeapSlot);
         const u32 receiverCount = NwbCsgIntervalPeelReceiverCount(push);
+
+        b8 rayReady = false;
+        MatrixSingle worldToClip = MatrixIdentity();
+        VectorSingle cameraPosition = VectorSingle(0.0f);
+        VectorSingle rayBegin = VectorSingle(0.0f);
+        VectorSingle rayVector = VectorSingle(0.0f);
+        VectorSingle rayEnd = VectorSingle(0.0f);
+        Array<NwbCsgIntervalPeelEntry, s_ShaderCsgPeelLayerCount> entries;
+        const GpuBuffer<NwbCsgCutter> cutters = NwbCsgCutters(csgContextHeapSlot);
         [loop] for(u32 receiverIndex = 0u; receiverIndex < receiverCount; ++receiverIndex){
             const NwbCsgReceiverRange receiverRange = receiverRanges[receiverIndex];
             if(receiverRange.rangeInfo.y == 0u)
                 continue;
             if(pixel.x < receiverRange.screenWorkRect.x || pixel.y < receiverRange.screenWorkRect.y || pixel.x >= receiverRange.screenWorkRect.z || pixel.y >= receiverRange.screenWorkRect.w)
                 continue;
+            if(!rayReady){
+                rayReady = true;
+                const NwbMeshViewBuffer viewBuffer = NwbHeapMeshViewBuffer(viewSlot);
+                worldToClip = MatrixSingle(viewBuffer.worldToClip);
+                cameraPosition = VectorSingle(viewBuffer.cameraPosition);
+                NwbCsgBuildPixelRay(viewSlot, pixel, u32x2u(frameWidth, frameHeight), rayBegin, rayEnd);
+                rayVector = rayEnd - rayBegin;
+                [unroll] for(u32 layerIndex = 0u; layerIndex < s_ShaderCsgPeelLayerCount; ++layerIndex)
+                    entries[layerIndex] = NwbCsgInvalidIntervalPeelEntry();
+            }
             f32 beginT = 0.0f;
             f32 endT = 0.0f;
             if(!NwbCsgFindReceiverRayRange(receiverRange, rayBegin, rayEnd, beginT, endT) || endT <= beginT)
@@ -258,6 +263,16 @@ class CsgIntervalPeelPipeline{
                 NwbCsgCollectCutterIntervalsOnRay(cutters, worldToClip, cameraPosition, rayBegin, rayVector, beginT, endT, receiverIndex, cutterIndex, entries);
             }
         }
+        if(!rayReady)
+            return;
+
+        b8 anyEntry = false;
+        [unroll] for(u32 layerIndex = 0u; layerIndex < s_ShaderCsgPeelLayerCount; ++layerIndex){
+            if(entries[layerIndex].id != 0u)
+                anyEntry = true;
+        }
+        if(!anyEntry)
+            return;
 
         NwbCsgWriteIntervalPeelEntries(csgContextHeapSlot, pixel, NwbCsgIntervalPeelLayerCount(push), entries);
     }

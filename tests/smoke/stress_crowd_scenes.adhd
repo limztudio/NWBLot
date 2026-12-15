@@ -23,6 +23,11 @@ const b8 s_StressHardwareShadowBoundaryBenchmark = true;
 #else
 const b8 s_StressHardwareShadowBoundaryBenchmark = false;
 #endif
+#if defined(NWB_ASYNC_SHADOW_M4_BENCHMARK) || defined(NWB_HARDWARE_SHADOW_BOUNDARY_BENCHMARK)
+const b8 s_StressDefaultCsgEnabled = false;
+#else
+const b8 s_StressDefaultCsgEnabled = true;
+#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -58,11 +63,13 @@ const SmokeMeshRef s_StressGroundMesh = "project/meshes/shadow_plane";
 
 
 class StressCsgScene{
-    public b8 initialize(in Span<EntityID> owners, in b8 opaqueOnly, mut World world){
+    public b8 initialize(in Span<EntityID> owners, in b8 opaqueOnly, in b8 comparison, mut World world){
+        String profile = "waist_bands";
         const Expected<String> profileText = ReadSmokeEnvironmentString("NWB_STRESS_CSG_PROFILE");
-        if(!profileText.has_value())
+        if(profileText.has_value())
+            profile = profileText.value();
+        else if(!s_StressDefaultCsgEnabled || opaqueOnly || comparison)
             return true;
-        const StringView profile = StringView(profileText.value());
         if(profile == "none")
             return true;
         if(profile != "waist_bands"){
@@ -241,7 +248,7 @@ class StressCrowdScene{
                 return false;
             }
         }
-        if(!this.m_csgScene.initialize(this.m_characterOwners, this.m_opaqueOnly, world))
+        if(!this.m_csgScene.initialize(this.m_characterOwners, this.m_opaqueOnly, this.m_comparison, world))
             return false;
 
         b8 allCharactersValid = spawnedOwnerCount == cast<usize>(characterCount);

@@ -1,0 +1,65 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#define NWB_GI_CSG_ENABLED 0
+#define NWB_GI_CSG_FAST 1
+#define NWB_GI_CSG_STREAM 0
+#define NWB_SURFEL_RAY_LIST 0
+
+#include "impl/ecs_render/gi/gi_sw_trace.adhd"
+#include "surfel_trace_common.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class SurfelTraceSwFastCsgPipeline{
+    [numthreads(s_ShaderSurfelRaysPerSurfel)]
+    public void compute(
+        in GpuConstant<NwbSurfelConstants> constantsBuffer,
+        in GpuBuffer<NwbSurfel> snapshotPool,
+        in GpuBuffer<u32> snapshotCellHead,
+        in GpuConstant<NwbSceneShadingBuffer> sceneShading,
+        in GpuBuffer<NwbSceneLight> lightList,
+        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        mut GpuBuffer<NwbSurfel> pool,
+        mut GpuBuffer<f32x4> guidePool,
+        mut GpuBuffer<u32> counter,
+        mut GpuBuffer<u32> streamRayList,
+        mut GpuBuffer<u32> streamRayArgs,
+        mut GpuBuffer<NwbSurfelCsgPartialState> partialStates,
+        mut GpuBuffer<u32> finalizeArgs
+    ){
+        const u32x3u groupID = GpuGroupId3();
+        const u32x3u groupThreadID = GpuLocalIndex3();
+        NwbGiSwTraceBackend backend;
+        NwbSurfelTraceDispatch<NwbGiSwTraceBackend>(
+            backend,
+            groupID,
+            groupThreadID,
+            constantsBuffer,
+            snapshotPool,
+            snapshotCellHead,
+            sceneShading,
+            lightList,
+            materialContextSlots,
+            pool,
+            guidePool,
+            counter,
+            streamRayList,
+            streamRayArgs,
+            partialStates,
+            finalizeArgs
+        );
+    }
+}
+
+#undef NWB_SURFEL_RAY_LIST
+#undef NWB_GI_CSG_STREAM
+#undef NWB_GI_CSG_FAST
+#undef NWB_GI_CSG_ENABLED
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

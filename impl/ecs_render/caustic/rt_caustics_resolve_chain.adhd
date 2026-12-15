@@ -207,17 +207,21 @@ b8 CausticsGraphCoordinator::declareDeferredSoftwareCausticsTask(
     causticsScheduling.allowMergeAcrossConsumerFrontier = true;
     ConfigureComputeEffectRoutingHint(true, causticsScheduling);
 
+    const Span<GpuTaskResourceSetUse> photonResourceSetUsesSpan = Span<GpuTaskResourceSetUse>(photonResourceSetUses.uses).first(photonResourceSetUses.useCount);
+    const GpuTaskId photonDependency = prefixTasksResult.value().photonDependencyTask;
     GpuTaskDesc photonDesc;
     photonDesc
         .setIdentity(Name(s_RenderNameRenderSoftwareCausticsPhotons))
         .setMarkerLabel("Software Caustic Photons")
         .setScheduling(causticsScheduling)
-        .setDependency(prefixTasksResult.value().photonDependencyTask)
+        .setDependency(photonDependency)
         .setResourceUses(photonResourceUses)
-        .setResourceSetUses(Span<GpuTaskResourceSetUse>(photonResourceSetUses.uses).first(photonResourceSetUses.useCount))
+        .setResourceSetUses(photonResourceSetUsesSpan)
     ;
     const auto deferredCausticPhotonTaskResult = context.rayTracing.declareSoftwareCausticsTask(
         photonDesc,
+        photonDependency,
+        photonResourceSetUsesSpan,
         deferredLightingResources,
         meshViewBufferSnapshot,
         context.shadowPrepared,

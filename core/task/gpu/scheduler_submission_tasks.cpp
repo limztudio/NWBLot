@@ -89,19 +89,6 @@ b8 GpuTaskScheduler::submitPacketRangeWithinSubmissionOperation(
     GpuTaskSubmissionDetail::CpuTaskHostSignalCache cpuHostSignalCache(scratchArena);
     preflightExceptionScope.complete();
 
-    const auto packetHasAcceptedCallback = [&acceptedCallbacks, &planAccess](const GpuSubmissionPacketId packet)noexcept -> b8{
-        if(acceptedCallbacks.empty())
-            return false;
-        const GpuCompiledPacketView packetView = planAccess.packet(packet);
-        if(!packetView.valid())
-            return false;
-        for(u32 taskIndex = 0u; taskIndex < packetView.plan->taskCount; ++taskIndex){
-            if(acceptedCallbacks.find(packetView.tasks[taskIndex]) != nullptr)
-                return true;
-        }
-        return false;
-    };
-
     for(usize packetIndex = range.first.index; packetIndex < rangeEnd;){
         const GpuSubmissionPacketId firstPacket = planAccess.packetIdAt(packetIndex);
         const GpuCompiledPacketView firstView = planAccess.packet(firstPacket);
@@ -109,7 +96,7 @@ b8 GpuTaskScheduler::submitPacketRangeWithinSubmissionOperation(
             return false;
         const GpuPhysicalQueueId batchQueue = firstView.plan->queue;
         const QueueSubmissionPreSubmitHook* const firstHook = bindings.collectPacket(firstPacket, resolvedTimingTickets);
-        if(firstHook || packetHasAcceptedCallback(firstPacket)){
+        if(firstHook){
             SubmissionAttemptExceptionScope packetExceptionScope(compiledGraph, recordedGraph, graph, transaction, outFailedPacket);
             packetExceptionScope.setFailedPacket(firstPacket);
             if(!submitPacketWithinSubmissionOperation(
@@ -145,8 +132,6 @@ b8 GpuTaskScheduler::submitPacketRangeWithinSubmissionOperation(
             if(bindings.collectPacket(nextPacket, resolvedTimingTickets) != nullptr)
                 break;
             ++batchEnd;
-            if(packetHasAcceptedCallback(nextPacket))
-                break;
         }
 
         if(batchEnd - packetIndex == 1u){

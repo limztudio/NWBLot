@@ -654,7 +654,7 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
         }
         if(matchedCookAttr)
             continue;
-        m_cursor.error(attr.line, attr.column, "'gpu_for' only accepts '[numthreads(x, y, z)]', '[wavesize(N)]', '[cpu_threshold(N[, parallel])]', '[shader_opt(...)]', '[shader_define(...)]', '[shader_variant(...)]', and '[no_param_spill]'");
+        m_cursor.error(attr.line, attr.column, "'gpu_for' only accepts '[numthreads(x, y, z)]', '[wavesize(N)]', '[cpu_threshold(N[, parallel])]', '[shader_define(...)]', '[shader_variant(...)]', and '[no_param_spill]'");
         return nullptr;
     }
 
@@ -839,8 +839,6 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
     stmt->hasGpuCpuThreshold = hasGpuCpuThreshold;
     stmt->gpuCpuThresholdParallel = gpuCpuThresholdParallel;
     stmt->gpuCpuThresholdExpr = gpuCpuThresholdExpr;
-    stmt->shaderOptLevel = cookAttrs.optLevel;
-    stmt->hasShaderOpt = cookAttrs.hasOpt;
     stmt->shaderDefines = Move(cookAttrs.defines);
     stmt->gpuShaderVariantExpr = gpuShaderVariantExpr;
     stmt->noParamSpill = noParamSpill;

@@ -3,7 +3,9 @@
 
 
 const u32 s_ShaderRayTracingAllInstanceMask = 0xFFu;
-const u32 s_ShaderRtCsgInstanceMask = 0x10u;
+const u32 s_ShaderRtCsgOpaqueInstanceMask = 0x1u;
+const u32 s_ShaderRtCsgTransparentInstanceMask = 0x10u;
+const u32 s_ShaderRtCsgInstanceMask = s_ShaderRtCsgOpaqueInstanceMask | s_ShaderRtCsgTransparentInstanceMask;
 const u32 s_ShaderRtRefractiveInstanceMask = 0x20u;
 const u32 s_ShaderRtNonRefractiveInstanceMask = 0x80u;
 

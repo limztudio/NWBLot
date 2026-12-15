@@ -247,6 +247,10 @@ void SlangExprEmitter::emitExpr(MString& out, const Expr& expr, const b8 omitOut
     emitExprImpl(out, expr, { .omitOuterBinaryParens = omitOuterBinaryParens });
 }
 
+void SlangExprEmitter::emitStmtExpr(MString& out, const Expr& expr)const{
+    emitExprImpl(out, expr, { .isStatementRoot = true });
+}
+
 void SlangExprEmitter::emitValueForType(MString& out, const Expr& expr, const TypeRef* destination)const{
     if(destination){
         if(const TypeArg* arg = m_typeEmitter.findActiveTemplateArg(destination->name); arg && arg->type)
@@ -290,7 +294,12 @@ void SlangExprEmitter::emitArguments(MString& out, const Span<const Expr* const>
         needArgComma = true;
         if(arguments[i]){
             const ParamDecl* param = targetMethod && i < targetMethod->params.size() ? &targetMethod->params[i] : nullptr;
-            emitValueForType(out, *arguments[i], param && param->mode == ParamPassingMode::In ? param->type : nullptr);
+            const b8 isLValueArg = (param && (param->mode == ParamPassingMode::Mut || param->mode == ParamPassingMode::Out))
+                || arguments[i]->isMutArg;
+            if(isLValueArg)
+                emitExprImpl(out, *arguments[i], { .isLValue = true });
+            else
+                emitValueForType(out, *arguments[i], param && param->mode == ParamPassingMode::In ? param->type : nullptr);
         }
     }
 }
@@ -655,7 +664,7 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
             out.push_back('(');
         }
         if(expr.lhs)
-            emitExprImpl(out, *expr.lhs, { .padRegSwizzle = false });
+            emitExprImpl(out, *expr.lhs, { .padRegSwizzle = false, .isLValue = options.isLValue });
         out.push_back('.');
         out.append(expr.text.data(), expr.text.size());
         if(wrapShortRegSwizzle){
@@ -711,18 +720,37 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
         }
         break;
     }
-    case ExprKind::Index:
+    case ExprKind::Index:{
+        if(!options.isLValue && m_uniformityInfo && expr.lhs && expr.rhs){
+            const GpuHandleKind::Enum recvKind = resolveGpuHandleKind(*expr.lhs);
+            const b8 supportsUniformSubscript =
+                recvKind == GpuHandleKind::Buffer
+                || recvKind == GpuHandleKind::Span
+                || recvKind == GpuHandleKind::RWTexture1D
+                || recvKind == GpuHandleKind::RWTexture2D
+                || recvKind == GpuHandleKind::RWTexture3D
+                || recvKind == GpuHandleKind::RWTexture2DArray;
+            if(supportsUniformSubscript && m_uniformityInfo->isExprUniform(*expr.lhs, m_activeMethod, m_ownerClass, symbols, m_typeEmitter)){
+                emitUniformHandleReceiver(out, *expr.lhs);
+                out.append(".loadUniform(");
+                emitExpr(out, *expr.rhs);
+                out.push_back(')');
+                break;
+            }
+        }
         if(expr.lhs)
-            emitExpr(out, *expr.lhs);
+            emitExprImpl(out, *expr.lhs, { .isLValue = options.isLValue });
         out.push_back('[');
         if(expr.rhs)
             emitExpr(out, *expr.rhs);
         out.push_back(']');
         break;
-    case ExprKind::Unary:
+    }
+    case ExprKind::Unary:{
+        const b8 mutatesOperand = expr.op == TokenType::PlusPlus || expr.op == TokenType::MinusMinus;
         if(expr.isPostfix){
             if(expr.lhs)
-                emitExprImpl(out, *expr.lhs, { .padRegSwizzle = options.padRegSwizzle });
+                emitExprImpl(out, *expr.lhs, { .padRegSwizzle = options.padRegSwizzle, .isLValue = mutatesOperand });
             out.append(expr.text.data(), expr.text.size());
         }
         else if(expr.lhs){
@@ -740,13 +768,14 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
             const b8 wrapPrefixChild = promote || (expr.lhs->kind == ExprKind::Unary && !expr.lhs->isPostfix);
             if(wrapPrefixChild)
                 out.push_back('(');
-            emitExprImpl(out, *expr.lhs, { .padRegSwizzle = options.padRegSwizzle, .targetScalar = target });
+            emitExprImpl(out, *expr.lhs, { .padRegSwizzle = options.padRegSwizzle, .isLValue = mutatesOperand, .targetScalar = target });
             if(wrapPrefixChild)
                 out.push_back(')');
             if(complement)
                 out.push_back(')');
         }
         break;
+    }
     case ExprKind::Binary:{
         const MStringView update = __hidden_adhd_slang_expr_emitter::HalfUpdateName(expr, symbols);
         if(expr.lhs && expr.rhs && expr.lhs->isSwizzle && OperatorSemantics::IsCompoundOrSimpleAssignment(expr.op)){
@@ -761,7 +790,7 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
                 out.append(update);
             }
             out.push_back('(');
-            emitExprImpl(out, *expr.lhs, { .padRegSwizzle = false });
+            emitExprImpl(out, *expr.lhs, { .padRegSwizzle = false, .isLValue = true });
             if(update.empty())
                 out.append(" ").append(expr.text).push_back(' ');
             else
@@ -782,7 +811,7 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
         if(!update.empty()){
             m_helpers.needHalfUpdate = true;
             out.append(update).push_back('(');
-            emitExprImpl(out, *expr.lhs, { .padRegSwizzle = false });
+            emitExprImpl(out, *expr.lhs, { .padRegSwizzle = false, .isLValue = true });
             out.append(expr.lhs->resolvedSimdType == "VectorHalf" ? ", float4(" : ", float(");
             emitExpr(out, *expr.rhs);
             out.append("))");
@@ -795,6 +824,42 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
             rhsToHalf = lhsShape.isHalf || __hidden_adhd_slang_expr_emitter::ResolveExprBaseType(*expr.lhs, symbols, &m_typeEmitter) == BuiltinTypeSemantics::Float16ScalarTypeName();
             if(lhsShape.isVector && lhsShape.lanes < 4u)
                 rhsPadRegSwizzle = false;
+        }
+        if(options.isStatementRoot
+            && expr.op == TokenType::Equal
+            && expr.lhs
+            && expr.rhs
+            && expr.lhs->kind == ExprKind::Index
+            && expr.lhs->lhs
+            && expr.lhs->rhs
+            && !expr.lhs->isSwizzle
+            && !expr.isVectorBoolOp
+            && m_uniformityInfo)
+        {
+            const GpuHandleKind::Enum recvKind = resolveGpuHandleKind(*expr.lhs->lhs);
+            const b8 supportsUniformSubscript =
+                recvKind == GpuHandleKind::Buffer
+                || recvKind == GpuHandleKind::Span
+                || recvKind == GpuHandleKind::RWTexture1D
+                || recvKind == GpuHandleKind::RWTexture2D
+                || recvKind == GpuHandleKind::RWTexture3D
+                || recvKind == GpuHandleKind::RWTexture2DArray;
+            if(supportsUniformSubscript && m_uniformityInfo->isExprUniform(*expr.lhs->lhs, m_activeMethod, m_ownerClass, symbols, m_typeEmitter)){
+                const MStringView lhsScalarType = !expr.resolvedCallee
+                    ? __hidden_adhd_slang_expr_emitter::ResolveExprBaseType(*expr.lhs, symbols, &m_typeEmitter)
+                    : MStringView{};
+                emitUniformHandleReceiver(out, *expr.lhs->lhs);
+                out.append(".storeUniform(");
+                emitExpr(out, *expr.lhs->rhs);
+                out.append(", ");
+                emitExprImpl(out, *expr.rhs, {
+                    .padRegSwizzle = rhsPadRegSwizzle,
+                    .narrowToHalf = rhsToHalf,
+                    .targetScalar = lhsScalarType
+                });
+                out.push_back(')');
+                break;
+            }
         }
         const u32 maskLanes = expr.isVectorBoolOp ? SimdMathOperandLanes(expr) : 4u;
         const b8 narrowMask = maskLanes < 4u;
@@ -818,7 +883,9 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
         if(expr.lhs){
             const MStringView target = promoted.empty() ? rhsType : promoted;
             emitOperand(*expr.lhs, !promoted.empty() && lhsType != promoted, {
-                .padRegSwizzle = options.padRegSwizzle || narrowMask, .targetScalar = assignment ? MStringView{} : target
+                .padRegSwizzle = options.padRegSwizzle || narrowMask,
+                .isLValue = assignment,
+                .targetScalar = assignment ? MStringView{} : target
             });
         }
         out.push_back(' ');
@@ -1031,6 +1098,83 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
                 emitExpr(out, *expr.arguments[0]);
                 out.push_back(')');
                 return;
+            }
+        }
+        if(m_uniformityInfo){
+            const GpuHandleKind::Enum recvKind = resolveGpuHandleKind(*expr.lhs->lhs);
+            if(recvKind != GpuHandleKind::None && m_uniformityInfo->isExprUniform(*expr.lhs->lhs, m_activeMethod, m_ownerClass, symbols, m_typeEmitter)){
+                const MStringView mName = expr.lhs->text;
+                const auto isBufferAtomicName = [](const MStringView name)noexcept -> b8{
+                    return name == "atomicAdd" || name == "atomicSub" || name == "atomicAnd" || name == "atomicOr"
+                        || name == "atomicXor" || name == "atomicMin" || name == "atomicMax"
+                        || name == "atomicExchange" || name == "atomicMul" || name == "atomicCompareExchange";
+                };
+                const auto isRawAtomicName = [](const MStringView name)noexcept -> b8{
+                    return name == "atomicAdd" || name == "atomicSub" || name == "atomicAnd" || name == "atomicOr"
+                        || name == "atomicXor" || name == "atomicMin" || name == "atomicMax" || name == "atomicExchange"
+                        || name == "atomicCompareExchange" || name == "atomicAdd64" || name == "atomicSub64"
+                        || name == "atomicAnd64" || name == "atomicOr64" || name == "atomicXor64"
+                        || name == "atomicMin64" || name == "atomicMax64" || name == "atomicExchange64"
+                        || name == "atomicCompareExchange64" || name == "atomicAddF32" || name == "atomicMinF32"
+                        || name == "atomicMaxF32" || name == "atomicCompareExchangeF32";
+                };
+                const auto isTexSampleName = [](const MStringView name)noexcept -> b8{
+                    return name == "sample" || name == "sampleBias" || name == "sampleLevel"
+                        || name == "sampleGrad" || name == "sampleCmpLevelZero"
+                        || name == "gatherRed" || name == "gatherGreen" || name == "gatherBlue" || name == "gatherAlpha";
+                };
+                b8 useUniformMethod = false;
+                switch(recvKind){
+                case GpuHandleKind::Buffer:
+                    useUniformMethod = mName == "rawBuffer" || mName == "asStructuredBuffer" || isBufferAtomicName(mName);
+                    break;
+                case GpuHandleKind::Span:
+                    useUniformMethod = isBufferAtomicName(mName);
+                    break;
+                case GpuHandleKind::RawBuffer:
+                case GpuHandleKind::RWRawBuffer:
+                    useUniformMethod = mName == "get" || mName == "sizeBytes" || mName == "load" || mName == "store"
+                        || mName == "loadU32" || mName == "loadU32x2" || mName == "loadU32x3" || mName == "loadU32x4"
+                        || mName == "storeU32" || mName == "storeU32x2" || mName == "storeU32x3" || mName == "storeU32x4"
+                        || isRawAtomicName(mName);
+                    break;
+                case GpuHandleKind::Constant:
+                    useUniformMethod = mName == "load";
+                    break;
+                case GpuHandleKind::AccelStruct:
+                    useUniformMethod = mName == "get";
+                    break;
+                case GpuHandleKind::RWTexture1D:
+                case GpuHandleKind::RWTexture2D:
+                case GpuHandleKind::RWTexture3D:
+                case GpuHandleKind::RWTexture2DArray:
+                    useUniformMethod = mName == "getDimensions" || mName == "load" || mName == "store"
+                        || (isBufferAtomicName(mName) && mName != "atomicMul");
+                    break;
+                case GpuHandleKind::Texture1D:
+                case GpuHandleKind::Texture2D:
+                case GpuHandleKind::Texture3D:
+                case GpuHandleKind::Texture2DArray:
+                case GpuHandleKind::TextureCube:
+                case GpuHandleKind::TextureCubeArray:
+                case GpuHandleKind::Texture2DMS:
+                    if(mName == "getDimensions" || mName == "load")
+                        useUniformMethod = true;
+                    else if(isTexSampleName(mName))
+                        useUniformMethod = !expr.arguments.empty() && expr.arguments[0]
+                            && m_uniformityInfo->isExprUniform(*expr.arguments[0], m_activeMethod, m_ownerClass, symbols, m_typeEmitter);
+                    break;
+                default:
+                    break;
+                }
+                if(useUniformMethod){
+                    emitUniformHandleReceiver(out, *expr.lhs->lhs);
+                    out.push_back('.');
+                    out.append(mName.data(), mName.size());
+                    out.append("Uniform");
+                    emitCallSuffix(expr.resolvedCallee);
+                    return;
+                }
             }
         }
     }
@@ -1674,9 +1818,350 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
         out.push_back(')');
         return;
     }
-    if(expr.lhs)
-        emitExpr(out, *expr.lhs);
+    if(expr.lhs){
+        const b8 mutatingMemberCall = expr.lhs->kind == ExprKind::MemberAccess && (!targetMethod || !targetMethod->isConst);
+        emitExprImpl(out, *expr.lhs, { .isLValue = mutatingMemberCall });
+    }
     emitCallSuffix(targetMethod);
+}
+
+GpuHandleKind::Enum SlangExprEmitter::resolveGpuHandleKind(const Expr& expr)const noexcept{
+    const SymbolTable& symbols = m_typeEmitter.symbols();
+    const TypeRef* rawType = expr.cachedTypeRef;
+    if(!rawType)
+        return GpuHandleKind::None;
+    if(!m_typeEmitter.activeTemplateParams().empty()){
+        if(const TypeRef* sub = symbols.substituteTypeParams(*rawType, m_typeEmitter.activeTemplateParams(), m_typeEmitter.activeTemplateArgs()))
+            rawType = sub;
+    }
+    const TypeRef* unwrapped = symbols.unwrapTypeAlias(rawType);
+    const TypeRef* eff = unwrapped ? unwrapped : rawType;
+    if(const TypeArg* targ = m_typeEmitter.findActiveTemplateArg(eff->name); targ && targ->type){
+        const TypeRef* tUnw = symbols.unwrapTypeAlias(targ->type);
+        eff = tUnw ? tUnw : targ->type;
+    }
+    return BuiltinTypeSemantics::ClassifyGpuHandleType(symbols.resolveBaseTypeName(eff->name));
+}
+
+void SlangExprEmitter::emitUniformHandleReceiver(MString& out, const Expr& recv)const{
+    const b8 needsParens =
+        recv.kind != ExprKind::Identifier
+        && recv.kind != ExprKind::MemberAccess
+        && recv.kind != ExprKind::ThisMember
+        && recv.kind != ExprKind::Call
+        && recv.kind != ExprKind::Index;
+    if(needsParens)
+        out.push_back('(');
+    emitExprImpl(out, recv, { .padRegSwizzle = false });
+    if(needsParens)
+        out.push_back(')');
+}
+
+b8 SlangUniformityInfo::isParamUniform(const MethodDecl* const method, const MStringView name)const noexcept{
+    if(!method || name.empty())
+        return false;
+    const auto it = uniformParamMasks.find(method);
+    if(it == uniformParamMasks.end() || it.value() == 0ull)
+        return false;
+    for(usize pi = 0u; pi < method->params.size() && pi < 64u; ++pi){
+        if(method->params[pi].name == name)
+            return (it.value() & (1ull << pi)) != 0ull;
+    }
+    return false;
+}
+
+b8 SlangUniformityInfo::isExprUniform(
+    const Expr& expr,
+    const MethodDecl* const activeMethod,
+    const ClassDecl* const ownerClass,
+    const SymbolTable& symbols,
+    const SlangTypeEmitter& typeEmitter
+)const noexcept{
+    const auto resolveGpuKindForExpr = [&](const Expr& target)noexcept -> GpuHandleKind::Enum{
+        const TypeRef* rawType = target.cachedTypeRef;
+        if(!rawType)
+            return GpuHandleKind::None;
+        if(!typeEmitter.activeTemplateParams().empty()){
+            if(const TypeRef* sub = symbols.substituteTypeParams(*rawType, typeEmitter.activeTemplateParams(), typeEmitter.activeTemplateArgs()))
+                rawType = sub;
+        }
+        const TypeRef* unwrapped = symbols.unwrapTypeAlias(rawType);
+        const TypeRef* eff = unwrapped ? unwrapped : rawType;
+        if(const TypeArg* targ = typeEmitter.findActiveTemplateArg(eff->name); targ && targ->type){
+            const TypeRef* tUnw = symbols.unwrapTypeAlias(targ->type);
+            eff = tUnw ? tUnw : targ->type;
+        }
+        return BuiltinTypeSemantics::ClassifyGpuHandleType(symbols.resolveBaseTypeName(eff->name));
+    };
+    const auto resolveClassForExpr = [&](const Expr& target)noexcept -> const ClassDecl*{
+        const TypeRef* rawType = target.cachedTypeRef;
+        if(!rawType)
+            return nullptr;
+        if(!typeEmitter.activeTemplateParams().empty()){
+            if(const TypeRef* sub = symbols.substituteTypeParams(*rawType, typeEmitter.activeTemplateParams(), typeEmitter.activeTemplateArgs()))
+                rawType = sub;
+        }
+        const TypeRef* unwrapped = symbols.unwrapTypeAlias(rawType);
+        const TypeRef* eff = unwrapped ? unwrapped : rawType;
+        if(const TypeArg* targ = typeEmitter.findActiveTemplateArg(eff->name); targ && targ->type){
+            const TypeRef* tUnw = symbols.unwrapTypeAlias(targ->type);
+            eff = tUnw ? tUnw : targ->type;
+        }
+        return symbols.findClass(symbols.resolveBaseTypeName(eff->name));
+    };
+    const auto allArgsUniform = [&](const Span<const Expr* const> args)noexcept -> b8{
+        for(const Expr* arg : args){
+            if(!arg || !isExprUniform(*arg, activeMethod, ownerClass, symbols, typeEmitter))
+                return false;
+        }
+        return true;
+    };
+
+    switch(expr.kind){
+    case ExprKind::IntegerLiteral:
+    case ExprKind::FloatLiteral:
+    case ExprKind::DoubleLiteral:
+    case ExprKind::HalfLiteral:
+    case ExprKind::BoolLiteral:
+    case ExprKind::StringLiteral:
+    case ExprKind::LayoutQuery:
+        return true;
+
+    case ExprKind::Identifier:{
+        if(expr.isBuiltinConstant)
+            return true;
+        if(typeEmitter.findActiveTemplateArg(expr.text))
+            return true;
+        if(expr.resolvedLocalDecl)
+            return isLocalUniform(expr.resolvedLocalDecl);
+        if(activeMethod){
+            for(const ParamDecl& p : activeMethod->params){
+                if(p.name == expr.text)
+                    return isParamUniform(activeMethod, expr.text);
+            }
+        }
+        if(symbols.findGlobalConstant(expr.text))
+            return true;
+        return false;
+    }
+
+    case ExprKind::ThisMember:{
+        const b8 thisUniform = activeMethod && uniformThisMethods.find(activeMethod) != uniformThisMethods.end();
+        if(expr.text.empty())
+            return thisUniform;
+        if(thisUniform)
+            return true;
+        return ownerClass && uniformClassFields.find({ ownerClass, 0u, expr.text }) != uniformClassFields.end();
+    }
+
+    case ExprKind::ScopeAccess:{
+        if(expr.isBuiltinConstant || expr.scopeChain.empty())
+            return true;
+        if(symbols.findEnum(expr.scopeChain[0]) || FindBuiltinEnum(expr.scopeChain[0]))
+            return true;
+        if(expr.scopeChain.size() == 2u && symbols.findGlobalConstant(expr.scopeChain[1]))
+            return true;
+        return false;
+    }
+
+    case ExprKind::MemberAccess:{
+        if(expr.lhs && expr.lhs->kind == ExprKind::Identifier && expr.lhs->callTemplateArgs.empty() && !expr.isPointerMemberAccess && !symbols.findGlobalConstant(expr.lhs->text)){
+            MStringView targetTypeName = expr.lhs->text;
+            if(const TypeArg* targ = typeEmitter.findActiveTemplateArg(targetTypeName); targ && targ->type){
+                const TypeRef* unw = symbols.unwrapTypeAlias(targ->type);
+                targetTypeName = unw ? unw->name : targ->type->name;
+            }
+            const MStringView resolvedBaseType = symbols.resolveBaseTypeName(targetTypeName);
+            if(BuiltinTypeSemantics::IsNumericScalarType(resolvedBaseType) && BuiltinTypeSemantics::TryMapScalarLimitMember(expr.text))
+                return true;
+        }
+        if(!expr.lhs)
+            return false;
+        if(isExprUniform(*expr.lhs, activeMethod, ownerClass, symbols, typeEmitter))
+            return true;
+        if(expr.lhs->kind == ExprKind::Identifier && !expr.lhs->isBuiltinConstant){
+            if(expr.lhs->resolvedLocalDecl){
+                if(uniformLocalFields.find({ expr.lhs->resolvedLocalDecl, 0u, expr.text }) != uniformLocalFields.end())
+                    return true;
+            }
+            else if(activeMethod){
+                for(usize pi = 0u; pi < activeMethod->params.size(); ++pi){
+                    if(activeMethod->params[pi].name == expr.lhs->text){
+                        if(uniformParamFields.find({ activeMethod, static_cast<u32>(pi), expr.text }) != uniformParamFields.end())
+                            return true;
+                        break;
+                    }
+                }
+            }
+        }
+        if(const ClassDecl* cls = resolveClassForExpr(*expr.lhs)){
+            if(uniformClassFields.find({ cls, 0u, expr.text }) != uniformClassFields.end())
+                return true;
+        }
+        return false;
+    }
+
+    case ExprKind::Index:{
+        if(!expr.lhs || !expr.rhs)
+            return false;
+        if(resolveGpuKindForExpr(*expr.lhs) != GpuHandleKind::None)
+            return false;
+        return isExprUniform(*expr.lhs, activeMethod, ownerClass, symbols, typeEmitter)
+            && isExprUniform(*expr.rhs, activeMethod, ownerClass, symbols, typeEmitter);
+    }
+
+    case ExprKind::Unary:
+        return expr.op != TokenType::PlusPlus
+            && expr.op != TokenType::MinusMinus
+            && expr.lhs
+            && isExprUniform(*expr.lhs, activeMethod, ownerClass, symbols, typeEmitter);
+
+    case ExprKind::Binary:
+        return !OperatorSemantics::IsCompoundOrSimpleAssignment(expr.op)
+            && expr.lhs
+            && expr.rhs
+            && isExprUniform(*expr.lhs, activeMethod, ownerClass, symbols, typeEmitter)
+            && isExprUniform(*expr.rhs, activeMethod, ownerClass, symbols, typeEmitter);
+
+    case ExprKind::Cast:
+    case ExprKind::BitCast:
+        return expr.lhs && isExprUniform(*expr.lhs, activeMethod, ownerClass, symbols, typeEmitter);
+
+    case ExprKind::Call:{
+        if(!expr.lhs)
+            return false;
+        if(expr.isFuncInvocation || expr.isGpuLoadMaterial() || expr.isGpuDispatchInterface())
+            return false;
+
+        if(expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs){
+            const GpuHandleKind::Enum recvKind = resolveGpuKindForExpr(*expr.lhs->lhs);
+            if(recvKind != GpuHandleKind::None){
+                if(!isExprUniform(*expr.lhs->lhs, activeMethod, ownerClass, symbols, typeEmitter))
+                    return false;
+                const MStringView mName = expr.lhs->text;
+                if(recvKind == GpuHandleKind::Constant)
+                    return mName == "load" || mName == "loadUniform";
+                if(recvKind == GpuHandleKind::RawBuffer){
+                    if(mName == "sizeBytes" || mName == "sizeBytesUniform" || mName == "valid")
+                        return expr.arguments.empty();
+                    if(mName == "load" || mName == "loadUniform"
+                        || mName == "loadU32" || mName == "loadU32x2" || mName == "loadU32x3" || mName == "loadU32x4")
+                        return allArgsUniform(Span<const Expr* const>(expr.arguments.data(), expr.arguments.size()));
+                    return false;
+                }
+                if(recvKind == GpuHandleKind::RWRawBuffer)
+                    return (mName == "sizeBytes" || mName == "sizeBytesUniform" || mName == "valid") && expr.arguments.empty();
+                if(recvKind == GpuHandleKind::Buffer || recvKind == GpuHandleKind::Span){
+                    if(mName == "valid" || mName == "size" || mName == "byteSize" || mName == "empty")
+                        return expr.arguments.empty();
+                    if(mName == "subspan")
+                        return allArgsUniform(Span<const Expr* const>(expr.arguments.data(), expr.arguments.size()));
+                    return false;
+                }
+                if(recvKind == GpuHandleKind::Texture1D || recvKind == GpuHandleKind::Texture2D
+                    || recvKind == GpuHandleKind::Texture3D || recvKind == GpuHandleKind::Texture2DArray
+                    || recvKind == GpuHandleKind::TextureCube || recvKind == GpuHandleKind::TextureCubeArray
+                    || recvKind == GpuHandleKind::Texture2DMS
+                    || recvKind == GpuHandleKind::RWTexture1D || recvKind == GpuHandleKind::RWTexture2D
+                    || recvKind == GpuHandleKind::RWTexture3D || recvKind == GpuHandleKind::RWTexture2DArray)
+                {
+                    if(mName == "valid")
+                        return expr.arguments.empty();
+                    if(mName == "getDimensions" || mName == "getDimensionsUniform")
+                        return allArgsUniform(Span<const Expr* const>(expr.arguments.data(), expr.arguments.size()));
+                    return false;
+                }
+                if(recvKind == GpuHandleKind::Sampler || recvKind == GpuHandleKind::SamplerComparison)
+                    return mName == "valid" && expr.arguments.empty();
+                if(recvKind == GpuHandleKind::AccelStruct)
+                    return (mName == "valid" || mName == "get" || mName == "getUniform") && expr.arguments.empty();
+                return false;
+            }
+        }
+
+        if(expr.isBuiltinCall && expr.lhs->kind == ExprKind::Identifier){
+            const MStringView fnName = expr.lhs->text;
+            const b8 isPureBuiltin =
+                fnName == "Min" || fnName == "Max" || fnName == "Clamp" || fnName == "Saturate"
+                || fnName == "Abs" || fnName == "Floor" || fnName == "Ceil" || fnName == "Round"
+                || fnName == "Truncate" || fnName == "Trunc" || fnName == "Frac"
+                || fnName == "Sqrt" || fnName == "Rsqrt" || fnName == "Rcp"
+                || fnName == "Lerp" || fnName == "Select" || fnName == "SmoothStep" || fnName == "Step" || fnName == "Sign"
+                || fnName == "Dot" || fnName == "Cross" || fnName == "Length" || fnName == "LengthSq" || fnName == "Normalize"
+                || fnName == "Sin" || fnName == "Cos" || fnName == "Tan" || fnName == "Asin" || fnName == "Acos"
+                || fnName == "Atan" || fnName == "Atan2" || fnName == "Sinh" || fnName == "Cosh" || fnName == "Tanh"
+                || fnName == "Pow" || fnName == "Exp" || fnName == "Exp2" || fnName == "Log" || fnName == "Log2"
+                || fnName == "FMod" || fnName == "Fma" || fnName == "Mad" || fnName == "Radians" || fnName == "Degrees"
+                || fnName == "Reflect" || fnName == "Refract" || fnName == "LdExp"
+                || fnName == "IsFinite" || fnName == "IsNaN" || fnName == "IsInf"
+                || fnName == "AsUInt" || fnName == "AsInt" || fnName == "AsFloat" || fnName == "F16ToF32" || fnName == "F32ToF16"
+                || fnName == "DivideUp" || fnName == "AlignUp" || fnName == "FloorLog2"
+                || fnName == "LowestSetBit" || fnName == "CountTrailingZeros" || fnName == "CountSetBits" || fnName == "ReverseBits"
+                || fnName == "Mul" || fnName == "Transpose" || fnName == "Determinant"
+                || fnName == "MatrixInverse" || fnName == "MatrixDeterminant" || fnName == "MatrixDoubleDeterminant" || fnName == "MatrixIdentity"
+                || fnName == "All" || fnName == "Any" || fnName == "GpuGroupId" || fnName == "GpuGroupId3";
+            return isPureBuiltin && allArgsUniform(Span<const Expr* const>(expr.arguments.data(), expr.arguments.size()));
+        }
+
+        if(expr.lhs->kind == ExprKind::Identifier && !expr.isUserCallableCall){
+            const MStringView baseCallee = symbols.resolveBaseTypeName(expr.lhs->text);
+            if(BuiltinTypeSemantics::ClassifyGpuHandleType(baseCallee) != GpuHandleKind::None
+                || !SlangSemantics::MapBuiltinValueType(baseCallee).empty()
+                || baseCallee == "Array"
+                || baseCallee == "Optional")
+            {
+                return allArgsUniform(Span<const Expr* const>(expr.arguments.data(), expr.arguments.size()));
+            }
+            if(typeEmitter.findActiveTemplateArg(expr.lhs->text))
+                return allArgsUniform(Span<const Expr* const>(expr.arguments.data(), expr.arguments.size()));
+            if(const ClassDecl* cls = symbols.findClass(baseCallee); cls && !expr.resolvedCallee){
+                return !cls->isExtern && allArgsUniform(Span<const Expr* const>(expr.arguments.data(), expr.arguments.size()));
+            }
+        }
+
+        const MethodDecl* callee = expr.resolvedCallee;
+        if(!callee && !expr.isBuiltinCall){
+            const usize argCount = expr.arguments.size();
+            if(expr.isUserCallableCall && expr.lhs->kind == ExprKind::Identifier){
+                callee = symbols.findFreeFunction(expr.lhs->text, &argCount);
+                if(!callee)
+                    callee = symbols.findFreeFunction(expr.lhs->text);
+            }
+            else if(expr.lhs->kind == ExprKind::ThisMember && ownerClass){
+                callee = symbols.findClassMethod(*ownerClass, expr.lhs->text, &argCount);
+                if(!callee)
+                    callee = symbols.findClassMethod(*ownerClass, expr.lhs->text);
+            }
+            else if(expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs){
+                if(const ClassDecl* cls = resolveClassForExpr(*expr.lhs->lhs)){
+                    callee = symbols.findClassMethod(*cls, expr.lhs->text, &argCount);
+                    if(!callee)
+                        callee = symbols.findClassMethod(*cls, expr.lhs->text);
+                }
+            }
+            else if(expr.lhs->kind == ExprKind::ScopeAccess && expr.lhs->scopeChain.size() == 2u){
+                if(const ClassDecl* cls = symbols.findClass(symbols.resolveBaseTypeName(expr.lhs->scopeChain[0]))){
+                    callee = symbols.findClassMethod(*cls, expr.lhs->scopeChain[1], &argCount);
+                    if(!callee)
+                        callee = symbols.findClassMethod(*cls, expr.lhs->scopeChain[1]);
+                }
+            }
+        }
+        if(callee && !callee->isExtern && !callee->isSlangExtern && callee->hasBody){
+            if(returnsUniform.find(callee) != returnsUniform.end())
+                return true;
+            if(!allArgsUniform(Span<const Expr* const>(expr.arguments.data(), expr.arguments.size())))
+                return false;
+            if(expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs && !isExprUniform(*expr.lhs->lhs, activeMethod, ownerClass, symbols, typeEmitter))
+                return false;
+            return false;
+        }
+        return false;
+    }
+
+    default:
+        return false;
+    }
 }
 
 

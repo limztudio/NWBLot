@@ -19,26 +19,22 @@ class ShaderVariantSegmentFailure{
 }
 
 
-StringView ShaderOptimizationLevelText(in ShaderOptimizationLevel optimizationLevel){
-    if(optimizationLevel == ShaderOptimizationLevel::None)
-        return s_ShaderNoneOptText;
-    if(optimizationLevel == ShaderOptimizationLevel::Default)
-        return s_ShaderDefaultVariantText;
-    if(optimizationLevel == ShaderOptimizationLevel::High)
-        return s_ShaderHighOptText;
-    if(optimizationLevel == ShaderOptimizationLevel::Maximal)
-        return s_ShaderMaximalOptText;
-    return "";
+StringView ResolveAutomaticSlangOptimizationArgument(in StringView configuration, in b8 emitDebugInfo){
+    if(!emitDebugInfo || configuration == s_ShaderFinalConfigText)
+        return s_SlangOptimizationMaximalArgument;
+    if(configuration == s_ShaderDebugConfigText || configuration == s_ShaderToolDebugConfigText)
+        return s_SlangOptimizationNoneArgument;
+    return s_SlangOptimizationDefaultArgument;
 }
 
-StringView SlangOptimizationArgument(in ShaderOptimizationLevel optimizationLevel){
-    if(optimizationLevel == ShaderOptimizationLevel::None)
-        return "-O0";
-    if(optimizationLevel == ShaderOptimizationLevel::High)
-        return "-O2";
-    if(optimizationLevel == ShaderOptimizationLevel::Maximal)
-        return "-O3";
-    return "";
+StringView CurrentBuildShaderConfigurationText(){
+#if defined(NWB_FINAL)
+    return s_ShaderFinalConfigText;
+#elif defined(NWB_DEBUG)
+    return s_ShaderDebugConfigText;
+#else
+    return s_ShaderOptConfigText;
+#endif
 }
 
 Expected<ShaderVariantAssignment, ShaderVariantSegmentFailure> TryParseVariantSignatureSegment(

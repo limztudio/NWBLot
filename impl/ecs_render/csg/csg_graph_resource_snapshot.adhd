@@ -15,6 +15,7 @@ class CsgGraphResourceSnapshot{
     public BufferHandle cutters;
     public BufferHandle clipContextSlots;
     public BufferHandle intervalSampleState;
+    public BufferHandle transparentIntervalSampleState;
     public GraphicsPipelineHandle refractionCapFillPipeline;
     public usize receiverRangeCapacity = 0u;
     public usize cutterCapacity = 0u;
@@ -22,6 +23,7 @@ class CsgGraphResourceSnapshot{
     public GpuDescriptorHandle cutterHeapHandle = GpuDescriptorHandleInvalid();
     public GpuDescriptorHandle clipContextSlotsHeapHandle = GpuDescriptorHandleInvalid();
     public GpuTypedDescriptor<GpuConstant<CsgIntervalSampleStateGpuData>> intervalSampleStateHeapHandle = GpuTypedDescriptor<GpuConstant<CsgIntervalSampleStateGpuData>>();
+    public GpuTypedDescriptor<GpuConstant<CsgIntervalSampleStateGpuData>> transparentIntervalSampleStateHeapHandle = GpuTypedDescriptor<GpuConstant<CsgIntervalSampleStateGpuData>>();
 
     public b8 bindingValid()const;
     public b8 frameReady(in CsgFrameGpuDataView csgFrameData)const;

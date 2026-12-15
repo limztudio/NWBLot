@@ -182,7 +182,7 @@ Expected<TimerQueryRecordingToken> CommandList::beginTimerQuery(TimerQuery& quer
                 if(recordsInlineReset){
                     m_context.deviceDispatch.vkCmdResetQueryPool(m_currentCmdBuf->m_cmdBuf, query.m_queryPool, s_TimerQueryBeginIndex, s_TimerQueryTimestampCount);
                 }
-                m_context.deviceDispatch.vkCmdWriteTimestamp(m_currentCmdBuf->m_cmdBuf, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, query.m_queryPool, s_TimerQueryBeginIndex);
+                m_context.deviceDispatch.vkCmdWriteTimestamp(m_currentCmdBuf->m_cmdBuf, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, query.m_queryPool, s_TimerQueryBeginIndex);
                 token = TimerQueryRecordingToken{ .query = &query, .queryIncarnation = query.m_incarnation, .generation = query.m_cycleGeneration, .resetAuthorizationGeneration = claim.consumedResetAuthorizationGeneration, .physicalQueue = queueInfo->id, };
                 beginRecorded = true;
             }

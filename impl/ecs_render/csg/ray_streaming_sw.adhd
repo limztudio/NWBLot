@@ -1,0 +1,333 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "ray_streaming_common.adhd"
+#include "impl/ecs_render/bvh/ray_iterator.adhd"
+#include "impl/ecs_render/shadow/sw_shadow_intersect.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbCsgRayOpaqueStreamingState{
+    public i32 totalWinding = 0;
+    public i32 windingAfterMin = 0;
+    public i32 wCut0Near = 0;
+    public i32 wCut0Far = 0;
+    public i32 wCut1Near = 0;
+    public i32 wCut1Far = 0;
+}
+
+b8 NwbCsgRayOpaqueConsumeCrossing(
+    in f32 distance,
+    in i32 windingDelta,
+    in f32 minimum,
+    in NwbCsgRayTwoCuts cuts,
+    mut NwbCsgRayOpaqueStreamingState state
+){
+    if(!IsFinite(distance) || distance <= 0.0f || Abs(windingDelta) != 1)
+        return false;
+    if(NwbCsgRayStreamingNearCutBoundary(distance, cuts))
+        return false;
+
+    state.totalWinding += windingDelta;
+    if(distance > minimum)
+        state.windingAfterMin += windingDelta;
+    if(cuts.cutCount >= 1u){
+        if(distance > cuts.cut0.x)
+            state.wCut0Near += windingDelta;
+        if(distance > cuts.cut0.y)
+            state.wCut0Far += windingDelta;
+    }
+    if(cuts.cutCount == 2u){
+        if(distance > cuts.cut1.x)
+            state.wCut1Near += windingDelta;
+        if(distance > cuts.cut1.y)
+            state.wCut1Far += windingDelta;
+    }
+    return true;
+}
+
+b8 NwbCsgRayOpaqueStateAnyCapOrStartSolid(
+    in NwbCsgRayOpaqueStreamingState state,
+    in NwbCsgRayTwoCuts cuts,
+    in f32x2u segment,
+    in f32 minimum,
+    in f32 maximum
+){
+    const f32 tLo = Max(segment.x, minimum);
+    const f32 tHi = Min(segment.y, maximum);
+    if(tLo >= tHi)
+        return false;
+
+    u32 dummyInterval = 0u;
+    if(minimum < tHi && NwbCsgRayStreamingIsUncut(minimum, cuts, dummyInterval) && state.windingAfterMin != 0)
+        return true;
+
+    if(cuts.cutCount >= 1u){
+        if(cuts.cut0.x > minimum && cuts.cut0.x < maximum && state.wCut0Near != 0)
+            return true;
+        if(cuts.cut0.y > minimum && cuts.cut0.y < maximum && state.wCut0Far != 0)
+            return true;
+    }
+    if(cuts.cutCount == 2u){
+        if(cuts.cut1.x > minimum && cuts.cut1.x < maximum && state.wCut1Near != 0)
+            return true;
+        if(cuts.cut1.y > minimum && cuts.cut1.y < maximum && state.wCut1Far != 0)
+            return true;
+    }
+    return false;
+}
+
+u32 NwbCsgRayTryOpaqueOccludedStreamingSwWalk<const u32 StackSize>(
+    in u32 contextSlot,
+    in NwbCsgRayContextHeader csgHeader,
+    in u32 materialSlot,
+    in u32 instanceIndex,
+    in u32x4u range,
+    in NwbCsgRayInstance instance,
+    in NwbBvhNode root,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minimum,
+    in f32 maximum,
+    in f32x2u segment,
+    in NwbCsgRayTwoCuts cuts,
+    mut Array<u32, StackSize> sharedStack
+){
+    const VectorSingle localOrigin = NwbCsgRayTransformPoint(instance, origin);
+    if(NwbCsgRayValidateReceiverOrigin(localOrigin, root) != 0u)
+        return 2u;
+
+    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex];
+    const VectorSingle localDirection = NwbCsgRayTransformVector(instance, direction);
+    const VectorSingle boxMin = VectorSingle(root.aabbMin, 0.0f);
+    const VectorSingle boxMax = VectorSingle(root.aabbMax, 0.0f);
+    const b8 outsideRoot = Any(localOrigin.xyz < boxMin.xyz) || Any(localOrigin.xyz > boxMax.xyz);
+    const b8 allClosed = (range.z & s_ShaderCsgRayReceiverAllClosed) != 0u;
+
+    f32 walkMin = segment.x;
+    const f32 walkMax = segment.y;
+    if(!outsideRoot){
+        const f32 minTieMargin = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(minimum), s_CsgRayDistanceMagnitudeMin);
+        walkMin = Max(segment.x, Max(0.0f, minimum - minTieMargin));
+    }
+
+    NwbBvhRayWalkState walkState;
+    NwbBvhBeginConservativeWalkStackOnly<StackSize>(material.nodes, localOrigin, localDirection, walkMin, walkMax, walkState, sharedStack);
+    const NwbWoopRay woopRay = NwbMakeWoopRay(VectorSingle(walkState.origin, 0.0f), VectorSingle(walkState.direction, 0.0f));
+    NwbCsgRayOpaqueStreamingState state;
+    u32 primitive = 0u;
+    [loop] while(NwbBvhRayNextLeafStackOnly<StackSize, true>(walkState, sharedStack, primitive)){
+        const b8 triClosed = allClosed || NwbCsgRayPrimitiveClosed(contextSlot, range.w, primitive);
+        const NwbCsgRayTriangleHit triangle = NwbCsgRayIntersectTriangleWoop<true>(material, primitive, triClosed, woopRay);
+        if(triangle.failure != 0u)
+            return 2u;
+        if(!triangle.hit)
+            continue;
+        const f32 t = triangle.crossing.distance;
+        u32 dummyInterval = 0u;
+        if(t > minimum && t < maximum && NwbCsgRayStreamingIsUncut(t, cuts, dummyInterval) && !NwbCsgRayStreamingNearCutBoundary(t, cuts))
+            return 1u;
+        if(t > minimum && t < maximum && NwbCsgRayStreamingNearCutBoundary(t, cuts))
+            return 2u;
+        if(!triClosed)
+            continue;
+        if(!NwbCsgRayOpaqueConsumeCrossing(t, triangle.crossing.windingDelta, minimum, cuts, state))
+            return 2u;
+    }
+    if(walkState.overflow)
+        return 2u;
+    if(outsideRoot && state.totalWinding != 0)
+        return 2u;
+    if(NwbCsgRayOpaqueStateAnyCapOrStartSolid(state, cuts, segment, minimum, maximum))
+        return 1u;
+    return 0u;
+}
+
+u32 NwbCsgRayTryOpaqueOccludedStreamingSwFromHeader<const u32 StackSize>(
+    in u32 contextSlot,
+    in NwbCsgRayContextHeader csgHeader,
+    in u32 materialSlot,
+    in u32 instanceIndex,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minimum,
+    in f32 maximum,
+    mut Array<u32, StackSize> sharedStack
+){
+    const u32x4u range = NwbCsgRayReceiverRangeFromHeader(contextSlot, csgHeader, instanceIndex);
+    const NwbCsgRayInstance instance = NwbCsgRayLoadInstanceFromHeader(contextSlot, csgHeader, instanceIndex);
+    const NwbBvhNode root = NwbCsgRayReceiverRoot(instance);
+
+    f32x2u segment = f32x2u(0.0f);
+    NwbCsgRayTwoCuts cuts;
+    const u32 cutStatus = NwbCsgRayLoadTwoAnalyticCutsFromHeader(contextSlot, csgHeader, range, instance, root, origin, direction, minimum, maximum, segment, cuts);
+    if(cutStatus == 0u || cutStatus == 3u)
+        return 0u;
+    if(cutStatus == 2u)
+        return 2u;
+
+    return NwbCsgRayTryOpaqueOccludedStreamingSwWalk<StackSize>(
+        contextSlot, csgHeader, materialSlot, instanceIndex, range, instance, root,
+        origin, direction, minimum, maximum, segment, cuts, sharedStack
+    );
+}
+
+u32 NwbCsgRayTryResolveBoundaryStreamingSwFromHeader<const u32 StackSize>(
+    in u32 contextSlot,
+    in NwbCsgRayContextHeader csgHeader,
+    in u32 materialSlot,
+    in u32 instanceIndex,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minimum,
+    in f32 maximum,
+    mut Array<u32, StackSize> sharedStack,
+    mut Array<f32, StackSize> sharedEntryT,
+    in b8 strictNormals,
+    out NwbCsgRayBoundary outBoundary
+){
+    outBoundary = NwbCsgRayBoundary();
+    outBoundary.primitive = s_ShaderCsgRayInvalidIndex;
+    outBoundary.cutter = s_ShaderCsgRayInvalidIndex;
+    outBoundary.distance = maximum;
+
+    const u32x4u range = NwbCsgRayReceiverRangeFromHeader(contextSlot, csgHeader, instanceIndex);
+    const NwbCsgRayInstance instance = NwbCsgRayLoadInstanceFromHeader(contextSlot, csgHeader, instanceIndex);
+    const NwbBvhNode root = NwbCsgRayReceiverRoot(instance);
+    const VectorSingle localOrigin = NwbCsgRayTransformPoint(instance, origin);
+    if(NwbCsgRayValidateReceiverOrigin(localOrigin, root) != 0u)
+        return 1u;
+
+    f32x2u segment = f32x2u(0.0f);
+    NwbCsgRayTwoCuts cuts;
+    const u32 cutStatus = NwbCsgRayLoadTwoAnalyticCutsFromHeader(contextSlot, csgHeader, range, instance, root, origin, direction, minimum, maximum, segment, cuts);
+    if(cutStatus == 0u || cutStatus == 3u)
+        return 0u;
+    if(cutStatus == 2u)
+        return 1u;
+
+    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex];
+    const VectorSingle localDirection = NwbCsgRayTransformVector(instance, direction);
+    const VectorSingle boxMin = VectorSingle(root.aabbMin, 0.0f);
+    const VectorSingle boxMax = VectorSingle(root.aabbMax, 0.0f);
+    const b8 outsideRoot = Any(localOrigin.xyz < boxMin.xyz) || Any(localOrigin.xyz > boxMax.xyz);
+    const b8 allClosed = (range.z & s_ShaderCsgRayReceiverAllClosed) != 0u;
+    const b8 noCutsFast = cuts.cutCount == 0u && outsideRoot && minimum <= segment.x;
+
+    if(noCutsFast && !strictNormals){
+        const f32 walkMin = Max(minimum, segment.x);
+        const f32 walkMax = Min(maximum, segment.y);
+        if(walkMax <= walkMin)
+            return 0u;
+        NwbBvhRayWalkState fastState;
+        NwbBvhBeginWalkState<StackSize>(material.nodes, localOrigin, localDirection, walkMin, walkMax, fastState, sharedStack, sharedEntryT);
+        const NwbWoopRay fastWoop = NwbMakeWoopRay(localOrigin, localDirection);
+        const GpuBuffer<u32> indexBuffer = material.indices;
+        const GpuBuffer<f32x3u> positionBuffer = material.positions;
+        b8 hasBest = false;
+        f32 bestT = walkMax;
+        u32 bestPrim = s_ShaderCsgRayInvalidIndex;
+        f32x2u bestBary = f32x2u(0.0f);
+        u32 fastPrim = 0u;
+        [loop] while(NwbBvhRayNextLeafWithStack<StackSize, false, false>(fastState, sharedStack, sharedEntryT, fastPrim)){
+            const u32 indexBase = fastPrim * s_RaytraceTriangleCornerCount;
+            const u32 i0 = indexBuffer[indexBase + 0u];
+            const u32 i1 = indexBuffer[indexBase + 1u];
+            const u32 i2 = indexBuffer[indexBase + 2u];
+            const VectorSingle v0 = VectorSingle(positionBuffer[i0], 0.0f);
+            const VectorSingle v1 = VectorSingle(positionBuffer[i1], 0.0f);
+            const VectorSingle v2 = VectorSingle(positionBuffer[i2], 0.0f);
+            const NwbRayTriangleHit triHit = NwbSwShadowRayTriangleWoop(fastWoop, minimum, fastState.maximum, v0, v1, v2);
+            if(!triHit.hit)
+                continue;
+            if(!hasBest || triHit.t < bestT){
+                hasBest = true;
+                bestT = triHit.t;
+                bestPrim = fastPrim;
+                bestBary = f32x2u(triHit.u, triHit.v);
+                fastState.maximum = triHit.t;
+            }
+        }
+        if(fastState.overflow)
+            return 1u;
+        if(hasBest){
+            outBoundary.hit = true;
+            outBoundary.primitive = bestPrim;
+            outBoundary.cutter = s_ShaderCsgRayInvalidIndex;
+            outBoundary.distance = bestT;
+            outBoundary.barycentrics = bestBary;
+        }
+        return 0u;
+    }
+
+    f32 walkMin = segment.x;
+    f32 walkMax = segment.y;
+    if(!outsideRoot){
+        const f32 minTieMargin = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(minimum), s_CsgRayDistanceMagnitudeMin);
+        walkMin = Max(segment.x, Max(0.0f, minimum - minTieMargin));
+    }
+    if(noCutsFast){
+        walkMin = Max(minimum, segment.x);
+        walkMax = Min(maximum, segment.y);
+        if(walkMax <= walkMin)
+            return 0u;
+    }
+
+    NwbBvhRayWalkState walkState;
+    NwbBvhBeginConservativeWalkState<StackSize>(material.nodes, localOrigin, localDirection, walkMin, walkMax, walkState, sharedStack, sharedEntryT);
+    const NwbWoopRay woopRay = NwbMakeWoopRay(VectorSingle(walkState.origin, 0.0f), VectorSingle(walkState.direction, 0.0f));
+    NwbCsgRayStreamingState state;
+    state.bestTriT = walkMax;
+    u32 primitive = 0u;
+    [loop] while(NwbBvhRayNextLeafWithStack<StackSize, true, false>(walkState, sharedStack, sharedEntryT, primitive)){
+        const b8 triClosed = allClosed || NwbCsgRayPrimitiveClosed(contextSlot, range.w, primitive);
+        const NwbCsgRayTriangleHit triangle = NwbCsgRayIntersectTriangleWoop<true>(material, primitive, triClosed, woopRay);
+        if(triangle.failure != 0u)
+            return 1u;
+        if(!triangle.hit)
+            continue;
+        if(noCutsFast){
+            const f32 t = triangle.crossing.distance;
+            if(t <= minimum || t >= maximum)
+                continue;
+            if(strictNormals && state.hasBestTri && NwbCsgRaySameDistance(t, state.bestTriT))
+                return 1u;
+            if(!state.hasBestTri || t < state.bestTriT){
+                state.hasBestTri = true;
+                state.bestTriT = t;
+                state.bestTriPrim = primitive;
+                state.bestTriBary = triangle.crossing.barycentrics;
+                const f32 tieMargin = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(t), s_CsgRayDistanceMagnitudeMin);
+                walkState.maximum = Min(walkMax, t + tieMargin);
+            }
+            continue;
+        }
+        if(!triClosed){
+            if(!NwbCsgRayStreamingConsumeOpen(triangle.crossing.distance, triangle.crossing.primitive, triangle.crossing.barycentrics, minimum, maximum, cuts, strictNormals, state))
+                return 1u;
+            continue;
+        }
+        if(!NwbCsgRayStreamingConsumeCrossing(triangle.crossing.distance, triangle.crossing.primitive, triangle.crossing.barycentrics, triangle.crossing.windingDelta, minimum, maximum, cuts, strictNormals, true, state))
+            return 1u;
+    }
+    if(walkState.overflow)
+        return 1u;
+    if(noCutsFast){
+        if(state.hasBestTri){
+            outBoundary.hit = true;
+            outBoundary.primitive = state.bestTriPrim;
+            outBoundary.cutter = s_ShaderCsgRayInvalidIndex;
+            outBoundary.distance = state.bestTriT;
+            outBoundary.barycentrics = state.bestTriBary;
+        }
+        return 0u;
+    }
+    return NwbCsgRayStreamingFinalizeBoundary(state, cuts, minimum, maximum, outsideRoot, strictNormals, outBoundary);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

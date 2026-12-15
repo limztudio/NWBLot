@@ -21,6 +21,13 @@
 #include <impl/ecs_render/gi/surfel/surfel_trace_build_args_cs.adhd>
 #include <impl/ecs_render/gi/surfel/surfel_trace_cs.adhd>
 #include <impl/ecs_render/gi/surfel/surfel_trace_hw_cs.adhd>
+#include <impl/ecs_render/gi/surfel/surfel_trace_hw_fast_csg_cs.adhd>
+#include <impl/ecs_render/gi/surfel/surfel_trace_hw_stream_csg_cs.adhd>
+#include <impl/ecs_render/gi/surfel/surfel_trace_hw_deferred_csg_cs.adhd>
+#include <impl/ecs_render/gi/surfel/surfel_trace_sw_fast_csg_cs.adhd>
+#include <impl/ecs_render/gi/surfel/surfel_trace_sw_stream_csg_cs.adhd>
+#include <impl/ecs_render/gi/surfel/surfel_trace_sw_deferred_csg_cs.adhd>
+#include <impl/ecs_render/gi/surfel/surfel_trace_finalize_csg_cs.adhd>
 #include <impl/ecs_render/gi/surfel/surfel_upsample_cs.adhd>
 
 
@@ -35,6 +42,7 @@ const StringView s_SurfelTraceHwPassLabel = "HW trace";
 const StringView s_SurfelResolvePassLabel = "resolve";
 const StringView s_SurfelUpsamplePassLabel = "upsample";
 const StringView s_SurfelTraceBuildArgsPassLabel = "trace build-args";
+const StringView s_SurfelTraceFinalizePassLabel = "trace finalize";
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -58,20 +66,30 @@ void LogSurfelPipelineCreated(in StringView passLabel){
 }
 
 Name ResolveSurfelTraceShaderId(in RtSurfelGiState surfelGi){
-    if(surfelGi.m_surfelUseHwTrace)
+    if(surfelGi.m_surfelUseHwTrace){
+        if(surfelGi.m_surfelUseCsgTrace)
+            return GpuShaderId(SurfelTraceHwFastCsgPipeline, "compute");
         return GpuShaderId(SurfelTraceHwPipeline, "compute");
+    }
+    if(surfelGi.m_surfelUseCsgTrace)
+        return GpuShaderId(SurfelTraceSwFastCsgPipeline, "compute");
     return GpuShaderId(SurfelTracePipeline, "compute");
 }
 
-StringView ResolveSurfelTraceVariant(in RtSurfelGiState surfelGi){
+b8 IsSurfelTraceDeferredReady(
+    in GpuKernelPipelineCache kernelPipelineCache,
+    in RtSurfelGiState surfelGi
+){
+    if(!surfelGi.m_surfelUseCsgTrace)
+        return true;
+    if(!kernelPipelineCache.findPipeline(GpuShaderId(SurfelTraceFinalizeCsgPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value())
+        return false;
     if(surfelGi.m_surfelUseHwTrace){
-        if(surfelGi.m_surfelUseCsgTrace)
-            return GpuVariantName(SurfelTraceHwPipeline, SurfelTraceHwPipeline::NwbGiCsgEnabled::V1);
-        return GpuVariantName(SurfelTraceHwPipeline, SurfelTraceHwPipeline::NwbGiCsgEnabled::V0);
+        return kernelPipelineCache.findPipeline(GpuShaderId(SurfelTraceHwStreamCsgPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
+            && kernelPipelineCache.findPipeline(GpuShaderId(SurfelTraceHwDeferredCsgPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value();
     }
-    if(surfelGi.m_surfelUseCsgTrace)
-        return GpuVariantName(SurfelTracePipeline, SurfelTracePipeline::NwbGiCsgEnabled::V1);
-    return GpuVariantName(SurfelTracePipeline, SurfelTracePipeline::NwbGiCsgEnabled::V0);
+    return kernelPipelineCache.findPipeline(GpuShaderId(SurfelTraceSwStreamCsgPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
+        && kernelPipelineCache.findPipeline(GpuShaderId(SurfelTraceSwDeferredCsgPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value();
 }
 
 b8 AreAllSurfelGiPhasePipelinesReady(
@@ -81,7 +99,8 @@ b8 AreAllSurfelGiPhasePipelinesReady(
     return kernelPipelineCache.findPipeline(GpuShaderId(SurfelSpawnPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
         && kernelPipelineCache.findPipeline(GpuShaderId(SurfelAgeFreePipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
         && kernelPipelineCache.findPipeline(GpuShaderId(SurfelHashBuildPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
-        && kernelPipelineCache.findPipeline(ResolveSurfelTraceShaderId(surfelGi), ResolveSurfelTraceVariant(surfelGi)).has_value()
+        && kernelPipelineCache.findPipeline(ResolveSurfelTraceShaderId(surfelGi), s_ShaderArchiveDefaultVariant).has_value()
+        && IsSurfelTraceDeferredReady(kernelPipelineCache, surfelGi)
         && kernelPipelineCache.findPipeline(GpuShaderId(SurfelResolvePipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
         && kernelPipelineCache.findPipeline(GpuShaderId(SurfelUpsamplePipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
         && kernelPipelineCache.findPipeline(GpuShaderId(SurfelTraceBuildArgsPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
@@ -187,9 +206,29 @@ b8 SurfelGiPipelineSet::ensureSurfelHashBuildPipeline(){
 
 b8 SurfelGiPipelineSet::ensureSurfelTracePipeline(){
     if(this.m_rayTracingState.m_surfelUseCsgTrace){
-        return EnsureCachedSurfelComputePipelineVariant(
-            GpuShaderId(SurfelTracePipeline, "compute"),
-            GpuVariantName(SurfelTracePipeline, SurfelTracePipeline::NwbGiCsgEnabled::V1),
+        const b8 fastReady = EnsureCachedSurfelComputePipelineVariant(
+            GpuShaderId(SurfelTraceSwFastCsgPipeline, "compute"),
+            s_ShaderArchiveDefaultVariant,
+            false,
+            s_SurfelTracePassLabel,
+            this.m_graphics.getDevice(),
+            this.m_shaderSystem,
+            this.m_kernelPipelineCache,
+            this.m_rayTracingState.m_surfelTraceFastCsgPipelineFailed
+        );
+        const b8 streamReady = EnsureCachedSurfelComputePipelineVariant(
+            GpuShaderId(SurfelTraceSwStreamCsgPipeline, "compute"),
+            s_ShaderArchiveDefaultVariant,
+            false,
+            s_SurfelTracePassLabel,
+            this.m_graphics.getDevice(),
+            this.m_shaderSystem,
+            this.m_kernelPipelineCache,
+            this.m_rayTracingState.m_surfelTraceStreamCsgPipelineFailed
+        );
+        const b8 deferredReady = EnsureCachedSurfelComputePipelineVariant(
+            GpuShaderId(SurfelTraceSwDeferredCsgPipeline, "compute"),
+            s_ShaderArchiveDefaultVariant,
             false,
             s_SurfelTracePassLabel,
             this.m_graphics.getDevice(),
@@ -197,10 +236,11 @@ b8 SurfelGiPipelineSet::ensureSurfelTracePipeline(){
             this.m_kernelPipelineCache,
             this.m_rayTracingState.m_surfelTraceCsgPipelineFailed
         );
+        return fastReady && streamReady && deferredReady;
     }
     return EnsureCachedSurfelComputePipelineVariant(
         GpuShaderId(SurfelTracePipeline, "compute"),
-        GpuVariantName(SurfelTracePipeline, SurfelTracePipeline::NwbGiCsgEnabled::V0),
+        s_ShaderArchiveDefaultVariant,
         false,
         s_SurfelTracePassLabel,
         this.m_graphics.getDevice(),
@@ -213,16 +253,39 @@ b8 SurfelGiPipelineSet::ensureSurfelTracePipeline(){
 b8 SurfelGiPipelineSet::ensureSurfelTraceHwPipeline(){
     const b8 csg = this.m_rayTracingState.m_surfelUseCsgTrace;
     if(!this.m_graphics.queryFeatureSupport(Feature::RayTracingAccelStruct) || !this.m_graphics.queryFeatureSupport(Feature::RayQuery)){
-        if(csg)
+        if(csg){
+            this.m_rayTracingState.m_surfelTraceFastCsgHwPipelineFailed = true;
+            this.m_rayTracingState.m_surfelTraceStreamCsgHwPipelineFailed = true;
             this.m_rayTracingState.m_surfelTraceCsgHwPipelineFailed = true;
+        }
         else
             this.m_rayTracingState.m_surfelTraceHwPipelineFailed = true;
         return false;
     }
     if(csg){
-        return EnsureCachedSurfelComputePipelineVariant(
-            GpuShaderId(SurfelTraceHwPipeline, "compute"),
-            GpuVariantName(SurfelTraceHwPipeline, SurfelTraceHwPipeline::NwbGiCsgEnabled::V1),
+        const b8 fastReady = EnsureCachedSurfelComputePipelineVariant(
+            GpuShaderId(SurfelTraceHwFastCsgPipeline, "compute"),
+            s_ShaderArchiveDefaultVariant,
+            true,
+            s_SurfelTraceHwPassLabel,
+            this.m_graphics.getDevice(),
+            this.m_shaderSystem,
+            this.m_kernelPipelineCache,
+            this.m_rayTracingState.m_surfelTraceFastCsgHwPipelineFailed
+        );
+        const b8 streamReady = EnsureCachedSurfelComputePipelineVariant(
+            GpuShaderId(SurfelTraceHwStreamCsgPipeline, "compute"),
+            s_ShaderArchiveDefaultVariant,
+            true,
+            s_SurfelTraceHwPassLabel,
+            this.m_graphics.getDevice(),
+            this.m_shaderSystem,
+            this.m_kernelPipelineCache,
+            this.m_rayTracingState.m_surfelTraceStreamCsgHwPipelineFailed
+        );
+        const b8 deferredReady = EnsureCachedSurfelComputePipelineVariant(
+            GpuShaderId(SurfelTraceHwDeferredCsgPipeline, "compute"),
+            s_ShaderArchiveDefaultVariant,
             true,
             s_SurfelTraceHwPassLabel,
             this.m_graphics.getDevice(),
@@ -230,16 +293,32 @@ b8 SurfelGiPipelineSet::ensureSurfelTraceHwPipeline(){
             this.m_kernelPipelineCache,
             this.m_rayTracingState.m_surfelTraceCsgHwPipelineFailed
         );
+        return fastReady && streamReady && deferredReady;
     }
     return EnsureCachedSurfelComputePipelineVariant(
         GpuShaderId(SurfelTraceHwPipeline, "compute"),
-        GpuVariantName(SurfelTraceHwPipeline, SurfelTraceHwPipeline::NwbGiCsgEnabled::V0),
+        s_ShaderArchiveDefaultVariant,
         true,
         s_SurfelTraceHwPassLabel,
         this.m_graphics.getDevice(),
         this.m_shaderSystem,
         this.m_kernelPipelineCache,
         this.m_rayTracingState.m_surfelTraceHwPipelineFailed
+    );
+}
+
+b8 SurfelGiPipelineSet::ensureSurfelTraceFinalizeCsgPipeline(){
+    if(!this.m_rayTracingState.m_surfelUseCsgTrace)
+        return true;
+    return EnsureCachedSurfelComputePipelineVariant(
+        GpuShaderId(SurfelTraceFinalizeCsgPipeline, "compute"),
+        s_ShaderArchiveDefaultVariant,
+        false,
+        s_SurfelTraceFinalizePassLabel,
+        this.m_graphics.getDevice(),
+        this.m_shaderSystem,
+        this.m_kernelPipelineCache,
+        this.m_rayTracingState.m_surfelTraceFinalizeCsgPipelineFailed
     );
 }
 
@@ -313,6 +392,13 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
         || !IsDescriptorClass(this.m_rayTracingState.surfelGi.m_surfelCellHeadHeapHandle, GpuDescriptorClass::StorageBuffer)
         || !IsDescriptorClass(this.m_rayTracingState.surfelGi.m_surfelCounterHeapHandle, GpuDescriptorClass::StorageBuffer)
         || !IsDescriptorClass(this.m_rayTracingState.surfelGi.m_surfelTraceIndirectArgsHeapHandle, GpuDescriptorClass::StorageBuffer)
+        || !IsDescriptorClass(this.m_rayTracingState.surfelGi.m_surfelTraceDeferredArgsHeapHandle, GpuDescriptorClass::StorageBuffer)
+        || !IsDescriptorClass(this.m_rayTracingState.surfelGi.m_surfelTraceDeferredListHeapHandle, GpuDescriptorClass::StorageBuffer)
+        || !IsDescriptorClass(this.m_rayTracingState.surfelGi.m_surfelTracePartialStateHeapHandle, GpuDescriptorClass::StorageBuffer)
+        || !IsDescriptorClass(this.m_rayTracingState.surfelGi.m_surfelTraceStreamRayResultsHeapHandle, GpuDescriptorClass::StorageBuffer)
+        || !IsDescriptorClass(this.m_rayTracingState.surfelGi.m_surfelTraceFallbackRayListHeapHandle, GpuDescriptorClass::StorageBuffer)
+        || !IsDescriptorClass(this.m_rayTracingState.surfelGi.m_surfelTraceFallbackArgsHeapHandle, GpuDescriptorClass::StorageBuffer)
+        || !IsDescriptorClass(this.m_rayTracingState.surfelGi.m_surfelTraceFinalizeArgsHeapHandle, GpuDescriptorClass::StorageBuffer)
         || !IsDescriptorClass(this.m_rayTracingState.surfelGi.m_surfelFreeListHeapHandle, GpuDescriptorClass::StorageBuffer)
         || !IsDescriptorClass(this.m_rayTracingState.surfelGi.m_surfelPoolSnapshotHeapHandle, GpuDescriptorClass::StorageBuffer)
         || !IsDescriptorClass(this.m_rayTracingState.surfelGi.m_surfelCellHeadSnapshotHeapHandle, GpuDescriptorClass::StorageBuffer)
@@ -339,6 +425,13 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
     const GpuBuffer<NwbSurfel> snapshotPoolHandle = this.m_rayTracingState.surfelGi.m_surfelPoolSnapshotHeapHandle.handle;
     const GpuBuffer<u32> snapshotCellHeadHandle = this.m_rayTracingState.surfelGi.m_surfelCellHeadSnapshotHeapHandle.handle;
     const GpuBuffer<u32> traceIndirectArgsHandle = this.m_rayTracingState.surfelGi.m_surfelTraceIndirectArgsHeapHandle.handle;
+    const GpuBuffer<u32> traceDeferredArgsHandle = this.m_rayTracingState.surfelGi.m_surfelTraceDeferredArgsHeapHandle.handle;
+    const GpuBuffer<u32> traceDeferredListHandle = this.m_rayTracingState.surfelGi.m_surfelTraceDeferredListHeapHandle.handle;
+    const GpuBuffer<NwbSurfelCsgPartialState> tracePartialStateHandle = this.m_rayTracingState.surfelGi.m_surfelTracePartialStateHeapHandle.handle;
+    const GpuBuffer<NwbSurfelCsgRayResult> traceStreamRayResultsHandle = this.m_rayTracingState.surfelGi.m_surfelTraceStreamRayResultsHeapHandle.handle;
+    const GpuBuffer<u32> traceFallbackRayListHandle = this.m_rayTracingState.surfelGi.m_surfelTraceFallbackRayListHeapHandle.handle;
+    const GpuBuffer<u32> traceFallbackArgsHandle = this.m_rayTracingState.surfelGi.m_surfelTraceFallbackArgsHeapHandle.handle;
+    const GpuBuffer<u32> traceFinalizeArgsHandle = this.m_rayTracingState.surfelGi.m_surfelTraceFinalizeArgsHeapHandle.handle;
     const GpuConstant<NwbSceneShadingBuffer> sceneShadingHandle = targets.bindless.slots.sceneShading;
     const GpuBuffer<NwbSceneLight> lightListHandle = targets.bindless.slots.lightList;
     const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlotsHandle = this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.handle;
@@ -410,7 +503,10 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
             s_ShaderSurfelTraceBuildArgsDispatchGroupCountZ,
             constantsBuffer,
             counterHandle,
-            traceIndirectArgsHandle
+            traceIndirectArgsHandle,
+            traceDeferredArgsHandle,
+            traceFallbackArgsHandle,
+            traceFinalizeArgsHandle
         );
     }
 
@@ -422,13 +518,58 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
             return false;
         }
         if(useHwTrace){
-            SurfelTraceHwPipeline::NwbGiCsgEnabled hwCsgVariant = SurfelTraceHwPipeline::NwbGiCsgEnabled::V0;
-            if(useCsgTrace)
-                hwCsgVariant = SurfelTraceHwPipeline::NwbGiCsgEnabled::V1;
-            const b8 dispatched = GpuDispatchIndirectVariant(
+            b8 dispatched = false;
+            if(useCsgTrace){
+                dispatched = GpuDispatchIndirect(
+                    cmdContext,
+                    SurfelTraceHwFastCsgPipeline,
+                    this.m_rayTracingState.surfelGi.m_surfelTraceIndirectArgsBuffer,
+                    0u,
+                    constantsBuffer,
+                    snapshotPoolHandle,
+                    snapshotCellHeadHandle,
+                    sceneShadingHandle,
+                    lightListHandle,
+                    materialContextSlotsHandle,
+                    this.m_rayTracingState.sceneBvh.m_tlasHeapHandle.handle,
+                    poolHandle,
+                    guidePoolHandle,
+                    counterHandle,
+                    traceDeferredListHandle,
+                    traceDeferredArgsHandle,
+                    tracePartialStateHandle,
+                    traceFinalizeArgsHandle
+                );
+            }
+            else{
+                dispatched = GpuDispatchIndirect(
+                    cmdContext,
+                    SurfelTraceHwPipeline,
+                    this.m_rayTracingState.surfelGi.m_surfelTraceIndirectArgsBuffer,
+                    0u,
+                    constantsBuffer,
+                    snapshotPoolHandle,
+                    snapshotCellHeadHandle,
+                    sceneShadingHandle,
+                    lightListHandle,
+                    materialContextSlotsHandle,
+                    this.m_rayTracingState.sceneBvh.m_tlasHeapHandle.handle,
+                    poolHandle,
+                    guidePoolHandle,
+                    counterHandle
+                );
+            }
+            if(dispatched && !this.m_rayTracingState.surfelGi.m_surfelHwTraceDispatchLogged){
+                [essential]
+                info("RendererSystem: dispatched hardware surfel GI trace");
+                this.m_rayTracingState.surfelGi.m_surfelHwTraceDispatchLogged = true;
+            }
+            return dispatched;
+        }
+        if(useCsgTrace){
+            return GpuDispatchIndirect(
                 cmdContext,
-                SurfelTraceHwPipeline,
-                hwCsgVariant,
+                SurfelTraceSwFastCsgPipeline,
                 this.m_rayTracingState.surfelGi.m_surfelTraceIndirectArgsBuffer,
                 0u,
                 constantsBuffer,
@@ -437,25 +578,18 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
                 sceneShadingHandle,
                 lightListHandle,
                 materialContextSlotsHandle,
-                this.m_rayTracingState.sceneBvh.m_tlasHeapHandle.handle,
                 poolHandle,
                 guidePoolHandle,
-                counterHandle
+                counterHandle,
+                traceDeferredListHandle,
+                traceDeferredArgsHandle,
+                tracePartialStateHandle,
+                traceFinalizeArgsHandle
             );
-            if(dispatched && !this.m_rayTracingState.surfelGi.m_surfelHwTraceDispatchLogged){
-                [essential]
-                info("RendererSystem: dispatched hardware surfel GI trace");
-                this.m_rayTracingState.surfelGi.m_surfelHwTraceDispatchLogged = true;
-            }
-            return dispatched;
         }
-        SurfelTracePipeline::NwbGiCsgEnabled swCsgVariant = SurfelTracePipeline::NwbGiCsgEnabled::V0;
-        if(useCsgTrace)
-            swCsgVariant = SurfelTracePipeline::NwbGiCsgEnabled::V1;
-        return GpuDispatchIndirectVariant(
+        return GpuDispatchIndirect(
             cmdContext,
             SurfelTracePipeline,
-            swCsgVariant,
             this.m_rayTracingState.surfelGi.m_surfelTraceIndirectArgsBuffer,
             0u,
             constantsBuffer,
@@ -467,6 +601,135 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
             poolHandle,
             guidePoolHandle,
             counterHandle
+        );
+    }
+
+    if(phase == SurfelGraphPhase::TraceStream){
+        if(!useCsgTrace)
+            return true;
+        GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeSurfelTraceStream, this.m_graphics.getDevice(), commandList);
+
+        if(useHwTrace){
+            if(!this.m_rayTracingState.sceneBvh.m_tlasHeapHandle.valid()){
+                error("RendererSystem: cannot dispatch stream surfel HW GI without the descriptor-heap TLAS handle");
+                return false;
+            }
+            return GpuDispatchIndirect(
+                cmdContext,
+                SurfelTraceHwStreamCsgPipeline,
+                this.m_rayTracingState.surfelGi.m_surfelTraceDeferredArgsBuffer,
+                0u,
+                constantsBuffer,
+                snapshotPoolHandle,
+                snapshotCellHeadHandle,
+                sceneShadingHandle,
+                lightListHandle,
+                materialContextSlotsHandle,
+                poolHandle,
+                guidePoolHandle,
+                traceDeferredListHandle,
+                tracePartialStateHandle,
+                traceDeferredArgsHandle,
+                this.m_rayTracingState.sceneBvh.m_tlasHeapHandle.handle,
+                counterHandle,
+                traceStreamRayResultsHandle,
+                traceFallbackRayListHandle,
+                traceFallbackArgsHandle
+            );
+        }
+        return GpuDispatchIndirect(
+            cmdContext,
+            SurfelTraceSwStreamCsgPipeline,
+            this.m_rayTracingState.surfelGi.m_surfelTraceDeferredArgsBuffer,
+            0u,
+            constantsBuffer,
+            snapshotPoolHandle,
+            snapshotCellHeadHandle,
+            sceneShadingHandle,
+            lightListHandle,
+            materialContextSlotsHandle,
+            poolHandle,
+            guidePoolHandle,
+            traceDeferredListHandle,
+            tracePartialStateHandle,
+            traceDeferredArgsHandle,
+            counterHandle,
+            traceStreamRayResultsHandle,
+            traceFallbackRayListHandle,
+            traceFallbackArgsHandle
+        );
+    }
+
+    if(phase == SurfelGraphPhase::TraceDeferred){
+        if(!useCsgTrace)
+            return true;
+        GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeSurfelTraceDeferred, this.m_graphics.getDevice(), commandList);
+
+        if(useHwTrace){
+            if(!this.m_rayTracingState.sceneBvh.m_tlasHeapHandle.valid()){
+                error("RendererSystem: cannot dispatch deferred surfel HW GI without the descriptor-heap TLAS handle");
+                return false;
+            }
+            return GpuDispatchIndirect(
+                cmdContext,
+                SurfelTraceHwDeferredCsgPipeline,
+                this.m_rayTracingState.surfelGi.m_surfelTraceFallbackArgsBuffer,
+                0u,
+                constantsBuffer,
+                snapshotPoolHandle,
+                snapshotCellHeadHandle,
+                sceneShadingHandle,
+                lightListHandle,
+                materialContextSlotsHandle,
+                poolHandle,
+                guidePoolHandle,
+                traceDeferredListHandle,
+                tracePartialStateHandle,
+                traceFallbackArgsHandle,
+                traceFallbackRayListHandle,
+                this.m_rayTracingState.sceneBvh.m_tlasHeapHandle.handle,
+                counterHandle,
+                traceStreamRayResultsHandle
+            );
+        }
+        return GpuDispatchIndirect(
+            cmdContext,
+            SurfelTraceSwDeferredCsgPipeline,
+            this.m_rayTracingState.surfelGi.m_surfelTraceFallbackArgsBuffer,
+            0u,
+            constantsBuffer,
+            snapshotPoolHandle,
+            snapshotCellHeadHandle,
+            sceneShadingHandle,
+            lightListHandle,
+            materialContextSlotsHandle,
+            poolHandle,
+            guidePoolHandle,
+            traceDeferredListHandle,
+            tracePartialStateHandle,
+            traceFallbackArgsHandle,
+            traceFallbackRayListHandle,
+            counterHandle,
+            traceStreamRayResultsHandle
+        );
+    }
+
+    if(phase == SurfelGraphPhase::TraceFinalize){
+        if(!useCsgTrace)
+            return true;
+        GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeSurfelTraceFinalize, this.m_graphics.getDevice(), commandList);
+
+        return GpuDispatchIndirect(
+            cmdContext,
+            SurfelTraceFinalizeCsgPipeline,
+            this.m_rayTracingState.surfelGi.m_surfelTraceFinalizeArgsBuffer,
+            0u,
+            constantsBuffer,
+            traceFinalizeArgsHandle,
+            tracePartialStateHandle,
+            traceStreamRayResultsHandle,
+            poolHandle,
+            guidePoolHandle
         );
     }
 
@@ -551,19 +814,41 @@ u32 RendererRayTracingSystem::invalidateSurfelShaderPipelines(in Name shaderAsse
         surfel.m_surfelHashBuildPipelineFailed = false;
         ++cleared;
     }
-    if(shaderAssetId == GpuShaderId(SurfelTracePipeline, "compute")){
-        if(surfel.m_surfelTracePipelineFailed || surfel.m_surfelTraceCsgPipelineFailed){
-            surfel.m_surfelTracePipelineFailed = false;
-            surfel.m_surfelTraceCsgPipelineFailed = false;
-            ++cleared;
-        }
+    if(shaderAssetId == GpuShaderId(SurfelTracePipeline, "compute") && surfel.m_surfelTracePipelineFailed){
+        surfel.m_surfelTracePipelineFailed = false;
+        ++cleared;
     }
-    if(shaderAssetId == GpuShaderId(SurfelTraceHwPipeline, "compute")){
-        if(surfel.m_surfelTraceHwPipelineFailed || surfel.m_surfelTraceCsgHwPipelineFailed){
-            surfel.m_surfelTraceHwPipelineFailed = false;
-            surfel.m_surfelTraceCsgHwPipelineFailed = false;
-            ++cleared;
-        }
+    if(shaderAssetId == GpuShaderId(SurfelTraceSwFastCsgPipeline, "compute") && surfel.m_surfelTraceFastCsgPipelineFailed){
+        surfel.m_surfelTraceFastCsgPipelineFailed = false;
+        ++cleared;
+    }
+    if(shaderAssetId == GpuShaderId(SurfelTraceSwStreamCsgPipeline, "compute") && surfel.m_surfelTraceStreamCsgPipelineFailed){
+        surfel.m_surfelTraceStreamCsgPipelineFailed = false;
+        ++cleared;
+    }
+    if(shaderAssetId == GpuShaderId(SurfelTraceSwDeferredCsgPipeline, "compute") && surfel.m_surfelTraceCsgPipelineFailed){
+        surfel.m_surfelTraceCsgPipelineFailed = false;
+        ++cleared;
+    }
+    if(shaderAssetId == GpuShaderId(SurfelTraceHwPipeline, "compute") && surfel.m_surfelTraceHwPipelineFailed){
+        surfel.m_surfelTraceHwPipelineFailed = false;
+        ++cleared;
+    }
+    if(shaderAssetId == GpuShaderId(SurfelTraceHwFastCsgPipeline, "compute") && surfel.m_surfelTraceFastCsgHwPipelineFailed){
+        surfel.m_surfelTraceFastCsgHwPipelineFailed = false;
+        ++cleared;
+    }
+    if(shaderAssetId == GpuShaderId(SurfelTraceHwStreamCsgPipeline, "compute") && surfel.m_surfelTraceStreamCsgHwPipelineFailed){
+        surfel.m_surfelTraceStreamCsgHwPipelineFailed = false;
+        ++cleared;
+    }
+    if(shaderAssetId == GpuShaderId(SurfelTraceHwDeferredCsgPipeline, "compute") && surfel.m_surfelTraceCsgHwPipelineFailed){
+        surfel.m_surfelTraceCsgHwPipelineFailed = false;
+        ++cleared;
+    }
+    if(shaderAssetId == GpuShaderId(SurfelTraceFinalizeCsgPipeline, "compute") && surfel.m_surfelTraceFinalizeCsgPipelineFailed){
+        surfel.m_surfelTraceFinalizeCsgPipelineFailed = false;
+        ++cleared;
     }
     if(shaderAssetId == GpuShaderId(SurfelResolvePipeline, "compute") && surfel.m_surfelResolvePipelineFailed){
         surfel.m_surfelResolvePipelineFailed = false;

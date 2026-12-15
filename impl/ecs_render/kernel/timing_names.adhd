@@ -26,7 +26,11 @@ const GpuTimingScopeDefinition s_TimingScopeLightSpaceShadowShade("render.shadow
 const GpuTimingScopeDefinition s_TimingScopeLightSpaceShadowMapOpaque("render.shadow.light_space_map_opaque");
 const GpuTimingScopeDefinition s_TimingScopeLightSpaceShadowMapTransparent("render.shadow.light_space_map_transparent");
 const GpuTimingScopeDefinition s_TimingScopeLightSpaceShadowFallbackOpaque("render.shadow.light_space_fallback_opaque");
+const GpuTimingScopeDefinition s_TimingScopeLightSpaceShadowFallbackOpaqueFast("render.shadow.light_space_fallback_opaque_fast");
+const GpuTimingScopeDefinition s_TimingScopeLightSpaceShadowFallbackOpaqueDeferred("render.shadow.light_space_fallback_opaque_deferred");
 const GpuTimingScopeDefinition s_TimingScopeLightSpaceShadowFallbackTransparent("render.shadow.light_space_fallback_transparent");
+const GpuTimingScopeDefinition s_TimingScopeLightSpaceShadowFallbackTransparentFast("render.shadow.light_space_fallback_transparent_fast");
+const GpuTimingScopeDefinition s_TimingScopeLightSpaceShadowFallbackTransparentDeferred("render.shadow.light_space_fallback_transparent_deferred");
 const GpuTimingScopeDefinition s_TimingScopeShadowOpaqueTrace("render.shadow_opaque_trace");
 const GpuTimingScopeDefinition s_TimingScopeShadowGeometryDownsample("render.shadow_geometry_downsample");
 const GpuTimingScopeDefinition s_TimingScopeShadowOpaqueTemporal("render.shadow_opaque_temporal");
@@ -40,8 +44,14 @@ const GpuTimingScopeDefinition s_TimingScopeShadowTransparentTemporal("render.sh
 const GpuTimingScopeDefinition s_TimingScopeShadowTransparentResolve("render.shadow_transparent_resolve");
 const GpuTimingScopeDefinition s_TimingScopeSwBvhSort("render.sw_bvh_sort");
 const GpuTimingScopeDefinition s_TimingScopeCausticPhotons("render.caustic_photons");
+const GpuTimingScopeDefinition s_TimingScopeCausticPhotonsFast("render.caustic_photons_fast");
+const GpuTimingScopeDefinition s_TimingScopeCausticPhotonsDeferred("render.caustic_photons_deferred");
 const GpuTimingScopeDefinition s_TimingScopeCausticResolve("render.caustic_resolve");
 const GpuTimingScopeDefinition s_TimingScopeRefractionResolve("render.avboit.refraction_resolve");
+const GpuTimingScopeDefinition s_TimingScopeRefractionResolveFast("render.avboit.refraction_resolve_fast");
+const GpuTimingScopeDefinition s_TimingScopeRefractionResolveStream("render.avboit.refraction_resolve_stream");
+const GpuTimingScopeDefinition s_TimingScopeRefractionResolveDeferred("render.avboit.refraction_resolve_deferred");
+const GpuTimingScopeDefinition s_TimingScopeRefractionResolveFinish("render.avboit.refraction_resolve_finish");
 const GpuTimingScopeDefinition s_TimingScopeRefractionClassifyTiles("render.avboit.refraction_classify_tiles");
 const GpuTimingScopeDefinition s_TimingScopeRefractionClearTileArguments("render.avboit.refraction_tile_arguments_clear");
 const GpuTimingScopeDefinition s_TimingScopeOpticalBoundsFinalize("render.raytrace.optical_bounds_finalize");
@@ -60,6 +70,7 @@ const GpuTimingScopeDefinition s_TimingScopeCsgReceiverSpanBuild("render.csg_rec
 const GpuTimingScopeDefinition s_TimingScopeCsgIntervalCombine("render.csg_interval_combine");
 const GpuTimingScopeDefinition s_TimingScopeCsgCapFill("render.csg_cap_fill");
 const GpuTimingScopeDefinition s_TimingScopeTransparentCsgIntervals("render.transparent_csg_intervals");
+const GpuTimingScopeDefinition s_TimingScopeAvboitRefractionCapture("render.avboit.refraction_capture");
 const GpuTimingScopeDefinition s_TimingScopeAvboitClear("render.avboit_clear");
 const GpuTimingScopeDefinition s_TimingScopeAvboitOccupancy("render.avboit_occupancy");
 const GpuTimingScopeDefinition s_TimingScopeAvboitDepthWarp("render.avboit_depth_warp");
@@ -70,6 +81,9 @@ const GpuTimingScopeDefinition s_TimingScopeSurfelSpawn("render.surfel_spawn");
 const GpuTimingScopeDefinition s_TimingScopeSurfelAgeFree("render.surfel_age_free");
 const GpuTimingScopeDefinition s_TimingScopeSurfelHashBuild("render.surfel_hash_build");
 const GpuTimingScopeDefinition s_TimingScopeSurfelTrace("render.surfel_trace");
+const GpuTimingScopeDefinition s_TimingScopeSurfelTraceStream("render.surfel_trace_stream");
+const GpuTimingScopeDefinition s_TimingScopeSurfelTraceDeferred("render.surfel_trace_deferred");
+const GpuTimingScopeDefinition s_TimingScopeSurfelTraceFinalize("render.surfel_trace_finalize");
 const GpuTimingScopeDefinition s_TimingScopeSurfelResolve("render.surfel_resolve");
 const GpuTimingScopeDefinition s_TimingScopeSurfelUpsample("render.surfel_upsample");
 
@@ -77,6 +91,9 @@ const GpuTimingScopeDefinition s_TimingScopeReflectionDepthPyramid("render.refle
 const GpuTimingScopeDefinition s_TimingScopeReflectionClassify("render.reflection_classify");
 const GpuTimingScopeDefinition s_TimingScopeReflectionBuildArgs("render.reflection_build_args");
 const GpuTimingScopeDefinition s_TimingScopeReflectionHardware("render.reflection_hardware");
+const GpuTimingScopeDefinition s_TimingScopeReflectionHardwareFast("render.reflection_hardware_fast");
+const GpuTimingScopeDefinition s_TimingScopeReflectionHardwareOpticalFast("render.reflection_hardware_optical_fast");
+const GpuTimingScopeDefinition s_TimingScopeReflectionHardwareDeferred("render.reflection_hardware_deferred");
 const GpuTimingScopeDefinition s_TimingScopeReflectionTemporal("render.reflection_temporal");
 const GpuTimingScopeDefinition s_TimingScopeReflectionSpatial("render.reflection_spatial");
 

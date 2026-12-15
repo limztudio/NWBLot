@@ -57,7 +57,7 @@ class CsgFrameGpuDataView{
 
 static_assert(size_of<NwbCsgReceiverRange>() == size_of<u32x4>() * 3u + size_of<f32x4>() * 3u + size_of<NwbCsgBounds>(), "NwbCsgReceiverRange layout must match the CSG shader");
 static_assert(size_of<NwbCsgCutter>() == size_of<f32x4>() * 6u, "NwbCsgCutter layout must match the CSG shader");
-static_assert(size_of<CsgClipContextSlots>() == size_of<u32>() * 8u, "CSG clip context slots must stay two uint4 lanes");
+static_assert(size_of<CsgClipContextSlots>() == size_of<u32>() * 12u, "CSG clip context slots must stay three uint4 lanes");
 static_assert(size_of<CsgIntervalSampleStateGpuData>() == size_of<u32>() * 8u, "CSG interval sample state must match shader layout");
 static_assert(size_of<CsgIntervalDispatchPushConstants>() == s_ShaderCsgIntervalDispatchPushConstantByteSize, "CSG interval dispatch push constants must match shader layout");
 static_assert(size_of<CsgCapFillPushConstants>() == size_of<u32>() * 2u, "CSG cap fill push constants must match shader layout");

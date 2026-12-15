@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/shadow/csg_bounds_finalize_cs.adhd>
 #include <impl/ecs_render/shadow/rt_shadow_internal_types.adhd>
 
 
@@ -478,6 +479,53 @@ b8 ShadowPrepareGraphCoordinator::declareDeferredShadowPrepareTask(
         if(!this.m_deferredShadowPrepareSceneRefitTask.valid())
             return false;
         shadowPrepareDependency = this.m_deferredShadowPrepareSceneRefitTask;
+    }
+
+    if(uploads.csgTraceContext.valid() && context.rayTracing.csgTraceContextUavHeapHandle().valid()){
+        Vector<GpuTaskResourceUse> boundsUses;
+        boundsUses.reserve(1u + rayTracingResources.csgTraceBoundsBuffers.size());
+        boundsUses.push_back(ReadWriteUse(uploads.csgTraceContext, ResourceStates::UnorderedAccess));
+        for(in BufferHandle buf : rayTracingResources.csgTraceBoundsBuffers){
+            if(!AppendCurrentCsgBufferRead(buf, context.graph, boundsUses))
+                return false;
+            const GpuGraphResourceId addedRes = boundsUses.back().resource;
+            for(usize prevIdx = 0u; prevIdx + 1u < boundsUses.size(); ++prevIdx){
+                if(boundsUses[prevIdx].resource == addedRes){
+                    boundsUses.pop_back();
+                    break;
+                }
+            }
+        }
+        GpuTaskSchedulingHint boundsScheduling;
+        boundsScheduling.cost = GpuTaskCostHint::Small;
+        boundsScheduling.forceSubmissionBoundary = false;
+        boundsScheduling.allowPacketMerge = true;
+        boundsScheduling.mergeWithPrevious = shadowPrepareDependency.valid();
+        boundsScheduling.allowMergeAcrossConsumerFrontier = true;
+        GpuTaskDesc boundsDesc;
+        boundsDesc
+            .setIdentity(Name("shadow.prepare.csg_bounds_finalize"))
+            .setMarkerLabel("CSG Receiver Bounds Finalize")
+            .setScheduling(boundsScheduling)
+            .setResourceUses(boundsUses)
+        ;
+        if(shadowPrepareDependency.valid())
+            boundsDesc.setDependency(shadowPrepareDependency);
+        if(!uploads.pendingContextReadCompletions.empty())
+            boundsDesc.setExternalDependencies(uploads.pendingContextReadCompletions);
+        GpuGraphComputePass boundsPass(boundsDesc, context.graph, context.graphics, context.rayTracing.kernelPipelineCache());
+        boundsPass.setRequiresPrimaryGraphicsQueue(true);
+        const auto boundsTaskResult = GpuGraphDispatchGroups(
+            boundsPass,
+            CsgReceiverBoundsFinalizePipeline,
+            1u,
+            1u,
+            1u,
+            GpuBuffer<u32>(context.rayTracing.csgTraceContextUavHeapHandle().slot())
+        );
+        if(!boundsTaskResult.has_value())
+            return false;
+        shadowPrepareDependency = boundsTaskResult.value();
     }
 
     GpuTaskSchedulingHint scheduling;

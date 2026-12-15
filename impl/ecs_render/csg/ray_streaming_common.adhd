@@ -1,0 +1,788 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "ray_geometry.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_CsgRayStreamingSeenCapacity = 16u;
+
+class NwbCsgRayTwoCuts{
+    public u32 cutCount = 0u;
+    public f32x2u cut0 = f32x2u(0.0f);
+    public f32x2u cut1 = f32x2u(0.0f);
+    public u32 cut0Near = s_ShaderCsgRayInvalidIndex;
+    public u32 cut0Far = s_ShaderCsgRayInvalidIndex;
+    public u32 cut1Near = s_ShaderCsgRayInvalidIndex;
+    public u32 cut1Far = s_ShaderCsgRayInvalidIndex;
+    public b8 hasCutterSeamTie = false;
+}
+
+class NwbCsgRayStreamingState{
+    public i32 totalWinding = 0;
+    public i32 windingAfterMin = 0;
+    public i32 wCut0Near = 0;
+    public i32 wCut0Far = 0;
+    public i32 wCut1Near = 0;
+    public i32 wCut1Far = 0;
+    public u32 hitCount = 0u;
+    public f32x4 seenT0 = f32x4(0.0f);
+    public f32x4 seenT1 = f32x4(0.0f);
+    public f32x4 seenT2 = f32x4(0.0f);
+    public f32x4 seenT3 = f32x4(0.0f);
+    public b8 hasOppositeTie = false;
+    public f32 minOppositeTieT = 0.0f;
+    public b8 hasBestTri = false;
+    public f32 bestTriT = 0.0f;
+    public u32 bestTriPrim = s_ShaderCsgRayInvalidIndex;
+    public f32x2u bestTriBary = f32x2u(0.0f);
+    public i32 bestTriDelta = 0;
+    public u32 bestTriInterval = 0u;
+    public b8 hasBestOpen = false;
+    public f32 bestOpenT = 0.0f;
+    public u32 bestOpenPrim = s_ShaderCsgRayInvalidIndex;
+    public f32x2u bestOpenBary = f32x2u(0.0f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u32 NwbCsgRayLoadTwoAnalyticCutsFromHeader(
+    in u32 contextSlot,
+    in NwbCsgRayContextHeader header,
+    in u32x4u range,
+    in NwbCsgRayInstance instance,
+    in NwbBvhNode root,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minimum,
+    in f32 maximum,
+    out f32x2u outSegment,
+    out NwbCsgRayTwoCuts outCuts
+){
+    outSegment = f32x2u(0.0f);
+    outCuts = NwbCsgRayTwoCuts();
+    if(
+        (range.z & s_ShaderCsgRayReceiverUnsupported) != 0u
+        || range.w == 0u
+        || range.y > 2u
+        || range.x > header.cutterCount
+        || range.y > header.cutterCount - range.x
+    )
+        return 2u;
+
+    const VectorSingle seg = NwbCsgRayReceiverSegment(instance, root, origin, direction);
+    outSegment = f32x2u(seg.x, seg.y);
+    if(outSegment.y <= outSegment.x || outSegment.y <= minimum || outSegment.x >= maximum)
+        return 0u;
+
+    [loop] for(u32 index = 0u; index < range.y; ++index){
+        const u32 cutterIndex = range.x + index;
+        const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(contextSlot, header, cutterIndex);
+        VectorSingle interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+        const u32 status = NwbCsgTryAnalyticCutterInterval(origin, direction, cutter, interval);
+        if(status != s_CsgIntervalResultOk)
+            return 2u;
+        if(interval.y <= interval.x || interval.y <= 0.0f)
+            continue;
+        if(outCuts.cutCount == 0u){
+            outCuts.cut0 = f32x2u(interval.x, interval.y);
+            outCuts.cut0Near = cutterIndex;
+            outCuts.cut0Far = cutterIndex;
+            outCuts.cutCount = 1u;
+        }
+        else{
+            outCuts.cut1 = f32x2u(interval.x, interval.y);
+            outCuts.cut1Near = cutterIndex;
+            outCuts.cut1Far = cutterIndex;
+            outCuts.cutCount = 2u;
+        }
+    }
+
+    if(outCuts.cutCount == 2u){
+        if(outCuts.cut1.x < outCuts.cut0.x){
+            const f32x2u tmpCut = outCuts.cut0;
+            const u32 tmpNear = outCuts.cut0Near;
+            const u32 tmpFar = outCuts.cut0Far;
+            outCuts.cut0 = outCuts.cut1;
+            outCuts.cut0Near = outCuts.cut1Near;
+            outCuts.cut0Far = outCuts.cut1Far;
+            outCuts.cut1 = tmpCut;
+            outCuts.cut1Near = tmpNear;
+            outCuts.cut1Far = tmpFar;
+        }
+        if(
+            NwbCsgRaySameDistance(outCuts.cut0.x, outCuts.cut1.x)
+            || NwbCsgRaySameDistance(outCuts.cut0.y, outCuts.cut1.y)
+            || NwbCsgRaySameDistance(outCuts.cut0.y, outCuts.cut1.x)
+        )
+            outCuts.hasCutterSeamTie = true;
+        if(outCuts.cut1.x <= outCuts.cut0.y){
+            if(outCuts.cut1.y > outCuts.cut0.y){
+                outCuts.cut0.y = outCuts.cut1.y;
+                outCuts.cut0Far = outCuts.cut1Far;
+            }
+            outCuts.cutCount = 1u;
+        }
+    }
+
+    const VectorSingle receiverSegment = VectorSingle(Max(outSegment.x, minimum), Min(outSegment.y, maximum), 0.0f, 0.0f);
+    if(outCuts.cutCount != 0u && receiverSegment.y > receiverSegment.x){
+        const f32 cutoffMargin = s_CsgRayCutoffEpsilonScale * s_FloatEpsilon * (Length(VectorSingle(origin.xyz, 0.0f).xyz) + Max(Abs(receiverSegment.x), Abs(receiverSegment.y)) + 1.0f);
+        if(NwbCsgRayCutCoversSegment(VectorSingle(outCuts.cut0.x, outCuts.cut0.y, 0.0f, 0.0f), receiverSegment, cutoffMargin))
+            return 3u;
+        if(outCuts.cutCount == 2u && NwbCsgRayCutCoversSegment(VectorSingle(outCuts.cut1.x, outCuts.cut1.y, 0.0f, 0.0f), receiverSegment, cutoffMargin))
+            return 3u;
+    }
+
+    const f32 segEps = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(outSegment.x), Abs(outSegment.y)), s_CsgRayDistanceMagnitudeMin);
+    if(outCuts.cutCount == 2u){
+        const b8 keep0 = outCuts.cut0.y > outSegment.x - segEps && outCuts.cut0.x < outSegment.y + segEps;
+        const b8 keep1 = outCuts.cut1.y > outSegment.x - segEps && outCuts.cut1.x < outSegment.y + segEps;
+        if(!keep0 && !keep1){
+            outCuts.cutCount = 0u;
+        }
+        else if(!keep0){
+            outCuts.cut0 = outCuts.cut1;
+            outCuts.cut0Near = outCuts.cut1Near;
+            outCuts.cut0Far = outCuts.cut1Far;
+            outCuts.cutCount = 1u;
+        }
+        else if(!keep1){
+            outCuts.cutCount = 1u;
+        }
+    }
+    else if(outCuts.cutCount == 1u){
+        if(!(outCuts.cut0.y > outSegment.x - segEps && outCuts.cut0.x < outSegment.y + segEps))
+            outCuts.cutCount = 0u;
+    }
+    return 1u;
+}
+
+u32 NwbCsgRayLoadTwoAnalyticCuts(
+    in u32 contextSlot,
+    in u32x4u range,
+    in NwbCsgRayInstance instance,
+    in NwbBvhNode root,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minimum,
+    in f32 maximum,
+    out f32x2u outSegment,
+    out NwbCsgRayTwoCuts outCuts
+){
+    return NwbCsgRayLoadTwoAnalyticCutsFromHeader(contextSlot, NwbCsgRayLoadHeader(contextSlot), range, instance, root, origin, direction, minimum, maximum, outSegment, outCuts);
+}
+
+b8 NwbCsgRayStreamingIsUncut(in f32 t, in NwbCsgRayTwoCuts cuts, out u32 outInterval){
+    outInterval = 0u;
+    if(cuts.cutCount >= 1u){
+        if(t >= cuts.cut0.x && t <= cuts.cut0.y)
+            return false;
+        if(t > cuts.cut0.y)
+            outInterval = 1u;
+    }
+    if(cuts.cutCount == 2u){
+        if(t >= cuts.cut1.x && t <= cuts.cut1.y)
+            return false;
+        if(t > cuts.cut1.y)
+            outInterval = 2u;
+    }
+    return true;
+}
+
+b8 NwbCsgRayStreamingNearCutBoundary(in f32 t, in NwbCsgRayTwoCuts cuts){
+    if(cuts.cutCount >= 1u && (NwbCsgRaySameDistance(t, cuts.cut0.x) || NwbCsgRaySameDistance(t, cuts.cut0.y)))
+        return true;
+    if(cuts.cutCount == 2u && (NwbCsgRaySameDistance(t, cuts.cut1.x) || NwbCsgRaySameDistance(t, cuts.cut1.y)))
+        return true;
+    return false;
+}
+
+b8 NwbCsgRayTwoCutsOverlapWindow(in NwbCsgRayTwoCuts cuts, in f32 windowMin, in f32 windowMax){
+    if(cuts.cutCount >= 1u && cuts.cut0.y > windowMin && cuts.cut0.x < windowMax)
+        return true;
+    if(cuts.cutCount == 2u && cuts.cut1.y > windowMin && cuts.cut1.x < windowMax)
+        return true;
+    return false;
+}
+
+u32 NwbCsgRayFindOtherPointCutReceiver(
+    in u32 contextSlot,
+    in NwbCsgRayContextHeader header,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minimum,
+    in f32 maximum,
+    in u32 excludeInstance,
+    out u32 outOtherInstance
+){
+    outOtherInstance = s_ShaderCsgRayInvalidIndex;
+    if(header.activeReceiverCount == 0u)
+        return 0u;
+    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
+    const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
+    const VectorSingle p0 = o3 + d3 * minimum;
+    if(NwbCsgRayPointOutsideGlobalReceivers(header, p0, s_ShaderCsgBoundsEpsilon))
+        return 0u;
+    if(!NwbCsgRaySupportsActiveReceiverBounds(header))
+        return 2u;
+    const f32 winEps = s_ShaderCsgBoundsEpsilon + s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(minimum), Abs(maximum)), s_CsgRayDistanceMagnitudeMin);
+    u32 foundCount = 0u;
+    [loop] for(u32 i = 0u; i < header.activeReceiverCount; ++i){
+        const u32 candInst = NwbCsgRayActiveInstance(contextSlot, header, i);
+        if(candInst == excludeInstance)
+            continue;
+        VectorSingle rMin = VectorSingle(0.0f);
+        VectorSingle rMax = VectorSingle(0.0f);
+        NwbCsgRayLoadActiveReceiverBounds(contextSlot, header, i, rMin, rMax);
+        if(NwbCsgRayPointOutsideAabb(p0, rMin, rMax, s_ShaderCsgBoundsEpsilon))
+            continue;
+        const NwbCsgRayInstance inst = NwbCsgRayLoadInstanceFromHeader(contextSlot, header, candInst);
+        const NwbBvhNode root = NwbCsgRayReceiverRoot(inst);
+        if(NwbCsgRayPointOutsideObjectAabb(inst, root, p0, s_ShaderCsgBoundsEpsilon))
+            continue;
+        const u32x4u range = NwbCsgRayReceiverRangeFromHeader(contextSlot, header, candInst);
+        f32x2u seg = f32x2u(0.0f);
+        NwbCsgRayTwoCuts cuts;
+        const u32 cutStatus = NwbCsgRayLoadTwoAnalyticCutsFromHeader(contextSlot, header, range, inst, root, origin, direction, minimum, maximum, seg, cuts);
+        if(cutStatus == 0u || cutStatus == 3u)
+            continue;
+        if(cutStatus == 2u)
+            return 2u;
+        if(!NwbCsgRayTwoCutsOverlapWindow(cuts, minimum - winEps, maximum + winEps))
+            continue;
+        if(foundCount != 0u)
+            return 2u;
+        outOtherInstance = candInst;
+        foundCount = 1u;
+    }
+    return foundCount;
+}
+
+b8 NwbCsgRayHitAnalyticCertified(
+    in u32 contextSlot,
+    in NwbCsgRayContextHeader header,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minimum,
+    in f32 hitT,
+    in f32 hitTol,
+    in u32 hitInstance,
+    in b8 hitIsCsg
+){
+    if(!NwbCsgRaySupportsGlobalFastPath(header) || !NwbCsgRaySupportsGlobalReceiverBounds(header))
+        return false;
+    const f32 pad = Max(hitTol, s_ShaderCsgBoundsEpsilon);
+    const f32 checkT = hitT + pad;
+    const f32 winEps = pad + s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(minimum), Abs(checkT)), s_CsgRayDistanceMagnitudeMin);
+    const f32 winMin = minimum - winEps;
+    const f32 winMax = checkT + winEps;
+    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
+    const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
+    const VectorSingle p0 = o3 + d3 * minimum;
+    const VectorSingle hitPos = o3 + d3 * hitT;
+    const b8 hasOther = header.activeReceiverCount != 0u
+        && !NwbCsgRayPointOutsideGlobalReceivers(header, p0, 0.0f)
+        && !NwbCsgRayPointOutsideGlobalReceivers(header, hitPos, pad)
+        && !NwbCsgRayTwoPointsOutsideClassReceivers(header, p0, hitPos, pad);
+    if(hasOther && !NwbCsgRaySupportsActiveReceiverBounds(header))
+        return false;
+    [loop] for(u32 pass = 0u; pass < 2u; ++pass){
+        u32 count = 0u;
+        if(pass == 0u){
+            if(hitIsCsg)
+                count = 1u;
+        }
+        else if(hasOther){
+            count = header.activeReceiverCount;
+        }
+        [loop] for(u32 i = 0u; i < count; ++i){
+            u32 candInst = hitInstance;
+            f32 checkMin = hitT - winEps;
+            f32 checkMax = checkT + winEps;
+            if(pass == 0u){
+                const NwbCsgRayInstance hitRec = NwbCsgRayLoadInstanceFromHeader(contextSlot, header, hitInstance);
+                const NwbBvhNode hitRoot = NwbCsgRayReceiverRoot(hitRec);
+                if(!NwbCsgRayPointOutsideObjectAabb(hitRec, hitRoot, p0, 0.0f)){
+                    const VectorSingle seg = NwbCsgRayReceiverSegment(hitRec, hitRoot, origin, direction);
+                    if(seg.y <= seg.x)
+                        return false;
+                    checkMin = Max(winMin, seg.x - winEps);
+                    checkMax = Min(winMax, seg.y + winEps);
+                }
+            }
+            else{
+                candInst = NwbCsgRayActiveInstance(contextSlot, header, i);
+                if(hitIsCsg && candInst == hitInstance)
+                    continue;
+                VectorSingle rMin = VectorSingle(0.0f);
+                VectorSingle rMax = VectorSingle(0.0f);
+                NwbCsgRayLoadActiveReceiverBounds(contextSlot, header, i, rMin, rMax);
+                if(NwbCsgRayPointOutsideAabb(p0, rMin, rMax, 0.0f) || NwbCsgRayPointOutsideAabb(hitPos, rMin, rMax, pad))
+                    continue;
+                const NwbCsgRayInstance candRec = NwbCsgRayLoadInstanceFromHeader(contextSlot, header, candInst);
+                const NwbBvhNode candRoot = NwbCsgRayReceiverRoot(candRec);
+                if(NwbCsgRayPointOutsideObjectAabb(candRec, candRoot, p0, 0.0f) || NwbCsgRayPointOutsideObjectAabb(candRec, candRoot, hitPos, pad))
+                    continue;
+                const VectorSingle seg = NwbCsgRayReceiverSegment(candRec, candRoot, origin, direction);
+                if(seg.y <= seg.x)
+                    return false;
+                checkMin = Max(winMin, seg.x - winEps);
+                checkMax = Min(winMax, seg.y + winEps);
+            }
+            if(checkMax <= checkMin)
+                continue;
+            const u32x4u range = NwbCsgRayReceiverRangeFromHeader(contextSlot, header, candInst);
+            if(
+                (range.z & s_ShaderCsgRayReceiverUnsupported) != 0u
+                || range.w == 0u
+                || range.x > header.cutterCount
+                || range.y > header.cutterCount - range.x
+            )
+                return false;
+            [loop] for(u32 index = 0u; index < range.y; ++index){
+                const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(contextSlot, header, range.x + index);
+                VectorSingle interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                const u32 status = NwbCsgTryFastCutterObbInterval(origin, direction, cutter, interval);
+                if(status != s_CsgIntervalResultOk)
+                    return false;
+                if(interval.y > interval.x && interval.y > checkMin && interval.x < checkMax)
+                    return false;
+            }
+        }
+    }
+    return true;
+}
+
+void NwbCsgRayStreamingCheckSeen4(
+    in f32 distance,
+    in i32 windingDelta,
+    in VectorSingle seen,
+    out b8 outSameSignTie,
+    out b8 outOppositeSignTie
+){
+    const VectorSingle absSeen = Abs(seen);
+    const VectorSingle d = VectorSingle(distance);
+    const VectorSingle tol = VectorSingle(s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon) * Max(Max(d, absSeen), VectorSingle(s_CsgRayDistanceMagnitudeMin));
+    const VectorSingle diff = Select(absSeen > VectorSingle(0.0f), Abs(d - absSeen), tol + VectorSingle(1.0f));
+    const VectorSingle close = Select(diff <= tol, VectorSingle(1.0f), VectorSingle(0.0f));
+    VectorSingle signedTarget = d;
+    if(windingDelta < 0)
+        signedTarget = -d;
+    const VectorSingle sameSign = Select(seen * signedTarget > VectorSingle(0.0f), VectorSingle(1.0f), VectorSingle(0.0f));
+    const VectorSingle oppSign = Select(seen * signedTarget < VectorSingle(0.0f), VectorSingle(1.0f), VectorSingle(0.0f));
+    outSameSignTie = Any((close * sameSign) > VectorSingle(0.0f));
+    outOppositeSignTie = Any((close * oppSign) > VectorSingle(0.0f));
+}
+
+b8 NwbCsgRayStreamingConsumeCrossing(
+    in f32 distance,
+    in u32 primitive,
+    in f32x2u barycentrics,
+    in i32 windingDelta,
+    in f32 minimum,
+    in f32 maximum,
+    in NwbCsgRayTwoCuts cuts,
+    in b8 strictNormals,
+    in b8 watertight,
+    mut NwbCsgRayStreamingState state
+){
+    if(!IsFinite(distance) || distance <= 0.0f || Abs(windingDelta) != 1)
+        return false;
+    if(NwbCsgRayStreamingNearCutBoundary(distance, cuts))
+        return false;
+
+    if(strictNormals || !watertight){
+        if(state.hitCount >= s_CsgRayStreamingSeenCapacity)
+            return false;
+        b8 sameTie = false;
+        b8 oppTie = false;
+        NwbCsgRayStreamingCheckSeen4(distance, windingDelta, VectorSingle(state.seenT0), sameTie, oppTie);
+        if(sameTie)
+            return false;
+        b8 oppHit = oppTie;
+        if(state.hitCount > 4u){
+            NwbCsgRayStreamingCheckSeen4(distance, windingDelta, VectorSingle(state.seenT1), sameTie, oppTie);
+            if(sameTie)
+                return false;
+            oppHit = oppHit || oppTie;
+        }
+        if(state.hitCount > 8u){
+            NwbCsgRayStreamingCheckSeen4(distance, windingDelta, VectorSingle(state.seenT2), sameTie, oppTie);
+            if(sameTie)
+                return false;
+            oppHit = oppHit || oppTie;
+        }
+        if(state.hitCount > 12u){
+            NwbCsgRayStreamingCheckSeen4(distance, windingDelta, VectorSingle(state.seenT3), sameTie, oppTie);
+            if(sameTie)
+                return false;
+            oppHit = oppHit || oppTie;
+        }
+        if(oppHit){
+            if(NwbCsgRaySameDistance(distance, minimum))
+                return false;
+            if(distance > minimum && (!state.hasOppositeTie || distance < state.minOppositeTieT)){
+                state.hasOppositeTie = true;
+                state.minOppositeTieT = distance;
+            }
+        }
+        f32 signedDistance = distance;
+        if(windingDelta < 0)
+            signedDistance = -distance;
+        if(state.hitCount == 0u)
+            state.seenT0.x = signedDistance;
+        else if(state.hitCount == 1u)
+            state.seenT0.y = signedDistance;
+        else if(state.hitCount == 2u)
+            state.seenT0.z = signedDistance;
+        else if(state.hitCount == 3u)
+            state.seenT0.w = signedDistance;
+        else if(state.hitCount == 4u)
+            state.seenT1.x = signedDistance;
+        else if(state.hitCount == 5u)
+            state.seenT1.y = signedDistance;
+        else if(state.hitCount == 6u)
+            state.seenT1.z = signedDistance;
+        else if(state.hitCount == 7u)
+            state.seenT1.w = signedDistance;
+        else if(state.hitCount == 8u)
+            state.seenT2.x = signedDistance;
+        else if(state.hitCount == 9u)
+            state.seenT2.y = signedDistance;
+        else if(state.hitCount == 10u)
+            state.seenT2.z = signedDistance;
+        else if(state.hitCount == 11u)
+            state.seenT2.w = signedDistance;
+        else if(state.hitCount == 12u)
+            state.seenT3.x = signedDistance;
+        else if(state.hitCount == 13u)
+            state.seenT3.y = signedDistance;
+        else if(state.hitCount == 14u)
+            state.seenT3.z = signedDistance;
+        else
+            state.seenT3.w = signedDistance;
+    }
+    ++state.hitCount;
+
+    state.totalWinding += windingDelta;
+    if(distance > minimum)
+        state.windingAfterMin += windingDelta;
+    if(cuts.cutCount >= 1u){
+        if(distance > cuts.cut0.x)
+            state.wCut0Near += windingDelta;
+        if(distance > cuts.cut0.y)
+            state.wCut0Far += windingDelta;
+    }
+    if(cuts.cutCount == 2u){
+        if(distance > cuts.cut1.x)
+            state.wCut1Near += windingDelta;
+        if(distance > cuts.cut1.y)
+            state.wCut1Far += windingDelta;
+    }
+
+    u32 intervalId = 0u;
+    if(distance > minimum && distance < state.bestTriT && NwbCsgRayStreamingIsUncut(distance, cuts, intervalId)){
+        state.hasBestTri = true;
+        state.bestTriT = distance;
+        state.bestTriPrim = primitive;
+        state.bestTriBary = barycentrics;
+        state.bestTriDelta = windingDelta;
+        state.bestTriInterval = intervalId;
+    }
+    return true;
+}
+
+b8 NwbCsgRayStreamingConsumeOpen(
+    in f32 distance,
+    in u32 primitive,
+    in f32x2u barycentrics,
+    in f32 minimum,
+    in f32 maximum,
+    in NwbCsgRayTwoCuts cuts,
+    in b8 strictNormals,
+    mut NwbCsgRayStreamingState state
+){
+    if(!IsFinite(distance) || distance <= 0.0f)
+        return false;
+    if(distance <= minimum || distance >= maximum)
+        return true;
+    if(NwbCsgRayStreamingNearCutBoundary(distance, cuts))
+        return false;
+    u32 dummyInterval = 0u;
+    if(!NwbCsgRayStreamingIsUncut(distance, cuts, dummyInterval))
+        return true;
+    if(strictNormals && state.hasBestOpen && NwbCsgRaySameDistance(distance, state.bestOpenT))
+        return false;
+    if(!state.hasBestOpen || distance < state.bestOpenT){
+        state.hasBestOpen = true;
+        state.bestOpenT = distance;
+        state.bestOpenPrim = primitive;
+        state.bestOpenBary = barycentrics;
+    }
+    return true;
+}
+
+u32 NwbCsgRayStreamingFinalizeBoundary(
+    in NwbCsgRayStreamingState state,
+    in NwbCsgRayTwoCuts cuts,
+    in f32 minimum,
+    in f32 maximum,
+    in b8 outsideRoot,
+    in b8 strictNormals,
+    out NwbCsgRayBoundary outBoundary
+){
+    outBoundary = NwbCsgRayBoundary();
+    outBoundary.primitive = s_ShaderCsgRayInvalidIndex;
+    outBoundary.cutter = s_ShaderCsgRayInvalidIndex;
+    outBoundary.distance = maximum;
+
+    if(outsideRoot && state.totalWinding != 0)
+        return 1u;
+
+    if(cuts.cutCount >= 1u){
+        if(cuts.cut0.x > minimum && cuts.cut0.x < outBoundary.distance && state.wCut0Near != 0){
+            outBoundary.hit = true;
+            outBoundary.primitive = s_ShaderCsgRayInvalidIndex;
+            outBoundary.cutter = cuts.cut0Near;
+            outBoundary.distance = cuts.cut0.x;
+        }
+        if(cuts.cut0.y > minimum && cuts.cut0.y < outBoundary.distance && state.wCut0Far != 0){
+            outBoundary.hit = true;
+            outBoundary.primitive = s_ShaderCsgRayInvalidIndex;
+            outBoundary.cutter = cuts.cut0Far;
+            outBoundary.distance = cuts.cut0.y;
+        }
+    }
+    if(cuts.cutCount == 2u){
+        if(cuts.cut1.x > minimum && cuts.cut1.x < outBoundary.distance && state.wCut1Near != 0){
+            outBoundary.hit = true;
+            outBoundary.primitive = s_ShaderCsgRayInvalidIndex;
+            outBoundary.cutter = cuts.cut1Near;
+            outBoundary.distance = cuts.cut1.x;
+        }
+        if(cuts.cut1.y > minimum && cuts.cut1.y < outBoundary.distance && state.wCut1Far != 0){
+            outBoundary.hit = true;
+            outBoundary.primitive = s_ShaderCsgRayInvalidIndex;
+            outBoundary.cutter = cuts.cut1Far;
+            outBoundary.distance = cuts.cut1.y;
+        }
+    }
+
+    if(state.hasBestTri && state.bestTriT < outBoundary.distance){
+        i32 wBefore = -state.windingAfterMin;
+        if(state.bestTriInterval == 1u && minimum <= cuts.cut0.y)
+            wBefore = -state.wCut0Far;
+        else if(state.bestTriInterval == 2u && minimum <= cuts.cut1.y)
+            wBefore = -state.wCut1Far;
+        if(wBefore != 0 && (wBefore + state.bestTriDelta) != 0)
+            return 1u;
+        outBoundary.hit = true;
+        outBoundary.primitive = state.bestTriPrim;
+        outBoundary.cutter = s_ShaderCsgRayInvalidIndex;
+        outBoundary.distance = state.bestTriT;
+        outBoundary.barycentrics = state.bestTriBary;
+    }
+
+    if(state.hasBestOpen){
+        if(strictNormals && outBoundary.hit && NwbCsgRaySameDistance(state.bestOpenT, outBoundary.distance))
+            return 1u;
+        if(!outBoundary.hit || state.bestOpenT < outBoundary.distance){
+            outBoundary.hit = true;
+            outBoundary.primitive = state.bestOpenPrim;
+            outBoundary.cutter = s_ShaderCsgRayInvalidIndex;
+            outBoundary.distance = state.bestOpenT;
+            outBoundary.barycentrics = state.bestOpenBary;
+        }
+    }
+
+    if(strictNormals && outBoundary.hit && outBoundary.cutter != s_ShaderCsgRayInvalidIndex && cuts.hasCutterSeamTie)
+        return 1u;
+    if(outBoundary.hit && state.hasOppositeTie && (state.minOppositeTieT <= outBoundary.distance || NwbCsgRaySameDistance(state.minOppositeTieT, outBoundary.distance)))
+        return 1u;
+    return 0u;
+}
+
+b8 NwbCsgRayStreamingOpaqueAnyCapOrStartSolid(
+    in NwbCsgRayStreamingState state,
+    in NwbCsgRayTwoCuts cuts,
+    in f32x2u segment,
+    in f32 minimum,
+    in f32 maximum
+){
+    const f32 tLo = Max(segment.x, minimum);
+    const f32 tHi = Min(segment.y, maximum);
+    if(tLo >= tHi)
+        return false;
+
+    u32 dummyInterval = 0u;
+    if(minimum < tHi && NwbCsgRayStreamingIsUncut(minimum, cuts, dummyInterval) && state.windingAfterMin != 0)
+        return true;
+
+    if(cuts.cutCount >= 1u){
+        if(cuts.cut0.x > minimum && cuts.cut0.x < maximum && state.wCut0Near != 0)
+            return true;
+        if(cuts.cut0.y > minimum && cuts.cut0.y < maximum && state.wCut0Far != 0)
+            return true;
+    }
+    if(cuts.cutCount == 2u){
+        if(cuts.cut1.x > minimum && cuts.cut1.x < maximum && state.wCut1Near != 0)
+            return true;
+        if(cuts.cut1.y > minimum && cuts.cut1.y < maximum && state.wCut1Far != 0)
+            return true;
+    }
+    return false;
+}
+
+b8 NwbCsgRayStreamingCapNormal(
+    in u32 contextSlot,
+    in NwbCsgRayBoundary boundary,
+    in VectorSingle worldPosition,
+    in b8 strictNormals,
+    out VectorSingle outNormal
+){
+    outNormal = VectorSingle(0.0f);
+    if(boundary.cutter == s_ShaderCsgRayInvalidIndex)
+        return false;
+    if(strictNormals){
+        const NwbCsgCutter cutter = NwbCsgRayLoadCutter(contextSlot, boundary.cutter);
+        if(!NwbCsgCutterNormalUnique(cutter, worldPosition))
+            return false;
+    }
+    return NwbCsgRayBoundaryNormal(contextSlot, boundary, worldPosition, outNormal);
+}
+
+b8 NwbCsgRayPointOutsideOtherActiveReceivers(
+    in u32 contextSlot,
+    in NwbCsgRayContextHeader header,
+    in VectorSingle point,
+    in f32 extraPad,
+    in u32 excludeInstance
+){
+    if(header.activeReceiverCount == 0u)
+        return true;
+    if(!NwbCsgRaySupportsActiveReceiverBounds(header))
+        return false;
+    [loop] for(u32 i = 0u; i < header.activeReceiverCount; ++i){
+        const u32 candInst = NwbCsgRayActiveInstance(contextSlot, header, i);
+        if(candInst == excludeInstance)
+            continue;
+        VectorSingle rMin = VectorSingle(0.0f);
+        VectorSingle rMax = VectorSingle(0.0f);
+        NwbCsgRayLoadActiveReceiverBounds(contextSlot, header, i, rMin, rMax);
+        if(!NwbCsgRayPointOutsideAabb(point, rMin, rMax, extraPad))
+            return false;
+    }
+    return true;
+}
+
+b8 NwbCsgRayTryExactBoxInteriorCap(
+    in u32 contextSlot,
+    in NwbCsgRayContextHeader header,
+    in u32 primaryInstance,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minimum,
+    in b8 hasHit,
+    in f32 hitDistance,
+    in u32 hitInstance,
+    in b8 hitFrontFace,
+    in f32 tol,
+    out b8 outHitCap,
+    out f32 outCapT,
+    out u32 outCapCutter,
+    out VectorSingle outCapNormal
+){
+    outHitCap = false;
+    outCapT = hitDistance;
+    outCapCutter = s_ShaderCsgRayInvalidIndex;
+    outCapNormal = VectorSingle(0.0f);
+    if(!hasHit || hitInstance != primaryInstance || primaryInstance >= header.instanceCount)
+        return false;
+
+    const u32x4u range = NwbCsgRayReceiverRangeFromHeader(contextSlot, header, primaryInstance);
+    if(
+        (range.z & s_ShaderCsgRayReceiverAllClosed) == 0u
+        || (range.z & s_ShaderCsgRayReceiverUnsupported) != 0u
+        || range.y > 2u
+        || range.x > header.cutterCount
+        || range.y > header.cutterCount - range.x
+    )
+        return false;
+
+    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
+    const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
+    const VectorSingle p0 = o3 + d3 * minimum;
+    if(!NwbCsgRayPointOutsideOtherActiveReceivers(contextSlot, header, p0, s_ShaderCsgBoundsEpsilon, primaryInstance))
+        return false;
+
+    const f32 pad = Max(tol, s_ShaderCsgBoundsEpsilon);
+    const f32 winEps = pad + s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(minimum), Abs(hitDistance)), s_CsgRayDistanceMagnitudeMin);
+    b8 anyOverlapWindow = false;
+    b8 originNearOrInCut = false;
+    b8 seamTie = false;
+    b8 hasBestCut = false;
+    f32 bestCutT = hitDistance;
+    u32 bestCutterIdx = s_ShaderCsgRayInvalidIndex;
+
+    [loop] for(u32 k = 0u; k < range.y; ++k){
+        const u32 cutterIdx = range.x + k;
+        const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(contextSlot, header, cutterIdx);
+        VectorSingle interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+        if(NwbCsgTryExactBoxInterval(origin, direction, cutter, interval) != s_CsgIntervalResultOk)
+            return false;
+        if(interval.y <= interval.x)
+            continue;
+        if(interval.y > minimum - winEps && interval.x < hitDistance + winEps)
+            anyOverlapWindow = true;
+        if(interval.y > minimum - winEps){
+            if(interval.x <= minimum + winEps){
+                originNearOrInCut = true;
+            }
+            else if(interval.x < hitDistance - winEps){
+                if(hasBestCut && NwbCsgRaySameDistance(interval.x, bestCutT))
+                    seamTie = true;
+                if(!hasBestCut || interval.x < bestCutT){
+                    hasBestCut = true;
+                    bestCutT = interval.x;
+                    bestCutterIdx = cutterIdx;
+                }
+            }
+        }
+    }
+
+    if(!anyOverlapWindow){
+        outHitCap = false;
+        return true;
+    }
+
+    if(hitFrontFace || originNearOrInCut || seamTie || !hasBestCut || !(bestCutT > minimum))
+        return false;
+
+    const VectorSingle capPos = o3 + d3 * bestCutT;
+    if(!NwbCsgRayPointOutsideOtherActiveReceivers(contextSlot, header, capPos, pad, primaryInstance))
+        return false;
+    const NwbCsgCutter bestCutter = NwbCsgRayLoadCutterFromHeader(contextSlot, header, bestCutterIdx);
+    if(!NwbCsgExactBoxNormalUnique(capPos, bestCutter))
+        return false;
+    VectorSingle capNormal = VectorSingle(0.0f);
+    if(!NwbCsgExactBoxCapNormal(bestCutter, capPos, capNormal))
+        return false;
+    if(Dot(capNormal.xyz, d3.xyz) <= 0.0f)
+        return false;
+
+    outHitCap = true;
+    outCapT = bestCutT;
+    outCapCutter = bestCutterIdx;
+    outCapNormal = capNormal;
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

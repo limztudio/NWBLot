@@ -259,7 +259,7 @@ Expected<DeferredFrameTopologyResult> DeferredFrameTopologyValidator::validate(
             surfelCausticsMerge.causticAccumulatorDecayMergedIntoCausticsPacket
         )
         || !this.m_pipeline.m_surfelGiGraph.m_deferredSurfelGiTask.valid()
-        || !this.m_pipeline.m_surfelGiGraph.m_deferredSurfelGiIrradianceClearTask.valid()
+        || (!this.m_pipeline.m_surfelGiGraph.m_deferredSurfelGiIrradianceClearTask.valid() && !this.m_pipeline.m_surfelGiGraph.m_deferredSurfelGiResolveTask.valid())
         || !surfelGiOutputClearMergedIntoGiPacket
         || !surfelGiPreparedPrefixMergedIntoGiPacket
         || !surfelGiInitializationLifecycleMergedIntoPreparationPacket
@@ -560,7 +560,9 @@ void SurfelCausticsMergeValidator::validate(
     outResult.surfelGiPreparationQueue = compiledPlan.findQueueInfoForTask(pipeline.m_surfelGiGraph.m_deferredSurfelGiPreparationTask);
     outResult.surfelGiSnapshotCopyQueue = compiledPlan.findQueueInfoForTask(pipeline.m_surfelGiGraph.m_deferredSurfelGiSnapshotCopyTask);
     outResult.surfelGiCounterReadbackQueue = compiledPlan.findQueueInfoForTask(pipeline.m_surfelGiGraph.m_deferredSurfelGiCounterReadbackTask);
-    outResult.surfelGiOutputClearMergedIntoGiPacket = pipeline.m_surfelGiGraph.m_deferredSurfelGiIrradianceClearTask.valid() && compiledPlan.tasksSharePacket(pipeline.m_surfelGiGraph.m_deferredSurfelGiIrradianceClearTask, pipeline.m_surfelGiGraph.m_deferredSurfelGiTask);
+    outResult.surfelGiOutputClearMergedIntoGiPacket =
+        (!pipeline.m_surfelGiGraph.m_deferredSurfelGiIrradianceClearTask.valid() && pipeline.m_surfelGiGraph.m_deferredSurfelGiResolveTask.valid())
+        || (pipeline.m_surfelGiGraph.m_deferredSurfelGiIrradianceClearTask.valid() && compiledPlan.tasksSharePacket(pipeline.m_surfelGiGraph.m_deferredSurfelGiIrradianceClearTask, pipeline.m_surfelGiGraph.m_deferredSurfelGiTask));
     const b8 ageFreeValid = pipeline.m_surfelGiGraph.m_deferredSurfelGiAgeFreeTask.valid();
     const b8 cellHeadClearValid = pipeline.m_surfelGiGraph.m_deferredSurfelGiCellHeadClearTask.valid();
     const b8 hashBuildValid = pipeline.m_surfelGiGraph.m_deferredSurfelGiHashBuildTask.valid();

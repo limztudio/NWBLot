@@ -53,27 +53,12 @@ inline constexpr ShaderStageMappingInfo s_StageMappings[] = {
     { "callable",      "rcall" },
 };
 
-inline constexpr MStringView s_OptLevels[] = {
-    "none",
-    "default",
-    "high",
-    "maximal",
-};
-
 [[nodiscard]] const ShaderStageMappingInfo* LookupStageMapping(const MStringView slangStage)noexcept{
     for(const ShaderStageMappingInfo& entry : s_StageMappings){
         if(entry.slangStage == slangStage)
             return &entry;
     }
     return nullptr;
-}
-
-[[nodiscard]] b8 IsValidOptimizationLevel(const MStringView optLevel)noexcept{
-    for(const MStringView candidate : s_OptLevels){
-        if(candidate == optLevel)
-            return true;
-    }
-    return false;
 }
 
 [[nodiscard]] b8 IsReservedShaderDefineName(const MStringView name, const Span<const MStringView> reservedDefines)noexcept{
@@ -944,7 +929,6 @@ public:
         const MStringView ownerPipelineClass,
         const MStringView stageName,
         const MStringView entryPointName,
-        const MStringView optLevel,
         const Span<const ShaderDefineAxis> defines,
         const u32 errLine,
         const u32 errCol
@@ -965,8 +949,6 @@ public:
         }
         entry.stage.assign(stageInfo->archiveStage.data(), stageInfo->archiveStage.size());
         entry.entryPoint.assign(entryPointName.data(), entryPointName.size());
-        const MStringView resolvedOpt = optLevel.empty() ? MStringView("default") : optLevel;
-        entry.optimizationLevel.assign(resolvedOpt.data(), resolvedOpt.size());
         entry.defines.reserve(defines.size());
         for(const ShaderDefineAxis& axis : defines){
             ExtractedShaderDefine dstAxis(arena);
@@ -1038,13 +1020,11 @@ public:
         if(!fn->isGpuKernel || fn->isGpuForKernel)
             continue;
         const MStringView stageName = MStringView("compute");
-        const MStringView optLevel = fn->hasShaderOpt ? fn->shaderOptLevel : MStringView{};
         if(!appendShaderEntry(
             {},
             {},
             stageName,
             fn->name,
-            optLevel,
             Span<const ShaderDefineAxis>(fn->shaderDefines.data(), fn->shaderDefines.size()),
             fn->span.line,
             fn->span.column
@@ -1064,9 +1044,6 @@ public:
             epName.push_back('_');
             epName.append(m->name.data(), m->name.size());
 
-            const MStringView resolvedOpt = m->hasShaderOpt
-                ? m->shaderOptLevel
-                : (cls->hasShaderOpt ? cls->shaderOptLevel : MStringView{});
             collectStageDefinesForMethod(*cls, *m, stageDefines);
             const MStringView effStage = !m->shaderStage.empty() ? m->shaderStage : m->name;
             if(!appendShaderEntry(
@@ -1074,7 +1051,6 @@ public:
                 cls->name,
                 effStage,
                 MStringView(epName.data(), epName.size()),
-                resolvedOpt,
                 Span<const ShaderDefineAxis>(stageDefines.data(), stageDefines.size()),
                 m->span.line,
                 m->span.column
@@ -1116,15 +1092,11 @@ public:
                 defaultVirtualName,
                 arena
             );
-            const MStringView resolvedOpt = inst->hasShaderOpt
-                ? inst->shaderOptLevel
-                : (k->hasShaderOpt ? k->shaderOptLevel : MStringView("default"));
             if(!appendShaderEntry(
                 MStringView(resolvedAssetName.data(), resolvedAssetName.size()),
                 {},
                 "compute",
                 MStringView(mangledEntryBase.data(), mangledEntryBase.size()),
-                resolvedOpt,
                 Span<const ShaderDefineAxis>(k->shaderDefines.data(), k->shaderDefines.size()),
                 inst->span.line,
                 inst->span.column
@@ -1148,9 +1120,6 @@ public:
                 defaultVirtualName,
                 arena
             );
-            const MStringView resolvedOpt = inst->hasShaderOpt
-                ? inst->shaderOptLevel
-                : (st->hasShaderOpt ? st->shaderOptLevel : (p->hasShaderOpt ? p->shaderOptLevel : MStringView("default")));
             MString epName(arena);
             epName.append(mangledEntryBase.data(), mangledEntryBase.size());
             epName.push_back('_');
@@ -1162,7 +1131,6 @@ public:
                 mangledBaseView,
                 effStage,
                 MStringView(epName.data(), epName.size()),
-                resolvedOpt,
                 Span<const ShaderDefineAxis>(stageDefines.data(), stageDefines.size()),
                 inst->span.line,
                 inst->span.column
@@ -1178,7 +1146,6 @@ public:
         u32 localSeq = 0u;
         u32 line = 1u;
         u32 column = 1u;
-        MStringView optLevel;
         MVector<ShaderDefineAxis> defines;
     };
     MVector<PendingGpuForEntry> classGpuFors(arena);
@@ -1188,7 +1155,7 @@ public:
         if(!stmt)
             return;
         if(stmt->kind == StmtKind::GpuFor){
-            PendingGpuForEntry gf{ ownerClass, callableName, overloadIndex, inOutLocalSeq++, stmt->span.line, stmt->span.column, stmt->hasShaderOpt ? stmt->shaderOptLevel : MStringView{}, MVector<ShaderDefineAxis>(arena) };
+            PendingGpuForEntry gf{ ownerClass, callableName, overloadIndex, inOutLocalSeq++, stmt->span.line, stmt->span.column, MVector<ShaderDefineAxis>(arena) };
             gf.defines.reserve(stmt->shaderDefines.size());
             for(const ShaderDefineAxis& ax : stmt->shaderDefines)
                 gf.defines.push_back(ax);
@@ -1272,7 +1239,6 @@ public:
                 {},
                 "compute",
                 MStringView(epName.data(), epName.size()),
-                gf.optLevel,
                 Span<const ShaderDefineAxis>(gf.defines.data(), gf.defines.size()),
                 gf.line,
                 gf.column
@@ -1524,19 +1490,8 @@ b8 ShaderMetadataExtractor::TryParseCookAttribute(
     outMatched = false;
 
     if(attr.name == KeywordSemantics::s_ShaderOpt){
-        __hidden_adhd_shader_metadata::RecordCookAttrLocation(attrs, attr.line, attr.column);
-        if(attrs.hasOpt){
-            outErrorMsg.assign("duplicate '[shader_opt]' attribute");
-            return false;
-        }
-        if(attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr) || attr.arguments[0].kind != TokenType::StringLiteral || !__hidden_adhd_shader_metadata::IsValidOptimizationLevel(attr.arguments[0].text)){
-            outErrorMsg.assign("'[shader_opt(\"...\")]' expects one of \"none\", \"default\", \"high\", or \"maximal\"");
-            return false;
-        }
-        attrs.optLevel = attr.arguments[0].text;
-        attrs.hasOpt = true;
-        outMatched = true;
-        return true;
+        outErrorMsg.assign("'[shader_opt]' attribute is prohibited in adhd; shader optimization is decided automatically from the build configuration");
+        return false;
     }
 
     if(attr.name == KeywordSemantics::s_ShaderDefine){
@@ -1604,7 +1559,7 @@ b8 ShaderMetadataExtractor::ValidateCookAttributes(
     u32& outCol
 ){
     if(attrs.hasAnyCookAttr && !isShaderEntryOwner){
-        outErrorMsg.assign("shader cook attributes ('shader_opt', 'shader_define') require '[gpu_kernel]' or '[gpu_pipeline]'");
+        outErrorMsg.assign("'[shader_define]' attribute(s) require '[gpu_kernel]' or '[gpu_pipeline]'");
         outLine = attrs.cookAttrLine;
         outCol = attrs.cookAttrColumn;
         return false;

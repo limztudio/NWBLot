@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[shader_opt("maximal"), no_param_spill]
+[no_param_spill]
 class RuntimeMeshLocalBoundsPipeline{
     [numthreads(s_RuntimeMeshBoundsGroupSizeX)]
     public void compute(

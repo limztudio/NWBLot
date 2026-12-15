@@ -58,8 +58,8 @@ u32 NwbReflectionCountBits(in u32 value){
 void NwbReflectionRecordDiagnostic(in GpuConstant<ReflectionFrameParameters> frameParameters, in u32 byteOffset, in u32 value){
     const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParameters);
     if(params.diagnosticsEnabled != 0u && value != 0u){
-        GpuRWRawBuffer counters = NwbReflectionCounters(frameParameters);
-        counters.atomicAdd(byteOffset, value);
+        GpuBuffer<u32> counters(params.counter.slot);
+        counters.atomicAdd(byteOffset >> 2u, value);
     }
 }
 
@@ -72,15 +72,17 @@ class NwbReflectionSurface{
     public f32 bias = 0.0f;
 }
 
-VectorHalf NwbReflectionEnvironment(in GpuConstant<ReflectionFrameParameters> frameParameters, in VectorSingle direction){
-    const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParameters);
+VectorHalf NwbReflectionEnvironment(in ReflectionFrameParameters params, in VectorSingle direction){
     const VectorHalf top = VectorHalf(cast<f16>(params.environmentTopR), cast<f16>(params.environmentTopG), cast<f16>(params.environmentTopB), 0.0h);
     const VectorHalf bottom = VectorHalf(cast<f16>(params.environmentBottomR), cast<f16>(params.environmentBottomG), cast<f16>(params.environmentBottomB), 0.0h);
     return VectorHalf(Lerp(bottom, top, cast<f16>(Saturate(direction.y * 0.5f + 0.5f))).xyz, 0.0h);
 }
 
-void NwbReflectionStore(in GpuConstant<ReflectionFrameParameters> frameParameters, in u32x2u pixel, in b8 glass, in VectorHalf radiance, in f16 source){
-    const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParameters);
+VectorHalf NwbReflectionEnvironment(in GpuConstant<ReflectionFrameParameters> frameParameters, in VectorSingle direction){
+    return NwbReflectionEnvironment(NwbReflectionParametersBuffer(frameParameters), direction);
+}
+
+void NwbReflectionStore(in ReflectionFrameParameters params, in u32x2u pixel, in b8 glass, in VectorHalf radiance, in f16 source){
     const VectorHalf clampedRadiance = Max(VectorHalf(radiance.xyz, 0.0h), VectorHalf(0.0h));
     const f32x4 output = f32x4(cast<f32>(clampedRadiance.x), cast<f32>(clampedRadiance.y), cast<f32>(clampedRadiance.z), cast<f32>(source));
     if(glass){
@@ -93,21 +95,32 @@ void NwbReflectionStore(in GpuConstant<ReflectionFrameParameters> frameParameter
     }
 }
 
-b8 NwbReflectionFeedbackWriting(in GpuConstant<ReflectionFrameParameters> frameParameters){
-    const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParameters);
+void NwbReflectionStore(in GpuConstant<ReflectionFrameParameters> frameParameters, in u32x2u pixel, in b8 glass, in VectorHalf radiance, in f16 source){
+    NwbReflectionStore(NwbReflectionParametersBuffer(frameParameters), pixel, glass, radiance, source);
+}
+
+b8 NwbReflectionFeedbackWriting(in ReflectionFrameParameters params){
     return (params.feedbackFlags & s_ShaderReflectionFeedbackWriteEnabled) != 0u
         && params.traceMode == s_ShaderReflectionModeHybrid
         && params.hardwareEnabled != 0u
         && Min(params.maxHardwareRays, params.queueCapacity) > 0u;
 }
 
-b8 NwbReflectionLoadSurface(in GpuConstant<ReflectionFrameParameters> frameParameters, in u32x2u pixel, in b8 glass, mut NwbReflectionSurface surface, mut b8 stableTraceEligible){
+b8 NwbReflectionFeedbackWriting(in GpuConstant<ReflectionFrameParameters> frameParameters){
+    return NwbReflectionFeedbackWriting(NwbReflectionParametersBuffer(frameParameters));
+}
+
+b8 NwbReflectionLoadSurface<const b8 glass>(
+    in ReflectionFrameParameters params,
+    in DeferredBindlessResourceSlots resources,
+    in NwbMeshViewBuffer view,
+    in u32x2u pixel,
+    mut NwbReflectionSurface surface,
+    mut b8 stableTraceEligible
+){
     stableTraceEligible = false;
     surface = NwbReflectionSurface();
 
-    const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParameters);
-    const DeferredBindlessResourceSlots resources = NwbReflectionResources(frameParameters);
-    const NwbMeshViewBuffer view = NwbReflectionViewBuffer(frameParameters);
     const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
 
     VectorSingle packedNormal = VectorSingle(0.0f);
@@ -202,6 +215,15 @@ b8 NwbReflectionLoadSurface(in GpuConstant<ReflectionFrameParameters> frameParam
     surface.bias = bias;
     const VectorSingle finalWeightF = VectorSingle(cast<f32>(weight.x), cast<f32>(weight.y), cast<f32>(weight.z), 0.0f);
     return IsFinite(direction) && IsFinite(finalWeightF);
+}
+
+b8 NwbReflectionLoadSurface(in GpuConstant<ReflectionFrameParameters> frameParameters, in u32x2u pixel, in b8 glass, mut NwbReflectionSurface surface, mut b8 stableTraceEligible){
+    const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParameters);
+    const DeferredBindlessResourceSlots resources = NwbReflectionResources(frameParameters);
+    const NwbMeshViewBuffer view = NwbReflectionViewBuffer(frameParameters);
+    if(glass)
+        return NwbReflectionLoadSurface<true>(params, resources, view, pixel, surface, stableTraceEligible);
+    return NwbReflectionLoadSurface<false>(params, resources, view, pixel, surface, stableTraceEligible);
 }
 
 b8 NwbReflectionLoadSurface(in GpuConstant<ReflectionFrameParameters> frameParameters, in u32x2u pixel, in b8 glass, mut NwbReflectionSurface surface){

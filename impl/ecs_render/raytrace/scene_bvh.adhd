@@ -89,6 +89,8 @@ NwbBvhNode PackSceneBvhLeafNodeGpu(in SceneBvhBuildWorkItem item){
     u32 taggedRightChild = 1u;
     if(item.transparentOccluder)
         taggedRightChild |= s_BvhTransparentSubtreeFlag;
+    else
+        taggedRightChild |= s_BvhOpaqueSubtreeFlag;
     node.rightChild = taggedRightChild;
     return node;
 }
@@ -97,6 +99,7 @@ NwbBvhNode PackSceneBvhInternalNodeGpu(
     in VectorSingle minBounds,
     in VectorSingle maxBounds,
     in b8 containsTransparentOccluder,
+    in b8 containsOpaqueOccluder,
     in u32 leftChild,
     in u32 rightChild
 ){
@@ -107,6 +110,8 @@ NwbBvhNode PackSceneBvhInternalNodeGpu(
     u32 taggedRightChild = rightChild;
     if(containsTransparentOccluder)
         taggedRightChild |= s_BvhTransparentSubtreeFlag;
+    if(containsOpaqueOccluder)
+        taggedRightChild |= s_BvhOpaqueSubtreeFlag;
     node.rightChild = taggedRightChild;
     return node;
 }
@@ -115,11 +120,13 @@ void ExtractSceneBvhBoundsFromGpuNode(
     in NwbBvhNode node,
     mut VectorSingle outAabbMin,
     mut VectorSingle outAabbMax,
-    mut b8 outContainsTransparentOccluder
+    mut b8 outContainsTransparentOccluder,
+    mut b8 outContainsOpaqueOccluder
 ){
     outAabbMin = VectorSingle(node.aabbMin);
     outAabbMax = VectorSingle(node.aabbMax);
     outContainsTransparentOccluder = (node.rightChild & s_BvhTransparentSubtreeFlag) != 0u;
+    outContainsOpaqueOccluder = (node.rightChild & s_BvhOpaqueSubtreeFlag) != 0u;
 }
 
 SceneBvhSahSplit SelectSceneBvhSahSplitWork(
@@ -357,7 +364,8 @@ void BuildSceneBvhSubtreeDirect(
     mut Span<NwbBvhNode> outNodes,
     mut VectorSingle outAabbMin,
     mut VectorSingle outAabbMax,
-    mut b8 outContainsTransparentOccluder
+    mut b8 outContainsTransparentOccluder,
+    mut b8 outContainsOpaqueOccluder
 ){
     const u32 count = hi - lo;
     if(count == 1u){
@@ -366,6 +374,7 @@ void BuildSceneBvhSubtreeDirect(
         outAabbMin = VectorSingle(item.aabbMin);
         outAabbMax = VectorSingle(item.aabbMax);
         outContainsTransparentOccluder = item.transparentOccluder;
+        outContainsOpaqueOccluder = !item.transparentOccluder;
         return;
     }
     if(count == 2u){
@@ -378,7 +387,8 @@ void BuildSceneBvhSubtreeDirect(
         outAabbMin = Min(VectorSingle(leftItem.aabbMin), VectorSingle(rightItem.aabbMin));
         outAabbMax = Max(VectorSingle(leftItem.aabbMax), VectorSingle(rightItem.aabbMax));
         outContainsTransparentOccluder = leftItem.transparentOccluder || rightItem.transparentOccluder;
-        outNodes[cast<usize>(nodeIndex)] = PackSceneBvhInternalNodeGpu(outAabbMin, outAabbMax, outContainsTransparentOccluder, leftChild, rightChild);
+        outContainsOpaqueOccluder = !leftItem.transparentOccluder || !rightItem.transparentOccluder;
+        outNodes[cast<usize>(nodeIndex)] = PackSceneBvhInternalNodeGpu(outAabbMin, outAabbMax, outContainsTransparentOccluder, outContainsOpaqueOccluder, leftChild, rightChild);
         return;
     }
 
@@ -395,15 +405,18 @@ void BuildSceneBvhSubtreeDirect(
     VectorSingle leftMin = VectorZero();
     VectorSingle leftMax = VectorZero();
     b8 leftTransparent = false;
+    b8 leftOpaque = false;
     VectorSingle rightMin = VectorZero();
     VectorSingle rightMax = VectorZero();
     b8 rightTransparent = false;
-    BuildSceneBvhSubtreeDirect(lo, mid, leftChild, leftCentroidMin, leftCentroidMax, work, outNodes, leftMin, leftMax, leftTransparent);
-    BuildSceneBvhSubtreeDirect(mid, hi, rightChild, rightCentroidMin, rightCentroidMax, work, outNodes, rightMin, rightMax, rightTransparent);
+    b8 rightOpaque = false;
+    BuildSceneBvhSubtreeDirect(lo, mid, leftChild, leftCentroidMin, leftCentroidMax, work, outNodes, leftMin, leftMax, leftTransparent, leftOpaque);
+    BuildSceneBvhSubtreeDirect(mid, hi, rightChild, rightCentroidMin, rightCentroidMax, work, outNodes, rightMin, rightMax, rightTransparent, rightOpaque);
     outAabbMin = Min(leftMin, rightMin);
     outAabbMax = Max(leftMax, rightMax);
     outContainsTransparentOccluder = leftTransparent || rightTransparent;
-    outNodes[cast<usize>(nodeIndex)] = PackSceneBvhInternalNodeGpu(outAabbMin, outAabbMax, outContainsTransparentOccluder, leftChild, rightChild);
+    outContainsOpaqueOccluder = leftOpaque || rightOpaque;
+    outNodes[cast<usize>(nodeIndex)] = PackSceneBvhInternalNodeGpu(outAabbMin, outAabbMax, outContainsTransparentOccluder, outContainsOpaqueOccluder, leftChild, rightChild);
 }
 
 void BuildSceneBvhDirectInto(
@@ -417,7 +430,8 @@ void BuildSceneBvhDirectInto(
         VectorSingle rootMin = VectorZero();
         VectorSingle rootMax = VectorZero();
         b8 rootTransparent = false;
-        BuildSceneBvhSubtreeDirect(0u, instanceCount, 0u, rootCentroidMin, rootCentroidMax, work, outNodes, rootMin, rootMax, rootTransparent);
+        b8 rootOpaque = false;
+        BuildSceneBvhSubtreeDirect(0u, instanceCount, 0u, rootCentroidMin, rootCentroidMax, work, outNodes, rootMin, rootMax, rootTransparent, rootOpaque);
         return;
     }
 
@@ -489,6 +503,7 @@ void BuildSceneBvhDirectInto(
         VectorSingle jobMin = VectorZero();
         VectorSingle jobMax = VectorZero();
         b8 jobTransparent = false;
+        b8 jobOpaque = false;
         BuildSceneBvhSubtreeDirect(
             job.lo,
             job.hi,
@@ -499,7 +514,8 @@ void BuildSceneBvhDirectInto(
             outNodes,
             jobMin,
             jobMax,
-            jobTransparent
+            jobTransparent,
+            jobOpaque
         );
     }
 
@@ -508,15 +524,18 @@ void BuildSceneBvhDirectInto(
         VectorSingle leftMin = VectorZero();
         VectorSingle leftMax = VectorZero();
         b8 leftTransparent = false;
+        b8 leftOpaque = false;
         VectorSingle rightMin = VectorZero();
         VectorSingle rightMax = VectorZero();
         b8 rightTransparent = false;
-        ExtractSceneBvhBoundsFromGpuNode(outNodes[cast<usize>(internalNode.leftChild)], leftMin, leftMax, leftTransparent);
-        ExtractSceneBvhBoundsFromGpuNode(outNodes[cast<usize>(internalNode.rightChild)], rightMin, rightMax, rightTransparent);
+        b8 rightOpaque = false;
+        ExtractSceneBvhBoundsFromGpuNode(outNodes[cast<usize>(internalNode.leftChild)], leftMin, leftMax, leftTransparent, leftOpaque);
+        ExtractSceneBvhBoundsFromGpuNode(outNodes[cast<usize>(internalNode.rightChild)], rightMin, rightMax, rightTransparent, rightOpaque);
         outNodes[cast<usize>(internalNode.nodeIndex)] = PackSceneBvhInternalNodeGpu(
             Min(leftMin, rightMin),
             Max(leftMax, rightMax),
             leftTransparent || rightTransparent,
+            leftOpaque || rightOpaque,
             internalNode.leftChild,
             internalNode.rightChild
         );

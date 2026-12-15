@@ -97,8 +97,6 @@ struct ProgrammaticGpuInstantiation{
     Span<const MString> templateArgs;
     Span<const MString> extraModulePaths;
     MStringView shaderCustomName;
-    MStringView shaderOptLevel;
-    b8 hasShaderOpt = false;
 };
 
 struct CompileOptions{

@@ -5,6 +5,10 @@
 #include <impl/ecs_render/refraction/classify_tiles_cs.adhd>
 #include <impl/ecs_render/refraction/finalize_tiles_cs.adhd>
 #include <impl/ecs_render/refraction/resolve_hw_cs.adhd>
+#include <impl/ecs_render/refraction/resolve_hw_fast_csg_cs.adhd>
+#include <impl/ecs_render/refraction/resolve_hw_stream_csg_cs.adhd>
+#include <impl/ecs_render/refraction/resolve_hw_finish_cs.adhd>
+#include <impl/ecs_render/refraction/resolve_hw_deferred_csg_cs.adhd>
 #include <impl/ecs_render/refraction/resolve_screen_cs.adhd>
 #include <impl/ecs_render/refraction/push_constants.adhd>
 #include <impl/assets_graphics/refractive_subsystem.adhd>
@@ -86,6 +90,14 @@ b8 RefractionRenderer::prepareRefractionResources(){
             kernelPipelineCache,
             device,
             this.m_system.m_shaderSystem,
+            GpuShaderId(RefractionClassifyPixelsPipeline, "compute"),
+            s_ShaderArchiveDefaultVariant,
+            false
+        )
+        || !RegisterRendererComputePipeline<RefractiveSubsystem>(
+            kernelPipelineCache,
+            device,
+            this.m_system.m_shaderSystem,
             GpuShaderId(RefractionFinalizeTilesPipeline, "compute"),
             s_ShaderArchiveDefaultVariant,
             false
@@ -129,25 +141,73 @@ b8 RefractionRenderer::prepareRefractionResources(){
         RayTraceMaterialResources materials(this.m_system.m_graphics, this.m_system.m_rayTracingState.sceneBvh, this.m_system.m_rayTracingState.shadow);
         if(materials.ensureRayTraceMaterialContextSlotsHeapHandle()){
             b8 prepared = true;
-            for(usize dense = 0u; dense < s_RefractionDiagnosticDensityVariantCount; ++dense){
-                const b8 isDense = dense != 0u;
-                const StringView hwVariant = ResolveRefractionVariant(true, diagnosticsEnabled, csg, isDense);
-                const b8 existed = kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwPipeline, "compute"), hwVariant).has_value();
-                if(!RegisterRendererComputePipeline<RefractiveSubsystem>(
+            b8 fastCsgPrepared = false;
+            if(csg && !diagnosticsEnabled){
+                const b8 fastReady = RegisterRendererComputePipeline<RefractiveSubsystem>(
                     kernelPipelineCache,
                     device,
                     this.m_system.m_shaderSystem,
-                    GpuShaderId(RefractionResolveHwPipeline, "compute"),
-                    hwVariant,
+                    GpuShaderId(RefractionResolveHwFastCsgPipeline, "compute"),
+                    s_ShaderArchiveDefaultVariant,
                     true
-                )){
-                    prepared = false;
-                    break;
-                }
-                if(!existed)
-                    LogCreatedRefractionResolvePipeline(true, isDense);
+                );
+                const b8 streamReady = fastReady && RegisterRendererComputePipeline<RefractiveSubsystem>(
+                    kernelPipelineCache,
+                    device,
+                    this.m_system.m_shaderSystem,
+                    GpuShaderId(RefractionResolveHwStreamCsgPipeline, "compute"),
+                    s_ShaderArchiveDefaultVariant,
+                    true
+                );
+                const b8 shadeReady = streamReady && RegisterRendererComputePipeline<RefractiveSubsystem>(
+                    kernelPipelineCache,
+                    device,
+                    this.m_system.m_shaderSystem,
+                    GpuShaderId(RefractionResolveHwShadePipeline, "compute"),
+                    s_ShaderArchiveDefaultVariant,
+                    true
+                );
+                const b8 fallbackReady = shadeReady && RegisterRendererComputePipeline<RefractiveSubsystem>(
+                    kernelPipelineCache,
+                    device,
+                    this.m_system.m_shaderSystem,
+                    GpuShaderId(RefractionResolveHwScreenFallbackPipeline, "compute"),
+                    s_ShaderArchiveDefaultVariant,
+                    true
+                );
+                fastCsgPrepared = fallbackReady && RegisterRendererComputePipeline<RefractiveSubsystem>(
+                    kernelPipelineCache,
+                    device,
+                    this.m_system.m_shaderSystem,
+                    GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute"),
+                    s_ShaderArchiveDefaultVariant,
+                    true
+                );
             }
-            state.m_refractionUseHardwareTrace = prepared;
+            if(!csg || diagnosticsEnabled || !fastCsgPrepared){
+                for(usize dense = 0u; dense < s_RefractionDiagnosticDensityVariantCount; ++dense){
+                    const b8 isDense = dense != 0u;
+                    const StringView hwVariant = ResolveRefractionVariant(true, diagnosticsEnabled, csg, isDense);
+                    const b8 existed = kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwPipeline, "compute"), hwVariant).has_value();
+                    if(!RegisterRendererComputePipeline<RefractiveSubsystem>(
+                        kernelPipelineCache,
+                        device,
+                        this.m_system.m_shaderSystem,
+                        GpuShaderId(RefractionResolveHwPipeline, "compute"),
+                        hwVariant,
+                        true
+                    )){
+                        prepared = false;
+                        break;
+                    }
+                    if(!existed)
+                        LogCreatedRefractionResolvePipeline(true, isDense);
+                }
+            }
+            else{
+                prepared = false;
+            }
+            state.m_refractionUseHardwareTrace = fastCsgPrepared || prepared;
         }
     }
     return true;
@@ -162,6 +222,7 @@ RayTracingRefractionGraphResources RefractionRenderer::snapshotRefractionGraphRe
     in GpuKernelPipelineCache kernelPipelineCache = this.m_system.kernelPipelineCache();
     resources.viewBuffer = view.buffer;
     resources.tilePipelinesReady = kernelPipelineCache.findPipeline(GpuShaderId(RefractionClassifyTilesPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
+        && kernelPipelineCache.findPipeline(GpuShaderId(RefractionClassifyPixelsPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
         && kernelPipelineCache.findPipeline(GpuShaderId(RefractionFinalizeTilesPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
     ;
     resources.screenFallbackReady = kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveScreenPipeline, "compute"), GpuVariantName(RefractionResolveScreenPipeline, RefractionResolveScreenPipeline::NwbRefractionDenseGrid::V0)).has_value()
@@ -176,6 +237,14 @@ RayTracingRefractionGraphResources RefractionRenderer::snapshotRefractionGraphRe
     if(resources.usesHardwareTrace){
         resources.hardwarePipelinesReady = kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwPipeline, "compute"), ResolveRefractionVariant(true, diagnosticsEnabled, csg, false)).has_value()
             && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwPipeline, "compute"), ResolveRefractionVariant(true, diagnosticsEnabled, csg, true)).has_value()
+        ;
+        resources.fastCsgPipelinesReady = csg
+            && !diagnosticsEnabled
+            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwFastCsgPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
+            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwStreamCsgPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
+            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwShadePipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
+            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwScreenFallbackPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
+            && kernelPipelineCache.findPipeline(GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value()
         ;
     }
     if(diagnosticsEnabled){
@@ -222,6 +291,29 @@ b8 RefractionRenderer::recordRefractionTileClassification(mut GpuKernelCommandCo
         return false;
 
     return GpuDispatchGroups(ctx, RefractionFinalizeTilesPipeline, 1u, 1u, 1u, tileArguments, targets.width, targets.height);
+}
+
+b8 RefractionRenderer::recordRefractionPixelClassification(mut GpuKernelCommandContext ctx, in DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources)const{
+    if(!CanRecordRefractionPass(resources.valid(), targets.bindless.valid(), targets.width, targets.height) || !targets.avboit.refractionTileListDescriptor.valid() || !targets.avboit.refractionTileArgumentsDescriptor.valid())
+        return false;
+    const GpuTexture2D<f32x4> refractionDepth = targets.bindless.slots.refractionDepth;
+    const GpuBuffer<u32> pixelList(targets.avboit.refractionTileListDescriptor.slot);
+    const GpuBuffer<u32> pixelArguments(targets.avboit.refractionTileArgumentsDescriptor.slot);
+    const u32 pixelCapacity = cast<u32>(targets.avboit.refractionTileList.deref().getCreationDescription().byteSize / 4u);
+
+    return GpuDispatchGroups(
+        ctx,
+        RefractionClassifyPixelsPipeline,
+        DivideUpWrappingU32(targets.width, s_ShaderRefractionGroupSize),
+        DivideUpWrappingU32(targets.height, s_ShaderRefractionGroupSize),
+        1u,
+        refractionDepth,
+        targets.width,
+        targets.height,
+        pixelCapacity,
+        pixelList,
+        pixelArguments
+    );
 }
 
 b8 DispatchRefractionResolveScreen(
@@ -489,6 +581,212 @@ b8 RefractionRenderer::recordRefractionResolve(mut GpuKernelCommandContext ctx, 
         flags,
         resources.certifiedInstanceIndex,
         resources.tlas
+    );
+}
+
+b8 RefractionRenderer::recordRefractionResolveFastCsg(mut GpuKernelCommandContext ctx, in DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources)const{
+    if(!CanRecordRefractionPass(resources.valid(), targets.bindless.valid(), targets.width, targets.height) || !resources.usesHardwareTrace || !targets.avboit.refractionTileListDescriptor.valid() || !targets.avboit.refractionTileArgumentsDescriptor.valid() || !targets.avboit.refractionCsgStreamArgsDescriptor.valid() || !targets.avboit.refractionCsgDeferredArgsDescriptor.valid() || !targets.avboit.refractionCsgDeferredPixelsDescriptor.valid())
+        return false;
+
+    u32 flags = 0u;
+    if(resources.refractionEnabled)
+        flags |= s_ShaderRefractionFlagEnabled;
+    if(resources.opaqueReflection.valid())
+        flags |= s_ShaderRefractionFlagOpaqueReflection;
+
+    const GpuBuffer<u32> pixelList(targets.avboit.refractionTileListDescriptor.slot);
+    const GpuBuffer<u32> pixelArguments(targets.avboit.refractionTileArgumentsDescriptor.slot);
+    const GpuBuffer<u32> streamArgs(targets.avboit.refractionCsgStreamArgsDescriptor.slot);
+    const GpuBuffer<u32> deferredArgs(targets.avboit.refractionCsgDeferredArgsDescriptor.slot);
+    const GpuBuffer<u32> deferredPixels(targets.avboit.refractionCsgDeferredPixelsDescriptor.slot);
+    const u32 pixelCapacity = cast<u32>(targets.avboit.refractionTileList.deref().getCreationDescription().byteSize / 4u);
+    const u32 deferredCapacity = cast<u32>(targets.avboit.refractionCsgDeferredPixels.deref().getCreationDescription().byteSize / (cast<u64>(s_ShaderRefractionDeferredRecordWords) * 4u));
+
+    return GpuDispatchIndirect(
+        ctx,
+        RefractionResolveHwFastCsgPipeline,
+        targets.avboit.refractionTileArguments,
+        0u,
+        targets.bindless.slots.refractionDepth,
+        targets.bindless.slots.refractionNormalIor,
+        targets.bindless.slots.refractionTintCoverage,
+        targets.bindless.slots.refractionInstance,
+        targets.bindless.slots.avboitAccumColor,
+        targets.bindless.slots.avboitAccumExtinction,
+        targets.bindless.slots.avboitForegroundExtinction,
+        targets.bindless.slots.opaqueColor,
+        resources.opaqueReflection,
+        targets.bindless.slots.gbufferDepth,
+        targets.bindless.slots.gbufferWorldPosition,
+        resources.viewDescriptor,
+        pixelList,
+        pixelArguments,
+        resources.materialContextSlotsDescriptor,
+        targets.bindless.slots.sceneShading,
+        targets.bindless.slots.lightList,
+        targets.width,
+        targets.height,
+        flags,
+        resources.certifiedInstanceIndex,
+        pixelCapacity,
+        deferredCapacity,
+        resources.tlas,
+        streamArgs,
+        deferredArgs,
+        deferredPixels,
+        targets.bindless.slots.refractionResolveStorage
+    );
+}
+
+b8 RefractionRenderer::recordRefractionResolveStreamCsg(mut GpuKernelCommandContext ctx, in DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources)const{
+    if(!CanRecordRefractionPass(resources.valid(), targets.bindless.valid(), targets.width, targets.height) || !resources.usesHardwareTrace || !targets.avboit.refractionCsgStreamArgsDescriptor.valid() || !targets.avboit.refractionCsgDeferredArgsDescriptor.valid() || !targets.avboit.refractionCsgDeferredPixelsDescriptor.valid())
+        return false;
+
+    u32 flags = 0u;
+    if(resources.refractionEnabled)
+        flags |= s_ShaderRefractionFlagEnabled;
+    if(resources.opaqueReflection.valid())
+        flags |= s_ShaderRefractionFlagOpaqueReflection;
+
+    const GpuBuffer<u32> streamArgs(targets.avboit.refractionCsgStreamArgsDescriptor.slot);
+    const GpuBuffer<u32> deferredArgs(targets.avboit.refractionCsgDeferredArgsDescriptor.slot);
+    const GpuBuffer<u32> deferredPixels(targets.avboit.refractionCsgDeferredPixelsDescriptor.slot);
+    const u32 pixelCapacity = cast<u32>(targets.avboit.refractionCsgDeferredPixels.deref().getCreationDescription().byteSize / (cast<u64>(s_ShaderRefractionDeferredRecordWords) * 4u));
+
+    return GpuDispatchIndirect(
+        ctx,
+        RefractionResolveHwStreamCsgPipeline,
+        targets.avboit.refractionCsgStreamArgs,
+        0u,
+        targets.bindless.slots.refractionDepth,
+        targets.bindless.slots.refractionNormalIor,
+        targets.bindless.slots.refractionTintCoverage,
+        targets.bindless.slots.refractionInstance,
+        targets.bindless.slots.avboitAccumColor,
+        targets.bindless.slots.avboitAccumExtinction,
+        targets.bindless.slots.avboitForegroundExtinction,
+        targets.bindless.slots.opaqueColor,
+        resources.opaqueReflection,
+        targets.bindless.slots.gbufferDepth,
+        targets.bindless.slots.gbufferWorldPosition,
+        resources.viewDescriptor,
+        resources.materialContextSlotsDescriptor,
+        targets.bindless.slots.sceneShading,
+        targets.bindless.slots.lightList,
+        streamArgs,
+        targets.width,
+        targets.height,
+        flags,
+        resources.certifiedInstanceIndex,
+        pixelCapacity,
+        resources.tlas,
+        deferredPixels,
+        deferredArgs,
+        targets.bindless.slots.refractionResolveStorage
+    );
+}
+
+b8 RefractionRenderer::recordRefractionResolveFinishCsg(mut GpuKernelCommandContext ctx, in DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources)const{
+    if(!CanRecordRefractionPass(resources.valid(), targets.bindless.valid(), targets.width, targets.height) || !resources.usesHardwareTrace || !targets.avboit.refractionCsgDeferredArgsDescriptor.valid() || !targets.avboit.refractionCsgDeferredPixelsDescriptor.valid())
+        return false;
+
+    u32 flags = 0u;
+    if(resources.refractionEnabled)
+        flags |= s_ShaderRefractionFlagEnabled;
+    if(resources.opaqueReflection.valid())
+        flags |= s_ShaderRefractionFlagOpaqueReflection;
+
+    const GpuBuffer<u32> deferredArgs(targets.avboit.refractionCsgDeferredArgsDescriptor.slot);
+    const GpuBuffer<u32> deferredPixels(targets.avboit.refractionCsgDeferredPixelsDescriptor.slot);
+    const u32 deferredCapacity = cast<u32>(targets.avboit.refractionCsgDeferredPixels.deref().getCreationDescription().byteSize / (cast<u64>(s_ShaderRefractionDeferredRecordWords) * 4u));
+
+    if(!GpuDispatchIndirect(
+        ctx,
+        RefractionResolveHwShadePipeline,
+        targets.avboit.refractionCsgDeferredArgs,
+        s_ShaderRefractionShadeArgsByteOffset,
+        resources.viewDescriptor,
+        resources.materialContextSlotsDescriptor,
+        targets.bindless.slots.sceneShading,
+        targets.bindless.slots.lightList,
+        deferredArgs,
+        deferredPixels,
+        targets.width,
+        targets.height,
+        deferredCapacity,
+        targets.bindless.slots.refractionResolveStorage
+    ))
+        return false;
+
+    return GpuDispatchIndirect(
+        ctx,
+        RefractionResolveHwScreenFallbackPipeline,
+        targets.avboit.refractionCsgDeferredArgs,
+        s_ShaderRefractionFallbackArgsByteOffset,
+        targets.bindless.slots.refractionDepth,
+        targets.bindless.slots.refractionNormalIor,
+        targets.bindless.slots.refractionTintCoverage,
+        targets.bindless.slots.refractionInstance,
+        targets.bindless.slots.avboitAccumColor,
+        targets.bindless.slots.avboitAccumExtinction,
+        targets.bindless.slots.avboitForegroundExtinction,
+        targets.bindless.slots.opaqueColor,
+        resources.opaqueReflection,
+        targets.bindless.slots.gbufferDepth,
+        resources.viewDescriptor,
+        deferredArgs,
+        deferredPixels,
+        targets.width,
+        targets.height,
+        flags,
+        deferredCapacity,
+        targets.bindless.slots.refractionResolveStorage
+    );
+}
+
+b8 RefractionRenderer::recordRefractionResolveDeferredCsg(mut GpuKernelCommandContext ctx, in DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources)const{
+    if(!CanRecordRefractionPass(resources.valid(), targets.bindless.valid(), targets.width, targets.height) || !resources.usesHardwareTrace || !targets.avboit.refractionCsgDeferredArgsDescriptor.valid() || !targets.avboit.refractionCsgDeferredPixelsDescriptor.valid())
+        return false;
+
+    u32 flags = 0u;
+    if(resources.refractionEnabled)
+        flags |= s_ShaderRefractionFlagEnabled;
+    if(resources.opaqueReflection.valid())
+        flags |= s_ShaderRefractionFlagOpaqueReflection;
+
+    const GpuBuffer<u32> deferredArgs(targets.avboit.refractionCsgDeferredArgsDescriptor.slot);
+    const GpuBuffer<u32> deferredPixels(targets.avboit.refractionCsgDeferredPixelsDescriptor.slot);
+    const u32 deferredCapacity = cast<u32>(targets.avboit.refractionCsgDeferredPixels.deref().getCreationDescription().byteSize / (cast<u64>(s_ShaderRefractionDeferredRecordWords) * 4u));
+
+    return GpuDispatchIndirect(
+        ctx,
+        RefractionResolveHwDeferredCsgPipeline,
+        targets.avboit.refractionCsgDeferredArgs,
+        0u,
+        targets.bindless.slots.refractionDepth,
+        targets.bindless.slots.refractionNormalIor,
+        targets.bindless.slots.refractionTintCoverage,
+        targets.bindless.slots.refractionInstance,
+        targets.bindless.slots.avboitAccumColor,
+        targets.bindless.slots.avboitAccumExtinction,
+        targets.bindless.slots.avboitForegroundExtinction,
+        targets.bindless.slots.opaqueColor,
+        resources.opaqueReflection,
+        targets.bindless.slots.gbufferDepth,
+        targets.bindless.slots.gbufferWorldPosition,
+        resources.viewDescriptor,
+        resources.materialContextSlotsDescriptor,
+        targets.bindless.slots.sceneShading,
+        targets.bindless.slots.lightList,
+        deferredArgs,
+        deferredPixels,
+        targets.width,
+        targets.height,
+        flags,
+        resources.certifiedInstanceIndex,
+        deferredCapacity,
+        resources.tlas,
+        targets.bindless.slots.refractionResolveStorage
     );
 }
 

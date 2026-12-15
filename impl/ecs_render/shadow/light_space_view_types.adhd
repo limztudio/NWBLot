@@ -16,6 +16,15 @@ class LightSpaceViewGpu{
     public u32x4 light = u32x4(0u);
 }
 
+class LightSpaceCullCasterGpu{
+    public u32 instanceIndex = 0u;
+    public u32 meshletCount = 0u;
+    public u32 drawOffset = 0u;
+    public u32 reserved = 0u;
+    public u32 meshletDescsSlot = 0u;
+    public u32 meshletBoundsSlot = 0u;
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

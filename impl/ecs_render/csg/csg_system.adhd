@@ -26,6 +26,15 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+class CsgRefractionCapDraw{
+    public u32 receiverIndex = 0u;
+    public Rect scissorRect;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 class RendererCsgSystem : NoCopy{
     private mut World m_world;
     private mut GraphicsRuntime m_graphics;
@@ -113,7 +122,7 @@ class RendererCsgSystem : NoCopy{
     public b8 dispatchCsgReceiverSpanBuild(mut CommandList commandList, mut DeferredFrameTargets targets, in CsgFrameGpuDataView csgFrameData, in CsgGraphResourceSnapshot csgResources);
     public b8 dispatchCsgIntervalCombine(mut CommandList commandList, mut DeferredFrameTargets targets, in CsgFrameGpuDataView csgFrameData, in CsgGraphResourceSnapshot csgResources);
     public b8 renderCsgIntervalCaps(mut CommandList commandList, mut DeferredFrameTargets targets, in CsgFrameGpuDataView csgFrameData, in CsgGraphResourceSnapshot csgResources);
-    public b8 renderRefractionIntervalCaps(mut CommandList commandList, in DeferredFrameTargets targets, in CsgGraphResourceSnapshot csgResources, in Rect workRect, in Span<u32> receiverIndices);
+    public b8 renderRefractionIntervalCaps(mut CommandList commandList, in DeferredFrameTargets targets, in CsgGraphResourceSnapshot csgResources, in Span<CsgRefractionCapDraw> capDraws);
     public b8 createCsgIntervalSampleStateBuffer();
     public b8 reserveCsgReceiverRangeBufferCapacity(in usize rangeCount);
     public b8 reserveCsgCutterBufferCapacity(in usize cutterCount);
@@ -123,7 +132,8 @@ class RendererCsgSystem : NoCopy{
         in DeferredFrameTargets targets,
         in CsgFrameGpuDataView csgFrameData,
         in CsgGraphResourceSnapshot csgResources,
-        in MeshFrameBindingSnapshot frameBindings
+        in MeshFrameBindingSnapshot frameBindings,
+        in b8 transparentPass
     )const;
     public Expected<CsgIntervalSampleStateGpuData> prepareCsgIntervalSampleStateData(
         in DeferredFrameTargets targets,

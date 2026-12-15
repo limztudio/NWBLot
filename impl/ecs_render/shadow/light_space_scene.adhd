@@ -99,6 +99,56 @@ NwbBvhNode NwbLightSpaceSceneRoot(
     return scene;
 }
 
+void NwbLightSpaceSortEvents(in u32 pixelIndex, in u32 count, mut GpuBuffer<u32> events){
+    if(count <= 1u)
+        return;
+
+    [loop] for(u32 index = 1u; index < count; ++index){
+        const u32 srcBase = NwbLightSpaceEventWordBase(pixelIndex, index);
+        const u32 depthBits = events[srcBase];
+        const f32 depth = AsFloat(depthBits);
+        const u32 instanceAndFacing = events[srcBase + 1u];
+        const u32 inst = instanceAndFacing & s_ShaderLightSpaceEventInstanceMask;
+        const u32 prim = events[srcBase + 2u];
+        u32 destination = index;
+        b8 shifted = false;
+        u32 absorptionRG = 0u;
+        u32 absorptionBInterface = 0u;
+        [loop] while(destination > 0u){
+            const u32 prevBase = NwbLightSpaceEventWordBase(pixelIndex, destination - 1u);
+            const u32 prevDepthBits = events[prevBase];
+            const u32 prevInstanceAndFacing = events[prevBase + 1u];
+            const u32 prevInst = prevInstanceAndFacing & s_ShaderLightSpaceEventInstanceMask;
+            const f32 prevDepth = AsFloat(prevDepthBits);
+            const u32 prevPrim = events[prevBase + 2u];
+            const b8 before = inst < prevInst
+                || (inst == prevInst && (depth > prevDepth || (depth == prevDepth && prim < prevPrim)));
+            if(!before)
+                break;
+            if(!shifted){
+                absorptionRG = events[srcBase + 3u];
+                absorptionBInterface = events[srcBase + 4u];
+                shifted = true;
+            }
+            const u32 dstBase = NwbLightSpaceEventWordBase(pixelIndex, destination);
+            events[dstBase] = prevDepthBits;
+            events[dstBase + 1u] = prevInstanceAndFacing;
+            events[dstBase + 2u] = prevPrim;
+            events[dstBase + 3u] = events[prevBase + 3u];
+            events[dstBase + 4u] = events[prevBase + 4u];
+            --destination;
+        }
+        if(shifted){
+            const u32 dstBase = NwbLightSpaceEventWordBase(pixelIndex, destination);
+            events[dstBase] = depthBits;
+            events[dstBase + 1u] = instanceAndFacing;
+            events[dstBase + 2u] = prim;
+            events[dstBase + 3u] = absorptionRG;
+            events[dstBase + 4u] = absorptionBInterface;
+        }
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

@@ -1,0 +1,66 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/assets_graphics/common/shader_math.adhd"
+#include "light_space_scene.adhd"
+#include "csg_shadow_shade.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class LightSpaceShadeCsgCutPipeline{
+    [numthreads(s_ShaderLightSpaceShadeGroupSize)]
+    public void compute(
+        in GpuBuffer<LightSpaceViewGpu> views,
+        in GpuBuffer<u32> cutShadeTexels,
+        in GpuBuffer<u32> cutShadeArgs,
+        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        in GpuBuffer<u32> csgContext,
+        in NwbLightSpaceShadeParams params,
+        mut GpuBuffer<u32> counts,
+        mut GpuBuffer<u32> events,
+        mut GpuBuffer<u32> csgOpaqueDepth
+    ){
+        const u32 itemIndex = GpuIndex3().x;
+        const u32 activeCount = cutShadeArgs[3u];
+        if(itemIndex >= activeCount)
+            return;
+        const u32 pixelIndex = cutShadeTexels[itemIndex];
+        if(pixelIndex >= params.totalPixels)
+            return;
+
+        const u32 count = counts[pixelIndex];
+        if(count == 0u || count > s_ShaderLightSpaceEventsPerTexel)
+            return;
+
+        LightSpaceViewGpu view;
+        for(u32 index = 0u; index < params.viewCount; ++index){
+            const LightSpaceViewGpu candidate = views[index];
+            const u32x4u map = u32x4u(candidate.map.x, candidate.map.y, candidate.map.z, candidate.map.w);
+            if(pixelIndex >= map.z && pixelIndex - map.z < map.x * map.y){
+                view = candidate;
+                break;
+            }
+        }
+
+        const u32 viewPixelIndex = pixelIndex - view.map.z;
+        u32x2u pixel = u32x2u(0u);
+        if(view.map.x > 0u)
+            pixel = u32x2u(viewPixelIndex % view.map.x, viewPixelIndex / view.map.x);
+
+        const NwbRayTraceMaterialContextSlots contextSlots = materialContextSlots.loadUniform();
+        b8 converted = false;
+        b8 hasOpaque = false;
+        b8 hasTransparent = false;
+        if(!NwbCsgShadowConvertEvents(contextSlots, csgContext, params.csgFlags, params.instanceCount, pixelIndex, view, pixel, count, counts, events, csgOpaqueDepth, converted, hasOpaque, hasTransparent))
+            NwbCsgShadowConservativeTexel(counts, csgOpaqueDepth, pixelIndex, hasOpaque, hasTransparent);
+        else if(converted)
+            NwbLightSpaceSortEvents(pixelIndex, counts[pixelIndex], events);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

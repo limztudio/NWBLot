@@ -35,7 +35,6 @@ struct AdhdExtractedShaderEntry{
     AString<::ArenaBase> entryPoint;
     AString<::ArenaBase> meshComputeShadowEntryPoint;
     AString<::ArenaBase> sourcePath;
-    ShaderBinaryPayload::ShaderOptimizationLevel::Enum optimizationLevel = ShaderBinaryPayload::ShaderOptimizationLevel::Default;
     Vector<AdhdExtractedShaderDefine, ::ArenaBase> defines;
 
 

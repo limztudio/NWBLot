@@ -17,9 +17,10 @@ class NwbCsgRemovedCapSample{
     public b8 visible = false;
 }
 
-NwbCsgRemovedCapSample NwbCsgSampleRemovedCapAtPixel(
+NwbCsgRemovedCapSample NwbCsgSampleRemovedCapAtPixelWithDims(
     in u32x2u pixel,
     in u32x4u workRect,
+    in u32x3u dims,
     in GpuRWTexture2DArray<f32x4> removedIntervalDepth,
     in GpuRWTexture2DArray<u32x4> removedIntervalData,
     in GpuRWTexture2DArray<u32x2u> removedIntervalCount,
@@ -30,7 +31,6 @@ NwbCsgRemovedCapSample NwbCsgSampleRemovedCapAtPixel(
     if(pixel.x < workRect.x || pixel.y < workRect.y || pixel.x >= workRect.z || pixel.y >= workRect.w)
         return result;
 
-    const u32x3u dims = removedIntervalDepth.getDimensions();
     if(pixel.x >= dims.x || pixel.y >= dims.y)
         return result;
 
@@ -59,6 +59,17 @@ NwbCsgRemovedCapSample NwbCsgSampleRemovedCapAtPixel(
     return result;
 }
 
+NwbCsgRemovedCapSample NwbCsgSampleRemovedCapAtPixel(
+    in u32x2u pixel,
+    in u32x4u workRect,
+    in GpuRWTexture2DArray<f32x4> removedIntervalDepth,
+    in GpuRWTexture2DArray<u32x4> removedIntervalData,
+    in GpuRWTexture2DArray<u32x2u> removedIntervalCount,
+    in u32 receiverIndex
+){
+    return NwbCsgSampleRemovedCapAtPixelWithDims(pixel, workRect, removedIntervalDepth.getDimensions(), removedIntervalDepth, removedIntervalData, removedIntervalCount, receiverIndex);
+}
+
 NwbCsgRemovedCapSample NwbCsgSampleNearestRemovedCap(
     in u32x2u pixel,
     in u32x4u workRect,
@@ -79,7 +90,8 @@ NwbCsgRemovedCapSample NwbCsgSampleNearestRemovedCap(
     if(distanceX > cast<u32>(s_ShaderCsgRemovedIntervalCapNeighborRadius) || distanceY > cast<u32>(s_ShaderCsgRemovedIntervalCapNeighborRadius))
         return unavailable;
 
-    NwbCsgRemovedCapSample result = NwbCsgSampleRemovedCapAtPixel(pixel, workRect, removedIntervalDepth, removedIntervalData, removedIntervalCount, receiverIndex);
+    const u32x3u dims = removedIntervalDepth.getDimensions();
+    NwbCsgRemovedCapSample result = NwbCsgSampleRemovedCapAtPixelWithDims(pixel, workRect, dims, removedIntervalDepth, removedIntervalData, removedIntervalCount, receiverIndex);
     if(result.visible)
         return result;
 
@@ -92,7 +104,7 @@ NwbCsgRemovedCapSample NwbCsgSampleNearestRemovedCap(
             if(neighbor.x < 0 || neighbor.y < 0)
                 continue;
 
-            const NwbCsgRemovedCapSample candidate = NwbCsgSampleRemovedCapAtPixel(u32x2u(cast<u32>(neighbor.x), cast<u32>(neighbor.y)), workRect, removedIntervalDepth, removedIntervalData, removedIntervalCount, receiverIndex);
+            const NwbCsgRemovedCapSample candidate = NwbCsgSampleRemovedCapAtPixelWithDims(u32x2u(cast<u32>(neighbor.x), cast<u32>(neighbor.y)), workRect, dims, removedIntervalDepth, removedIntervalData, removedIntervalCount, receiverIndex);
             if(candidate.visible && candidate.depth < result.depth)
                 result = candidate;
         }

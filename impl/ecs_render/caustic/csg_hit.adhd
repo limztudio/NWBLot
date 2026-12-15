@@ -35,6 +35,9 @@ b8 NwbCausticWalkCsgRefractiveCrossings<T : INwbCausticBoundaryVisitor>(
     mut NwbOpticalTraceResult result
 ){
     const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(contextSlot);
+    f32 cutEntryT = minimum;
+    if(!NwbCsgRayGlobalCutterEntryT(csgHeader, origin, direction, minimum, maximum, cutEntryT))
+        return true;
     u32 cursor = 0u;
     u32 instance = 0u;
     [loop] while(NwbCsgRayNextReceiver(contextSlot, csgHeader, origin, direction, minimum, maximum, cursor, instance)){
@@ -135,6 +138,9 @@ NwbCausticHit NwbCausticCsgClosestAll(
 ){
     NwbCausticHit closest = currentHit;
     const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(contextSlot);
+    f32 cutEntryT = minimum;
+    if(!NwbCsgRayGlobalCutterEntryT(csgHeader, origin, direction, minimum, closest.t, cutEntryT))
+        return closest;
     u32 cursor = 0u;
     u32 instance = 0u;
     [loop] while(NwbCsgRayNextReceiver(contextSlot, csgHeader, origin, direction, minimum, closest.t, cursor, instance)){
@@ -154,4 +160,5 @@ NwbCausticHit NwbCausticCsgClosestAll(
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 

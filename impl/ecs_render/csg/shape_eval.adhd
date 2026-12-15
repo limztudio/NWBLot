@@ -2,13 +2,124 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#ifndef NWB_CSG_EXACT_BOX_ONLY
+#define NWB_CSG_EXACT_BOX_ONLY 0
+#endif
+
 #include "shape_eval_types.adhd"
+#if !NWB_CSG_EXACT_BOX_ONLY
 #include "dispatch.adhd"
+#endif
+#include "impl/ecs_render/bvh/ray_intersect.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+u32 NwbCsgTryExactBoxInterval(in VectorSingle rayOrigin, in VectorSingle rayDirection, in NwbCsgCutter cutter, mut VectorSingle interval){
+    interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+    if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) == 0u)
+        return s_CsgIntervalResultUnhandled;
+    const VectorSingle param0 = VectorSingle(cutter.parameter0);
+    if(!IsFinite(param0))
+        return s_CsgIntervalResultInvalid;
+    const VectorSingle origin = VectorSingle(NwbCsgTransformWorldToShape(rayOrigin, cutter).xyz, 0.0f);
+    const VectorSingle direction = VectorSingle(NwbCsgTransformWorldVectorToShape(rayDirection, cutter).xyz, 0.0f);
+    if(!IsFinite(origin) || !IsFinite(direction) || Dot(direction.xyz, direction.xyz) <= 0.0f)
+        return s_CsgIntervalResultInvalid;
+    const VectorSingle he3 = VectorSingle(param0.xyz, 0.0f);
+    if(Any(he3 < VectorSingle(0.0f)))
+        return s_CsgIntervalResultInvalid;
+    const f32 unbounded = AsFloat(s_FloatMaxBits);
+    interval = VectorSingle(-unbounded, unbounded, 0.0f, 0.0f);
+    if(direction.x == 0.0f && Abs(origin.x) > he3.x){
+        interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+        return s_CsgIntervalResultOk;
+    }
+    if(!NwbCsgAnalyticSlab(origin.x, direction.x, he3.x, interval))
+        return s_CsgIntervalResultInvalid;
+    if(direction.y == 0.0f && Abs(origin.y) > he3.y){
+        interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+        return s_CsgIntervalResultOk;
+    }
+    if(!NwbCsgAnalyticSlab(origin.y, direction.y, he3.y, interval))
+        return s_CsgIntervalResultInvalid;
+    if(direction.z == 0.0f && Abs(origin.z) > he3.z){
+        interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+        return s_CsgIntervalResultOk;
+    }
+    if(!NwbCsgAnalyticSlab(origin.z, direction.z, he3.z, interval))
+        return s_CsgIntervalResultInvalid;
+    return s_CsgIntervalResultOk;
+}
+
+b8 NwbCsgExactBoxNormalUnique(in VectorSingle worldPosition, in NwbCsgCutter cutter){
+    if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) == 0u)
+        return false;
+    const VectorSingle point = VectorSingle(worldPosition.xyz, 1.0f);
+    const VectorSingle row0 = VectorSingle(cutter.worldToShapeRow0);
+    const VectorSingle row1 = VectorSingle(cutter.worldToShapeRow1);
+    const VectorSingle row2 = VectorSingle(cutter.worldToShapeRow2);
+    const VectorSingle param0 = VectorSingle(cutter.parameter0);
+    const VectorSingle local = VectorSingle(Dot(row0, point), Dot(row1, point), Dot(row2, point), 0.0f);
+    const VectorSingle q = Abs(local) - VectorSingle(param0.xyz, 0.0f);
+    const VectorSingle absPoint = Abs(point);
+    const VectorSingle absLocalError = VectorSingle(
+        Dot(Abs(row0), absPoint),
+        Dot(Abs(row1), absPoint),
+        Dot(Abs(row2), absPoint),
+        0.0f
+    );
+    const VectorSingle error = (Abs(VectorSingle(param0.xyz, 0.0f)) + absLocalError) * (s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon);
+    const f32 maximum = Max(q.x, Max(q.y, q.z));
+    const f32 tolerance = 2.0f * Max(error.x, Max(error.y, error.z));
+    u32 faceCount = 0u;
+    if(q.x >= maximum - tolerance)
+        faceCount += 1u;
+    if(q.y >= maximum - tolerance)
+        faceCount += 1u;
+    if(q.z >= maximum - tolerance)
+        faceCount += 1u;
+    return faceCount == 1u;
+}
+
+b8 NwbCsgExactBoxCapNormal(in NwbCsgCutter cutter, in VectorSingle worldPosition, mut VectorSingle normal){
+    normal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+    if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) == 0u)
+        return false;
+    const VectorSingle shapePosition = NwbCsgTransformWorldToShape(worldPosition, cutter);
+    const VectorSingle param0 = VectorSingle(cutter.parameter0);
+    const VectorSingle q = Abs(VectorSingle(shapePosition.xyz, 0.0f)) - VectorSingle(param0.xyz, 0.0f);
+    const VectorSingle outside = Max(q, VectorSingle(0.0f));
+    VectorSingle shapeNormal = VectorSingle(0.0f);
+    if(Dot(outside.xyz, outside.xyz) > s_SafeFrameNormalizeMinLengthSquared){
+        const VectorSingle signs = VectorSingle(
+            cast<f32>(NwbCsgNonZeroSign(shapePosition.x)),
+            cast<f32>(NwbCsgNonZeroSign(shapePosition.y)),
+            cast<f32>(NwbCsgNonZeroSign(shapePosition.z)),
+            0.0f
+        );
+        shapeNormal = NwbSafeFrameNormalize(outside * signs, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+    }
+    else if(q.x >= q.y && q.x >= q.z){
+        shapeNormal = VectorSingle(cast<f32>(NwbCsgNonZeroSign(shapePosition.x)), 0.0f, 0.0f, 0.0f);
+    }
+    else if(q.y >= q.z){
+        shapeNormal = VectorSingle(0.0f, cast<f32>(NwbCsgNonZeroSign(shapePosition.y)), 0.0f, 0.0f);
+    }
+    else{
+        shapeNormal = VectorSingle(0.0f, 0.0f, cast<f32>(NwbCsgNonZeroSign(shapePosition.z)), 0.0f);
+    }
+
+    const VectorSingle worldNormal = -NwbCsgTransformShapeNormalToWorldUnnormalized(VectorSingle(shapeNormal.xyz, 0.0f), cutter);
+    const f32 lengthSquared = Dot(worldNormal.xyz, worldNormal.xyz);
+    if(!IsFinite(worldNormal) || !IsFinite(lengthSquared) || lengthSquared <= 0.0f)
+        return false;
+    normal = VectorSingle((worldNormal * Rsqrt(lengthSquared)).xyz, 0.0f);
+    return true;
+}
+
+#if !NWB_CSG_EXACT_BOX_ONLY
 f32 NwbCsgEvaluateDistance(in VectorSingle worldPosition, in NwbCsgCutter cutter){
     return NwbEvalCsgShape(cutter.shapeType, NwbCsgTransformWorldToShape(worldPosition, cutter), cutter).distance;
 }
@@ -17,9 +128,13 @@ VectorSingle NwbCsgFlippedCutterWorldNormal(in VectorSingle worldPosition, in Nw
     const NwbCsgSample sample = NwbEvalCsgShape(cutter.shapeType, NwbCsgTransformWorldToShape(worldPosition, cutter), cutter);
     return -NwbSafeFrameNormalize(NwbCsgTransformShapeNormalToWorldUnnormalized(VectorSingle(sample.normal, 0.0f), cutter), fallback);
 }
+#endif
 
 b8 NwbCsgCutterCapNormal(in NwbCsgCutter cutter, in VectorSingle worldPosition, mut VectorSingle normal){
+    if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) != 0u)
+        return NwbCsgExactBoxCapNormal(cutter, worldPosition, normal);
     normal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+#if !NWB_CSG_EXACT_BOX_ONLY
     NwbCsgSample sample;
     if(!NwbTryEvalCsgShape(cutter.shapeType, NwbCsgTransformWorldToShape(worldPosition, cutter), cutter, sample))
         return false;
@@ -30,21 +145,62 @@ b8 NwbCsgCutterCapNormal(in NwbCsgCutter cutter, in VectorSingle worldPosition, 
         return false;
     normal = VectorSingle((worldNormal * Rsqrt(lengthSquared)).xyz, 0.0f);
     return true;
+#else
+    return false;
+#endif
 }
 
 b8 NwbCsgCutterNormalUnique(in NwbCsgCutter cutter, in VectorSingle worldPosition){
+    if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) != 0u)
+        return NwbCsgExactBoxNormalUnique(worldPosition, cutter);
+#if !NWB_CSG_EXACT_BOX_ONLY
     return NwbCsgShapeNormalUnique(cutter.shapeType, worldPosition, cutter);
+#else
+    return false;
+#endif
 }
 
 u32 NwbCsgTryAnalyticCutterInterval(in VectorSingle rayOrigin, in VectorSingle rayDirection, in NwbCsgCutter cutter, mut VectorSingle interval){
+    if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) != 0u)
+        return NwbCsgTryExactBoxInterval(rayOrigin, rayDirection, cutter, interval);
     interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+#if !NWB_CSG_EXACT_BOX_ONLY
     const VectorSingle origin = NwbCsgTransformWorldToShape(rayOrigin, cutter);
     const VectorSingle direction = NwbCsgTransformWorldVectorToShape(rayDirection, cutter);
     if(!IsFinite(origin) || !IsFinite(direction) || Dot(direction.xyz, direction.xyz) <= 0.0f)
         return s_CsgIntervalResultInvalid;
     return NwbTryEvalCsgShapeInterval(cutter.shapeType, origin, direction, cutter, interval);
+#else
+    return s_CsgIntervalResultUnhandled;
+#endif
 }
 
+u32 NwbCsgTryFastCutterObbInterval(in VectorSingle rayOrigin, in VectorSingle rayDirection, in NwbCsgCutter cutter, mut VectorSingle interval){
+    interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+    const u32 flags = cutter.localHalfExtentsZFlags >> 16u;
+    if((flags & s_ShaderCsgCutterFlagFiniteSymmetricObb) == 0u)
+        return s_CsgIntervalResultUnhandled;
+    const VectorSingle origin = VectorSingle(NwbCsgTransformWorldToShape(rayOrigin, cutter).xyz, 0.0f);
+    const VectorSingle direction = VectorSingle(NwbCsgTransformWorldVectorToShape(rayDirection, cutter).xyz, 0.0f);
+    const f32 dirLenSq = Dot(direction.xyz, direction.xyz);
+    if(!All(Max(Abs(origin), Abs(direction)).xyz <= VectorSingle(s_FloatMax).xyz) || !(dirLenSq > 0.0f))
+        return s_CsgIntervalResultInvalid;
+    VectorSingle halfExtents = VectorSingle(
+        F16ToF32(cutter.localHalfExtentsXY & 0xffffu),
+        F16ToF32(cutter.localHalfExtentsXY >> 16u),
+        F16ToF32(cutter.localHalfExtentsZFlags & 0xffffu),
+        0.0f
+    );
+    if((flags & s_ShaderCsgCutterFlagExactBox) != 0u)
+        halfExtents = VectorSingle(cutter.parameter0.x, cutter.parameter0.y, cutter.parameter0.z, 0.0f);
+    f32 entry = -s_FloatMax;
+    f32 exitT = s_FloatMax;
+    if(NwbBvhRayConservativeAabbInterval(origin, direction, -s_FloatMax, s_FloatMax, -halfExtents, halfExtents, entry, exitT))
+        interval = VectorSingle(entry, exitT, 0.0f, 0.0f);
+    return s_CsgIntervalResultOk;
+}
+
+#if !NWB_CSG_EXACT_BOX_ONLY
 f32 NwbCsgRefineSdfCrossing(in VectorSingle rayOrigin, in VectorSingle rayDirection, in NwbCsgCutter cutter, in f32 lowT, in f32 highT, in b8 entering){
     f32 currentLowT = lowT;
     f32 currentHighT = highT;
@@ -159,6 +315,7 @@ b8 NwbCsgResolveCutterIntervals(
         return true;
     return NwbCsgResolveSdfCutterIntervals(cutter, rayOrigin, rayDirection, searchMin, searchMax, outIntervals, outCount);
 }
+#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

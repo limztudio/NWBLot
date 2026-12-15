@@ -55,6 +55,8 @@ const Name s_ReflectionClassifyTaskName = "render.reflection.classify";
 const Name s_ReflectionBuildArgsTaskName = "render.reflection.build_args";
 const Name s_ReflectionHardwareFastTaskName = "render.reflection.hardware_fast";
 const Name s_ReflectionBuildOpticalArgsTaskName = "render.reflection.build_optical_args";
+const Name s_ReflectionHardwareOpticalFastTaskName = "render.reflection.hardware_optical_fast";
+const Name s_ReflectionBuildCsgOpticalArgsTaskName = "render.reflection.build_csg_optical_args";
 const Name s_ReflectionHardwareTaskName = "render.reflection.hardware";
 const Name s_ReflectionCsgHardwareSliceFamily = "render.reflection.hardware.csg_slice";
 const StringView s_ReflectionBufferLabel = "Reflection Buffer";
@@ -75,6 +77,8 @@ enum<u8> ReflectionDispatchStage{
     BuildArgs,
     HardwareFast,
     BuildOpticalArgs,
+    HardwareOpticalFast,
+    BuildCsgOpticalArgs,
     Hardware
 }
 

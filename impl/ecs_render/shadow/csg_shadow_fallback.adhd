@@ -168,16 +168,14 @@ u32 NwbCsgShadowRayInstanceOptics(
     visitor.optics.absorptionCoeff = f32x3u(0.0f);
     visitor.optics.interfaceTransmittance = 1.0h;
     visitor.optics.crossingCount = 0u;
+    const b8 allClosed = (range.z & s_ShaderCsgRayReceiverAllClosed) != 0u;
 #if NWB_CSG_RAY_HARDWARE
-#if NWB_CSG_RAY_RETAINED_POSE
-    failure = NwbCsgRayCollectCrossingsHw(tlas, contextSlot, materialSlot, instanceHeapSlot, instanceIndex, range.w, origin, direction, minimum, maximum, cuts, cutCount, crossings, crossingCount, visitor).failure;
-#else
-    failure = NwbCsgRayCollectCrossingsHw(tlas, contextSlot, materialSlot, segment, instanceIndex, range.w, origin, direction, minimum, maximum, cuts, cutCount, crossings, crossingCount, visitor).failure;
-#endif
+    failure = NwbCsgRayCollectCrossingsHw(tlas, contextSlot, materialSlot, instanceHeapSlot, segment, instanceIndex, range.w, allClosed, origin, direction, minimum, maximum, cuts, cutCount, crossings, crossingCount, visitor).failure;
 #else
     failure = NwbCsgRayCollectCrossingsSw<s_ShaderSwShadowMeshStackSize, NwbCsgShadowRayOpenVisitor>(
         contextSlot,
         materialSlot,
+        segment,
         instanceIndex,
         range.w,
         localOrigin,
@@ -252,21 +250,57 @@ VectorHalf NwbCsgShadowRayVisibility(
     const u32 contextSlot = csgContext.slot;
     const u32 materialSlot = contextSlots.instanceMaterial.slot;
     const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(contextSlot);
+    f32 cutEntryT = minimum;
+#if NWB_LIGHT_SPACE_OCCLUDER == 0
+    if(!NwbCsgRayHitsOpaqueReceivers(csgHeader, origin3, direction3, minimum, maximum))
+        return VectorHalf(1.0h);
+    const b8 cutsPossible = NwbCsgRayOpaqueCutterEntryT(csgHeader, origin3, direction3, minimum, maximum, cutEntryT);
+#else
+    if(!NwbCsgRayHitsTransparentReceivers(csgHeader, origin3, direction3, minimum, maximum))
+        return VectorHalf(1.0h);
+    const b8 cutsPossible = NwbCsgRayTransparentCutterEntryT(csgHeader, origin3, direction3, minimum, maximum, cutEntryT);
+#endif
+#if NWB_LIGHT_SPACE_OCCLUDER == 0 && NWB_CSG_RAY_HARDWARE
+    if(!cutsPossible && (csgFlags & s_ShaderCsgShadowFlagCurrentPose) != 0u){
+        RayDesc csgRay;
+        csgRay.Origin = origin3.xyz;
+        csgRay.Direction = direction3.xyz;
+        csgRay.TMin = minimum;
+        csgRay.TMax = maximum;
+        RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> csgQuery;
+        csgQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtCsgOpaqueInstanceMask, csgRay);
+        while(csgQuery.Proceed()){}
+        if(csgQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
+            return VectorHalf(0.0h);
+        return VectorHalf(1.0h);
+    }
+#endif
     const u32 activeCount = csgHeader.activeReceiverCount;
+    const b8 hasActiveReceiverBounds = NwbCsgRaySupportsActiveReceiverBounds(csgHeader);
 #if NWB_LIGHT_SPACE_OCCLUDER == 1
     NwbShadowVisibilityAccumulator accumulator = NwbShadowVisibilityBegin();
 #endif
     u32 index = 0u;
     while(index < activeCount){
         b8 intersects = false;
+        u32 activeIndex = 0u;
         u32 instanceIndex = 0u;
         NwbCsgRayInstance instance;
         NwbBvhNode root;
         while(index < activeCount){
-            instanceIndex = NwbCsgRayActiveInstance(contextSlot, csgHeader, index);
+            activeIndex = index;
+            instanceIndex = NwbCsgRayActiveInstance(contextSlot, csgHeader, activeIndex);
             ++index;
             if(instanceIndex >= instanceCount)
                 return NwbCsgShadowRayFailure(csgContext, s_ShaderCsgRayFailureTopology);
+            if(hasActiveReceiverBounds){
+                VectorSingle instMin = VectorSingle(0.0f);
+                VectorSingle instMax = VectorSingle(0.0f);
+                NwbCsgRayLoadActiveReceiverBounds(contextSlot, csgHeader, activeIndex, instMin, instMax);
+                f32 instEntry = 0.0f;
+                if(!NwbBvhRayConservativeAabb(origin3, direction3, minimum, maximum, instMin, instMax, instEntry))
+                    continue;
+            }
             const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex];
             const b8 transparent = (material.flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
@@ -285,12 +319,33 @@ VectorHalf NwbCsgShadowRayVisibility(
         if(!intersects)
             break;
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
-#if NWB_CSG_RAY_HARDWARE
-#if NWB_CSG_RAY_RETAINED_POSE
-        const NwbCsgRayBoundary boundary = NwbCsgRayResolveBoundary(tlas, contextSlot, materialSlot, contextSlots.meshInstances.slot, instanceIndex, origin3, direction3, minimum, maximum).boundary;
-#else
-        const NwbCsgRayBoundary boundary = NwbCsgRayResolveBoundary(tlas, contextSlot, materialSlot, instanceIndex, origin3, direction3, minimum, maximum).boundary;
+        if(!cutsPossible){
+#if NWB_CSG_RAY_HARDWARE && NWB_CSG_RAY_RETAINED_POSE
+            VectorSingle queryOrigin = VectorSingle(0.0f);
+            VectorSingle queryDirection = VectorSingle(0.0f);
+            if(!NwbCsgRayPrepareHardwareRay(contextSlot, materialSlot, contextSlots.meshInstances.slot, instanceIndex, origin3, direction3, queryOrigin, queryDirection))
+                return NwbCsgShadowRayFailure(csgContext, s_ShaderCsgRayFailureTopology);
+            RayDesc csgRay;
+            csgRay.Origin = queryOrigin.xyz;
+            csgRay.Direction = queryDirection.xyz;
+            csgRay.TMin = minimum;
+            csgRay.TMax = maximum;
+            RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> csgQuery;
+            csgQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtCsgOpaqueInstanceMask, csgRay);
+            while(csgQuery.Proceed()){
+                if(csgQuery.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE && csgQuery.CandidateInstanceID() == instanceIndex){
+                    csgQuery.Abort();
+                    return VectorHalf(0.0h);
+                }
+            }
+#elif !NWB_CSG_RAY_HARDWARE
+            if(NwbSwShadowInstanceBlockedOpaque(contextSlots, instanceIndex, origin3, direction3, minimum, maximum, false))
+                return VectorHalf(0.0h);
 #endif
+            continue;
+        }
+#if NWB_CSG_RAY_HARDWARE
+        const NwbCsgRayBoundary boundary = NwbCsgRayResolveBoundary(tlas, contextSlot, materialSlot, contextSlots.meshInstances.slot, instanceIndex, origin3, direction3, minimum, maximum).boundary;
 #else
         const NwbCsgRayBoundary boundary = NwbCsgRayResolveBoundary<s_ShaderSwShadowMeshStackSize>(contextSlot, materialSlot, instanceIndex, origin3, direction3, minimum, maximum).boundary;
 #endif

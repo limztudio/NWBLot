@@ -10,6 +10,7 @@
 #ifndef NWB_CSG_RAY_STRICT_NORMALS
 #define NWB_CSG_RAY_STRICT_NORMALS 1
 #endif
+#include "impl/ecs_render/optics/ray_precision.adhd"
 #include "impl/ecs_render/csg/ray_collect.adhd"
 #include "csg_surface_hit.adhd"
 #endif
@@ -60,11 +61,55 @@ NwbRayTraceGeometryHit NwbRayTraceClosestGeometryHit(
     in f32 minDistance,
     in f32 maxDistance
 ){
-    NwbRayTraceGeometryHit hit = NwbRayTraceClosestOrdinaryGeometryHit(tlas, origin, direction, minDistance, maxDistance);
 #if NWB_RT_CSG_ENABLED
+    const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(csgContextSlot);
+    const b8 fastValid = NwbCsgRaySupportsGlobalFastPath(csgHeader);
+    if(fastValid){
+        RayDesc ray;
+        ray.Origin = VectorSingle(origin.xyz, 0.0f).xyz;
+        ray.Direction = VectorSingle(direction.xyz, 0.0f).xyz;
+        ray.TMin = minDistance;
+        ray.TMax = maxDistance;
+        RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
+        query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
+        while(query.Proceed()){}
+        NwbRayTraceGeometryHit fastClosest;
+        fastClosest.distance = maxDistance;
+        fastClosest.queryBudgetUnits = 1u;
+        fastClosest.physicalQueries = 1u;
+        fastClosest.cutter = s_ShaderCsgRayInvalidIndex;
+        b8 certified = false;
+        if(query.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
+            fastClosest.hit = true;
+            fastClosest.frontFace = query.CommittedTriangleFrontFace();
+            fastClosest.instance = query.CommittedInstanceID();
+            fastClosest.primitive = query.CommittedPrimitiveIndex();
+            fastClosest.distance = query.CommittedRayT();
+            fastClosest.barycentrics = query.CommittedTriangleBarycentrics();
+            fastClosest.worldToObject = query.CommittedWorldToObject3x4();
+            const u32 hitFlags = NwbHeapRtInstanceMaterials(csgMaterialSlot)[fastClosest.instance].flags;
+            const b8 hitIsCsg = (hitFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
+            const b8 hitIsTrans = (hitFlags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
+            f32 hitTol = 0.0f;
+            if(hitIsTrans){
+                const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
+                const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
+                hitTol = s_OpticsPositionToleranceScale * Max(NwbOpticsPositionUncertainty(o3), NwbOpticsPositionUncertainty(o3 + d3 * fastClosest.distance));
+            }
+            certified = NwbCsgRayHitCertified(csgContextSlot, csgHeader, origin, direction, minDistance, fastClosest.distance, hitTol, hitIsCsg);
+        }
+        else{
+            certified = NwbCsgRayMissCertified(csgContextSlot, csgHeader, origin, direction, minDistance, maxDistance);
+        }
+        if(certified)
+            return fastClosest;
+    }
+    NwbRayTraceGeometryHit hit = NwbRayTraceClosestOrdinaryGeometryHit(tlas, origin, direction, minDistance, maxDistance);
     NwbRayTraceCsgClosestGeometryHit(tlas, csgContextSlot, csgMaterialSlot, origin, direction, minDistance, hit);
-#endif
     return hit;
+#else
+    return NwbRayTraceClosestOrdinaryGeometryHit(tlas, origin, direction, minDistance, maxDistance);
+#endif
 }
 
 NwbRayTraceSurfaceHit NwbRayTraceClosestSurfaceHit(
@@ -85,4 +130,5 @@ NwbRayTraceSurfaceHit NwbRayTraceClosestSurfaceHit(
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 

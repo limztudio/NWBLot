@@ -9,6 +9,39 @@
 
 
 [align(16)]
+class NwbSurfelCsgPartialState{
+    public u32 surfelIndex = 0u;
+    public u32 sampleCount = 0u;
+    public u32 rayCount = 0u;
+    public u32 uniformRayCount = 0u;
+    public u32 updateGuide = 0u;
+    public u32 rayBase = 0u;
+    public u32 deferredRayCount = 0u;
+    public u32 pad0 = 0u;
+    public f32x4 shR = f32x4(0.0f);
+    public f32x4 shG = f32x4(0.0f);
+    public f32x4 shB = f32x4(0.0f);
+    public f32x4 binObs0 = f32x4(0.0f);
+    public f32x4 binObs1 = f32x4(0.0f);
+    public f32x4 binObs2 = f32x4(0.0f);
+    public f32x4 binObs3 = f32x4(0.0f);
+    public u32x4u binCount0 = u32x4u(0u);
+    public u32x4u binCount1 = u32x4u(0u);
+    public u32x4u binCount2 = u32x4u(0u);
+    public u32x4u binCount3 = u32x4u(0u);
+}
+
+class NwbSurfelCsgRayResult{
+    public f32x4 shR = f32x4(0.0f);
+    public f32x4 shG = f32x4(0.0f);
+    public f32x4 shB = f32x4(0.0f);
+    public u32 bin = 0u;
+    public f32 obs = 0.0f;
+    public u32 pad0 = 0u;
+    public u32 pad1 = 0u;
+}
+
+[align(16)]
 class NwbSurfel{
     public f32x3u position = f32x3u(0.0f);
     public u32 nextInCell = 0u;

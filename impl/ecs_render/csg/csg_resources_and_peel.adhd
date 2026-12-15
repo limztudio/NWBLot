@@ -197,6 +197,18 @@ b8 RendererCsgSystem::createCsgPeelTargets(mut DeferredFrameTargets targets){
     const Expected<TextureHandle> removedIntervalCount = CreateCsgTargetTexture(targets.width, targets.height, targets.csgRemovedIntervalCountFormat, s_RenderNameEngineDeferredCsgRemovedIntervalCount, 1u, false, "RendererSystem: failed to create deferred CSG removed interval count target", this.m_graphics);
     if(!removedIntervalCount.has_value()){ ResetCsgIntervalTargets(targets); return false; }
     targets.csgRemovedIntervalCount = removedIntervalCount.value();
+    const Expected<TextureHandle> transparentRemovedIntervalDepth = CreateCsgTargetTexture(targets.width, targets.height, targets.csgRemovedIntervalDepthFormat, s_RenderNameEngineDeferredTransparentCsgRemovedIntervalDepth, targets.csgRemovedIntervalLayerCount, false, "RendererSystem: failed to create deferred transparent CSG removed interval depth target", this.m_graphics);
+    if(!transparentRemovedIntervalDepth.has_value()){ ResetCsgIntervalTargets(targets); return false; }
+    targets.transparentCsgRemovedIntervalDepth = transparentRemovedIntervalDepth.value();
+    const Expected<TextureHandle> transparentRemovedIntervalCapNormal = CreateCsgTargetTexture(targets.width, targets.height, targets.csgRemovedIntervalCapNormalFormat, s_RenderNameEngineDeferredTransparentCsgRemovedIntervalCapNormal, targets.csgRemovedIntervalLayerCount, false, "RendererSystem: failed to create deferred transparent CSG removed interval cap-normal target", this.m_graphics);
+    if(!transparentRemovedIntervalCapNormal.has_value()){ ResetCsgIntervalTargets(targets); return false; }
+    targets.transparentCsgRemovedIntervalCapNormal = transparentRemovedIntervalCapNormal.value();
+    const Expected<TextureHandle> transparentRemovedIntervalData = CreateCsgTargetTexture(targets.width, targets.height, targets.csgRemovedIntervalDataFormat, s_RenderNameEngineDeferredTransparentCsgRemovedIntervalData, targets.csgRemovedIntervalLayerCount, false, "RendererSystem: failed to create deferred transparent CSG removed interval data target", this.m_graphics);
+    if(!transparentRemovedIntervalData.has_value()){ ResetCsgIntervalTargets(targets); return false; }
+    targets.transparentCsgRemovedIntervalData = transparentRemovedIntervalData.value();
+    const Expected<TextureHandle> transparentRemovedIntervalCount = CreateCsgTargetTexture(targets.width, targets.height, targets.csgRemovedIntervalCountFormat, s_RenderNameEngineDeferredTransparentCsgRemovedIntervalCount, 1u, false, "RendererSystem: failed to create deferred transparent CSG removed interval count target", this.m_graphics);
+    if(!transparentRemovedIntervalCount.has_value()){ ResetCsgIntervalTargets(targets); return false; }
+    targets.transparentCsgRemovedIntervalCount = transparentRemovedIntervalCount.value();
     return true;
 }
 
@@ -445,24 +457,27 @@ b8 RendererCsgSystem::renderCsgIntervalCaps(mut CommandList commandList, mut Def
     return GpuDraw(ctx, CsgIntervalCapFillPipeline, s_FullscreenTriangleVertexCount, 1u, 0u, 0u, pushConstants);
 }
 
-b8 RendererCsgSystem::renderRefractionIntervalCaps(mut CommandList commandList, in DeferredFrameTargets targets, in CsgGraphResourceSnapshot csgResources, in Rect workRect, in Span<u32> receiverIndices){
+b8 RendererCsgSystem::renderRefractionIntervalCaps(mut CommandList commandList, in DeferredFrameTargets targets, in CsgGraphResourceSnapshot csgResources, in Span<CsgRefractionCapDraw> capDraws){
     assert(csgResources.refractionCapFillPipeline.valid());
     assert(csgResources.bindingValid());
     assert(targets.avboit.refractionFramebuffer.valid());
     assert(targets.bindless.slotsBufferDescriptor.valid());
-    assert(!receiverIndices.empty());
+    assert(!capDraws.empty());
 
-    ViewportState viewportState;
-    viewportState.addViewport(targets.avboit.refractionFramebuffer.deref().getFramebufferInfo().getViewport()).addScissorRect(workRect);
+    const Viewport framebufferViewport = targets.avboit.refractionFramebuffer.deref().getFramebufferInfo().getViewport();
 
     GpuGraphicsCommandContext ctx(this.m_graphics, this.m_graphicsPipelineCache, commandList);
     ctx.setFramebuffer(targets.avboit.refractionFramebuffer);
-    ctx.setViewport(viewportState);
 
     CsgCapFillPushConstants pushConstants;
     pushConstants.csgContext = GpuConstant<CsgClipContextSlots>(csgResources.clipContextSlotsHeapHandle.slot());
-    for(in u32 receiverIndex : receiverIndices){
-        pushConstants.receiverIndex = receiverIndex;
+    for(in CsgRefractionCapDraw capDraw : capDraws){
+        if(!capDraw.scissorRect.validScissor() || capDraw.scissorRect.width() <= 0 || capDraw.scissorRect.height() <= 0)
+            continue;
+        ViewportState viewportState;
+        viewportState.addViewport(framebufferViewport).addScissorRect(capDraw.scissorRect);
+        ctx.setViewport(viewportState);
+        pushConstants.receiverIndex = capDraw.receiverIndex;
         if(!GpuDraw(ctx, CsgRefractionCapFillPipeline, s_FullscreenTriangleVertexCount, 1u, 0u, 0u, pushConstants))
             return false;
     }

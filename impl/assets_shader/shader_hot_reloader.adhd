@@ -133,8 +133,6 @@ b8 BuildProgrammaticHotReloadEntry(in ShaderHotReloadProgrammaticEntry prog, mut
     outEntry.name.assign(StringView(prog.shaderName));
     outEntry.archiveStage = archiveStage;
     outEntry.stage = archiveStage;
-    if(prog.instantiation.hasShaderOpt)
-        outEntry.optimizationLevel = prog.instantiation.optimizationLevel;
     outEntry.entryPoint.assign(StringView(ep));
     outEntry.source.assign(StringView(prog.sourcePath));
     outEntry.programmaticInstantiation = Optional<ShaderProgrammaticInstantiation>(prog.instantiation);
@@ -244,7 +242,7 @@ b8 PrepareShaderHotReloadVariant(
         outCapabilityMask,
         entry.stage,
         entry.entryPoint,
-        entry.optimizationLevel,
+        ResolveAutomaticSlangOptimizationArgument(CurrentBuildShaderConfigurationText(), emitDebugInfo),
         emitDebugInfo,
         compilerFingerprint,
         Span<ShaderMacroDefinition>(outArguments)
@@ -415,7 +413,7 @@ b8 CompileShaderSourceOverrides(
             request.emitOnlyProgrammaticGpuEntrypoints = entry.emitOnlyProgrammaticGpuEntrypoints;
             request.sourcePath = sourcePath;
             request.repoRoot = repoRoot;
-            request.optimizationLevel = entry.optimizationLevel;
+            request.buildConfiguration = CurrentBuildShaderConfigurationText();
             request.compilerFingerprint = compilerFingerprint;
             request.emitDebugInfo = emitDebugInfo;
             request.includeDirectories = includeDirectories;

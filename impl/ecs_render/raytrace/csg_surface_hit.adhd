@@ -85,42 +85,44 @@ NwbRayTraceGeometryHit NwbRayTraceCsgBoundaryGeometry(
         }
 #if NWB_CSG_RAY_STRICT_NORMALS
         const u32x4u range = NwbCsgRayReceiverRange(contextSlot, instanceIndex);
-        const f32 delta = Max(s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(boundary.distance), s_CsgRayDistanceMagnitudeMin) * 4.0f, s_ShaderCsgBoundsEpsilon);
-        const f32 searchMin = Max(0.0f, boundary.distance - delta);
-        const f32 searchMax = boundary.distance + delta;
-        for(u32 index = 0u; index < range.y; ++index){
-            const u32 cutterIndex = range.x + index;
-            if(cutterIndex == boundary.cutter)
-                continue;
-            const NwbCsgCutter other = NwbCsgRayLoadCutter(contextSlot, cutterIndex);
-            Array<f32x2u, s_ShaderCsgMaxIntervalsPerCutter> intervals;
-            u32 intervalCount = 0u;
-            if(!NwbCsgResolveCutterIntervals(other, origin, direction, searchMin, searchMax, intervals, intervalCount)){
-                geometry.failure = s_ShaderCsgRayFailureTopology;
-                geometry.distance = minimum;
-                return geometry;
-            }
-            b8 boundaryMatch = false;
-            for(u32 intervalIndex = 0u; intervalIndex < intervalCount; ++intervalIndex){
-                const f32x2u interval = intervals[intervalIndex];
-                if(interval.y <= interval.x || interval.y <= 0.0f)
+        if(range.y > 1u){
+            const f32 delta = Max(s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(boundary.distance), s_CsgRayDistanceMagnitudeMin) * 4.0f, s_ShaderCsgBoundsEpsilon);
+            const f32 searchMin = Max(0.0f, boundary.distance - delta);
+            const f32 searchMax = boundary.distance + delta;
+            [loop] for(u32 index = 0u; index < range.y; ++index){
+                const u32 cutterIndex = range.x + index;
+                if(cutterIndex == boundary.cutter)
                     continue;
-                if(NwbCsgRaySameDistance(interval.x, boundary.distance) || NwbCsgRaySameDistance(interval.y, boundary.distance)){
-                    boundaryMatch = true;
-                    break;
+                const NwbCsgCutter other = NwbCsgRayLoadCutter(contextSlot, cutterIndex);
+                Array<f32x2u, s_ShaderCsgMaxIntervalsPerCutter> intervals;
+                u32 intervalCount = 0u;
+                if(!NwbCsgResolveCutterIntervals(other, origin, direction, searchMin, searchMax, intervals, intervalCount)){
+                    geometry.failure = s_ShaderCsgRayFailureTopology;
+                    geometry.distance = minimum;
+                    return geometry;
                 }
-            }
-            if(!boundaryMatch)
-                continue;
-            VectorSingle otherNormal = VectorSingle(0.0f);
-            if(
-                !NwbCsgCutterNormalUnique(other, worldPosition)
-                || !NwbCsgCutterCapNormal(other, worldPosition, otherNormal)
-                || Dot(otherNormal.xyz, geomNormal.xyz) < 1.0f - s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon
-            ){
-                geometry.failure = s_ShaderCsgRayFailureAmbiguousNormal;
-                geometry.distance = minimum;
-                return geometry;
+                b8 boundaryMatch = false;
+                for(u32 intervalIndex = 0u; intervalIndex < intervalCount; ++intervalIndex){
+                    const f32x2u interval = intervals[intervalIndex];
+                    if(interval.y <= interval.x || interval.y <= 0.0f)
+                        continue;
+                    if(NwbCsgRaySameDistance(interval.x, boundary.distance) || NwbCsgRaySameDistance(interval.y, boundary.distance)){
+                        boundaryMatch = true;
+                        break;
+                    }
+                }
+                if(!boundaryMatch)
+                    continue;
+                VectorSingle otherNormal = VectorSingle(0.0f);
+                if(
+                    !NwbCsgCutterNormalUnique(other, worldPosition)
+                    || !NwbCsgCutterCapNormal(other, worldPosition, otherNormal)
+                    || Dot(otherNormal.xyz, geomNormal.xyz) < 1.0f - s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon
+                ){
+                    geometry.failure = s_ShaderCsgRayFailureAmbiguousNormal;
+                    geometry.distance = minimum;
+                    return geometry;
+                }
             }
         }
 #endif
@@ -135,10 +137,10 @@ NwbRayTraceGeometryHit NwbRayTraceCsgBoundaryGeometry(
 }
 
 #if NWB_CSG_RAY_HARDWARE
-NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHit(
+NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHitWithCrossings(
     in GpuAccelStruct tlas,
 #else
-NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHit<const u32 StackSize>(
+NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHitWithCrossings<const u32 StackSize>(
 #endif
     in u32 contextSlot,
     in u32 materialSlot,
@@ -146,17 +148,23 @@ NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHit<const u32 StackSize>(
     in VectorSingle origin,
     in VectorSingle direction,
     in f32 minimum,
-    in f32 maximum
+    in f32 maximum,
 #if NWB_CSG_RAY_OPTICAL_REUSE
-    , in b8 requestCertificate
+    in b8 requestCertificate,
 #endif
+    mut Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings
 ){
+    u32 crossingCount = 0u;
+    b8 closedCrossingsReady = false;
 #if NWB_CSG_RAY_HARDWARE
-    const NwbCsgRayResolution resolution = NwbCsgRayResolveBoundary(
+    const NwbCsgRayResolution resolution = NwbCsgRayResolveBoundaryWithCrossings(
         tlas,
 #else
-    const NwbCsgRayResolution resolution = NwbCsgRayResolveBoundary<StackSize>(
+    const NwbCsgRayResolution resolution = NwbCsgRayResolveBoundaryWithCrossings<StackSize>(
 #endif
+        crossings,
+        crossingCount,
+        closedCrossingsReady,
         contextSlot,
         materialSlot,
         instanceIndex,
@@ -202,6 +210,44 @@ NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHit<const u32 StackSize>(
 #endif
     geometry.physicalQueries = resolution.physicalQueries;
     return geometry;
+}
+
+#if NWB_CSG_RAY_HARDWARE
+NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHit(
+    in GpuAccelStruct tlas,
+#else
+NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHit<const u32 StackSize>(
+#endif
+    in u32 contextSlot,
+    in u32 materialSlot,
+    in u32 instanceIndex,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minimum,
+    in f32 maximum
+#if NWB_CSG_RAY_OPTICAL_REUSE
+    , in b8 requestCertificate
+#endif
+){
+    Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings;
+#if NWB_CSG_RAY_HARDWARE
+    return NwbRayTraceCsgGeometryHitWithCrossings(
+        tlas,
+#else
+    return NwbRayTraceCsgGeometryHitWithCrossings<StackSize>(
+#endif
+        contextSlot,
+        materialSlot,
+        instanceIndex,
+        origin,
+        direction,
+        minimum,
+        maximum,
+#if NWB_CSG_RAY_OPTICAL_REUSE
+        requestCertificate,
+#endif
+        crossings
+    );
 }
 
 #if NWB_CSG_RAY_HARDWARE
@@ -251,4 +297,5 @@ void NwbRayTraceCsgClosestGeometryHit<const u32 StackSize>(
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 

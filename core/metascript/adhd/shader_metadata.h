@@ -114,9 +114,7 @@ struct ShaderStageMappingInfo{
 };
 
 struct ShaderCookAttrs{
-    MStringView optLevel;
     MVector<ShaderDefineAxis> defines;
-    b8 hasOpt = false;
     u32 cookAttrLine = 1u;
     u32 cookAttrColumn = 1u;
     b8 hasAnyCookAttr = false;
@@ -145,7 +143,6 @@ struct ExtractedShaderEntry{
     MString stage;
     MString entryPoint;
     MString meshComputeShadowEntryPoint;
-    MString optimizationLevel;
     MVector<ExtractedShaderDefine> defines;
 
 
@@ -155,7 +152,6 @@ public:
         , stage(arena)
         , entryPoint(arena)
         , meshComputeShadowEntryPoint(arena)
-        , optimizationLevel(arena)
         , defines(arena)
     {}
 };

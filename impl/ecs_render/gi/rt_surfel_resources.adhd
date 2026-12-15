@@ -30,6 +30,8 @@ const StringView s_SurfelFreeListGraphLabel = "Surfel Free List";
 const StringView s_SurfelPoolSnapshotGraphLabel = "Surfel Pool Snapshot";
 const StringView s_SurfelCellHeadSnapshotGraphLabel = "Surfel Cell Head Snapshot";
 const StringView s_SurfelTraceArgsGraphLabel = "Surfel Trace Arguments";
+const StringView s_SurfelTraceDeferredArgsGraphLabel = "Surfel Trace Deferred Arguments";
+const StringView s_SurfelTraceDeferredListGraphLabel = "Surfel Trace Deferred List";
 const Name s_SurfelIrradianceTargetName = "engine/gi/surfel_irradiance";
 const Name s_SurfelIrradianceHalfTargetName = "engine/gi/surfel_irradiance_half";
 
@@ -67,6 +69,13 @@ b8 HasCompletePersistentSurfelGraphResources(
     in b8 hasCellHead,
     in b8 hasCounter,
     in b8 hasTraceIndirectArgs,
+    in b8 hasTraceDeferredArgs,
+    in b8 hasTraceDeferredList,
+    in b8 hasTracePartialState,
+    in b8 hasTraceStreamRayResults,
+    in b8 hasTraceFallbackRayList,
+    in b8 hasTraceFallbackArgs,
+    in b8 hasTraceFinalizeArgs,
     in b8 hasFreeList,
     in b8 hasPoolSnapshot,
     in b8 hasCellHeadSnapshot
@@ -77,6 +86,13 @@ b8 HasCompletePersistentSurfelGraphResources(
         && hasCellHead
         && hasCounter
         && hasTraceIndirectArgs
+        && hasTraceDeferredArgs
+        && hasTraceDeferredList
+        && hasTracePartialState
+        && hasTraceStreamRayResults
+        && hasTraceFallbackRayList
+        && hasTraceFallbackArgs
+        && hasTraceFinalizeArgs
         && hasFreeList
         && hasPoolSnapshot
         && hasCellHeadSnapshot
@@ -247,6 +263,48 @@ b8 SurfelGiResourceBuilder::prepare(in SurfelGiResourceInputs inputs, mut Surfel
             result.surfelTraceIndirectArgs = surfelTraceIndirectArgsResult.value();
         optionalResourcesImported = surfelTraceIndirectArgsResult.has_value();
     }
+    if(optionalResourcesImported && inputs.rayTracingSurfelResources.traceDeferredArgsBuffer.valid()){
+        const auto surfelTraceDeferredArgsResult = ImportExternalBuffer(this.m_graph, inputs.rayTracingSurfelResources.traceDeferredArgsBuffer, Name(s_SurfelGraphTraceDeferredArgs), s_SurfelTraceDeferredArgsGraphLabel);
+        if(surfelTraceDeferredArgsResult.has_value())
+            result.surfelTraceDeferredArgs = surfelTraceDeferredArgsResult.value();
+        optionalResourcesImported = surfelTraceDeferredArgsResult.has_value();
+    }
+    if(optionalResourcesImported && inputs.rayTracingSurfelResources.traceDeferredListBuffer.valid()){
+        const auto surfelTraceDeferredListResult = ImportExternalBuffer(this.m_graph, inputs.rayTracingSurfelResources.traceDeferredListBuffer, Name(s_SurfelGraphTraceDeferredList), s_SurfelTraceDeferredListGraphLabel);
+        if(surfelTraceDeferredListResult.has_value())
+            result.surfelTraceDeferredList = surfelTraceDeferredListResult.value();
+        optionalResourcesImported = surfelTraceDeferredListResult.has_value();
+    }
+    if(optionalResourcesImported && inputs.rayTracingSurfelResources.tracePartialStateBuffer.valid()){
+        const auto res = ImportExternalBuffer(this.m_graph, inputs.rayTracingSurfelResources.tracePartialStateBuffer, Name(s_SurfelGraphTracePartialState), "Surfel Trace Partial State");
+        if(res.has_value())
+            result.surfelTracePartialState = res.value();
+        optionalResourcesImported = res.has_value();
+    }
+    if(optionalResourcesImported && inputs.rayTracingSurfelResources.traceStreamRayResultsBuffer.valid()){
+        const auto res = ImportExternalBuffer(this.m_graph, inputs.rayTracingSurfelResources.traceStreamRayResultsBuffer, Name(s_SurfelGraphTraceStreamRayResults), "Surfel Trace Stream Ray Results");
+        if(res.has_value())
+            result.surfelTraceStreamRayResults = res.value();
+        optionalResourcesImported = res.has_value();
+    }
+    if(optionalResourcesImported && inputs.rayTracingSurfelResources.traceFallbackRayListBuffer.valid()){
+        const auto res = ImportExternalBuffer(this.m_graph, inputs.rayTracingSurfelResources.traceFallbackRayListBuffer, Name(s_SurfelGraphTraceFallbackRayList), "Surfel Trace Fallback Ray List");
+        if(res.has_value())
+            result.surfelTraceFallbackRayList = res.value();
+        optionalResourcesImported = res.has_value();
+    }
+    if(optionalResourcesImported && inputs.rayTracingSurfelResources.traceFallbackArgsBuffer.valid()){
+        const auto res = ImportExternalBuffer(this.m_graph, inputs.rayTracingSurfelResources.traceFallbackArgsBuffer, Name(s_SurfelGraphTraceFallbackArgs), "Surfel Trace Fallback Args");
+        if(res.has_value())
+            result.surfelTraceFallbackArgs = res.value();
+        optionalResourcesImported = res.has_value();
+    }
+    if(optionalResourcesImported && inputs.rayTracingSurfelResources.traceFinalizeArgsBuffer.valid()){
+        const auto res = ImportExternalBuffer(this.m_graph, inputs.rayTracingSurfelResources.traceFinalizeArgsBuffer, Name(s_SurfelGraphTraceFinalizeArgs), "Surfel Trace Finalize Args");
+        if(res.has_value())
+            result.surfelTraceFinalizeArgs = res.value();
+        optionalResourcesImported = res.has_value();
+    }
     if(optionalResourcesImported && !inputs.useHwTrace){
         const auto sceneBvhNodesResult = ImportSurfelBuffer(this.m_graph, result.resourceUses, inputs.rayTracingResources.sceneBvhNodeBuffer, Name(s_SceneBvhNodesName), s_SceneBvhNodesLabel, ResourceStates::ShaderResource, false, appendFallbackUses);
         if(sceneBvhNodesResult.has_value())
@@ -286,6 +344,13 @@ b8 SurfelGiResourceBuilder::prepare(in SurfelGiResourceInputs inputs, mut Surfel
         result.surfelCellHead.valid(),
         result.surfelCounter.valid(),
         result.surfelTraceIndirectArgs.valid(),
+        result.surfelTraceDeferredArgs.valid(),
+        result.surfelTraceDeferredList.valid(),
+        result.surfelTracePartialState.valid(),
+        result.surfelTraceStreamRayResults.valid(),
+        result.surfelTraceFallbackRayList.valid(),
+        result.surfelTraceFallbackArgs.valid(),
+        result.surfelTraceFinalizeArgs.valid(),
         result.surfelFreeList.valid(),
         result.surfelPoolSnapshot.valid(),
         result.surfelCellHeadSnapshot.valid()
@@ -329,7 +394,6 @@ b8 SurfelGiResourceBuilder::prepare(in SurfelGiResourceInputs inputs, mut Surfel
         result.traceResourceUses.push_back(ReadWriteUse(result.surfelGuidePool, ResourceStates::UnorderedAccess));
         result.traceResourceUses.push_back(ReadUse(result.surfelPoolSnapshot, ResourceStates::ShaderResource));
         result.traceResourceUses.push_back(ReadUse(result.surfelCellHeadSnapshot, ResourceStates::ShaderResource));
-        result.traceResourceUses.push_back(ReadUse(result.surfelTraceIndirectArgs, ResourceStates::IndirectArgument));
         if(!inputs.traceGeometryStatesGraphOwned){
             for(in GpuGraphResourceId resource : inputs.traceGeometryResources)
                 result.traceResourceUses.push_back(ReadUse(resource, ResourceStates::ShaderResource));
@@ -340,9 +404,59 @@ b8 SurfelGiResourceBuilder::prepare(in SurfelGiResourceInputs inputs, mut Surfel
             result.traceResourceUses.push_back(ReadUse(result.sceneBvhNodes, ResourceStates::ShaderResource));
             result.traceResourceUses.push_back(ReadUse(result.sceneInstances, ResourceStates::ShaderResource));
         }
+        if(result.csgTraceContext.valid()){
+            Vector<GpuTaskResourceUse> perRayBaseUses;
+            perRayBaseUses.reserve(result.traceResourceUses.size() + 4u);
+            for(in GpuTaskResourceUse use : result.traceResourceUses){
+                if(use.resource == result.surfelPool || use.resource == result.surfelGuidePool)
+                    perRayBaseUses.push_back(ReadUse(use.resource, ResourceStates::ShaderResource));
+                else
+                    perRayBaseUses.push_back(use);
+            }
+            result.traceStreamResourceUses.reserve(perRayBaseUses.size() + 6u);
+            for(in GpuTaskResourceUse use : perRayBaseUses)
+                result.traceStreamResourceUses.push_back(use);
+            result.traceStreamResourceUses.push_back(ReadUse(result.surfelTraceDeferredArgs, ResourceStates::IndirectArgument | ResourceStates::ShaderResource));
+            result.traceStreamResourceUses.push_back(ReadUse(result.surfelTraceDeferredList, ResourceStates::ShaderResource));
+            result.traceStreamResourceUses.push_back(ReadUse(result.surfelTracePartialState, ResourceStates::ShaderResource));
+            result.traceStreamResourceUses.push_back(WriteUse(result.surfelTraceStreamRayResults, ResourceStates::UnorderedAccess));
+            result.traceStreamResourceUses.push_back(WriteUse(result.surfelTraceFallbackRayList, ResourceStates::UnorderedAccess));
+            result.traceStreamResourceUses.push_back(ReadWriteUse(result.surfelTraceFallbackArgs, ResourceStates::UnorderedAccess));
+
+            result.traceDeferredResourceUses.reserve(perRayBaseUses.size() + 5u);
+            for(in GpuTaskResourceUse use : perRayBaseUses)
+                result.traceDeferredResourceUses.push_back(use);
+            result.traceDeferredResourceUses.push_back(ReadUse(result.surfelTraceFallbackArgs, ResourceStates::IndirectArgument | ResourceStates::ShaderResource));
+            result.traceDeferredResourceUses.push_back(ReadUse(result.surfelTraceFallbackRayList, ResourceStates::ShaderResource));
+            result.traceDeferredResourceUses.push_back(ReadUse(result.surfelTraceDeferredList, ResourceStates::ShaderResource));
+            result.traceDeferredResourceUses.push_back(ReadUse(result.surfelTracePartialState, ResourceStates::ShaderResource));
+            result.traceDeferredResourceUses.push_back(ReadWriteUse(result.surfelTraceStreamRayResults, ResourceStates::UnorderedAccess));
+
+            result.traceFinalizeResourceUses.reserve(6u);
+            result.traceFinalizeResourceUses.push_back(ReadUse(result.surfelConstants, ResourceStates::ConstantBuffer));
+            result.traceFinalizeResourceUses.push_back(ReadUse(result.surfelTraceFinalizeArgs, ResourceStates::IndirectArgument | ResourceStates::ShaderResource));
+            result.traceFinalizeResourceUses.push_back(ReadUse(result.surfelTracePartialState, ResourceStates::ShaderResource));
+            result.traceFinalizeResourceUses.push_back(ReadUse(result.surfelTraceStreamRayResults, ResourceStates::ShaderResource));
+            result.traceFinalizeResourceUses.push_back(ReadWriteUse(result.surfelPool, ResourceStates::UnorderedAccess));
+            result.traceFinalizeResourceUses.push_back(ReadWriteUse(result.surfelGuidePool, ResourceStates::UnorderedAccess));
+
+            result.traceResourceUses.push_back(ReadWriteUse(result.surfelTraceDeferredArgs, ResourceStates::UnorderedAccess));
+            result.traceResourceUses.push_back(WriteUse(result.surfelTraceDeferredList, ResourceStates::UnorderedAccess));
+            result.traceResourceUses.push_back(WriteUse(result.surfelTracePartialState, ResourceStates::UnorderedAccess));
+            result.traceResourceUses.push_back(ReadWriteUse(result.surfelTraceFinalizeArgs, ResourceStates::UnorderedAccess));
+        }
+        result.traceResourceUses.push_back(ReadUse(result.surfelTraceIndirectArgs, ResourceStates::IndirectArgument));
     }
-    else if(result.surfelTraceIndirectArgs.valid())
-        result.resourceUses.push_back(WriteUse(result.surfelTraceIndirectArgs, ResourceStates::UnorderedAccess));
+    else{
+        if(result.surfelTraceIndirectArgs.valid())
+            result.resourceUses.push_back(WriteUse(result.surfelTraceIndirectArgs, ResourceStates::UnorderedAccess));
+        if(result.surfelTraceDeferredArgs.valid())
+            result.resourceUses.push_back(WriteUse(result.surfelTraceDeferredArgs, ResourceStates::UnorderedAccess));
+        if(result.surfelTraceFallbackArgs.valid())
+            result.resourceUses.push_back(WriteUse(result.surfelTraceFallbackArgs, ResourceStates::UnorderedAccess));
+        if(result.surfelTraceFinalizeArgs.valid())
+            result.resourceUses.push_back(WriteUse(result.surfelTraceFinalizeArgs, ResourceStates::UnorderedAccess));
+    }
 
     return true;
 }
@@ -379,6 +493,13 @@ RayTracingSurfelPersistentResourceSnapshot RendererRayTracingSystem::snapshotSur
     snapshot.cellHeadBuffer = this.m_rayTracingState.surfelGi.m_surfelCellHeadBuffer;
     snapshot.counterBuffer = this.m_rayTracingState.surfelGi.m_surfelCounterBuffer;
     snapshot.traceIndirectArgsBuffer = this.m_rayTracingState.surfelGi.m_surfelTraceIndirectArgsBuffer;
+    snapshot.traceDeferredArgsBuffer = this.m_rayTracingState.surfelGi.m_surfelTraceDeferredArgsBuffer;
+    snapshot.traceDeferredListBuffer = this.m_rayTracingState.surfelGi.m_surfelTraceDeferredListBuffer;
+    snapshot.tracePartialStateBuffer = this.m_rayTracingState.surfelGi.m_surfelTracePartialStateBuffer;
+    snapshot.traceStreamRayResultsBuffer = this.m_rayTracingState.surfelGi.m_surfelTraceStreamRayResultsBuffer;
+    snapshot.traceFallbackRayListBuffer = this.m_rayTracingState.surfelGi.m_surfelTraceFallbackRayListBuffer;
+    snapshot.traceFallbackArgsBuffer = this.m_rayTracingState.surfelGi.m_surfelTraceFallbackArgsBuffer;
+    snapshot.traceFinalizeArgsBuffer = this.m_rayTracingState.surfelGi.m_surfelTraceFinalizeArgsBuffer;
     snapshot.freeListBuffer = this.m_rayTracingState.surfelGi.m_surfelFreeListBuffer;
     snapshot.poolSnapshotBuffer = this.m_rayTracingState.surfelGi.m_surfelPoolSnapshotBuffer;
     snapshot.cellHeadSnapshotBuffer = this.m_rayTracingState.surfelGi.m_surfelCellHeadSnapshotBuffer;
@@ -463,6 +584,13 @@ void RendererRayTracingSystem::releaseSurfelGiHeapHandles(){
     RetireDescriptor(heap, this.m_rayTracingState.surfelGi.m_surfelCellHeadHeapHandle);
     RetireDescriptor(heap, this.m_rayTracingState.surfelGi.m_surfelCounterHeapHandle);
     RetireDescriptor(heap, this.m_rayTracingState.surfelGi.m_surfelTraceIndirectArgsHeapHandle);
+    RetireDescriptor(heap, this.m_rayTracingState.surfelGi.m_surfelTraceDeferredArgsHeapHandle);
+    RetireDescriptor(heap, this.m_rayTracingState.surfelGi.m_surfelTraceDeferredListHeapHandle);
+    RetireDescriptor(heap, this.m_rayTracingState.surfelGi.m_surfelTracePartialStateHeapHandle);
+    RetireDescriptor(heap, this.m_rayTracingState.surfelGi.m_surfelTraceStreamRayResultsHeapHandle);
+    RetireDescriptor(heap, this.m_rayTracingState.surfelGi.m_surfelTraceFallbackRayListHeapHandle);
+    RetireDescriptor(heap, this.m_rayTracingState.surfelGi.m_surfelTraceFallbackArgsHeapHandle);
+    RetireDescriptor(heap, this.m_rayTracingState.surfelGi.m_surfelTraceFinalizeArgsHeapHandle);
     RetireDescriptor(heap, this.m_rayTracingState.surfelGi.m_surfelFreeListHeapHandle);
     RetireDescriptor(heap, this.m_rayTracingState.surfelGi.m_surfelPoolSnapshotHeapHandle);
     RetireDescriptor(heap, this.m_rayTracingState.surfelGi.m_surfelCellHeadSnapshotHeapHandle);
@@ -498,6 +626,7 @@ b8 RendererRayTracingSystem::ensureSurfelResources(){
     BufferDesc constantsDesc;
     constantsDesc.setByteSize(size_of<NwbSurfelConstants>()).setIsConstantBuffer(true).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(Name(s_SurfelResourceConstants)).enableAutomaticStateTracking(ResourceStates::Common);
 
+    const u32 maxStreamRays = poolCapacity * s_ShaderSurfelMaxDeferredRaysPerSurfel;
     const u64 guidePoolStride = cast<u64>(s_ShaderSurfelGuideFloat4Stride) * s_ShaderSurfelGuideFloat4sPerSurfel;
     if(
         !EnsureSurfelBuffer(MakeSurfelStructuredDesc(ComputeSurfelBufferByteSize(s_ShaderSurfelRecordSize, poolCapacity), s_ShaderSurfelRecordSize, true, false,
@@ -515,6 +644,27 @@ b8 RendererRayTracingSystem::ensureSurfelResources(){
         || !EnsureSurfelBuffer(MakeSurfelStructuredDesc(ComputeSurfelWordBufferByteSize(s_ShaderSurfelTraceIndirectArgsWordCount), size_of<u32>(), true, true,
             ResourceQueueSharing::GraphicsAndAsyncCompute, Name(s_SurfelResourceTraceIndirectArgs)), "RendererSystem: failed to create surfel trace indirect-args buffer", false, false,
             this.m_graphics, this.m_rayTracingState.surfelGi, this.m_rayTracingState.surfelGi.m_surfelTraceIndirectArgsBuffer)
+        || !EnsureSurfelBuffer(MakeSurfelStructuredDesc(ComputeSurfelWordBufferByteSize(s_ShaderSurfelDeferredIndirectArgsWordCount), size_of<u32>(), true, true,
+            ResourceQueueSharing::GraphicsAndAsyncCompute, Name(s_SurfelResourceTraceDeferredArgs)), "RendererSystem: failed to create surfel trace deferred-args buffer", false, false,
+            this.m_graphics, this.m_rayTracingState.surfelGi, this.m_rayTracingState.surfelGi.m_surfelTraceDeferredArgsBuffer)
+        || !EnsureSurfelBuffer(MakeSurfelStructuredDesc(ComputeSurfelBufferByteSize(size_of<u32>(), maxStreamRays), size_of<u32>(), true, false,
+            ResourceQueueSharing::GraphicsAndAsyncCompute, Name(s_SurfelResourceTraceDeferredList)), "RendererSystem: failed to create surfel trace deferred-list buffer", false, false,
+            this.m_graphics, this.m_rayTracingState.surfelGi, this.m_rayTracingState.surfelGi.m_surfelTraceDeferredListBuffer)
+        || !EnsureSurfelBuffer(MakeSurfelStructuredDesc(ComputeSurfelBufferByteSize(s_ShaderSurfelCsgPartialStateSize, poolCapacity), s_ShaderSurfelCsgPartialStateSize, true, false,
+            ResourceQueueSharing::GraphicsAndAsyncCompute, Name(s_SurfelResourceTracePartialState)), "RendererSystem: failed to create surfel trace partial-state buffer", false, false,
+            this.m_graphics, this.m_rayTracingState.surfelGi, this.m_rayTracingState.surfelGi.m_surfelTracePartialStateBuffer)
+        || !EnsureSurfelBuffer(MakeSurfelStructuredDesc(ComputeSurfelBufferByteSize(s_ShaderSurfelCsgRayResultSize, maxStreamRays), s_ShaderSurfelCsgRayResultSize, true, false,
+            ResourceQueueSharing::GraphicsAndAsyncCompute, Name(s_SurfelResourceTraceStreamRayResults)), "RendererSystem: failed to create surfel trace stream-ray-results buffer", false, false,
+            this.m_graphics, this.m_rayTracingState.surfelGi, this.m_rayTracingState.surfelGi.m_surfelTraceStreamRayResultsBuffer)
+        || !EnsureSurfelBuffer(MakeSurfelStructuredDesc(ComputeSurfelBufferByteSize(size_of<u32>(), maxStreamRays), size_of<u32>(), true, false,
+            ResourceQueueSharing::GraphicsAndAsyncCompute, Name(s_SurfelResourceTraceFallbackRayList)), "RendererSystem: failed to create surfel trace fallback-ray-list buffer", false, false,
+            this.m_graphics, this.m_rayTracingState.surfelGi, this.m_rayTracingState.surfelGi.m_surfelTraceFallbackRayListBuffer)
+        || !EnsureSurfelBuffer(MakeSurfelStructuredDesc(ComputeSurfelWordBufferByteSize(s_ShaderSurfelDeferredIndirectArgsWordCount), size_of<u32>(), true, true,
+            ResourceQueueSharing::GraphicsAndAsyncCompute, Name(s_SurfelResourceTraceFallbackArgs)), "RendererSystem: failed to create surfel trace fallback-args buffer", false, false,
+            this.m_graphics, this.m_rayTracingState.surfelGi, this.m_rayTracingState.surfelGi.m_surfelTraceFallbackArgsBuffer)
+        || !EnsureSurfelBuffer(MakeSurfelStructuredDesc(ComputeSurfelWordBufferByteSize(s_ShaderSurfelDeferredIndirectArgsWordCount), size_of<u32>(), true, true,
+            ResourceQueueSharing::GraphicsAndAsyncCompute, Name(s_SurfelResourceTraceFinalizeArgs)), "RendererSystem: failed to create surfel trace finalize-args buffer", false, false,
+            this.m_graphics, this.m_rayTracingState.surfelGi, this.m_rayTracingState.surfelGi.m_surfelTraceFinalizeArgsBuffer)
         || !EnsureSurfelBuffer(MakeSurfelStructuredDesc(ComputeSurfelBufferByteSize(size_of<u32>(), poolCapacity), size_of<u32>(), true, false,
             ResourceQueueSharing::GraphicsAndAsyncCompute, Name(s_SurfelResourceFreeList)), "RendererSystem: failed to create surfel free-list buffer", true, false,
             this.m_graphics, this.m_rayTracingState.surfelGi, this.m_rayTracingState.surfelGi.m_surfelFreeListBuffer)
@@ -541,6 +691,13 @@ b8 RendererRayTracingSystem::ensureSurfelResources(){
         || !EnsureHeapBuffer(GpuDescriptorClass::StorageBuffer, true, heap, this.m_rayTracingState.surfelGi.m_surfelCellHeadBuffer.deref(), this.m_rayTracingState.surfelGi.m_surfelCellHeadHeapHandle)
         || !EnsureHeapBuffer(GpuDescriptorClass::StorageBuffer, true, heap, this.m_rayTracingState.surfelGi.m_surfelCounterBuffer.deref(), this.m_rayTracingState.surfelGi.m_surfelCounterHeapHandle)
         || !EnsureHeapBuffer(GpuDescriptorClass::StorageBuffer, true, heap, this.m_rayTracingState.surfelGi.m_surfelTraceIndirectArgsBuffer.deref(), this.m_rayTracingState.surfelGi.m_surfelTraceIndirectArgsHeapHandle)
+        || !EnsureHeapBuffer(GpuDescriptorClass::StorageBuffer, true, heap, this.m_rayTracingState.surfelGi.m_surfelTraceDeferredArgsBuffer.deref(), this.m_rayTracingState.surfelGi.m_surfelTraceDeferredArgsHeapHandle)
+        || !EnsureHeapBuffer(GpuDescriptorClass::StorageBuffer, true, heap, this.m_rayTracingState.surfelGi.m_surfelTraceDeferredListBuffer.deref(), this.m_rayTracingState.surfelGi.m_surfelTraceDeferredListHeapHandle)
+        || !EnsureHeapBuffer(GpuDescriptorClass::StorageBuffer, true, heap, this.m_rayTracingState.surfelGi.m_surfelTracePartialStateBuffer.deref(), this.m_rayTracingState.surfelGi.m_surfelTracePartialStateHeapHandle)
+        || !EnsureHeapBuffer(GpuDescriptorClass::StorageBuffer, true, heap, this.m_rayTracingState.surfelGi.m_surfelTraceStreamRayResultsBuffer.deref(), this.m_rayTracingState.surfelGi.m_surfelTraceStreamRayResultsHeapHandle)
+        || !EnsureHeapBuffer(GpuDescriptorClass::StorageBuffer, true, heap, this.m_rayTracingState.surfelGi.m_surfelTraceFallbackRayListBuffer.deref(), this.m_rayTracingState.surfelGi.m_surfelTraceFallbackRayListHeapHandle)
+        || !EnsureHeapBuffer(GpuDescriptorClass::StorageBuffer, true, heap, this.m_rayTracingState.surfelGi.m_surfelTraceFallbackArgsBuffer.deref(), this.m_rayTracingState.surfelGi.m_surfelTraceFallbackArgsHeapHandle)
+        || !EnsureHeapBuffer(GpuDescriptorClass::StorageBuffer, true, heap, this.m_rayTracingState.surfelGi.m_surfelTraceFinalizeArgsBuffer.deref(), this.m_rayTracingState.surfelGi.m_surfelTraceFinalizeArgsHeapHandle)
         || !EnsureHeapBuffer(GpuDescriptorClass::StorageBuffer, true, heap, this.m_rayTracingState.surfelGi.m_surfelFreeListBuffer.deref(), this.m_rayTracingState.surfelGi.m_surfelFreeListHeapHandle)
         || !EnsureHeapBuffer(GpuDescriptorClass::StorageBuffer, false, heap, this.m_rayTracingState.surfelGi.m_surfelPoolSnapshotBuffer.deref(), this.m_rayTracingState.surfelGi.m_surfelPoolSnapshotHeapHandle)
         || !EnsureHeapBuffer(GpuDescriptorClass::StorageBuffer, false, heap, this.m_rayTracingState.surfelGi.m_surfelCellHeadSnapshotBuffer.deref(), this.m_rayTracingState.surfelGi.m_surfelCellHeadSnapshotHeapHandle)
@@ -555,7 +712,7 @@ b8 RendererRayTracingSystem::ensureSurfelResources(){
         traceReady = pipelines.ensureSurfelTraceHwPipeline();
     else
         traceReady = pipelines.ensureSurfelTracePipeline();
-    if(!pipelines.ensureSurfelSpawnPipeline() || !pipelines.ensureSurfelAgeFreePipeline() || !pipelines.ensureSurfelHashBuildPipeline() || !traceReady || !pipelines.ensureSurfelResolvePipeline() || !pipelines.ensureSurfelUpsamplePipeline() || !pipelines.ensureSurfelTraceBuildArgsPipeline())
+    if(!pipelines.ensureSurfelSpawnPipeline() || !pipelines.ensureSurfelAgeFreePipeline() || !pipelines.ensureSurfelHashBuildPipeline() || !traceReady || !pipelines.ensureSurfelResolvePipeline() || !pipelines.ensureSurfelUpsamplePipeline() || !pipelines.ensureSurfelTraceBuildArgsPipeline() || !pipelines.ensureSurfelTraceFinalizeCsgPipeline())
         return false;
     return true;
 }

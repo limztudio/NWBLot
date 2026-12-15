@@ -134,14 +134,14 @@ b8 DeclareAvboitRasterRecordPhase(
             resourceUses.push_back(ReadBufferUse(inputs.resources.csgReceiverRanges, receiverRange));
             resourceUses.push_back(ReadBufferUse(inputs.resources.csgCutters, cutterRange));
             resourceUses.push_back(ReadUse(inputs.resources.csgClipContextSlots, ResourceStates::ConstantBuffer));
-            resourceUses.push_back(ReadUse(inputs.resources.csgIntervalSampleState, ResourceStates::ConstantBuffer));
+            resourceUses.push_back(ReadUse(inputs.resources.transparentCsgIntervalSampleState, ResourceStates::ConstantBuffer));
         }
     }
     if(hasCsgIntervalReads){
-        resourceUses.push_back(ReadTextureUse(inputs.resources.csgRemovedIntervalDepth, inputs.resources.csgRemovedIntervalSubresources, ResourceStates::UnorderedAccess));
-        resourceUses.push_back(ReadTextureUse(inputs.resources.csgRemovedIntervalCapNormal, inputs.resources.csgRemovedIntervalSubresources, ResourceStates::UnorderedAccess));
-        resourceUses.push_back(ReadTextureUse(inputs.resources.csgRemovedIntervalData, inputs.resources.csgRemovedIntervalSubresources, ResourceStates::UnorderedAccess));
-        resourceUses.push_back(ReadTextureUse(inputs.resources.csgRemovedIntervalCount, inputs.resources.csgRemovedIntervalCountSubresources, ResourceStates::UnorderedAccess));
+        resourceUses.push_back(ReadTextureUse(inputs.resources.transparentCsgRemovedIntervalDepth, inputs.resources.csgRemovedIntervalSubresources, ResourceStates::UnorderedAccess));
+        resourceUses.push_back(ReadTextureUse(inputs.resources.transparentCsgRemovedIntervalCapNormal, inputs.resources.csgRemovedIntervalSubresources, ResourceStates::UnorderedAccess));
+        resourceUses.push_back(ReadTextureUse(inputs.resources.transparentCsgRemovedIntervalData, inputs.resources.csgRemovedIntervalSubresources, ResourceStates::UnorderedAccess));
+        resourceUses.push_back(ReadTextureUse(inputs.resources.transparentCsgRemovedIntervalCount, inputs.resources.csgRemovedIntervalCountSubresources, ResourceStates::UnorderedAccess));
     }
     const GpuTaskResourceSetUse materialGeometrySetUse = MakeResourceSetUse(inputs.upload.materialGeometrySet, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read);
     const GpuTaskResourceSetUse materialSampledTextureSetUse = MakeResourceSetUse(inputs.upload.materialSampledTextureSet, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read);
@@ -189,11 +189,11 @@ b8 DeclareAvboitRasterRecordPhase(
             computeEmulationResourceUses.push_back(ReadBufferUse(inputs.resources.csgReceiverRanges, receiverRange));
             computeEmulationResourceUses.push_back(ReadBufferUse(inputs.resources.csgCutters, cutterRange));
             computeEmulationResourceUses.push_back(ReadUse(inputs.resources.csgClipContextSlots, ResourceStates::ConstantBuffer));
-            computeEmulationResourceUses.push_back(ReadUse(inputs.resources.csgIntervalSampleState, ResourceStates::ConstantBuffer));
-            computeEmulationResourceUses.push_back(ReadTextureUse(inputs.resources.csgRemovedIntervalDepth, inputs.resources.csgRemovedIntervalSubresources, ResourceStates::UnorderedAccess));
-            computeEmulationResourceUses.push_back(ReadTextureUse(inputs.resources.csgRemovedIntervalCapNormal, inputs.resources.csgRemovedIntervalSubresources, ResourceStates::UnorderedAccess));
-            computeEmulationResourceUses.push_back(ReadTextureUse(inputs.resources.csgRemovedIntervalData, inputs.resources.csgRemovedIntervalSubresources, ResourceStates::UnorderedAccess));
-            computeEmulationResourceUses.push_back(ReadTextureUse(inputs.resources.csgRemovedIntervalCount, inputs.resources.csgRemovedIntervalCountSubresources, ResourceStates::UnorderedAccess));
+            computeEmulationResourceUses.push_back(ReadUse(inputs.resources.transparentCsgIntervalSampleState, ResourceStates::ConstantBuffer));
+            computeEmulationResourceUses.push_back(ReadTextureUse(inputs.resources.transparentCsgRemovedIntervalDepth, inputs.resources.csgRemovedIntervalSubresources, ResourceStates::UnorderedAccess));
+            computeEmulationResourceUses.push_back(ReadTextureUse(inputs.resources.transparentCsgRemovedIntervalCapNormal, inputs.resources.csgRemovedIntervalSubresources, ResourceStates::UnorderedAccess));
+            computeEmulationResourceUses.push_back(ReadTextureUse(inputs.resources.transparentCsgRemovedIntervalData, inputs.resources.csgRemovedIntervalSubresources, ResourceStates::UnorderedAccess));
+            computeEmulationResourceUses.push_back(ReadTextureUse(inputs.resources.transparentCsgRemovedIntervalCount, inputs.resources.csgRemovedIntervalCountSubresources, ResourceStates::UnorderedAccess));
         }
         FixedVector<GpuTaskResourceSetUse, s_AvboitComputeEmulationResourceSetUseCapacity> computeEmulationResourceSetUses;
         computeEmulationResourceSetUses.push_back(materialGeometrySetUse);

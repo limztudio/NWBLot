@@ -12,52 +12,56 @@
 #include "shadow_surface.adhd"
 #include "impl/ecs_render/mesh/surface_dispatch.adhd"
 #include "shadow_integrate.adhd"
-#if NWB_LIGHT_SPACE_CSG_SHADE
-#include "csg_shadow_shade.adhd"
-#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void NwbLightSpaceInvalidateCrossing(mut GpuBuffer<u32> events, in u32 wordBase){
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void NwbLightSpaceInvalidateCrossing(in u32 wordBase, mut GpuBuffer<u32> events){
     events[wordBase] = s_FloatQuietNanBits;
     events[wordBase + 3u] = 0u;
     events[wordBase + 4u] = 0u;
 }
 
-void NwbLightSpaceSortEvents(mut GpuBuffer<u32> events, in u32 pixelIndex, in u32 count){
-    for(u32 index = 1u; index < count; ++index){
-        const u32 wordBase = (pixelIndex * s_ShaderLightSpaceEventsPerTexel + index) * s_ShaderLightSpaceEventWords;
-        const u32x4u value = NwbLightSpaceLoadUint4(events, wordBase);
-        const u32 optical = events[wordBase + 4u];
-        const u32 instance = value.y & s_ShaderLightSpaceEventInstanceMask;
-        u32 destination = index;
-        while(destination > 0u){
-            const u32 previousBase = (pixelIndex * s_ShaderLightSpaceEventsPerTexel + destination - 1u) * s_ShaderLightSpaceEventWords;
-            const u32x4u previous = NwbLightSpaceLoadUint4(events, previousBase);
-            const u32 previousInstance = previous.y & s_ShaderLightSpaceEventInstanceMask;
-            const b8 before = instance < previousInstance
-                || (instance == previousInstance && (AsFloat(value.x) > AsFloat(previous.x) || (AsFloat(value.x) == AsFloat(previous.x) && value.z < previous.z)));
-            if(!before)
-                break;
-            const u32 previousOptical = events[previousBase + 4u];
-            const u32 shiftedBase = previousBase + s_ShaderLightSpaceEventWords;
-            events[shiftedBase] = previous.x;
-            events[shiftedBase + 1u] = previous.y;
-            events[shiftedBase + 2u] = previous.z;
-            events[shiftedBase + 3u] = previous.w;
-            events[shiftedBase + 4u] = previousOptical;
-            --destination;
+class LightSpaceShadeArgsPipeline{
+    [numthreads(8u, 8u, 1u)]
+    public void compute(
+        in GpuBuffer<LightSpaceViewGpu> views,
+        in GpuBuffer<u32> counts,
+        in u32 viewCount,
+        mut GpuBuffer<u32> activeTexels,
+        mut GpuBuffer<u32> shadeArgs
+    ){
+        const u32x3u groupId = GpuGroupId3();
+        const u32x3u localId = GpuLocalIndex3();
+        if(groupId.z >= viewCount)
+            return;
+        const LightSpaceViewGpu view = views[groupId.z];
+        if(groupId.x * 8u >= view.map.x || groupId.y * 8u >= view.map.y)
+            return;
+
+        const u32x2u pixel = u32x2u(groupId.x * 8u + localId.x, groupId.y * 8u + localId.y);
+        const b8 inBounds = pixel.x < view.map.x && pixel.y < view.map.y;
+        u32 pixelIndex = 0u;
+        b8 active = false;
+        if(inBounds){
+            pixelIndex = NwbLightSpacePixelIndex(view, pixel);
+            active = counts[pixelIndex] != 0u;
         }
-        if(destination == index)
-            continue;
-        const u32 destinationBase = (pixelIndex * s_ShaderLightSpaceEventsPerTexel + destination) * s_ShaderLightSpaceEventWords;
-        events[destinationBase] = value.x;
-        events[destinationBase + 1u] = value.y;
-        events[destinationBase + 2u] = value.z;
-        events[destinationBase + 3u] = value.w;
-        events[destinationBase + 4u] = optical;
+        const u32 waveCount = WaveActiveCountBits(active);
+        const u32 prefix = WavePrefixCountBits(active);
+        u32 waveBase = 0u;
+        if(waveCount != 0u && WaveIsFirstLane()){
+            waveBase = shadeArgs.atomicAdd(3u, waveCount);
+            const u32 neededGroups = (waveBase + waveCount + s_ShaderLightSpaceShadeGroupSize - 1u) / s_ShaderLightSpaceShadeGroupSize;
+            shadeArgs.atomicMax(0u, neededGroups);
+        }
+        waveBase = WaveReadLaneFirst(waveBase);
+        if(active)
+            activeTexels[waveBase + prefix] = pixelIndex;
     }
 }
 
@@ -66,160 +70,305 @@ class LightSpaceShadePipeline{
     [numthreads(s_ShaderLightSpaceShadeGroupSize)]
     public void compute(
         in GpuBuffer<LightSpaceViewGpu> views,
+        in GpuBuffer<u32> activeTexels,
+        in GpuBuffer<u32> activeShadeArgs,
         in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
         in GpuBuffer<u32> csgContext,
         in NwbLightSpaceShadeParams params,
         mut GpuBuffer<u32> counts,
         mut GpuBuffer<u32> events,
-        mut GpuBuffer<u32> csgOpaqueDepth
+        mut GpuBuffer<u32> csgOpaqueDepth,
+        mut GpuBuffer<u32> cutShadeTexels,
+        mut GpuBuffer<u32> cutShadeArgs
     ){
-        const u32x3u dispatchThreadID = GpuIndex3();
-    const u32 pixelIndex = dispatchThreadID.x + dispatchThreadID.y * (s_ShaderLightSpaceShadeMaxGroupsX * s_ShaderLightSpaceShadeGroupSize);
-    if(pixelIndex >= params.totalPixels)
-        return;
-
-    const u32 count = counts[pixelIndex];
+        const u32 itemIndex = GpuIndex3().x;
+        const u32 activeCount = activeShadeArgs[3u];
+        b8 active = itemIndex < activeCount;
+        u32 pixelIndex = 0u;
+        u32 count = 0u;
+        if(active){
+            pixelIndex = activeTexels[itemIndex];
+            if(pixelIndex >= params.totalPixels)
+                active = false;
+        }
+        if(active){
+            count = counts[pixelIndex];
 #if NWB_LIGHT_SPACE_CSG_SHADE
-    if(NwbCsgShadowEnabled(params.csgFlags)){
-        csgOpaqueDepth[pixelIndex] = s_FloatMaxBits;
-        if(count > s_ShaderLightSpaceEventsPerTexel)
-            NwbCsgShadowConservativeTexel(counts, csgOpaqueDepth, pixelIndex);
-    }
-#endif
-    if(count == 0u || count > s_ShaderLightSpaceEventsPerTexel)
-        return;
-
-    LightSpaceViewGpu view;
-    for(u32 index = 0u; index < params.viewCount; ++index){
-        const LightSpaceViewGpu candidate = views[index];
-        const u32x4u map = u32x4u(candidate.map.x, candidate.map.y, candidate.map.z, candidate.map.w);
-        if(pixelIndex >= map.z && pixelIndex - map.z < map.x * map.y){
-            view = candidate;
-            break;
-        }
-    }
-
-    const u32 viewPixelIndex = pixelIndex - view.map.z;
-    u32x2u pixel = u32x2u(0u);
-    if(view.map.x > 0u)
-        pixel = u32x2u(viewPixelIndex % view.map.x, viewPixelIndex / view.map.x);
-
-    const NwbRayTraceMaterialContextSlots contextSlots = materialContextSlots.loadUniform();
-    for(u32 record = 0u; record < count; ++record){
-        const u32 wordBase = (pixelIndex * s_ShaderLightSpaceEventsPerTexel + record) * s_ShaderLightSpaceEventWords;
-        const f32 depth = AsFloat(events[wordBase]);
-        const u32 instanceIndex = events[wordBase + 1u];
-        const u32 primitive = events[wordBase + 2u];
-        if(instanceIndex >= params.instanceCount || !IsFinite(depth) || view.depthRange.w == 0.0f){
-            NwbLightSpaceInvalidateCrossing(events, wordBase);
-            continue;
-        }
-
-        const NwbRtInstanceMaterial material = NwbLightSpaceMaterial(contextSlots, instanceIndex);
-        const NwbSwBvhInstance instance = NwbLightSpaceInstance(contextSlots, csgContext, params.csgFlags, instanceIndex);
-        if(primitive >= instance.primitiveCount){
-            NwbLightSpaceInvalidateCrossing(events, wordBase);
-            continue;
-        }
-
-        const NwbMeshInstanceData transform = contextSlots.meshInstances[material.meshInstanceIndex];
-        const u32 indexBase = primitive * s_RaytraceTriangleCornerCount;
-        const GpuBuffer<u32> indexBuffer = material.indices;
-        const u32 i0 = indexBuffer[indexBase + 0u];
-        const u32 i1 = indexBuffer[indexBase + 1u];
-        const u32 i2 = indexBuffer[indexBase + 2u];
-        const GpuBuffer<f32x3u> positionBuffer = material.positions;
-        const VectorSingle p0 = VectorSingle(positionBuffer[i0], 0.0f);
-        const VectorSingle p1 = VectorSingle(positionBuffer[i1], 0.0f);
-        const VectorSingle p2 = VectorSingle(positionBuffer[i2], 0.0f);
-        const VectorSingle geometric = VectorSingle(Cross((p1 - p0).xyz, (p2 - p0).xyz).xyz, 0.0f);
-
-#if NWB_LIGHT_SPACE_CSG_SHADE
-        if((material.flags & s_ShaderRtInstanceMaterialFlagTransparent) == 0u){
-            VectorSingle towardLight = VectorSingle(VectorSingle(view.originOrDirection).xyz, 0.0f);
-            if((view.light.w & s_ShaderLightSpaceFlagPoint) != 0u)
-                towardLight = VectorSingle(VectorSingle(view.originOrDirection).xyz, 0.0f) - NwbLightSpaceWorldPosition(transform, p0);
-            const VectorSingle objectDirection = NwbSwBvhTransformVector(instance, towardLight);
-            if(!IsFinite(geometric) || !IsFinite(objectDirection)){
-                NwbLightSpaceInvalidateCrossing(events, wordBase);
-                continue;
+            if(NwbCsgShadowEnabled(params.csgFlags) && count > s_ShaderLightSpaceEventsPerTexel){
+                const NwbRayTraceMaterialContextSlots overflowSlots = materialContextSlots.loadUniform();
+                b8 hasOpaque = false;
+                [loop] for(u32 record = 0u; record < s_ShaderLightSpaceEventsPerTexel; ++record){
+                    const u32 wb = NwbLightSpaceEventWordBase(pixelIndex, record);
+                    const u32 inst = events[wb + 1u] & s_ShaderLightSpaceEventInstanceMask;
+                    if(inst >= params.instanceCount || (NwbLightSpaceMaterial(overflowSlots, inst).flags & s_ShaderRtInstanceMaterialFlagTransparent) == 0u){
+                        hasOpaque = true;
+                        break;
+                    }
+                }
+                counts[pixelIndex] = s_ShaderCsgShadowConservativeCount;
+                if(hasOpaque)
+                    csgOpaqueDepth[pixelIndex] = AsUInt(0.0f);
             }
-            u32 facing = 0u;
-            if(Dot(geometric.xyz, objectDirection.xyz) < 0.0f)
-                facing = s_ShaderLightSpaceEventEntering;
-            events[wordBase + 1u] = instanceIndex | facing;
-            events[wordBase + 3u] = 0u;
-            events[wordBase + 4u] = 0u;
-            continue;
+#endif
+            if(count == 0u || count > s_ShaderLightSpaceEventsPerTexel)
+                active = false;
         }
+
+        if(!WaveActiveAnyTrue(active))
+            return;
+
+        b8 needsCut = false;
+        if(active){
+            LightSpaceViewGpu view;
+            for(u32 index = 0u; index < params.viewCount; ++index){
+                const LightSpaceViewGpu candidate = views[index];
+                const u32x4u map = u32x4u(candidate.map.x, candidate.map.y, candidate.map.z, candidate.map.w);
+                if(pixelIndex >= map.z && pixelIndex - map.z < map.x * map.y){
+                    view = candidate;
+                    break;
+                }
+            }
+
+            const u32 viewPixelIndex = pixelIndex - view.map.z;
+            u32x2u pixel = u32x2u(0u);
+            if(view.map.x > 0u)
+                pixel = u32x2u(viewPixelIndex % view.map.x, viewPixelIndex / view.map.x);
+
+            const NwbRayTraceMaterialContextSlots contextSlots = materialContextSlots.loadUniform();
+#if NWB_LIGHT_SPACE_CSG_SHADE
+            const b8 csgEnabled = NwbCsgShadowEnabled(params.csgFlags);
+            NwbCsgRayContextHeader csgHeader = NwbCsgRayContextHeader();
+            if(csgEnabled)
+                csgHeader = NwbCsgRayLoadHeader(csgContext.slot);
+            b8 anyInvalid = false;
+            b8 hasOpaqueCsg = false;
+            b8 hasTransparentCsg = false;
+            b8 cachedInstIsCsg = false;
+            f32 rawMinDepth = AsFloat(s_FloatMaxBits);
+            f32 rawMaxDepth = 0.0f;
+#endif
+            u32 cachedInstanceIndex = 0xffffffffu;
+            NwbRtInstanceMaterial material = NwbRtInstanceMaterial();
+            NwbSwBvhInstance instance = NwbSwBvhInstance();
+            NwbMeshInstanceData transform = NwbMeshInstanceData();
+            [loop] for(u32 record = 0u; record < count; ++record){
+                const u32 wordBase = NwbLightSpaceEventWordBase(pixelIndex, record);
+                const f32 depth = AsFloat(events[wordBase]);
+                const u32 instanceIndex = events[wordBase + 1u];
+                const u32 primitive = events[wordBase + 2u];
+                if(instanceIndex >= params.instanceCount || !IsFinite(depth) || view.depthRange.w == 0.0f){
+                    NwbLightSpaceInvalidateCrossing(wordBase, events);
+#if NWB_LIGHT_SPACE_CSG_SHADE
+                    anyInvalid = true;
+#endif
+                    continue;
+                }
+
+                if(instanceIndex != cachedInstanceIndex){
+                    cachedInstanceIndex = instanceIndex;
+                    material = NwbLightSpaceMaterial(contextSlots, instanceIndex);
+                    instance = NwbLightSpaceInstance(contextSlots, csgContext, params.csgFlags, instanceIndex);
+                    transform = contextSlots.meshInstances[material.meshInstanceIndex];
+#if NWB_LIGHT_SPACE_CSG_SHADE
+                    if(csgEnabled)
+                        cachedInstIsCsg = (NwbCsgRayReceiverRangeFromHeader(csgContext.slot, csgHeader, instanceIndex).z & s_ShaderCsgRayReceiverActive) != 0u;
+#endif
+                }
+                if(primitive >= instance.primitiveCount){
+                    NwbLightSpaceInvalidateCrossing(wordBase, events);
+#if NWB_LIGHT_SPACE_CSG_SHADE
+                    anyInvalid = true;
+#endif
+                    continue;
+                }
+                const u32 indexBase = primitive * s_RaytraceTriangleCornerCount;
+                const GpuBuffer<u32> indexBuffer = material.indices;
+                const u32 i0 = indexBuffer[indexBase + 0u];
+                const u32 i1 = indexBuffer[indexBase + 1u];
+                const u32 i2 = indexBuffer[indexBase + 2u];
+                const GpuBuffer<f32x3u> positionBuffer = material.positions;
+                const VectorSingle p0 = VectorSingle(positionBuffer[i0], 0.0f);
+                const VectorSingle p1 = VectorSingle(positionBuffer[i1], 0.0f);
+                const VectorSingle p2 = VectorSingle(positionBuffer[i2], 0.0f);
+                const VectorSingle geometric = VectorSingle(Cross((p1 - p0).xyz, (p2 - p0).xyz).xyz, 0.0f);
+
+#if NWB_LIGHT_SPACE_CSG_SHADE
+                if((material.flags & s_ShaderRtInstanceMaterialFlagTransparent) == 0u){
+                    VectorSingle towardLight = VectorSingle(VectorSingle(view.originOrDirection).xyz, 0.0f);
+                    if((view.light.w & s_ShaderLightSpaceFlagPoint) != 0u)
+                        towardLight = VectorSingle(VectorSingle(view.originOrDirection).xyz, 0.0f) - NwbLightSpaceWorldPosition(transform, p0);
+                    const VectorSingle objectDirection = NwbSwBvhTransformVector(instance, towardLight);
+                    if(!IsFinite(geometric) || !IsFinite(objectDirection)){
+                        NwbLightSpaceInvalidateCrossing(wordBase, events);
+                        anyInvalid = true;
+                        continue;
+                    }
+                    u32 facing = 0u;
+                    if(Dot(geometric.xyz, objectDirection.xyz) < 0.0f)
+                        facing = s_ShaderLightSpaceEventEntering;
+                    events[wordBase + 1u] = instanceIndex | facing;
+                    events[wordBase + 3u] = 0u;
+                    events[wordBase + 4u] = 0u;
+                    rawMinDepth = Min(rawMinDepth, depth);
+                    rawMaxDepth = Max(rawMaxDepth, depth);
+                    if(cachedInstIsCsg)
+                        hasOpaqueCsg = true;
+                    continue;
+                }
 #endif
 
-        VectorSingle weights = VectorSingle(0.0f);
-        const VectorSingle clip0 = NwbLightSpaceProject(view, NwbLightSpaceWorldPosition(transform, p0));
-        const VectorSingle clip1 = NwbLightSpaceProject(view, NwbLightSpaceWorldPosition(transform, p1));
-        const VectorSingle clip2 = NwbLightSpaceProject(view, NwbLightSpaceWorldPosition(transform, p2));
-        if(!NwbLightSpaceInterpolateBarycentrics(pixel, u32x2u(view.map.x, view.map.y), clip0, clip1, clip2, weights)){
-            NwbLightSpaceInvalidateCrossing(events, wordBase);
-            continue;
+                VectorSingle weights = VectorSingle(0.0f);
+                const VectorSingle clip0 = NwbLightSpaceProject(view, NwbLightSpaceWorldPosition(transform, p0));
+                const VectorSingle clip1 = NwbLightSpaceProject(view, NwbLightSpaceWorldPosition(transform, p1));
+                const VectorSingle clip2 = NwbLightSpaceProject(view, NwbLightSpaceWorldPosition(transform, p2));
+                if(!NwbLightSpaceInterpolateBarycentrics(pixel, u32x2u(view.map.x, view.map.y), clip0, clip1, clip2, weights)){
+                    NwbLightSpaceInvalidateCrossing(wordBase, events);
+#if NWB_LIGHT_SPACE_CSG_SHADE
+                    anyInvalid = true;
+#endif
+                    continue;
+                }
+
+                const NwbRayTraceVertexAttrib a0 = NwbSwShadowLoadVertexAttrib(material.attributes, primitive * s_RaytraceTriangleCornerCount);
+                const NwbRayTraceVertexAttrib a1 = NwbSwShadowLoadVertexAttrib(material.attributes, primitive * s_RaytraceTriangleCornerCount + 1u);
+                const NwbRayTraceVertexAttrib a2 = NwbSwShadowLoadVertexAttrib(material.attributes, primitive * s_RaytraceTriangleCornerCount + 2u);
+                const VectorSingle local = p0 * weights.x + p1 * weights.y + p2 * weights.z;
+                const VectorSingle world = NwbLightSpaceWorldPosition(transform, local);
+                const VectorSingle n0 = VectorSingle(cast<f32>(a0.normal.x), cast<f32>(a0.normal.y), cast<f32>(a0.normal.z), 0.0f);
+                const VectorSingle n1 = VectorSingle(cast<f32>(a1.normal.x), cast<f32>(a1.normal.y), cast<f32>(a1.normal.z), 0.0f);
+                const VectorSingle n2 = VectorSingle(cast<f32>(a2.normal.x), cast<f32>(a2.normal.y), cast<f32>(a2.normal.z), 0.0f);
+                const VectorSingle normal = n0 * weights.x + n1 * weights.y + n2 * weights.z;
+                VectorSingle towardLight = VectorSingle(VectorSingle(view.originOrDirection).xyz, 0.0f);
+                if((view.light.w & s_ShaderLightSpaceFlagPoint) != 0u)
+                    towardLight = VectorSingle(Normalize((VectorSingle(VectorSingle(view.originOrDirection).xyz, 0.0f) - world).xyz).xyz, 0.0f);
+                const VectorSingle objectDirection = NwbSwBvhTransformVector(instance, towardLight);
+                const VectorSingle interpUv = VectorSingle(a0.uv0.x, a0.uv0.y, 0.0f, 0.0f) * weights.x
+                    + VectorSingle(a1.uv0.x, a1.uv0.y, 0.0f, 0.0f) * weights.y
+                    + VectorSingle(a2.uv0.x, a2.uv0.y, 0.0f, 0.0f) * weights.z;
+                const VectorSingle worldNormal = NwbSwShadowTransformNormal(instance, normal);
+
+                NwbShadowHit hit;
+                hit.meshInstanceIndex = material.meshInstanceIndex;
+                hit.surfaceDispatchId = material.surfaceDispatchId;
+                hit.shadingModelId = material.shadingModelId;
+                hit.materialConstantByteOffset = material.materialConstantByteOffset;
+                hit.uv0 = f32x2u(interpUv.x, interpUv.y);
+                hit.worldNormal = worldNormal.xyz;
+                hit.worldPosition = world.xyz;
+                hit.rayDirection = towardLight.xyz;
+
+                const NwbMeshMaterialContext materialContext = NwbShadowBuildMaterialContext(hit, contextSlots.meshInstances.slot, contextSlots.materialTyped.slot, 0u);
+                const NwbMeshSurfaceInputs surfaceInputs = NwbShadowBuildSurfaceInputs(hit, materialContext);
+                const NwbMeshSurface surface = NwbShadowDispatchSurface(material.surfaceDispatchId, surfaceInputs);
+                const f16 cosI = NwbShadowCosineToRay(NwbSwBvhTransformNormal(instance, geometric), towardLight);
+                const f16 smoothCosI = NwbShadowCosineToRay(worldNormal, towardLight);
+                const f16 fresnel = NwbDielectricFresnelTransmission(surface.refractionIor, Lerp(cosI, smoothCosI, NwbShadowSmoothNormalWeight(n0, n1, n2)));
+                const VectorHalf absorption = NwbDielectricAbsorptionCoefficient(VectorHalf(surface.shadowAbsorptionTint));
+                const VectorSingle absorption3 = VectorSingle(cast<f32>(absorption.x), cast<f32>(absorption.y), cast<f32>(absorption.z), 0.0f);
+                const b8 valid = IsFinite(VectorSingle(world.xyz, 0.0f)) && IsFinite(depth) && IsFinite(absorption3) && IsFinite(cast<f32>(fresnel));
+                u32 facing = 0u;
+                if(Dot(geometric.xyz, objectDirection.xyz) < 0.0f)
+                    facing = s_ShaderLightSpaceEventEntering;
+                u32 depthBits = s_FloatQuietNanBits;
+                if(valid){
+                    depthBits = AsUInt(depth);
+#if NWB_LIGHT_SPACE_CSG_SHADE
+                    rawMinDepth = Min(rawMinDepth, depth);
+                    rawMaxDepth = Max(rawMaxDepth, depth);
+                    if(cachedInstIsCsg)
+                        hasTransparentCsg = true;
+#endif
+                }
+                else{
+#if NWB_LIGHT_SPACE_CSG_SHADE
+                    anyInvalid = true;
+#endif
+                }
+                events[wordBase] = depthBits;
+                events[wordBase + 1u] = instanceIndex | facing;
+                events[wordBase + 3u] = NwbPackHalf2x16(cast<f32>(absorption.x), cast<f32>(absorption.y));
+                events[wordBase + 4u] = NwbPackHalf2x16(cast<f32>(absorption.z), cast<f32>(fresnel));
+            }
+            NwbLightSpaceSortEvents(pixelIndex, count, events);
+#if NWB_LIGHT_SPACE_CSG_SHADE
+            if(csgEnabled){
+                if(anyInvalid || hasOpaqueCsg){
+                    needsCut = true;
+                }
+                else if(hasTransparentCsg){
+                    VectorSingle rayOrigin = VectorSingle(0.0f);
+                    VectorSingle rayDirection = VectorSingle(0.0f);
+                    const f32 evMinDepth = Max(0.0f, rawMinDepth - s_ShaderCsgBoundsEpsilon);
+                    const f32 evMaxDepth = rawMaxDepth + s_ShaderCsgBoundsEpsilon;
+                    f32 evCutEntryT = evMinDepth;
+                    b8 cutsPossible = true;
+                    if(NwbCsgShadowPixelRay(view, pixel, rayOrigin, rayDirection) && NwbCsgRaySupportsGlobalFastPath(csgHeader))
+                        cutsPossible = NwbCsgRayTransparentCutterEntryT(csgHeader, rayOrigin, rayDirection, evMinDepth, evMaxDepth, evCutEntryT);
+                    if(cutsPossible){
+                        needsCut = true;
+                    }
+                    else{
+                        const u32 cutterCount = csgHeader.cutterCount;
+                        u32 first = 0u;
+                        while(first < count && !needsCut){
+                            const u32 inst = events[NwbLightSpaceEventWordBase(pixelIndex, first) + 1u] & s_ShaderLightSpaceEventInstanceMask;
+                            u32 end = first + 1u;
+                            while(end < count && (events[NwbLightSpaceEventWordBase(pixelIndex, end) + 1u] & s_ShaderLightSpaceEventInstanceMask) == inst)
+                                ++end;
+                            const u32x4u range = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, csgHeader, inst);
+                            if((range.z & s_ShaderCsgRayReceiverActive) != 0u){
+                                const u32 runCount = end - first;
+                                const b8 supported = range.x <= cutterCount
+                                    && range.y <= cutterCount - range.x
+                                    && range.y <= s_ShaderCsgRayMaxCutters
+                                    && (range.z & s_ShaderCsgRayReceiverUnsupported) == 0u
+                                    && range.w != 0u
+                                    && (runCount & 1u) == 0u;
+                                if(!supported){
+                                    needsCut = true;
+                                    break;
+                                }
+                                for(u32 k = first; k < end; ++k){
+                                    const u32 kb = NwbLightSpaceEventWordBase(pixelIndex, k);
+                                    const u32 packedInst = events[kb + 1u];
+                                    const u32 prim = events[kb + 2u];
+                                    const b8 entering = (packedInst & s_ShaderLightSpaceEventEntering) != 0u;
+                                    const b8 expectedEntering = ((k - first) & 1u) == 0u;
+                                    if(!NwbCsgShadowEventClosedFromHeader(csgContext, csgHeader, range, prim) || entering != expectedEntering){
+                                        needsCut = true;
+                                        break;
+                                    }
+                                    if(((k - first) & 1u) == 0u){
+                                        const u32 nextKb = NwbLightSpaceEventWordBase(pixelIndex, k + 1u);
+                                        const f32 farDepth = AsFloat(events[kb]);
+                                        const f32 nearDepth = AsFloat(events[nextKb]);
+                                        if(!(farDepth > nearDepth) || NwbShadowCrossingMatchesEndpoint(farDepth, nearDepth)){
+                                            needsCut = true;
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                            first = end;
+                        }
+                    }
+                }
+            }
+#endif
         }
 
-        const NwbRayTraceVertexAttrib a0 = NwbSwShadowLoadVertexAttrib(material.attributes, primitive * s_RaytraceTriangleCornerCount);
-        const NwbRayTraceVertexAttrib a1 = NwbSwShadowLoadVertexAttrib(material.attributes, primitive * s_RaytraceTriangleCornerCount + 1u);
-        const NwbRayTraceVertexAttrib a2 = NwbSwShadowLoadVertexAttrib(material.attributes, primitive * s_RaytraceTriangleCornerCount + 2u);
-        const VectorSingle local = p0 * weights.x + p1 * weights.y + p2 * weights.z;
-        const VectorSingle world = NwbLightSpaceWorldPosition(transform, local);
-        const VectorSingle n0 = VectorSingle(cast<f32>(a0.normal.x), cast<f32>(a0.normal.y), cast<f32>(a0.normal.z), 0.0f);
-        const VectorSingle n1 = VectorSingle(cast<f32>(a1.normal.x), cast<f32>(a1.normal.y), cast<f32>(a1.normal.z), 0.0f);
-        const VectorSingle n2 = VectorSingle(cast<f32>(a2.normal.x), cast<f32>(a2.normal.y), cast<f32>(a2.normal.z), 0.0f);
-        const VectorSingle normal = n0 * weights.x + n1 * weights.y + n2 * weights.z;
-        VectorSingle towardLight = VectorSingle(VectorSingle(view.originOrDirection).xyz, 0.0f);
-        if((view.light.w & s_ShaderLightSpaceFlagPoint) != 0u)
-            towardLight = VectorSingle(Normalize((VectorSingle(VectorSingle(view.originOrDirection).xyz, 0.0f) - world).xyz).xyz, 0.0f);
-        const VectorSingle objectDirection = NwbSwBvhTransformVector(instance, towardLight);
-        const VectorSingle interpUv = VectorSingle(a0.uv0.x, a0.uv0.y, 0.0f, 0.0f) * weights.x
-            + VectorSingle(a1.uv0.x, a1.uv0.y, 0.0f, 0.0f) * weights.y
-            + VectorSingle(a2.uv0.x, a2.uv0.y, 0.0f, 0.0f) * weights.z;
-        const VectorSingle worldNormal = NwbSwShadowTransformNormal(instance, normal);
-
-        NwbShadowHit hit;
-        hit.meshInstanceIndex = material.meshInstanceIndex;
-        hit.surfaceDispatchId = material.surfaceDispatchId;
-        hit.shadingModelId = material.shadingModelId;
-        hit.materialConstantByteOffset = material.materialConstantByteOffset;
-        hit.uv0 = f32x2u(interpUv.x, interpUv.y);
-        hit.worldNormal = worldNormal.xyz;
-        hit.worldPosition = world.xyz;
-        hit.rayDirection = towardLight.xyz;
-
-        const NwbMeshMaterialContext materialContext = NwbShadowBuildMaterialContext(hit, contextSlots.meshInstances.slot, contextSlots.materialTyped.slot, 0u);
-        const NwbMeshSurfaceInputs surfaceInputs = NwbShadowBuildSurfaceInputs(hit, materialContext);
-        const NwbMeshSurface surface = NwbShadowDispatchSurface(material.surfaceDispatchId, surfaceInputs);
-        const f16 cosI = NwbShadowCosineToRay(NwbSwBvhTransformNormal(instance, geometric), towardLight);
-        const f16 smoothCosI = NwbShadowCosineToRay(worldNormal, towardLight);
-        const f16 fresnel = NwbDielectricFresnelTransmission(surface.refractionIor, Lerp(cosI, smoothCosI, NwbShadowSmoothNormalWeight(n0, n1, n2)));
-        const VectorHalf absorption = NwbDielectricAbsorptionCoefficient(VectorHalf(surface.shadowAbsorptionTint));
-        const VectorSingle absorption3 = VectorSingle(cast<f32>(absorption.x), cast<f32>(absorption.y), cast<f32>(absorption.z), 0.0f);
-        const b8 valid = IsFinite(VectorSingle(world.xyz, 0.0f)) && IsFinite(depth) && IsFinite(absorption3) && IsFinite(cast<f32>(fresnel));
-        u32 facing = 0u;
-        if(Dot(geometric.xyz, objectDirection.xyz) < 0.0f)
-            facing = s_ShaderLightSpaceEventEntering;
-        u32 depthBits = s_FloatQuietNanBits;
-        if(valid)
-            depthBits = AsUInt(depth);
-        events[wordBase] = depthBits;
-        events[wordBase + 1u] = instanceIndex | facing;
-        events[wordBase + 3u] = NwbPackHalf2x16(cast<f32>(absorption.x), cast<f32>(absorption.y));
-        events[wordBase + 4u] = NwbPackHalf2x16(cast<f32>(absorption.z), cast<f32>(fresnel));
-    }
-    NwbLightSpaceSortEvents(events, pixelIndex, count);
 #if NWB_LIGHT_SPACE_CSG_SHADE
-    if(NwbCsgShadowEnabled(params.csgFlags)){
-        b8 converted = false;
-        if(!NwbCsgShadowConvertEvents(contextSlots, csgContext, params.csgFlags, params.instanceCount, pixelIndex, view, pixel, count, counts, events, csgOpaqueDepth, converted))
-            NwbCsgShadowConservativeTexel(counts, csgOpaqueDepth, pixelIndex);
-        else if(converted)
-            NwbLightSpaceSortEvents(events, pixelIndex, counts[pixelIndex]);
-    }
+        const u32 cutCount = WaveActiveCountBits(needsCut);
+        const u32 cutPrefix = WavePrefixCountBits(needsCut);
+        u32 cutBase = 0u;
+        if(cutCount != 0u && WaveIsFirstLane()){
+            cutBase = cutShadeArgs.atomicAdd(3u, cutCount);
+            const u32 neededGroups = (cutBase + cutCount + s_ShaderLightSpaceShadeGroupSize - 1u) / s_ShaderLightSpaceShadeGroupSize;
+            cutShadeArgs.atomicMax(0u, neededGroups);
+        }
+        cutBase = WaveReadLaneFirst(cutBase);
+        if(needsCut)
+            cutShadeTexels[cutBase + cutPrefix] = pixelIndex;
 #endif
     }
 }
@@ -228,4 +377,5 @@ class LightSpaceShadePipeline{
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 

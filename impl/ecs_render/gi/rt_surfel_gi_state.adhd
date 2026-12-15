@@ -16,6 +16,8 @@ static_assert(s_ShaderSurfelConvergedUniformRaysPerSurfel >= 1u && s_ShaderSurfe
 static_assert(s_ShaderSurfelConvergedSampleCount >= 1u && s_ShaderSurfelConvergedSampleCount <= s_ShaderSurfelMaxAccum);
 static_assert(s_ShaderSurfelGuideBinCount == 16u && s_ShaderSurfelRecordSize == 96u);
 static_assert(size_of<NwbSurfel>() == s_ShaderSurfelRecordSize, "NwbSurfel size drifted");
+static_assert(size_of<NwbSurfelCsgPartialState>() == s_ShaderSurfelCsgPartialStateSize, "NwbSurfelCsgPartialState size drifted");
+static_assert(size_of<NwbSurfelCsgRayResult>() == s_ShaderSurfelCsgRayResultSize, "NwbSurfelCsgRayResult size drifted");
 static_assert(offset_of<NwbSurfel>(lastSeenFrame) == size_of<u32>() * s_ShaderSurfelLastSeenFrameWordOffset, "NwbSurfel lastSeenFrame offset drifted");
 static_assert(size_of<f32x4>() == s_ShaderSurfelGuideFloat4Stride);
 static_assert(s_ShaderSurfelRaysPerSurfel >= s_ShaderSurfelGuideBinCount);
@@ -30,6 +32,9 @@ enum<u8> SurfelGraphPhase{
     Spawn,
     TraceBuildArgs,
     Trace,
+    TraceStream,
+    TraceDeferred,
+    TraceFinalize,
     Resolve,
     Upsample,
     kCount
@@ -45,6 +50,13 @@ class RtSurfelGiState{
     public BufferHandle m_surfelCellHeadBuffer;
     public BufferHandle m_surfelCounterBuffer;
     public BufferHandle m_surfelTraceIndirectArgsBuffer;
+    public BufferHandle m_surfelTraceDeferredArgsBuffer;
+    public BufferHandle m_surfelTraceDeferredListBuffer;
+    public BufferHandle m_surfelTracePartialStateBuffer;
+    public BufferHandle m_surfelTraceStreamRayResultsBuffer;
+    public BufferHandle m_surfelTraceFallbackRayListBuffer;
+    public BufferHandle m_surfelTraceFallbackArgsBuffer;
+    public BufferHandle m_surfelTraceFinalizeArgsBuffer;
     public BufferHandle m_surfelFreeListBuffer;
     public BufferHandle m_surfelPoolSnapshotBuffer;
     public BufferHandle m_surfelCellHeadSnapshotBuffer;
@@ -57,6 +69,13 @@ class RtSurfelGiState{
     public GpuTypedDescriptor<GpuBuffer<u32>> m_surfelCellHeadHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
     public GpuTypedDescriptor<GpuBuffer<u32>> m_surfelCounterHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
     public GpuTypedDescriptor<GpuBuffer<u32>> m_surfelTraceIndirectArgsHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
+    public GpuTypedDescriptor<GpuBuffer<u32>> m_surfelTraceDeferredArgsHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
+    public GpuTypedDescriptor<GpuBuffer<u32>> m_surfelTraceDeferredListHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
+    public GpuTypedDescriptor<GpuBuffer<NwbSurfelCsgPartialState>> m_surfelTracePartialStateHeapHandle = GpuTypedDescriptor<GpuBuffer<NwbSurfelCsgPartialState>>();
+    public GpuTypedDescriptor<GpuBuffer<NwbSurfelCsgRayResult>> m_surfelTraceStreamRayResultsHeapHandle = GpuTypedDescriptor<GpuBuffer<NwbSurfelCsgRayResult>>();
+    public GpuTypedDescriptor<GpuBuffer<u32>> m_surfelTraceFallbackRayListHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
+    public GpuTypedDescriptor<GpuBuffer<u32>> m_surfelTraceFallbackArgsHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
+    public GpuTypedDescriptor<GpuBuffer<u32>> m_surfelTraceFinalizeArgsHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
     public GpuTypedDescriptor<GpuBuffer<u32>> m_surfelFreeListHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
     public GpuTypedDescriptor<GpuBuffer<NwbSurfel>> m_surfelPoolSnapshotHeapHandle = GpuTypedDescriptor<GpuBuffer<NwbSurfel>>();
     public GpuTypedDescriptor<GpuBuffer<u32>> m_surfelCellHeadSnapshotHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
@@ -70,7 +89,12 @@ class RtSurfelGiState{
     public b8 m_surfelUseHwTrace = false;
     public b8 m_surfelUseCsgTrace = false;
     public b8 m_surfelTraceCsgPipelineFailed = false;
+    public b8 m_surfelTraceStreamCsgPipelineFailed = false;
     public b8 m_surfelTraceCsgHwPipelineFailed = false;
+    public b8 m_surfelTraceStreamCsgHwPipelineFailed = false;
+    public b8 m_surfelTraceFastCsgPipelineFailed = false;
+    public b8 m_surfelTraceFastCsgHwPipelineFailed = false;
+    public b8 m_surfelTraceFinalizeCsgPipelineFailed = false;
     public b8 m_surfelTraceBuildArgsPipelineFailed = false;
     public b8 m_surfelUpsamplePipelineFailed = false;
     public b8 m_surfelResolvePipelineFailed = false;

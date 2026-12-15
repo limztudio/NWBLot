@@ -29,6 +29,7 @@ b8 AppendImmutableBufferUpload(in GpuUploadBlobId blob, in GpuGraphResourceId de
     scheduling.forceSubmissionBoundary = false;
     scheduling.allowPacketMerge = true;
     scheduling.mergeWithPrevious = mergeWithPrevious;
+    scheduling.allowMergeAcrossConsumerFrontier = mergeWithPrevious;
     GpuTaskDesc task;
     task.setIdentity(identity).setMarkerLabel(label).setScheduling(scheduling);
     task.setDependency(dependency);

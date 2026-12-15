@@ -21,7 +21,6 @@ extern class AdhdExtractedShaderEntry{
     String entryPoint;
     String meshComputeShadowEntryPoint;
     String sourcePath;
-    ShaderOptimizationLevel optimizationLevel;
     Vector<AdhdExtractedShaderDefine> defines;
 };
 

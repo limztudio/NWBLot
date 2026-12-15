@@ -243,6 +243,205 @@ void BuildReservedDefineViews(
     }
 }
 
+void EnsureSpirvFp16FloatControls(Vector<u8, ::ArenaBase>& bytecode){
+    if(bytecode.size() < 20u || (bytecode.size() & 3u) != 0u)
+        return;
+
+    ::ArenaBase& arena = bytecode.get_allocator().arena();
+    const usize totalWords = bytecode.size() >> 2u;
+    Vector<u32, ::ArenaBase> words(arena);
+    words.resize(totalWords);
+    FOUNDATION_MEMCPY(words.data(), bytecode.size(), bytecode.data(), bytecode.size());
+
+    constexpr u32 s_SpirvMagic = 0x07230203u;
+    if(words[0u] != s_SpirvMagic)
+        return;
+
+    constexpr u32 s_OpExtension = 10u;
+    constexpr u32 s_OpExtInstImport = 11u;
+    constexpr u32 s_OpMemoryModel = 14u;
+    constexpr u32 s_OpEntryPoint = 15u;
+    constexpr u32 s_OpExecutionMode = 16u;
+    constexpr u32 s_OpCapability = 17u;
+    constexpr u32 s_OpExecutionModeId = 331u;
+
+    constexpr u32 s_CapabilityFloat16 = 9u;
+    constexpr u32 s_CapabilityDenormPreserve = 4464u;
+    constexpr u32 s_CapabilityRoundingModeRTE = 4467u;
+    constexpr u32 s_ExecutionModeDenormPreserve = 4459u;
+    constexpr u32 s_ExecutionModeDenormFlushToZero = 4460u;
+    constexpr u32 s_ExecutionModeRoundingModeRTE = 4462u;
+    constexpr u32 s_ExecutionModeRoundingModeRTZ = 4463u;
+    constexpr AStringView s_FloatControlsExtName("SPV_KHR_float_controls");
+
+    struct EntryControlState{
+        u32 id = 0u;
+        b8 hasDenorm = false;
+        b8 hasRte = false;
+    };
+
+    b8 hasFloat16 = false;
+    b8 hasCapDenormPreserve = false;
+    b8 hasCapRoundingModeRTE = false;
+    b8 hasExtFloatControls = false;
+    usize capEnd = 0u;
+    usize extEnd = 0u;
+    usize entryEnd = 0u;
+    usize execModeEnd = 0u;
+    Vector<EntryControlState, ::ArenaBase> entries(arena);
+
+    for(usize pos = 5u; pos < totalWords;){
+        const u32 inst = words[pos];
+        const u32 wc = inst >> 16u;
+        const u32 op = inst & 0xffffu;
+        if(wc == 0u || pos + wc > totalWords)
+            return;
+
+        if(op == s_OpCapability){
+            if(wc >= 2u){
+                const u32 cap = words[pos + 1u];
+                if(cap == s_CapabilityFloat16)
+                    hasFloat16 = true;
+                else if(cap == s_CapabilityDenormPreserve)
+                    hasCapDenormPreserve = true;
+                else if(cap == s_CapabilityRoundingModeRTE)
+                    hasCapRoundingModeRTE = true;
+            }
+            capEnd = pos + wc;
+        }
+        else if(op == s_OpExtension){
+            if(wc >= 2u){
+                const char* rawName = reinterpret_cast<const char*>(&words[pos + 1u]);
+                const usize maxBytes = static_cast<usize>(wc - 1u) * sizeof(u32);
+                usize nameLen = 0u;
+                while(nameLen < maxBytes && rawName[nameLen] != '\0')
+                    ++nameLen;
+                if(AStringView(rawName, nameLen) == s_FloatControlsExtName)
+                    hasExtFloatControls = true;
+            }
+            extEnd = pos + wc;
+        }
+        else if(op == s_OpExtInstImport || op == s_OpMemoryModel){
+            // No metadata needed; advance across header section.
+        }
+        else if(op == s_OpEntryPoint){
+            if(wc >= 4u){
+                const u32 entryId = words[pos + 2u];
+                b8 seen = false;
+                for(const EntryControlState& e : entries){
+                    if(e.id == entryId){
+                        seen = true;
+                        break;
+                    }
+                }
+                if(!seen)
+                    entries.push_back(EntryControlState{ entryId, false, false });
+            }
+            entryEnd = pos + wc;
+        }
+        else if(op == s_OpExecutionMode){
+            if(wc >= 4u && words[pos + 3u] == 16u){
+                const u32 targetId = words[pos + 1u];
+                const u32 mode = words[pos + 2u];
+                for(EntryControlState& e : entries){
+                    if(e.id != targetId)
+                        continue;
+                    if(mode == s_ExecutionModeDenormPreserve || mode == s_ExecutionModeDenormFlushToZero)
+                        e.hasDenorm = true;
+                    else if(mode == s_ExecutionModeRoundingModeRTE || mode == s_ExecutionModeRoundingModeRTZ)
+                        e.hasRte = true;
+                }
+            }
+            execModeEnd = pos + wc;
+        }
+        else if(op == s_OpExecutionModeId){
+            execModeEnd = pos + wc;
+        }
+        else{
+            break;
+        }
+
+        pos += wc;
+    }
+
+    if(!hasFloat16 || entries.empty())
+        return;
+
+    const b8 needCapRTE = !hasCapRoundingModeRTE;
+    const b8 needCapDenorm = !hasCapDenormPreserve;
+    const b8 needExt = !hasExtFloatControls;
+    usize extraModeWords = 0u;
+    for(const EntryControlState& e : entries){
+        if(!e.hasRte)
+            extraModeWords += 4u;
+        if(!e.hasDenorm)
+            extraModeWords += 4u;
+    }
+    if(!needCapRTE && !needCapDenorm && !needExt && extraModeWords == 0u)
+        return;
+
+    const usize capInsertPos = (capEnd > 0u) ? capEnd : 5u;
+    const usize extInsertPos = (extEnd > 0u) ? extEnd : capInsertPos;
+    const usize execModeInsertPos = (execModeEnd > 0u) ? execModeEnd : ((entryEnd > 0u) ? entryEnd : extInsertPos);
+
+    constexpr usize s_ExtStringWords = 6u;
+    static_assert(s_FloatControlsExtName.size() < s_ExtStringWords * sizeof(u32));
+    const usize extraWords =
+        (needCapRTE ? 2u : 0u)
+        + (needCapDenorm ? 2u : 0u)
+        + (needExt ? (1u + s_ExtStringWords) : 0u)
+        + extraModeWords;
+
+    Vector<u32, ::ArenaBase> outWords(arena);
+    outWords.reserve(totalWords + extraWords);
+
+    const auto appendRange = [&](const usize beginIdx, const usize endIdx){
+        for(usize i = beginIdx; i < endIdx; ++i)
+            outWords.push_back(words[i]);
+    };
+
+    appendRange(0u, capInsertPos);
+    if(needCapRTE){
+        outWords.push_back((2u << 16u) | s_OpCapability);
+        outWords.push_back(s_CapabilityRoundingModeRTE);
+    }
+    if(needCapDenorm){
+        outWords.push_back((2u << 16u) | s_OpCapability);
+        outWords.push_back(s_CapabilityDenormPreserve);
+    }
+
+    appendRange(capInsertPos, extInsertPos);
+    if(needExt){
+        u32 extWords[s_ExtStringWords] = {};
+        FOUNDATION_MEMCPY(extWords, sizeof(extWords), s_FloatControlsExtName.data(), s_FloatControlsExtName.size());
+        outWords.push_back((static_cast<u32>(1u + s_ExtStringWords) << 16u) | s_OpExtension);
+        for(usize wi = 0u; wi < s_ExtStringWords; ++wi)
+            outWords.push_back(extWords[wi]);
+    }
+
+    appendRange(extInsertPos, execModeInsertPos);
+    for(const EntryControlState& e : entries){
+        if(!e.hasRte){
+            outWords.push_back((4u << 16u) | s_OpExecutionMode);
+            outWords.push_back(e.id);
+            outWords.push_back(s_ExecutionModeRoundingModeRTE);
+            outWords.push_back(16u);
+        }
+        if(!e.hasDenorm){
+            outWords.push_back((4u << 16u) | s_OpExecutionMode);
+            outWords.push_back(e.id);
+            outWords.push_back(s_ExecutionModeDenormPreserve);
+            outWords.push_back(16u);
+        }
+    }
+
+    appendRange(execModeInsertPos, totalWords);
+
+    const usize outBytes = outWords.size() * sizeof(u32);
+    bytecode.resize(outBytes);
+    FOUNDATION_MEMCPY(bytecode.data(), outBytes, outWords.data(), outBytes);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -599,14 +798,6 @@ b8 ExtractAdhdShaderMetadataViews(
         dst.entryPoint.assign(src.entryPoint.data(), src.entryPoint.size());
         dst.meshComputeShadowEntryPoint.assign(src.meshComputeShadowEntryPoint.data(), src.meshComputeShadowEntryPoint.size());
         dst.sourcePath.assign(sourceGeneric.data(), sourceGeneric.size());
-        if(src.optimizationLevel == "none")
-            dst.optimizationLevel = ShaderBinaryPayload::ShaderOptimizationLevel::None;
-        else if(src.optimizationLevel == "high")
-            dst.optimizationLevel = ShaderBinaryPayload::ShaderOptimizationLevel::High;
-        else if(src.optimizationLevel == "maximal")
-            dst.optimizationLevel = ShaderBinaryPayload::ShaderOptimizationLevel::Maximal;
-        else
-            dst.optimizationLevel = ShaderBinaryPayload::ShaderOptimizationLevel::Default;
         dst.defines.reserve(src.defines.size());
         for(const Adhd::ExtractedShaderDefine& srcDef : src.defines){
             AdhdExtractedShaderDefine& dstDef = dst.defines.emplace_back(outArena);
@@ -752,21 +943,11 @@ b8 CompileAdhdShaderToSlang(
         for(const AString<::ArenaBase>& mod : srcInst.extraModulePaths)
             dstModules.emplace_back(mod.data(), mod.size(), metaArena);
 
-        MStringView optText = "default";
-        if(srcInst.optimizationLevel == ShaderBinaryPayload::ShaderOptimizationLevel::None)
-            optText = "none";
-        else if(srcInst.optimizationLevel == ShaderBinaryPayload::ShaderOptimizationLevel::High)
-            optText = "high";
-        else if(srcInst.optimizationLevel == ShaderBinaryPayload::ShaderOptimizationLevel::Maximal)
-            optText = "maximal";
-
         compilerInsts.push_back(Adhd::Compiler::ProgrammaticGpuInstantiation{
             MStringView(srcInst.targetName.data(), srcInst.targetName.size()),
             Span<const MString>(dstArgs.data(), dstArgs.size()),
             Span<const MString>(dstModules.data(), dstModules.size()),
-            MStringView(srcInst.shaderCustomName.data(), srcInst.shaderCustomName.size()),
-            optText,
-            srcInst.hasShaderOpt
+            MStringView(srcInst.shaderCustomName.data(), srcInst.shaderCustomName.size())
         });
     }
 
@@ -1053,6 +1234,7 @@ b8 CompileSlangSourceToSpirv(
 
     const u8* bytes = static_cast<const u8*>(spirvBlob->getBufferPointer());
     outBytecode.assign(bytes, bytes + spirvBlob->getBufferSize());
+    __hidden_adhd_shader_bridge::EnsureSpirvFp16FloatControls(outBytecode);
     return true;
 }
 

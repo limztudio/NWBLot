@@ -54,6 +54,7 @@ private:
     void emitMaterialInterfaceLoadHelper(MString& out, const ClassDecl& interfaceClass, MStringView activeNs, MStringView localNs, u32 indent)const;
     void emitDispatchInterfaceHelpers(MString& out, const TranslationUnit& unit, MStringView namespacePath)const;
     void buildCallableRegistry(const TranslationUnit& unit, MStringView namespacePath, SlangCallableRegistry& outRegistry)const;
+    void buildUniformityInfo(const TranslationUnit& unit, const SlangCallableRegistry& callableRegistry, SlangUniformityInfo& outInfo)const;
     void emitGlobalFuncSigInterfaces(MString& out, const SlangCallableRegistry& registry, MStringView rootNamespacePath)const;
     void emitCallableDeclsForNamespace(MString& out, const SlangCallableRegistry& registry, MStringView targetNs, u32 indent)const;
     void recordCompiledEntrypoint(MStringView entryPoint, u32 capabilityMask)const;

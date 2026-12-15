@@ -27,7 +27,7 @@ class ShaderCompilerRequest{
     public Path repoRoot;
     public Path outputPath;
     public Vector<Path> includeDirectories;
-    public ShaderOptimizationLevel optimizationLevel = ShaderOptimizationLevel::Default;
+    public StringView buildConfiguration = "";
     public u64 compilerFingerprint = 0u;
     public b8 emitDebugInfo = false;
     public b8 useLoweredSlangCache = false;
@@ -140,17 +140,17 @@ u64 ComputeLoweredSlangCacheChecksum(
     in u32 capabilityMask,
     in StringView stage,
     in StringView entryPoint,
-    in ShaderOptimizationLevel optimizationLevel,
+    in StringView slangOptimization,
     in b8 emitDebugInfo,
     in u64 compilerFingerprint,
     in Span<ShaderMacroDefinition> defines
 ){
     ShaderSourceFingerprint fingerprint;
     u64 checksum = s_Fnv64OffsetBasis;
-    fingerprint.appendChecksumLine("lowered-slang-v3", checksum);
+    fingerprint.appendChecksumLine("lowered-slang-v4", checksum);
     fingerprint.appendChecksumLine(stage, checksum);
     fingerprint.appendChecksumLine(SpirvTargetProfileForCapabilities(capabilityMask), checksum);
-    fingerprint.appendChecksumLine(ShaderOptimizationLevelText(optimizationLevel), checksum);
+    fingerprint.appendChecksumLine(slangOptimization, checksum);
     if(emitDebugInfo)
         fingerprint.appendChecksumLine("debug-info:1", checksum);
     else
@@ -251,7 +251,7 @@ b8 CompileLoweredSlangToBytecode(
     mut Vector<u8> bytecode
 ){
     bytecode.clear();
-    const Expected<SlangCompilerValidatedInputs> validated = SlangCompilerRequestValidator().validateInputs(request.shaderName, request.sourcePath.empty(), request.outputPath.empty(), false, request.entryPoint, request.stage, cast<u8>(request.optimizationLevel), BuildSlangStageMappings());
+    const Expected<SlangCompilerValidatedInputs> validated = SlangCompilerRequestValidator().validateInputs(request.shaderName, request.sourcePath.empty(), request.outputPath.empty(), false, request.entryPoint, request.stage, request.buildConfiguration, request.emitDebugInfo, BuildSlangStageMappings());
     if(!validated.has_value())
         return false;
     const Expected<Optional<Name>, NameTextError> stageName = ToName(request.stage);
@@ -292,7 +292,7 @@ b8 CompileLoweredSlangVariantValidated(
             capabilityMask,
             request.stage,
             request.entryPoint,
-            request.optimizationLevel,
+            validated.optimization,
             request.emitDebugInfo,
             request.compilerFingerprint,
             request.defines
@@ -322,7 +322,7 @@ b8 CompileLoweredSlangVariantValidated(
 b8 CompileSlangShaderVariant(in ShaderCompilerRequest request, mut Vector<u8> bytecode, mut Vector<Path> outGpuDependencies){
     bytecode.clear();
     outGpuDependencies.clear();
-    const Expected<SlangCompilerValidatedInputs> validated = SlangCompilerRequestValidator().validateInputs(request.shaderName, request.sourcePath.empty(), request.outputPath.empty(), true, request.entryPoint, request.stage, cast<u8>(request.optimizationLevel), BuildSlangStageMappings());
+    const Expected<SlangCompilerValidatedInputs> validated = SlangCompilerRequestValidator().validateInputs(request.shaderName, request.sourcePath.empty(), request.outputPath.empty(), true, request.entryPoint, request.stage, request.buildConfiguration, request.emitDebugInfo, BuildSlangStageMappings());
     if(!validated.has_value())
         return false;
     String loweredSlang;

@@ -57,16 +57,16 @@ void NwbCausticSplatWrite(
     if(baseTexel.x < 0 || baseTexel.y < 0 || baseTexel.x >= cast<i32>(width) || baseTexel.y >= cast<i32>(height))
         return;
 
-    const f32 sceneDepth = depthTex.load(i32x3u(baseTexel.x, baseTexel.y, 0)).x;
+    const f32 sceneDepth = depthTex.loadUniform(i32x3u(baseTexel.x, baseTexel.y, 0)).x;
     if(sceneDepth >= s_SceneBackgroundDepth)
         return;
 
-    const VectorSingle sceneWorldSample = VectorSingle(worldPositionTex.load(i32x3u(baseTexel.x, baseTexel.y, 0)));
+    const VectorSingle sceneWorldSample = VectorSingle(worldPositionTex.loadUniform(i32x3u(baseTexel.x, baseTexel.y, 0)));
     const VectorHalf sceneWorldPosHalf = VectorHalf(cast<f16>(sceneWorldSample.x), cast<f16>(sceneWorldSample.y), cast<f16>(sceneWorldSample.z), 0.0h);
     const VectorSingle sceneWorldPos = VectorSingle(cast<f32>(sceneWorldPosHalf.x), cast<f32>(sceneWorldPosHalf.y), cast<f32>(sceneWorldPosHalf.z), 0.0f);
 
     const i32x2u rightTexel = i32x2u(Min(baseTexel.x + 1, cast<i32>(width) - 1), baseTexel.y);
-    const VectorSingle sceneWorldRightSample = VectorSingle(worldPositionTex.load(i32x3u(rightTexel.x, rightTexel.y, 0)));
+    const VectorSingle sceneWorldRightSample = VectorSingle(worldPositionTex.loadUniform(i32x3u(rightTexel.x, rightTexel.y, 0)));
     const VectorHalf sceneWorldPosRightHalf = VectorHalf(cast<f16>(sceneWorldRightSample.x), cast<f16>(sceneWorldRightSample.y), cast<f16>(sceneWorldRightSample.z), 0.0h);
     const VectorSingle sceneWorldPosRight = VectorSingle(cast<f32>(sceneWorldPosRightHalf.x), cast<f32>(sceneWorldPosRightHalf.y), cast<f32>(sceneWorldPosRightHalf.z), 0.0f);
 
@@ -85,13 +85,18 @@ void NwbCausticSplatWrite(
     const i32x2u t01 = i32x2u(baseTexel.x, baseTexel.y + 1);
     const i32x2u t11 = i32x2u(baseTexel.x + 1, baseTexel.y + 1);
 
-    for(u32 channel = 0u; channel < s_ShaderCausticAccumulatorChannelCount; ++channel){
-        const f32 fluxChannel = cast<f32>(flux[channel]);
-        NwbCausticAccumulate(accumulator, width, height, t00, channel, NwbCausticFluxToFixedPoint(fluxChannel * cast<f32>(w00)));
-        NwbCausticAccumulate(accumulator, width, height, t10, channel, NwbCausticFluxToFixedPoint(fluxChannel * cast<f32>(w10)));
-        NwbCausticAccumulate(accumulator, width, height, t01, channel, NwbCausticFluxToFixedPoint(fluxChannel * cast<f32>(w01)));
-        NwbCausticAccumulate(accumulator, width, height, t11, channel, NwbCausticFluxToFixedPoint(fluxChannel * cast<f32>(w11)));
-    }
+    NwbCausticAccumulate(accumulator, width, height, t00, 0u, NwbCausticFluxToFixedPoint(cast<f32>(flux.x) * cast<f32>(w00)));
+    NwbCausticAccumulate(accumulator, width, height, t10, 0u, NwbCausticFluxToFixedPoint(cast<f32>(flux.x) * cast<f32>(w10)));
+    NwbCausticAccumulate(accumulator, width, height, t01, 0u, NwbCausticFluxToFixedPoint(cast<f32>(flux.x) * cast<f32>(w01)));
+    NwbCausticAccumulate(accumulator, width, height, t11, 0u, NwbCausticFluxToFixedPoint(cast<f32>(flux.x) * cast<f32>(w11)));
+    NwbCausticAccumulate(accumulator, width, height, t00, 1u, NwbCausticFluxToFixedPoint(cast<f32>(flux.y) * cast<f32>(w00)));
+    NwbCausticAccumulate(accumulator, width, height, t10, 1u, NwbCausticFluxToFixedPoint(cast<f32>(flux.y) * cast<f32>(w10)));
+    NwbCausticAccumulate(accumulator, width, height, t01, 1u, NwbCausticFluxToFixedPoint(cast<f32>(flux.y) * cast<f32>(w01)));
+    NwbCausticAccumulate(accumulator, width, height, t11, 1u, NwbCausticFluxToFixedPoint(cast<f32>(flux.y) * cast<f32>(w11)));
+    NwbCausticAccumulate(accumulator, width, height, t00, 2u, NwbCausticFluxToFixedPoint(cast<f32>(flux.z) * cast<f32>(w00)));
+    NwbCausticAccumulate(accumulator, width, height, t10, 2u, NwbCausticFluxToFixedPoint(cast<f32>(flux.z) * cast<f32>(w10)));
+    NwbCausticAccumulate(accumulator, width, height, t01, 2u, NwbCausticFluxToFixedPoint(cast<f32>(flux.z) * cast<f32>(w01)));
+    NwbCausticAccumulate(accumulator, width, height, t11, 2u, NwbCausticFluxToFixedPoint(cast<f32>(flux.z) * cast<f32>(w11)));
 }
 
 

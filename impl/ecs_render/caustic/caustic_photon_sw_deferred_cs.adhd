@@ -1,0 +1,56 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "caustic_photon_sw_backend.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader_define("NWB_RT_CSG_ENABLED", "0", "1")]
+class CausticPhotonSwDeferredPipeline{
+    [numthreads(s_CausticSwGroupSize)]
+    public void compute(
+        in GpuTexture2D<f32x4> depthTex,
+        in GpuTexture2D<f32x4> worldPositionTex,
+        in GpuBuffer<CausticEmissionTarget> emissionTargets,
+        in GpuConstant<NwbMeshViewBuffer> view,
+        in GpuConstant<NwbSceneShadingBuffer> sceneShading,
+        in GpuBuffer<NwbSceneLight> lightList,
+        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        in GpuBuffer<u32> deferredArgsRead,
+        in GpuBuffer<u32> deferredQueueRead,
+        in NwbCausticPhotonParams params,
+        mut GpuRWTexture2DArray<u32> accumulator
+    ){
+        const u32x3u dispatchThreadID = GpuIndex3();
+        const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
+        const u32 deferredCount = Min(deferredArgsRead[3u], params.deferredCapacity);
+        if(dispatchThreadID.x >= deferredCount)
+            return;
+
+        const u32 photonIndex = deferredQueueRead[dispatchThreadID.x];
+        NwbCausticPhoton photon;
+        if(!NwbCausticEmitPhoton(params, sceneShading, lightList, emissionTargets, photonIndex, photon))
+            return;
+
+        NwbCausticSwTraceBackend backend;
+        backend.materialContext = materialContext;
+        backend.instanceCount = params.instanceCount;
+        const NwbCausticSplat splat = NwbCausticTracePhoton<NwbCausticSwTraceBackend>(backend, materialContext, params, photon);
+        if(!splat.valid)
+            return;
+
+        NwbCausticSplatPhoton(params, view, depthTex, worldPositionTex, VectorSingle(splat.worldPos, 0.0f), VectorHalf(splat.flux), accumulator);
+    }
+}
+
+#if NWB_RT_CSG_ENABLED
+#undef NWB_CSG_RAY_HARDWARE
+#endif
+#undef NWB_CAUSTIC_PHOTON_TRANSPORT
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

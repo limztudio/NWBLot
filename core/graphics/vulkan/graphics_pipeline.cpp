@@ -610,7 +610,8 @@ b8 CommandList::beginDynamicRendering(Framebuffer& framebuffer, const RenderPass
     FOUNDATION_ASSERT(framebuffer.m_framebufferInfo.width != 0u && framebuffer.m_framebufferInfo.height != 0u && framebuffer.m_framebufferInfo.arraySize != 0u);
 
     const FramebufferDesc& fbDesc = framebuffer.m_desc;
-    const b8 hasDefaultCache = framebuffer.m_defaultRenderingCacheState.load(MemoryOrder::acquire) == 2u;
+    const b8 hasCustomRenderArea = params.renderArea.maxX > params.renderArea.minX && params.renderArea.maxY > params.renderArea.minY;
+    const b8 hasDefaultCache = !hasCustomRenderArea && framebuffer.m_defaultRenderingCacheState.load(MemoryOrder::acquire) == 2u;
 
     Array<VkRenderingAttachmentInfo, s_MaxRenderTargets> colorAttachments;
     const u32 numColorAttachments = static_cast<u32>(fbDesc.colorAttachments.size());
@@ -738,8 +739,18 @@ b8 CommandList::beginDynamicRendering(Framebuffer& framebuffer, const RenderPass
     }
 
     auto renderingInfo = VulkanDetail::MakeVkStruct<VkRenderingInfo>(VK_STRUCTURE_TYPE_RENDERING_INFO);
-    renderingInfo.renderArea.offset = { 0, 0 };
-    renderingInfo.renderArea.extent = { framebuffer.m_framebufferInfo.width, framebuffer.m_framebufferInfo.height };
+    if(hasCustomRenderArea){
+        const i32 minX = Max(params.renderArea.minX, 0);
+        const i32 minY = Max(params.renderArea.minY, 0);
+        const u32 maxX = Min(static_cast<u32>(params.renderArea.maxX), framebuffer.m_framebufferInfo.width);
+        const u32 maxY = Min(static_cast<u32>(params.renderArea.maxY), framebuffer.m_framebufferInfo.height);
+        renderingInfo.renderArea.offset = { minX, minY };
+        renderingInfo.renderArea.extent = { maxX > static_cast<u32>(minX) ? maxX - static_cast<u32>(minX) : 0u, maxY > static_cast<u32>(minY) ? maxY - static_cast<u32>(minY) : 0u };
+    }
+    else{
+        renderingInfo.renderArea.offset = { 0, 0 };
+        renderingInfo.renderArea.extent = { framebuffer.m_framebufferInfo.width, framebuffer.m_framebufferInfo.height };
+    }
     renderingInfo.layerCount = framebuffer.m_framebufferInfo.arraySize;
     renderingInfo.colorAttachmentCount = numColorAttachments;
     renderingInfo.pColorAttachments = colorAttachments.data();

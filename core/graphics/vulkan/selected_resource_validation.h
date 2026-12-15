@@ -38,6 +38,16 @@ using VulkanDetail::IsBufferRangeInBounds;
     return lhs != ResourceStates::Unknown && rhs != ResourceStates::Unknown && ((lhs | rhs) & ~s_ReadStates) == ResourceStates::Unknown;
 }
 
+[[nodiscard]] constexpr b8 AreBufferReadStatesCompatible(const ResourceStates::Mask lhs, const ResourceStates::Mask rhs)noexcept{
+    constexpr ResourceStates::Mask s_ReadStates =
+        ResourceStates::ConstantBuffer
+        | ResourceStates::VertexBuffer
+        | ResourceStates::IndexBuffer
+        | ResourceStates::IndirectArgument
+        | ResourceStates::ShaderResource;
+    return lhs != ResourceStates::Unknown && rhs != ResourceStates::Unknown && ((lhs | rhs) & ~s_ReadStates) == ResourceStates::Unknown;
+}
+
 [[nodiscard]] inline b8 IsBufferReadyForState(const Device& device, const ResourceStates::Mask state, Buffer* buffer)noexcept{
     return device.isBufferReadyForGpuUse(buffer, buffer ? VulkanBufferDetail::RequiredBufferUsageForResourceStates(buffer->getCreationDescription(), state) : 0u);
 }

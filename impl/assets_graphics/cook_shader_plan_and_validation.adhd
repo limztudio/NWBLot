@@ -372,11 +372,6 @@ Expected<Path> BuildShaderGpuDepSidecarPath(
         for(in String mod : inst.extraModulePaths)
             hash = UpdateFnv64TextExact(hash, StringView(mod));
         hash = UpdateFnv64TextExact(hash, StringView(inst.shaderCustomName));
-        Fnv64AppendValue(hash, cast<u8>(inst.optimizationLevel));
-        if(inst.hasShaderOpt)
-            Fnv64AppendValue(hash, cast<u8>(1u));
-        else
-            Fnv64AppendValue(hash, cast<u8>(0u));
     }
     else
         Fnv64AppendValue(hash, cast<u8>(0u));

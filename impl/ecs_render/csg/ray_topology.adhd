@@ -14,17 +14,17 @@
 
 NwbCsgRayContextHeader NwbCsgRayLoadHeader(in u32 contextSlot){
 #if NWB_CSG_RAY_UNIFORM_CONTEXT
-    return GpuRawBuffer(contextSlot).loadUniform<NwbCsgRayContextHeader>(0u);
+    return GpuBuffer<NwbCsgRayContextHeader>(contextSlot).loadUniform(0u);
 #else
-    return GpuRawBuffer(contextSlot).load<NwbCsgRayContextHeader>(0u);
+    return GpuBuffer<NwbCsgRayContextHeader>(contextSlot)[0u];
 #endif
 }
 
 u32 NwbCsgRayLoadU32(in u32 contextSlot, in u32 byteOffset){
 #if NWB_CSG_RAY_UNIFORM_CONTEXT
-    return GpuRawBuffer(contextSlot).loadU32Uniform(byteOffset);
+    return GpuBuffer<u32>(contextSlot).loadUniform(byteOffset >> 2u);
 #else
-    return GpuRawBuffer(contextSlot).loadU32(byteOffset);
+    return GpuBuffer<u32>(contextSlot)[byteOffset >> 2u];
 #endif
 }
 
@@ -33,9 +33,14 @@ u32 NwbCsgRayActiveInstance(in u32 contextSlot, in NwbCsgRayContextHeader header
 }
 
 b8 NwbCsgRayPrimitiveClosed(in u32 contextSlot, in u32 membershipOffset, in u32 primitive){
-    const u32 wordOffset = membershipOffset + (primitive / s_ShaderCsgRayMembershipWordBits) * s_ShaderCsgRayMembershipWordBytes;
-    const u32 bit = primitive % s_ShaderCsgRayMembershipWordBits;
-    return (NwbCsgRayLoadU32(contextSlot, wordOffset) & (1u << bit)) != 0u;
+    const u32 wordIndex = (membershipOffset >> 2u) + (primitive >> 5u);
+    const u32 bit = primitive & 31u;
+#if NWB_CSG_RAY_UNIFORM_CONTEXT
+    const u32 wordValue = GpuBuffer<u32>(contextSlot).loadUniform(wordIndex);
+#else
+    const u32 wordValue = GpuBuffer<u32>(contextSlot)[wordIndex];
+#endif
+    return (wordValue & (1u << bit)) != 0u;
 }
 
 

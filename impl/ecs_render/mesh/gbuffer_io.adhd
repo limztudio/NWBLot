@@ -19,7 +19,7 @@ class NwbMeshGBufferOutput{
     [semantic("SV_Target1")] public f32x4 normal = f32x4(0.0f);
     [semantic("SV_Target2")] public f32x4 worldPosition = f32x4(0.0f);
     [semantic("SV_Target3")] public f32x4 specularRoughness = f32x4(0.0f);
-#if NWB_CSG_ENABLED || NWB_GBUFFER_OUTPUT_DEPTH
+#if NWB_GBUFFER_OUTPUT_DEPTH
     [semantic("SV_Depth")] public f32 depth = 0.0f;
 #endif
 }
@@ -35,9 +35,6 @@ NwbMeshGBufferOutput NwbBuildMeshGBufferOutput(in NwbMeshSurface surface, in Nwb
     output.normal = f32x4(cast<f32>(encodedNormal.x), cast<f32>(encodedNormal.y), cast<f32>(encodedNormal.z), cast<f32>(surface.param0));
     output.worldPosition = f32x4(worldPosition.x, worldPosition.y, worldPosition.z, cast<f32>(surface.param1));
     output.specularRoughness = f32x4(cast<f32>(reflection.x), cast<f32>(reflection.y), cast<f32>(reflection.z), cast<f32>(reflection.w));
-#if NWB_CSG_ENABLED
-    output.depth = inputs.pixelDepth;
-#endif
     return output;
 }
 

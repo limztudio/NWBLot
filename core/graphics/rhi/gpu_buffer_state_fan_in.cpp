@@ -4,6 +4,8 @@
 
 #include "gpu_buffer_state_fan_in.h"
 
+#include <core/graphics/backend_selection/backend.h>
+#include <core/graphics/backend_selection/resource_validation.h>
 #include <core/alloc/scratch.h>
 
 #include <global/algorithm.h>
@@ -29,6 +31,12 @@ b8 GpuBufferStateFanIn::Merge(
     using BufferStateIndexMap = FixedIndexMap<Buffer*, Alloc::ScratchArena, Hasher<Buffer*>, EqualTo<Buffer*>>;
     const auto sameBufferState = [](const BufferState& lhs, const BufferState& rhs)noexcept{
         return lhs.state == rhs.state && lhs.queueSharing == rhs.queueSharing && lhs.ownerQueue == rhs.ownerQueue && lhs.releaseDestinationQueue == rhs.releaseDestinationQueue;
+    };
+    const auto compatibleBufferReadState = [](const BufferState& lhs, const BufferState& rhs)noexcept{
+        return GraphicsBackend::AreBufferReadStatesCompatible(lhs.state, rhs.state)
+            && lhs.queueSharing == rhs.queueSharing
+            && lhs.ownerQueue == rhs.ownerQueue
+            && lhs.releaseDestinationQueue == rhs.releaseDestinationQueue;
     };
     struct BufferRangeEvent{
         NotNull<const BufferState*> state;
@@ -94,32 +102,50 @@ b8 GpuBufferStateFanIn::Merge(
         }
         if(previousOffset < event.offset){
             const BufferState* const baseState = activeStates[0u];
-            const BufferState* mergedState = baseState;
+            b8 hasMerged = false;
+            BufferState mergedValue{};
+            b8 mergedIsBase = false;
+            if(baseState){
+                hasMerged = true;
+                mergedValue = *baseState;
+                mergedIsBase = true;
+            }
             for(usize branchIndex = 1u; branchIndex < activeStates.size(); ++branchIndex){
                 const BufferState* const state = activeStates[branchIndex];
                 if(!state || (baseState && sameBufferState(*state, *baseState)))
                     continue;
-                if(mergedState && mergedState != baseState && !sameBufferState(*mergedState, *state)){
+                if(hasMerged && !mergedIsBase && !sameBufferState(mergedValue, *state)){
+                    if(compatibleBufferReadState(mergedValue, *state)){
+                        mergedValue.state |= state->state;
+                        continue;
+                    }
                     result.reset();
                     return false;
                 }
-                mergedState = state;
+                if(hasMerged && mergedIsBase && compatibleBufferReadState(mergedValue, *state)){
+                    mergedValue.state |= state->state;
+                    mergedIsBase = false;
+                    continue;
+                }
+                mergedValue = *state;
+                hasMerged = true;
+                mergedIsBase = false;
             }
-            if(mergedState){
-                if(mergedState->releaseDestinationQueue.valid() && (mergedState->range.byteOffset != previousOffset || mergedState->range.end() != event.offset)){
+            if(hasMerged){
+                if(mergedValue.releaseDestinationQueue.valid() && (mergedValue.range.byteOffset != previousOffset || mergedValue.range.end() != event.offset)){
                     result.reset();
                     return false;
                 }
                 if(
-                    !mergedState->releaseDestinationQueue.valid()
+                    !mergedValue.releaseDestinationQueue.valid()
                     && !result.m_bufferStates.empty()
-                    && result.m_bufferStates.back().buffer == mergedState->buffer
+                    && result.m_bufferStates.back().buffer == mergedValue.buffer
                     && result.m_bufferStates.back().range.end() == previousOffset
-                    && sameBufferState(result.m_bufferStates.back(), *mergedState)
+                    && sameBufferState(result.m_bufferStates.back(), mergedValue)
                 )
                     result.m_bufferStates.back().range.byteSize = event.offset - result.m_bufferStates.back().range.byteOffset;
                 else{
-                    BufferState state = *mergedState;
+                    BufferState state = mergedValue;
                     state.range = BufferRange(previousOffset, event.offset - previousOffset);
                     result.m_bufferStates.push_back(state);
                 }
@@ -177,10 +203,19 @@ b8 GpuBufferStateFanIn::MergePermanent(
         }
 
         const BufferState* const baseState = *resultIndex < baseStateCount ? &base.m_permanentBufferStates[*resultIndex] : nullptr;
+        BufferState& resultState = result.m_permanentBufferStates[*resultIndex];
+        if(
+            GraphicsBackend::AreBufferReadStatesCompatible(resultState.state, state.state)
+            && resultState.queueSharing == state.queueSharing
+            && resultState.ownerQueue == state.ownerQueue
+            && resultState.releaseDestinationQueue == state.releaseDestinationQueue
+        ){
+            resultState.state |= state.state;
+            return true;
+        }
         if(baseState && sameBufferState(state, *baseState))
             return true;
 
-        BufferState& resultState = result.m_permanentBufferStates[*resultIndex];
         if((!baseState || !sameBufferState(resultState, *baseState)) && !sameBufferState(resultState, state))
             return false;
 

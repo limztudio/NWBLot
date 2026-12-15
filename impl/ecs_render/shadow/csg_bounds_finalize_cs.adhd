@@ -1,0 +1,264 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/assets_graphics/common/shader_math.adhd"
+#include "impl/ecs_render/csg/ray_constants.adhd"
+#include "impl/ecs_render/csg/constants.adhd"
+#include "impl/assets_graphics/bindless/binding_slots.adhd"
+#include "impl/ecs_render/mesh/runtime_bounds_constants.adhd"
+#include "impl/ecs_render/bvh/constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_CsgBoundsFinalizeGroupSize = 64u;
+const u32 s_CsgInstanceWords = 24u;
+const f32 s_CsgBoundsDeterminantMin = 1.0e-20f;
+const f32 s_CsgBoundsScalePad = 1.0e-3f;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[groupshared] Array<f32x3u, s_CsgBoundsFinalizeGroupSize> g_NwbCsgBoundsMin;
+[groupshared] Array<f32x3u, s_CsgBoundsFinalizeGroupSize> g_NwbCsgBoundsMax;
+[groupshared] Array<f32x3u, s_CsgBoundsFinalizeGroupSize> g_NwbCsgBoundsOpqMin;
+[groupshared] Array<f32x3u, s_CsgBoundsFinalizeGroupSize> g_NwbCsgBoundsOpqMax;
+[groupshared] Array<f32x3u, s_CsgBoundsFinalizeGroupSize> g_NwbCsgBoundsTransMin;
+[groupshared] Array<f32x3u, s_CsgBoundsFinalizeGroupSize> g_NwbCsgBoundsTransMax;
+[groupshared] Array<u32, s_CsgBoundsFinalizeGroupSize> g_NwbCsgBoundsOpqAny;
+[groupshared] Array<u32, s_CsgBoundsFinalizeGroupSize> g_NwbCsgBoundsTransAny;
+[groupshared] Array<u32, s_CsgBoundsFinalizeGroupSize> g_NwbCsgBoundsInvalid;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+VectorSingle NwbCsgBoundsLoadFloat3(in GpuBuffer<u32> csgContext, in u32 wordBase){
+    return VectorSingle(
+        AsFloat(csgContext[wordBase + 0u]),
+        AsFloat(csgContext[wordBase + 1u]),
+        AsFloat(csgContext[wordBase + 2u]),
+        0.0f
+    );
+}
+
+VectorSingle NwbCsgBoundsLoadFloat4(in GpuBuffer<u32> csgContext, in u32 wordBase){
+    return VectorSingle(
+        AsFloat(csgContext[wordBase + 0u]),
+        AsFloat(csgContext[wordBase + 1u]),
+        AsFloat(csgContext[wordBase + 2u]),
+        AsFloat(csgContext[wordBase + 3u])
+    );
+}
+
+void NwbCsgBoundsStoreFloat3AsFloat4(in u32 wordBase, in VectorSingle value, mut GpuBuffer<u32> csgContext){
+    csgContext[wordBase + 0u] = AsUInt(value.x);
+    csgContext[wordBase + 1u] = AsUInt(value.y);
+    csgContext[wordBase + 2u] = AsUInt(value.z);
+    csgContext[wordBase + 3u] = 0u;
+}
+
+class CsgReceiverBoundsFinalizePipeline{
+    [numthreads(s_CsgBoundsFinalizeGroupSize)]
+    public void compute(mut GpuBuffer<u32> csgContext){
+        const u32 lane = GpuLocalIndex3().x;
+        const u32 rangeByteOffset = csgContext[1u];
+        const u32 instanceByteOffset = csgContext[4u];
+        const u32 activeReceiverByteOffset = csgContext[5u];
+        const u32 activeReceiverCount = csgContext[6u];
+        const u32 headerFlags = csgContext[8u];
+        const u32 activeReceiverWorldBoundsByteOffset = csgContext[9u];
+
+        if(activeReceiverCount == 0u || activeReceiverWorldBoundsByteOffset == 0u)
+            return;
+
+        const u32 rangeWordOffset = rangeByteOffset >> 2u;
+        const u32 instanceWordOffset = instanceByteOffset >> 2u;
+        const u32 activeReceiverWordOffset = activeReceiverByteOffset >> 2u;
+        const u32 worldBoundsWordOffset = activeReceiverWorldBoundsByteOffset >> 2u;
+
+        VectorSingle threadMin = VectorSingle(s_FloatMax, s_FloatMax, s_FloatMax, 0.0f);
+        VectorSingle threadMax = VectorSingle(-s_FloatMax, -s_FloatMax, -s_FloatMax, 0.0f);
+        VectorSingle threadOpqMin = VectorSingle(s_FloatMax, s_FloatMax, s_FloatMax, 0.0f);
+        VectorSingle threadOpqMax = VectorSingle(-s_FloatMax, -s_FloatMax, -s_FloatMax, 0.0f);
+        VectorSingle threadTransMin = VectorSingle(s_FloatMax, s_FloatMax, s_FloatMax, 0.0f);
+        VectorSingle threadTransMax = VectorSingle(-s_FloatMax, -s_FloatMax, -s_FloatMax, 0.0f);
+        u32 threadOpqAny = 0u;
+        u32 threadTransAny = 0u;
+        u32 threadInvalid = 0u;
+
+        for(u32 activeIdx = lane; activeIdx < activeReceiverCount; activeIdx += s_CsgBoundsFinalizeGroupSize){
+            const u32 instIdx = csgContext[activeReceiverWordOffset + activeIdx];
+            const u32 rangeFlags = csgContext[rangeWordOffset + instIdx * 4u + 2u];
+            const b8 isTransparent = (rangeFlags & s_ShaderCsgRayReceiverTransparent) != 0u;
+            const u32 instWordBase = instanceWordOffset + instIdx * s_CsgInstanceWords;
+            const VectorSingle row0 = NwbCsgBoundsLoadFloat4(csgContext, instWordBase + 0u);
+            const VectorSingle row1 = NwbCsgBoundsLoadFloat4(csgContext, instWordBase + 4u);
+            const VectorSingle row2 = NwbCsgBoundsLoadFloat4(csgContext, instWordBase + 8u);
+            const u32 runtimeBoundsSlot = csgContext[instWordBase + 12u];
+            const u32 meshRootSlot = csgContext[instWordBase + 14u];
+
+            VectorSingle localMin = VectorSingle(0.0f);
+            VectorSingle localMax = VectorSingle(0.0f);
+            if(runtimeBoundsSlot != s_BindlessInvalidSlot){
+                const NwbRuntimeMeshBounds mb = NwbHeapRuntimeMeshBounds(runtimeBoundsSlot)[0u];
+                if((mb.flags & s_RuntimeMeshBoundsFlagValid) != 0u){
+                    localMin = VectorSingle(mb.minBounds, 0.0f);
+                    localMax = VectorSingle(mb.maxBounds, 0.0f);
+                }
+                else{
+                    threadInvalid = 1u;
+                }
+            }
+            else if(meshRootSlot != s_BindlessInvalidSlot){
+                const NwbBvhNode root = GpuBuffer<NwbBvhNode>(meshRootSlot)[0u];
+                localMin = VectorSingle(root.aabbMin, 0.0f);
+                localMax = VectorSingle(root.aabbMax, 0.0f);
+            }
+            else{
+                localMin = NwbCsgBoundsLoadFloat3(csgContext, instWordBase + 16u);
+                localMax = NwbCsgBoundsLoadFloat3(csgContext, instWordBase + 20u);
+            }
+
+            if(!IsFinite(localMin) || !IsFinite(localMax) || Any(localMin.xyz > localMax.xyz)){
+                threadInvalid = 1u;
+                continue;
+            }
+
+            const VectorSingle r0 = VectorSingle(row0.xyz, 0.0f);
+            const VectorSingle r1 = VectorSingle(row1.xyz, 0.0f);
+            const VectorSingle r2 = VectorSingle(row2.xyz, 0.0f);
+            const VectorSingle c0 = VectorSingle(Cross(r1.xyz, r2.xyz).xyz, 0.0f);
+            const VectorSingle c1 = VectorSingle(Cross(r2.xyz, r0.xyz).xyz, 0.0f);
+            const VectorSingle c2 = VectorSingle(Cross(r0.xyz, r1.xyz).xyz, 0.0f);
+            const f32 det = Dot(r0.xyz, c0.xyz);
+            if(!IsFinite(det) || Abs(det) <= s_CsgBoundsDeterminantMin){
+                threadInvalid = 1u;
+                continue;
+            }
+
+            const f32 invDet = 1.0f / det;
+            const VectorSingle aRow0 = VectorSingle(c0.x, c1.x, c2.x, 0.0f) * invDet;
+            const VectorSingle aRow1 = VectorSingle(c0.y, c1.y, c2.y, 0.0f) * invDet;
+            const VectorSingle aRow2 = VectorSingle(c0.z, c1.z, c2.z, 0.0f) * invDet;
+
+            const VectorSingle localCenter = (localMin + localMax) * 0.5f;
+            const VectorSingle localHalf = (localMax - localMin) * 0.5f;
+            const VectorSingle shifted = localCenter - VectorSingle(row0.w, row1.w, row2.w, 0.0f);
+
+            const VectorSingle wCenter = VectorSingle(Dot(aRow0.xyz, shifted.xyz), Dot(aRow1.xyz, shifted.xyz), Dot(aRow2.xyz, shifted.xyz), 0.0f);
+            const VectorSingle wHalf = VectorSingle(Dot(Abs(aRow0).xyz, localHalf.xyz), Dot(Abs(aRow1).xyz, localHalf.xyz), Dot(Abs(aRow2).xyz, localHalf.xyz), 0.0f);
+            const VectorSingle pad = Max(VectorSingle(4.0f * s_ShaderCsgBoundsEpsilon), (Abs(wCenter) + wHalf) * s_CsgBoundsScalePad);
+            const VectorSingle wMin = VectorSingle((wCenter - wHalf - pad).xyz, 0.0f);
+            const VectorSingle wMax = VectorSingle((wCenter + wHalf + pad).xyz, 0.0f);
+            if(!IsFinite(wMin) || !IsFinite(wMax) || Any(wMin.xyz > wMax.xyz)){
+                threadInvalid = 1u;
+                continue;
+            }
+
+            const u32 outWordBase = worldBoundsWordOffset + activeIdx * (s_ShaderCsgRayActiveReceiverBoundsBytes >> 2u);
+            NwbCsgBoundsStoreFloat3AsFloat4(outWordBase + 0u, wMin, csgContext);
+            NwbCsgBoundsStoreFloat3AsFloat4(outWordBase + 4u, wMax, csgContext);
+
+            threadMin = Min(threadMin, wMin);
+            threadMax = Max(threadMax, wMax);
+            if(isTransparent){
+                threadTransMin = Min(threadTransMin, wMin);
+                threadTransMax = Max(threadTransMax, wMax);
+                threadTransAny = 1u;
+            }
+            else{
+                threadOpqMin = Min(threadOpqMin, wMin);
+                threadOpqMax = Max(threadOpqMax, wMax);
+                threadOpqAny = 1u;
+            }
+        }
+
+        g_NwbCsgBoundsMin[lane] = threadMin.xyz;
+        g_NwbCsgBoundsMax[lane] = threadMax.xyz;
+        g_NwbCsgBoundsOpqMin[lane] = threadOpqMin.xyz;
+        g_NwbCsgBoundsOpqMax[lane] = threadOpqMax.xyz;
+        g_NwbCsgBoundsTransMin[lane] = threadTransMin.xyz;
+        g_NwbCsgBoundsTransMax[lane] = threadTransMax.xyz;
+        g_NwbCsgBoundsOpqAny[lane] = threadOpqAny;
+        g_NwbCsgBoundsTransAny[lane] = threadTransAny;
+        g_NwbCsgBoundsInvalid[lane] = threadInvalid;
+        GroupMemoryBarrierWithGroupSync();
+
+        for(u32 stride = s_CsgBoundsFinalizeGroupSize >> 1u; stride != 0u; stride >>= 1u){
+            if(lane < stride){
+                g_NwbCsgBoundsMin[lane] = Min(VectorSingle(g_NwbCsgBoundsMin[lane], 0.0f), VectorSingle(g_NwbCsgBoundsMin[lane + stride], 0.0f)).xyz;
+                g_NwbCsgBoundsMax[lane] = Max(VectorSingle(g_NwbCsgBoundsMax[lane], 0.0f), VectorSingle(g_NwbCsgBoundsMax[lane + stride], 0.0f)).xyz;
+                g_NwbCsgBoundsOpqMin[lane] = Min(VectorSingle(g_NwbCsgBoundsOpqMin[lane], 0.0f), VectorSingle(g_NwbCsgBoundsOpqMin[lane + stride], 0.0f)).xyz;
+                g_NwbCsgBoundsOpqMax[lane] = Max(VectorSingle(g_NwbCsgBoundsOpqMax[lane], 0.0f), VectorSingle(g_NwbCsgBoundsOpqMax[lane + stride], 0.0f)).xyz;
+                g_NwbCsgBoundsTransMin[lane] = Min(VectorSingle(g_NwbCsgBoundsTransMin[lane], 0.0f), VectorSingle(g_NwbCsgBoundsTransMin[lane + stride], 0.0f)).xyz;
+                g_NwbCsgBoundsTransMax[lane] = Max(VectorSingle(g_NwbCsgBoundsTransMax[lane], 0.0f), VectorSingle(g_NwbCsgBoundsTransMax[lane + stride], 0.0f)).xyz;
+                g_NwbCsgBoundsOpqAny[lane] |= g_NwbCsgBoundsOpqAny[lane + stride];
+                g_NwbCsgBoundsTransAny[lane] |= g_NwbCsgBoundsTransAny[lane + stride];
+                g_NwbCsgBoundsInvalid[lane] |= g_NwbCsgBoundsInvalid[lane + stride];
+            }
+            GroupMemoryBarrierWithGroupSync();
+        }
+
+        if(lane == 0u){
+            const u32 allBoundsMask = s_ShaderCsgRayHeaderGlobalReceiverBoundsValid
+                | s_ShaderCsgRayHeaderActiveReceiverBoundsValid
+                | s_ShaderCsgRayHeaderOpaqueReceiverBoundsValid
+                | s_ShaderCsgRayHeaderTransparentReceiverBoundsValid
+                | s_ShaderCsgRayHeaderNoOpaqueReceivers
+                | s_ShaderCsgRayHeaderNoTransparentReceivers;
+            if(g_NwbCsgBoundsInvalid[0u] == 0u){
+                const f32x3u gMin = g_NwbCsgBoundsMin[0u];
+                const f32x3u gMax = g_NwbCsgBoundsMax[0u];
+                csgContext[16u] = AsUInt(gMin.x);
+                csgContext[17u] = AsUInt(gMin.y);
+                csgContext[18u] = AsUInt(gMin.z);
+                csgContext[19u] = AsUInt(gMax.x);
+                csgContext[20u] = AsUInt(gMax.y);
+                csgContext[21u] = AsUInt(gMax.z);
+                u32 newFlags = (headerFlags & ~allBoundsMask)
+                    | s_ShaderCsgRayHeaderGlobalReceiverBoundsValid
+                    | s_ShaderCsgRayHeaderActiveReceiverBoundsValid
+                    | s_ShaderCsgRayHeaderOpaqueReceiverBoundsValid
+                    | s_ShaderCsgRayHeaderTransparentReceiverBoundsValid;
+                if(g_NwbCsgBoundsOpqAny[0u] != 0u){
+                    const f32x3u oMin = g_NwbCsgBoundsOpqMin[0u];
+                    const f32x3u oMax = g_NwbCsgBoundsOpqMax[0u];
+                    csgContext[36u] = AsUInt(oMin.x);
+                    csgContext[37u] = AsUInt(oMin.y);
+                    csgContext[38u] = AsUInt(oMin.z);
+                    csgContext[39u] = AsUInt(oMax.x);
+                    csgContext[40u] = AsUInt(oMax.y);
+                    csgContext[41u] = AsUInt(oMax.z);
+                }
+                else{
+                    newFlags |= s_ShaderCsgRayHeaderNoOpaqueReceivers;
+                }
+                if(g_NwbCsgBoundsTransAny[0u] != 0u){
+                    const f32x3u tMin = g_NwbCsgBoundsTransMin[0u];
+                    const f32x3u tMax = g_NwbCsgBoundsTransMax[0u];
+                    csgContext[42u] = AsUInt(tMin.x);
+                    csgContext[43u] = AsUInt(tMin.y);
+                    csgContext[44u] = AsUInt(tMin.z);
+                    csgContext[45u] = AsUInt(tMax.x);
+                    csgContext[46u] = AsUInt(tMax.y);
+                    csgContext[47u] = AsUInt(tMax.z);
+                }
+                else{
+                    newFlags |= s_ShaderCsgRayHeaderNoTransparentReceivers;
+                }
+                csgContext[8u] = newFlags;
+            }
+            else{
+                csgContext[8u] = headerFlags & ~allBoundsMask;
+            }
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -155,6 +155,13 @@ nwb_target_adhd_sources(nwb_ecs_render
         "${CMAKE_CURRENT_LIST_DIR}/gi/surfel/surfel_trace_build_args_cs.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/gi/surfel/surfel_trace_cs.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/gi/surfel/surfel_trace_hw_cs.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/gi/surfel/surfel_trace_hw_fast_csg_cs.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/gi/surfel/surfel_trace_hw_stream_csg_cs.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/gi/surfel/surfel_trace_hw_deferred_csg_cs.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/gi/surfel/surfel_trace_sw_fast_csg_cs.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/gi/surfel/surfel_trace_sw_stream_csg_cs.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/gi/surfel/surfel_trace_sw_deferred_csg_cs.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/gi/surfel/surfel_trace_finalize_csg_cs.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/gi/surfel/surfel_upsample_cs.adhd"
 )
 unset(_nwb_ecs_render_component_adhd_sources)

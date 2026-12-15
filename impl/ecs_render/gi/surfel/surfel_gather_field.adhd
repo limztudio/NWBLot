@@ -86,24 +86,23 @@ b8 NwbSurfelGatherField<const b8 boundedByPoolCapacity>(
                 u32 id = cellHead[bucket];
                 u32 walk = 0u;
                 [loop] while(NwbSurfelGatherFieldIndexValid<boundedByPoolCapacity>(id, poolCapacity) && walk < s_ShaderSurfelMaxWalk){
-                    const NwbSurfel surfel = pool[id];
-                    const u32 nextInCell = surfel.nextInCell;
-                    const u32 sampleState = surfel.sampleState;
+                    const u32 nextInCell = pool[id].nextInCell;
+                    const u32 sampleState = pool[id].sampleState;
                     const u32 sampleCount = NwbSurfelSampleCount(sampleState);
                     if(NwbSurfelIsAlive(sampleState) && sampleCount != 0u){
-                        const VectorSingle delta = biasedPosition - VectorSingle(surfel.position, 0.0f);
+                        const VectorSingle delta = biasedPosition - VectorSingle(pool[id].position, 0.0f);
                         const f32 distSq = Dot(delta.xyz, delta.xyz);
                         if(distSq < radiusSq){
-                            const VectorSingle surfelNormal = VectorSingle(surfel.normal, 0.0f);
+                            const VectorSingle surfelNormal = VectorSingle(pool[id].normal, 0.0f);
                             const f16 normalWeight = cast<f16>(Saturate(Dot(normal3.xyz, surfelNormal.xyz)));
-                            if(normalWeight > 0.0h && NwbSurfelSameCell(surfel.cell, cell)){
+                            if(normalWeight > 0.0h && NwbSurfelSameCell(pool[id].cell, cell)){
                                 const f16 distanceWeight = cast<f16>(Saturate(1.0f - Sqrt(distSq) * invRadius));
                                 const f16 confidence = Saturate(cast<f16>(sampleCount) * invFullConf);
                                 const f16 weight = normalWeight * distanceWeight * confidence;
                                 if(weight > 0.0h){
-                                    const VectorSingle shRSingle = VectorSingle(surfel.shR);
-                                    const VectorSingle shGSingle = VectorSingle(surfel.shG);
-                                    const VectorSingle shBSingle = VectorSingle(surfel.shB);
+                                    const VectorSingle shRSingle = VectorSingle(pool[id].shR);
+                                    const VectorSingle shGSingle = VectorSingle(pool[id].shG);
+                                    const VectorSingle shBSingle = VectorSingle(pool[id].shB);
                                     const VectorHalf shR = VectorHalf(cast<f16>(shRSingle.x), cast<f16>(shRSingle.y), cast<f16>(shRSingle.z), cast<f16>(shRSingle.w));
                                     const VectorHalf shG = VectorHalf(cast<f16>(shGSingle.x), cast<f16>(shGSingle.y), cast<f16>(shGSingle.z), cast<f16>(shGSingle.w));
                                     const VectorHalf shB = VectorHalf(cast<f16>(shBSingle.x), cast<f16>(shBSingle.y), cast<f16>(shBSingle.z), cast<f16>(shBSingle.w));

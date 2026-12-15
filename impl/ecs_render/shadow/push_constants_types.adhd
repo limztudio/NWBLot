@@ -135,11 +135,8 @@ class NwbLightSpaceViewParams{
 
 class NwbLightSpaceCullParams{
     public u32 viewCount = 0u;
-    public u32 instanceIndex = 0u;
     public u32 instanceCount = 0u;
     public u32 captureDrawCount = 0u;
-    public u32 casterDrawOffset = 0u;
-    public u32 meshletCount = 0u;
     public u32 csgFlags = 0u;
 }
 
@@ -147,6 +144,7 @@ class NwbLightSpaceCaptureParams{
     public u32 viewIndex = 0u;
     public u32 instanceIndex = 0u;
     public u32 instanceCount = 0u;
+    public u32 csgFlags = 0u;
 }
 
 class NwbLightSpaceShadeParams{

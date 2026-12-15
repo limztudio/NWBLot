@@ -65,7 +65,7 @@ void NwbPhysicsLbvhTestLeaf(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
 void LbvhClearBoundsKernel(
     out GpuBuffer<u32> lbvhMeta
 ){
@@ -83,7 +83,7 @@ void LbvhClearBoundsKernel(
     lbvhMeta[5u] = infMax;
 }
 
-[shader_opt("maximal"), no_param_spill]
+[no_param_spill]
 class LbvhComputeBoundsPipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
@@ -127,7 +127,7 @@ class LbvhComputeBoundsPipeline{
     }
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
 void LbvhComputeMortonKernel(
     in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
     in GpuBuffer<u32> lbvhMeta,
@@ -182,7 +182,7 @@ void LbvhComputeMortonKernel(
     }
 }
 
-[shader_opt("maximal"), no_param_spill]
+[no_param_spill]
 class LbvhBitonicSortLocalPipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
@@ -237,7 +237,7 @@ class LbvhBitonicSortLocalPipeline{
     }
 }
 
-[shader_opt("maximal"), no_param_spill]
+[no_param_spill]
 class LbvhRadixHistogramPipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
@@ -273,7 +273,7 @@ class LbvhRadixHistogramPipeline{
     }
 }
 
-[shader_opt("maximal"), no_param_spill]
+[no_param_spill]
 class LbvhRadixScanPipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
@@ -398,7 +398,7 @@ class LbvhRadixScanPipeline{
     }
 }
 
-[shader_opt("maximal"), no_param_spill]
+[no_param_spill]
 class LbvhRadixScatterPipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
@@ -512,7 +512,7 @@ class LbvhRadixScatterPipeline{
     }
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
 void LbvhBuildTreeKernel(
     in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
     in GpuBuffer<u32> mortonBuf,
@@ -595,7 +595,7 @@ void LbvhBuildTreeKernel(
     lbvhMeta[rightChild * 2u + 0u] = tid;
 }
 
-[shader_opt("maximal"), no_param_spill]
+[no_param_spill]
 class LbvhRefitAabbsPipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
@@ -646,7 +646,7 @@ class LbvhRefitAabbsPipeline{
     }
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
 void LbvhQueryPairsKernel(
     in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
     in GpuBuffer<GpuPhysicsShapeProxy> shapes,

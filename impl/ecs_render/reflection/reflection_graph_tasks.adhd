@@ -92,7 +92,8 @@ b8 RecordReflectionHardwareIndirectDispatch(
     in u32 indirectByteOffset,
     in u32 rayOffset,
     in b8 beginTiming,
-    in b8 endTiming
+    in b8 endTiming,
+    in GpuTimingScopeDefinition stageScope
 ){
     in ReflectionFrameSnapshot resources = dispatch.deref().resources;
     if(!variant.has_value() || !resources.scene.valid())
@@ -102,15 +103,20 @@ b8 RecordReflectionHardwareIndirectDispatch(
     mut GpuTimingFrameTransaction timing = dispatch.deref().timing.value();
     if(beginTiming && !timing.begin(graphics.getDevice(), commandList, s_TimingScopeReflectionHardware))
         return false;
-    if(!GpuDispatchIndirectVariant(
-        ctx,
-        ReflectionResolveHwPipeline,
-        variant.value(),
-        resources.indirectArgs,
-        indirectByteOffset,
-        MakeReflectionCsgDispatchPushConstants(resources.frameParametersDescriptor, rayOffset),
-        resources.scene.tlas
-    ))
+    b8 dispatched = false;
+    {
+        GpuTimingMeasure stageMeasure(graphics.gpuTiming(), stageScope, graphics.getDevice(), commandList);
+        dispatched = GpuDispatchIndirectVariant(
+            ctx,
+            ReflectionResolveHwPipeline,
+            variant.value(),
+            resources.indirectArgs,
+            indirectByteOffset,
+            MakeReflectionCsgDispatchPushConstants(resources.frameParametersDescriptor, rayOffset),
+            resources.scene.tlas
+        );
+    }
+    if(!dispatched)
         return false;
     if(endTiming)
         return timing.recordEnd(commandList);
@@ -230,6 +236,25 @@ void SetReflectionHardwareResolveUses(
     uses.push_back(ReadWriteUse(result.glassRadiance, ResourceStates::UnorderedAccess));
 }
 
+NwbReflectionScreenSettings BuildReflectionScreenSettings(in ReflectionFrameSnapshot resources){
+    NwbReflectionScreenSettings screenSettings;
+    screenSettings.view = resources.parameters.view;
+    screenSettings.deferredResources = resources.parameters.deferredResources;
+    screenSettings.depthPyramid = resources.parameters.depthPyramid;
+    screenSettings.opaqueSpecular = resources.parameters.opaqueSpecular;
+    screenSettings.traceMode = resources.parameters.traceMode;
+    screenSettings.width = resources.parameters.width;
+    screenSettings.height = resources.parameters.height;
+    screenSettings.depthMipCount = resources.parameters.depthMipCount;
+    screenSettings.screenMaxSteps = resources.parameters.screenMaxSteps;
+    screenSettings.maxRayDistance = resources.parameters.maxRayDistance;
+    screenSettings.distanceFadeStart = resources.parameters.distanceFadeStart;
+    screenSettings.screenThickness = resources.parameters.screenThickness;
+    screenSettings.screenConfidenceThreshold = resources.parameters.screenConfidenceThreshold;
+    screenSettings.screenEdgeFade = resources.parameters.screenEdgeFade;
+    return screenSettings;
+}
+
 b8 AddReflectionDispatch(
     in ReflectionGraphInputs inputs,
     in ReflectionFrameSnapshot resources,
@@ -280,21 +305,7 @@ b8 AddReflectionDispatch(
         });
     const b8 buildArgsCsgVariant = resources.buildArgsCsgVariant;
     const GpuConstant<ReflectionFrameParameters> frameParameters = resources.frameParametersDescriptor;
-    NwbReflectionScreenSettings screenSettings;
-    screenSettings.view = resources.parameters.view;
-    screenSettings.deferredResources = resources.parameters.deferredResources;
-    screenSettings.depthPyramid = resources.parameters.depthPyramid;
-    screenSettings.opaqueSpecular = resources.parameters.opaqueSpecular;
-    screenSettings.traceMode = resources.parameters.traceMode;
-    screenSettings.width = resources.parameters.width;
-    screenSettings.height = resources.parameters.height;
-    screenSettings.depthMipCount = resources.parameters.depthMipCount;
-    screenSettings.screenMaxSteps = resources.parameters.screenMaxSteps;
-    screenSettings.maxRayDistance = resources.parameters.maxRayDistance;
-    screenSettings.distanceFadeStart = resources.parameters.distanceFadeStart;
-    screenSettings.screenThickness = resources.parameters.screenThickness;
-    screenSettings.screenConfidenceThreshold = resources.parameters.screenConfidenceThreshold;
-    screenSettings.screenEdgeFade = resources.parameters.screenEdgeFade;
+    const NwbReflectionScreenSettings screenSettings = BuildReflectionScreenSettings(resources);
     const auto added = dispatchPass.submitBatch(
         lambda[in stageCopy, in buildArgsCsgVariant, in frameParameters, in screenSettings](mut GpuKernelCommandContext ctx, in GpuTaskRecordContext context) -> b8{
             b8 dispatchOk = false;
@@ -305,11 +316,23 @@ b8 AddReflectionDispatch(
                 dispatchOk = GpuDispatchGroupsVariant(ctx, ReflectionBuildArgsPipeline, ReflectionBuildArgsPipeline::NwbReflectionOpticalArgs::V0, csgAxis, 1u, 1u, 1u, frameParameters);
             }
             else{
-                dispatchOk = GpuDispatchGroups(
+                const u32 groupsX = DivideUpWrapping(screenSettings.width, s_ShaderReflectionClassifyGroupSize);
+                const u32 groupsY = DivideUpWrapping(screenSettings.height, s_ShaderReflectionClassifyGroupSize);
+                dispatchOk = GpuDispatchGroupsVariant(
                     ctx,
                     ReflectionClassifyPipeline,
-                    DivideUpWrapping(screenSettings.width, s_ShaderReflectionClassifyGroupSize),
-                    DivideUpWrapping(screenSettings.height, s_ShaderReflectionClassifyGroupSize),
+                    ReflectionClassifyPipeline::NwbReflectionClassifySurface::V0,
+                    groupsX,
+                    groupsY,
+                    1u,
+                    frameParameters,
+                    screenSettings
+                ) && GpuDispatchGroupsVariant(
+                    ctx,
+                    ReflectionClassifyPipeline,
+                    ReflectionClassifyPipeline::NwbReflectionClassifySurface::V1,
+                    groupsX,
+                    groupsY,
                     1u,
                     frameParameters,
                     screenSettings
@@ -326,19 +349,21 @@ b8 AddReflectionDispatch(
 }
 
 Expected<GpuTaskId> AddReflectionOpticalHardwareStage(
-    mut GpuTaskGraph graph,
-    mut GraphicsRuntime graphics,
-    mut GpuKernelPipelineCache kernelPipelineCache,
     in GpuTaskDesc desc,
     in ReflectionGraphInputs inputs,
     in ReflectionCsgDispatchHandle dispatch,
-    in ReflectionDispatchStage stage
+    in ReflectionDispatchStage stage,
+    mut GpuTaskGraph graph,
+    mut GraphicsRuntime graphics,
+    mut GpuKernelPipelineCache kernelPipelineCache,
+    mut RendererRayTracingSystem raytracingSystem
 ){
     GpuGraphComputePass stagePass(desc, graph, graphics, kernelPipelineCache);
     in b8 hardwarePrepReady = inputs.hardwarePreparationReady;
     mut b8 hardwareDispatchLogged = inputs.hardwareDispatchLogged;
     const ReflectionCsgDispatchHandle dispatchCopy = dispatch;
     const ReflectionDispatchStage stageCopy = stage;
+    mut RendererRayTracingSystem rtSystemRef = raytracingSystem;
     stagePass.setRecordGuard(
         lambda[in hardwarePrepReady](in GpuTaskRecordContext context) -> GpuGraphPassGuardResult{
             if(!hardwarePrepReady)
@@ -346,9 +371,11 @@ Expected<GpuTaskId> AddReflectionOpticalHardwareStage(
             return GpuGraphPassGuardResult::Proceed;
         });
     stagePass.setAccepted(
-        lambda[in hardwarePrepReady, mut hardwareDispatchLogged, in dispatchCopy, in stageCopy](in QueueSubmissionToken token) -> void{
+        lambda[in hardwarePrepReady, mut rtSystemRef, mut hardwareDispatchLogged, in dispatchCopy, in stageCopy](in QueueSubmissionToken token) -> void{
             if(!hardwarePrepReady)
                 return;
+            if(dispatchCopy.deref().resources.scene.csgTraceContextBuffer.valid())
+                rtSystemRef.confirmRayTraceContextReadSubmission(token);
             mut GpuTimingFrameTransaction timing = dispatchCopy.deref().timing.value();
             if(stageCopy == ReflectionDispatchStage::HardwareFast)
                 ConfirmReflectionTimingBegin(timing, token);
@@ -370,10 +397,24 @@ Expected<GpuTaskId> AddReflectionOpticalHardwareStage(
             in ReflectionFrameSnapshot resources = dispatchCopy.deref().resources;
             Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant> variant = resources.hardwareVariant;
             u32 indirectByteOffset = s_ReflectionIndirectArgumentBytes;
+            u32 rayOffset = 0u;
             const b8 fastStage = stageCopy == ReflectionDispatchStage::HardwareFast;
+            const b8 opticalFastStage = stageCopy == ReflectionDispatchStage::HardwareOpticalFast;
+            const b8 finalStage = stageCopy == ReflectionDispatchStage::Hardware;
+            GpuTimingScopeDefinition stageScope = s_TimingScopeReflectionHardwareDeferred;
             if(fastStage){
                 variant = resources.fastHardwareVariant;
                 indirectByteOffset = 0u;
+                stageScope = s_TimingScopeReflectionHardwareFast;
+            }
+            else if(opticalFastStage){
+                variant = resources.opticalFastHardwareVariant;
+                indirectByteOffset = s_ReflectionIndirectArgumentBytes;
+                stageScope = s_TimingScopeReflectionHardwareOpticalFast;
+            }
+            else if(resources.usesThreeStageCsgOpticalHardware()){
+                indirectByteOffset = s_ReflectionIndirectArgumentBytes * 2u;
+                rayOffset = 1u;
             }
             return RecordReflectionHardwareIndirectDispatch(
                 graphicsRef,
@@ -382,9 +423,10 @@ Expected<GpuTaskId> AddReflectionOpticalHardwareStage(
                 dispatchCopy,
                 variant,
                 indirectByteOffset,
-                0u,
+                rayOffset,
                 fastStage,
-                !fastStage
+                finalStage,
+                stageScope
             );
         });
 }
@@ -526,81 +568,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
             || inputs.hardwareReads.empty()
         )
             return MakeUnexpected(Failure());
-        if(resources.scene.csgTraceContextBuffer.valid()){
-            const auto dispatchResult = reflectionSystem.acquireCsgDispatchState(resources);
-            if(!dispatchResult.has_value())
-                return MakeUnexpected(dispatchResult.error());
-            const ReflectionCsgDispatchHandle dispatchCopy = dispatchResult.value();
-            if(!dispatchCopy.valid())
-                return MakeUnexpected(Failure());
-            SetReflectionHardwareResolveUses(uses, inputs, result, queue, args, false);
-            const u32 rayCapacity = ResolveReflectionHardwareRayCapacity(resources.parameters.maxHardwareRays, resources.parameters.queueCapacity);
-            const u32 sliceCount = ResolveReflectionIndirectArgumentCount(rayCapacity, true);
-            for(u32 slice = 0u; slice < sliceCount; ++slice){
-                const auto sliceIdentity = ReflectionCsgHardwareSliceIdentity(slice);
-                if(!sliceIdentity.has_value()){
-                    error("RendererReflectionSystem: failed to format CSG hardware slice identity {}", slice);
-                    return MakeUnexpected(Failure());
-                }
-                GpuTaskDesc sliceDesc = TaskDesc(sliceIdentity.value(), s_ReflectionHardwareResolveTaskLabel, dependency);
-                GpuTaskSchedulingHint scheduling;
-                scheduling.forceSubmissionBoundary = true;
-                scheduling.allowPacketMerge = false;
-                sliceDesc.setScheduling(scheduling).setResourceUses(uses);
-                sliceDesc.setResourceSetUses(inputs.hardwareSetReads);
-                sliceDesc.setTiming(ReflectionPacketTiming());
-                GpuGraphComputePass slicePass(sliceDesc, graph, graphics, reflectionSystem.kernelPipelineCache());
-                slicePass.setRequiresPrimaryGraphicsQueue(true);
-                in b8 sliceHardwarePrepReady = inputs.hardwarePreparationReady;
-                mut b8 sliceHardwareDispatchLogged = inputs.hardwareDispatchLogged;
-                mut RendererRayTracingSystem sliceRaytracingSystem = inputs.raytracingSystem;
-                slicePass.setRecordGuard(
-                    lambda[in sliceHardwarePrepReady](in GpuTaskRecordContext context) -> GpuGraphPassGuardResult{
-                        if(!sliceHardwarePrepReady)
-                            return GpuGraphPassGuardResult::Skip;
-                        return GpuGraphPassGuardResult::Proceed;
-                    });
-                slicePass.setAccepted(
-                    lambda[in sliceHardwarePrepReady, mut sliceRaytracingSystem, mut sliceHardwareDispatchLogged, in dispatchCopy, in slice, in sliceCount](in QueueSubmissionToken token) -> void{
-                        if(!sliceHardwarePrepReady)
-                            return;
-                        sliceRaytracingSystem.confirmRayTraceContextReadSubmission(token);
-                        mut GpuTimingFrameTransaction timing = dispatchCopy.deref().timing.value();
-                        if(slice == 0u)
-                            ConfirmReflectionTimingBegin(timing, token);
-                        if(IsFinalReflectionCsgHardwareSlice(slice, sliceCount))
-                            ConfirmReflectionTimingEnd(timing, token);
-                        LogHardwareReflectionResolveIfNeeded(sliceHardwareDispatchLogged);
-                    });
-                slicePass.setDiscarded(
-                    lambda[in dispatchCopy]() -> void{
-                        DiscardReflectionDispatchTiming(dispatchCopy);
-                    });
-                mut GraphicsRuntime sliceGraphics = graphics;
-                mut GpuKernelPipelineCache sliceCache = reflectionSystem.kernelPipelineCache();
-                const auto dependencyResult4 = slicePass.submitBatch(
-                    lambda[mut sliceGraphics, mut sliceCache, in dispatchCopy, in slice, in sliceCount](mut GpuKernelCommandContext cmdContext, in GpuTaskRecordContext context) -> b8{
-                        if(!dispatchCopy.valid() || slice >= sliceCount)
-                            return false;
-                        in ReflectionFrameSnapshot sliceResources = dispatchCopy.deref().resources;
-                        return RecordReflectionHardwareIndirectDispatch(
-                            sliceGraphics,
-                            sliceCache,
-                            cmdContext.commandList(),
-                            dispatchCopy,
-                            sliceResources.hardwareVariant,
-                            ReflectionCsgSliceIndirectByteOffset(slice, s_ReflectionIndirectArgumentBytes),
-                            ReflectionCsgSliceRayOffset(slice, s_ReflectionTraceSliceRays),
-                            slice == 0u,
-                            IsFinalReflectionCsgHardwareSlice(slice, sliceCount)
-                        );
-                    });
-                if(!dependencyResult4.has_value())
-                    return MakeUnexpected(Failure());
-                dependency = dependencyResult4.value();
-            }
-        }
-        else if(resources.usesSplitOpticalHardware()){
+        if(resources.usesSplitOpticalHardware()){
             const auto dispatchResult = reflectionSystem.acquireCsgDispatchState(resources);
             if(!dispatchResult.has_value())
                 return MakeUnexpected(dispatchResult.error());
@@ -611,7 +579,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
             SetReflectionHardwareResolveUses(uses, inputs, result, queue, args, true);
             GpuTaskDesc fastDesc = TaskDesc(s_ReflectionHardwareFastTaskName, s_ReflectionHardwareResolveTaskLabel, dependency);
             fastDesc.setResourceUses(uses).setResourceSetUses(inputs.hardwareSetReads).setTiming(ReflectionPacketTiming());
-            const auto fastResult = AddReflectionOpticalHardwareStage(graph, graphics, reflectionSystem.kernelPipelineCache(), fastDesc, inputs, dispatchCopy, ReflectionDispatchStage::HardwareFast);
+            const auto fastResult = AddReflectionOpticalHardwareStage(fastDesc, inputs, dispatchCopy, ReflectionDispatchStage::HardwareFast, graph, graphics, reflectionSystem.kernelPipelineCache(), inputs.raytracingSystem);
             if(!fastResult.has_value())
                 return MakeUnexpected(Failure());
             dependency = fastResult.value();
@@ -631,15 +599,47 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
                 return GpuGraphPassGuardResult::Proceed;
             });
             opticalArgsPass.setDiscarded(lambda[in dispatchCopy]() -> void{ DiscardReflectionDispatchTiming(dispatchCopy); });
-            const auto opticalArgsResult = GpuGraphDispatchGroupsVariant(opticalArgsPass, ReflectionBuildArgsPipeline, ReflectionBuildArgsPipeline::NwbReflectionOpticalArgs::V1, ReflectionBuildArgsPipeline::NwbRtCsgEnabled::V0, 1u, 1u, 1u, resources.frameParametersDescriptor);
+            ReflectionBuildArgsPipeline::NwbRtCsgEnabled csgArgsAxis = ReflectionBuildArgsPipeline::NwbRtCsgEnabled::V0;
+            if(resources.buildArgsCsgVariant)
+                csgArgsAxis = ReflectionBuildArgsPipeline::NwbRtCsgEnabled::V1;
+            const auto opticalArgsResult = GpuGraphDispatchGroupsVariant(opticalArgsPass, ReflectionBuildArgsPipeline, ReflectionBuildArgsPipeline::NwbReflectionOpticalArgs::V1, csgArgsAxis, 1u, 1u, 1u, resources.frameParametersDescriptor);
             if(!opticalArgsResult.has_value())
                 return MakeUnexpected(Failure());
             dependency = opticalArgsResult.value();
 
+            if(resources.usesThreeStageCsgOpticalHardware()){
+                SetReflectionHardwareResolveUses(uses, inputs, result, queue, args, true);
+                GpuTaskDesc opticalFastDesc = TaskDesc(s_ReflectionHardwareOpticalFastTaskName, s_ReflectionHardwareResolveTaskLabel, dependency);
+                opticalFastDesc.setResourceUses(uses).setResourceSetUses(inputs.hardwareSetReads).setTiming(ReflectionPacketTiming());
+                const auto opticalFastResult = AddReflectionOpticalHardwareStage(opticalFastDesc, inputs, dispatchCopy, ReflectionDispatchStage::HardwareOpticalFast, graph, graphics, reflectionSystem.kernelPipelineCache(), inputs.raytracingSystem);
+                if(!opticalFastResult.has_value())
+                    return MakeUnexpected(Failure());
+                dependency = opticalFastResult.value();
+
+                uses.clear();
+                uses.push_back(ReadUse(result.frameParameters, ResourceStates::ConstantBuffer));
+                uses.push_back(ReadUse(result.counters));
+                uses.push_back(WriteUse(args, ResourceStates::UnorderedAccess));
+                GpuTaskDesc csgOpticalArgsDesc = TaskDesc(s_ReflectionBuildCsgOpticalArgsTaskName, s_ReflectionBuildOpticalArgsTaskLabel, dependency);
+                csgOpticalArgsDesc.setResourceUses(uses).setTiming(ReflectionPacketTiming());
+                GpuGraphComputePass csgOpticalArgsPass(csgOpticalArgsDesc, graph, graphics, reflectionSystem.kernelPipelineCache());
+                csgOpticalArgsPass.endRenderPassBeforeLaunch();
+                csgOpticalArgsPass.setRecordGuard(lambda[in hardwarePrepReady](in GpuTaskRecordContext context) -> GpuGraphPassGuardResult{
+                    if(!hardwarePrepReady)
+                        return GpuGraphPassGuardResult::Skip;
+                    return GpuGraphPassGuardResult::Proceed;
+                });
+                csgOpticalArgsPass.setDiscarded(lambda[in dispatchCopy]() -> void{ DiscardReflectionDispatchTiming(dispatchCopy); });
+                const auto csgOpticalArgsResult = GpuGraphDispatchGroupsVariant(csgOpticalArgsPass, ReflectionBuildArgsPipeline, ReflectionBuildArgsPipeline::NwbReflectionOpticalArgs::V2, csgArgsAxis, 1u, 1u, 1u, resources.frameParametersDescriptor);
+                if(!csgOpticalArgsResult.has_value())
+                    return MakeUnexpected(Failure());
+                dependency = csgOpticalArgsResult.value();
+            }
+
             SetReflectionHardwareResolveUses(uses, inputs, result, queue, args, false);
             GpuTaskDesc opticalDesc = TaskDesc(s_ReflectionHardwareTaskName, s_ReflectionHardwareResolveTaskLabel, dependency);
             opticalDesc.setResourceUses(uses).setResourceSetUses(inputs.hardwareSetReads).setTiming(ReflectionPacketTiming());
-            const auto opticalResult = AddReflectionOpticalHardwareStage(graph, graphics, reflectionSystem.kernelPipelineCache(), opticalDesc, inputs, dispatchCopy, ReflectionDispatchStage::Hardware);
+            const auto opticalResult = AddReflectionOpticalHardwareStage(opticalDesc, inputs, dispatchCopy, ReflectionDispatchStage::Hardware, graph, graphics, reflectionSystem.kernelPipelineCache(), inputs.raytracingSystem);
             if(!opticalResult.has_value())
                 return MakeUnexpected(Failure());
             dependency = opticalResult.value();
@@ -652,6 +652,8 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
             mut b8 hardwareDispatchLogged = inputs.hardwareDispatchLogged;
             const u32 hardwareEnabled = resources.parameters.hardwareEnabled;
             const u32 maxHardwareRays = resources.parameters.maxHardwareRays;
+            const b8 hasCsgContext = resources.scene.csgTraceContextBuffer.valid();
+            mut RendererRayTracingSystem rtSystemRef = inputs.raytracingSystem;
             GpuGraphComputePass hwPass(hwDesc, graph, graphics, reflectionSystem.kernelPipelineCache());
             hwPass.endRenderPassBeforeLaunch();
             hwPass.setTimingScope(s_TimingScopeReflectionHardware);
@@ -660,7 +662,9 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
                     return GpuGraphPassGuardResult::Skip;
                 return GpuGraphPassGuardResult::Proceed;
             });
-            hwPass.setAccepted(lambda[in hardwarePrepReady, mut hardwareDispatchLogged, in hardwareEnabled, in maxHardwareRays](in QueueSubmissionToken token) -> void{
+            hwPass.setAccepted(lambda[in hardwarePrepReady, in hasCsgContext, mut rtSystemRef, mut hardwareDispatchLogged, in hardwareEnabled, in maxHardwareRays](in QueueSubmissionToken token) -> void{
+                if(hardwarePrepReady && hasCsgContext)
+                    rtSystemRef.confirmRayTraceContextReadSubmission(token);
                 if(IsReflectionHardwareDispatchActive(hardwareEnabled, maxHardwareRays, hardwarePrepReady))
                     LogHardwareReflectionResolveIfNeeded(hardwareDispatchLogged);
             });

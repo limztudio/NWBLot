@@ -87,7 +87,7 @@ Expected<AvboitPassUploadResult> GatherAvboitPassUpload(
         inputs.resources.csgCutters.valid(),
         inputs.resources.csgClipContextSlots.valid(),
         pass == MaterialPipelinePass::AvboitExtinction,
-        inputs.resources.csgIntervalSampleState.valid(),
+        inputs.resources.transparentCsgIntervalSampleState.valid(),
         inputs.csgResources.frameReady(csgFrameData),
         materials.drawRecorder().materialPassDrawResourcesReady(drawItems.csg, inputs.frameBindings)
     );
@@ -321,7 +321,7 @@ Expected<b8> DeclareAvboitMaterialUploads(
     }
 
     if(uploadCsgStreams){
-        const auto clipContextSlotData = csgSystem.prepareCsgClipContextSlotData(inputs.targets, csgFrameData, inputs.csgResources, inputs.frameBindings);
+        const auto clipContextSlotData = csgSystem.prepareCsgClipContextSlotData(inputs.targets, csgFrameData, inputs.csgResources, inputs.frameBindings, true);
         if(!clipContextSlotData.has_value()){
             warning("RendererSystem: could not snapshot AVBOIT CSG context data");
             return MakeUnexpected(Failure());

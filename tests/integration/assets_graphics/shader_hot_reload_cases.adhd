@@ -23,9 +23,9 @@ extern b8 ContainsByteSubsequence(in Span<u8> haystack, in StringView needle);
 
 const StringView s_HotReloadHelperInitial = "f32 NwbHotReloadScale(){\n    return 1.0f;\n}\n";
 const StringView s_HotReloadHelperModified = "f32 NwbHotReloadScale(){\n    return 2.25f + 0.5f;\n}\n";
-const StringView s_HotReloadComputeValid = "#include \"hot_reload_helper.adhd\"\n\n[gpu_kernel(1, 1, 1)]\nvoid main(){\n    const f32 scaled = NwbHotReloadScale() * cast<f32>(GpuIndex() + 1u);\n    if(scaled < 0.0f)\n        return;\n}\n";
+const StringView s_HotReloadComputeValid = "#include \"hot_reload_helper.adhd\"\n\n[gpu_kernel(1, 1, 1)]\nvoid main(mut GpuSpan<f32> outValues){\n    const f32 scaled = NwbHotReloadScale() * cast<f32>(GpuIndex() + 1u);\n    if(scaled < 0.0f)\n        return;\n    outValues[GpuIndex()] = scaled;\n}\n";
 const StringView s_HotReloadComputeSyntaxError = "#include \"hot_reload_helper.adhd\"\n\nSYNTAX_ERROR_HOT_RELOAD_TOKEN(!@#);\n";
-const StringView s_HotReloadComputeFixed = "#include \"hot_reload_helper.adhd\"\n\n[gpu_kernel(1, 1, 1)]\nvoid main(){\n    const f32 scaledValue = NwbHotReloadScale() * cast<f32>(GpuIndex() + 2u) + 1.125f;\n    if(scaledValue < 0.0f)\n        return;\n}\n";
+const StringView s_HotReloadComputeFixed = "#include \"hot_reload_helper.adhd\"\n\n[gpu_kernel(1, 1, 1)]\nvoid main(mut GpuSpan<f32> outValues){\n    const f32 scaledValue = NwbHotReloadScale() * cast<f32>(GpuIndex() + 2u) + 1.125f;\n    if(scaledValue < 0.0f)\n        return;\n    outValues[GpuIndex()] = scaledValue;\n}\n";
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -310,8 +310,6 @@ void VerifyAssetsGraphics_ShaderHotReloaderWithCompositionManifest(){
         csProg.sourcePath.assign(StringView(PathToGenericString(pixelAuthoringPath)));
         csProg.instantiation.targetName.assign("NwbHotComputeTemplate");
         csProg.instantiation.shaderCustomName.assign(StringView(csProg.shaderName));
-        csProg.instantiation.optimizationLevel = ShaderOptimizationLevel::High;
-        csProg.instantiation.hasShaderOpt = true;
         csProg.instantiation.templateArgs.emplace_back("ArgTypeA");
         csProg.instantiation.templateArgs.emplace_back("ArgTypeB");
         csProg.instantiation.extraModulePaths.emplace_back("mod/a.adhd");
@@ -329,8 +327,6 @@ void VerifyAssetsGraphics_ShaderHotReloaderWithCompositionManifest(){
         ASSERT_TRUE(LoadShaderCompositionManifest(roundTripManifestPath, loadedTables, loadedProgs));
         ASSERT_EQ(loadedProgs.size(), 1u);
         EXPECT_EQ(loadedProgs[0u].stage, ShaderType::ComputeStage);
-        EXPECT_TRUE(loadedProgs[0u].instantiation.hasShaderOpt);
-        EXPECT_EQ(loadedProgs[0u].instantiation.optimizationLevel, ShaderOptimizationLevel::High);
         ASSERT_EQ(loadedProgs[0u].instantiation.templateArgs.size(), 2u);
         EXPECT_EQ(loadedProgs[0u].instantiation.templateArgs[1u], "ArgTypeB");
         ASSERT_EQ(loadedProgs[0u].instantiation.extraModulePaths.size(), 2u);
@@ -341,7 +337,6 @@ void VerifyAssetsGraphics_ShaderHotReloaderWithCompositionManifest(){
         ShaderCookEntry csCook;
         ASSERT_TRUE(BuildProgrammaticHotReloadEntry(loadedProgs[0u], csCook));
         EXPECT_EQ(csCook.archiveStage, "cs");
-        EXPECT_EQ(csCook.optimizationLevel, ShaderOptimizationLevel::High);
     }
 
     ASSERT_TRUE(WriteShaderCompositionManifest(Path(manifestPath), Span<ShaderInterfaceDispatchTable>(tables), Span<ShaderHotReloadProgrammaticEntry>(progEntries)));

@@ -80,7 +80,7 @@ b8 NwbLightSpaceIntersectReceiverPlane(
     }
 
     const f32 rawNormalError = Sqrt(s_ShaderLightSpaceSpatialDimensionCount) / s_LightSpacePlaneNormalQuantizationSteps;
-    outNormalError = 2.0f * rawNormalError / (1.0f - rawNormalError);
+    outNormalError = rawNormalError / Sqrt(Max(1.0f - rawNormalError * rawNormalError, 1.0e-6f));
     outRoundoff = s_LightSpacePlaneRoundoffEpsilons * s_FloatEpsilon;
     outDenominator = Dot(normal3.xyz, outDirection.xyz);
     outDenominatorError = outNormalError + outRoundoff;
@@ -97,10 +97,14 @@ b8 NwbLightSpaceReceiverDepth(
     in VectorSingle receiverNormal,
     in VectorSingle receiverPositionError,
     mut f32 projectedDepth,
-    mut f32 linearDepth
+    mut f32 linearDepth,
+    mut f32 outDepthError,
+    mut b8 outHighError
 ){
     projectedDepth = 0.0f;
     linearDepth = 0.0f;
+    outDepthError = 0.0f;
+    outHighError = false;
     const VectorSingle origin3 = VectorSingle(origin.xyz, 0.0f);
     const VectorSingle normal3 = VectorSingle(receiverNormal.xyz, 0.0f);
     if(!IsFinite(origin3) || !IsFinite(normal3) || view.map.x == 0u || view.map.y == 0u)
@@ -140,8 +144,10 @@ b8 NwbLightSpaceReceiverDepth(
         + normalError * Length(relativeHit.xyz)
         + roundoff * (Length(relativeAnchor.xyz) + Abs(distance));
     const f32 depthError = planeError / (Abs(denominator) - denominatorError);
-    if(!IsFinite(depthError) || !IsFinite(footprint) || footprint <= 0.0f || depthError > 0.25f * footprint)
+    if(!IsFinite(depthError) || !IsFinite(footprint) || footprint <= 0.0f)
         return false;
+    outDepthError = depthError;
+    outHighError = depthError > 0.25f * footprint;
 
     const VectorSingle corrected = hit - direction * depthError;
     const VectorSingle clip = NwbLightSpaceProject(view, corrected);
@@ -169,13 +175,15 @@ b8 NwbLightSpaceReceiverDepth(
         const f32 span = view.depthRange.y - view.depthRange.x;
         const f32 viewZ = scale / (view.depthRange.y - projectedDepth * span);
         linearDepth = viewZ * Sqrt(1.0f + Dot(ndc.xy, ndc.xy));
-        if(!IsFinite(linearDepth) || distance - linearDepth > footprint)
+        if(!IsFinite(linearDepth) || linearDepth < 0.0f)
             return false;
+        if(distance - linearDepth > footprint)
+            outHighError = true;
     }
     else{
         linearDepth = projectedDepth * view.depthRange.y;
         if(depthError + (depth - projectedDepth) * view.depthRange.y > footprint)
-            return false;
+            outHighError = true;
     }
     return IsFinite(linearDepth) && linearDepth >= 0.0f;
 }

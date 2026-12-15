@@ -98,18 +98,57 @@ b8 NwbSwShadowStepBvhInternal(
     return true;
 }
 
+b8 NwbSwShadowPickNearChildPaddedFma(
+    in VectorSingle invDir,
+    in VectorSingle minBias,
+    in VectorSingle maxBias,
+    in f32 tMin,
+    in f32 tMax,
+    in u32 left,
+    in u32 right,
+    in NwbBvhNode leftNode,
+    in NwbBvhNode rightNode,
+    mut NwbBvhNode node,
+    mut u32 farChild,
+    mut b8 hasFarChild
+){
+    f32 tLeft = 0.0f;
+    const b8 hitLeft = NwbBvhRayAabbIntervalPaddedFma(invDir, minBias, maxBias, tMin, tMax, VectorSingle(leftNode.aabbMin, 0.0f), VectorSingle(leftNode.aabbMax, 0.0f), tLeft);
+    f32 tRight = 0.0f;
+    const b8 hitRight = NwbBvhRayAabbIntervalPaddedFma(invDir, minBias, maxBias, tMin, tMax, VectorSingle(rightNode.aabbMin, 0.0f), VectorSingle(rightNode.aabbMax, 0.0f), tRight);
+    if(!hitLeft && !hitRight){
+        farChild = 0u;
+        hasFarChild = false;
+        return false;
+    }
+    if(hitLeft && (!hitRight || tLeft <= tRight)){
+        farChild = right;
+        hasFarChild = hitRight;
+        node = leftNode;
+    }
+    else{
+        farChild = left;
+        hasFarChild = hitLeft;
+        node = rightNode;
+    }
+    return true;
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbSwShadowInstanceBlockedOpaque<const b8 skipCsg>(
+b8 NwbSwShadowInstanceBlockedOpaque(
     in NwbRayTraceMaterialContextSlots contextSlots,
     in u32 instanceIndex,
     in VectorSingle worldOrigin,
     in VectorSingle worldDirection,
     in f32 tMin,
-    in f32 tMax
+    in f32 tMax,
+    in b8 skipCsg
 ){
+    if(!IsFinite(VectorSingle(worldOrigin.xyz, 0.0f)) || !IsFinite(VectorSingle(worldDirection.xyz, 0.0f)))
+        return false;
     const NwbRtInstanceMaterial material = contextSlots.instanceMaterial[instanceIndex];
     if(skipCsg && (material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u)
         return false;
@@ -134,7 +173,7 @@ b8 NwbSwShadowInstanceBlockedOpaque<const b8 skipCsg>(
     stack[0u] = 0u;
     u32 stackPointer = 0u;
 
-    while(true){
+    [loop] while(true){
         if(NwbBvhNodeIsLeaf(node)){
             VectorSingle v0 = VectorSingle(0.0f);
             VectorSingle v1 = VectorSingle(0.0f);
@@ -152,11 +191,9 @@ b8 NwbSwShadowInstanceBlockedOpaque<const b8 skipCsg>(
             const u32 right = NwbBvhNodeRightChildIndex(node);
             const NwbBvhNode leftNode = meshNodes[left];
             const NwbBvhNode rightNode = meshNodes[right];
-            const f32 tLeft = NwbSwShadowRayAabbEntryTFma(invDir, minBias, maxBias, tMin, tMax, VectorSingle(leftNode.aabbMin, 0.0f), VectorSingle(leftNode.aabbMax, 0.0f));
-            const f32 tRight = NwbSwShadowRayAabbEntryTFma(invDir, minBias, maxBias, tMin, tMax, VectorSingle(rightNode.aabbMin, 0.0f), VectorSingle(rightNode.aabbMax, 0.0f));
             u32 farChild = 0u;
             b8 hasFarChild = false;
-            if(!NwbSwShadowStepBvhInternal(tLeft, tRight, left, right, leftNode, rightNode, node, farChild, hasFarChild)){
+            if(!NwbSwShadowPickNearChildPaddedFma(invDir, minBias, maxBias, tMin, tMax, left, right, leftNode, rightNode, node, farChild, hasFarChild)){
                 if(stackPointer == 0u)
                     return false;
                 --stackPointer;
@@ -173,18 +210,37 @@ b8 NwbSwShadowInstanceBlockedOpaque<const b8 skipCsg>(
     }
 }
 
-b8 NwbSwShadowOpaqueBlocked<const b8 skipCsg>(
-    in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+b8 NwbSwShadowPickNearOpaqueChildPaddedFma(
+    in VectorSingle invDir,
+    in VectorSingle minBias,
+    in VectorSingle maxBias,
+    in f32 tMin,
+    in f32 tMax,
+    in u32 left,
+    in u32 right,
+    in NwbBvhNode leftNode,
+    in NwbBvhNode rightNode,
+    mut NwbBvhNode node,
+    mut u32 farChild,
+    mut b8 hasFarChild
+){
+    const f32 tLeft = NwbSwShadowNodeEntryT(NwbBvhNodeContainsOpaqueOccluder(leftNode), invDir, minBias, maxBias, tMin, tMax, leftNode);
+    const f32 tRight = NwbSwShadowNodeEntryT(NwbBvhNodeContainsOpaqueOccluder(rightNode), invDir, minBias, maxBias, tMin, tMax, rightNode);
+    return NwbSwShadowStepBvhInternal(tLeft, tRight, left, right, leftNode, rightNode, node, farChild, hasFarChild);
+}
+
+b8 NwbSwShadowOpaqueBlockedFromSlots(
+    in NwbRayTraceMaterialContextSlots contextSlots,
     in u32 instanceCount,
     in VectorSingle origin,
     in VectorSingle direction,
     in f32 tMin,
-    in f32 tMax
+    in f32 tMax,
+    in b8 skipCsg
 ){
-    if(instanceCount == 0u)
+    if(instanceCount == 0u || !IsFinite(VectorSingle(origin.xyz, 0.0f)) || !IsFinite(VectorSingle(direction.xyz, 0.0f)))
         return false;
 
-    const NwbRayTraceMaterialContextSlots contextSlots = materialContextSlots.loadUniform();
     VectorSingle invDir = VectorSingle(0.0f);
     VectorSingle minBias = VectorSingle(0.0f);
     VectorSingle maxBias = VectorSingle(0.0f);
@@ -196,12 +252,12 @@ b8 NwbSwShadowOpaqueBlocked<const b8 skipCsg>(
 
     const GpuBuffer<NwbBvhNode> sceneNodes = contextSlots.sceneBvhNodes;
     NwbBvhNode node = sceneNodes[0u];
-    if(!NwbSwShadowRayAabbFma(invDir, minBias, maxBias, tMin, tMax, VectorSingle(node.aabbMin, 0.0f), VectorSingle(node.aabbMax, 0.0f)))
+    if(!NwbBvhNodeContainsOpaqueOccluder(node) || !NwbSwShadowRayAabbFma(invDir, minBias, maxBias, tMin, tMax, VectorSingle(node.aabbMin, 0.0f), VectorSingle(node.aabbMax, 0.0f)))
         return false;
 
-    while(true){
+    [loop] while(true){
         if(NwbBvhNodeIsLeaf(node)){
-            if(NwbSwShadowInstanceBlockedOpaque<skipCsg>(contextSlots, NwbBvhLeafPrimitive(node), origin, direction, tMin, tMax))
+            if(NwbSwShadowInstanceBlockedOpaque(contextSlots, NwbBvhLeafPrimitive(node), origin, direction, tMin, tMax, skipCsg))
                 return true;
             if(stackPointer == 0u)
                 return false;
@@ -213,11 +269,9 @@ b8 NwbSwShadowOpaqueBlocked<const b8 skipCsg>(
             const u32 right = NwbBvhNodeRightChildIndex(node);
             const NwbBvhNode leftNode = sceneNodes[left];
             const NwbBvhNode rightNode = sceneNodes[right];
-            const f32 tLeft = NwbSwShadowRayAabbEntryTFma(invDir, minBias, maxBias, tMin, tMax, VectorSingle(leftNode.aabbMin, 0.0f), VectorSingle(leftNode.aabbMax, 0.0f));
-            const f32 tRight = NwbSwShadowRayAabbEntryTFma(invDir, minBias, maxBias, tMin, tMax, VectorSingle(rightNode.aabbMin, 0.0f), VectorSingle(rightNode.aabbMax, 0.0f));
             u32 farChild = 0u;
             b8 hasFarChild = false;
-            if(!NwbSwShadowStepBvhInternal(tLeft, tRight, left, right, leftNode, rightNode, node, farChild, hasFarChild)){
+            if(!NwbSwShadowPickNearOpaqueChildPaddedFma(invDir, minBias, maxBias, tMin, tMax, left, right, leftNode, rightNode, node, farChild, hasFarChild)){
                 if(stackPointer == 0u)
                     return false;
                 --stackPointer;
@@ -232,6 +286,18 @@ b8 NwbSwShadowOpaqueBlocked<const b8 skipCsg>(
             ++stackPointer;
         }
     }
+}
+
+b8 NwbSwShadowOpaqueBlocked(
+    in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+    in u32 instanceCount,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 tMin,
+    in f32 tMax,
+    in b8 skipCsg
+){
+    return NwbSwShadowOpaqueBlockedFromSlots(materialContextSlots.loadUniform(), instanceCount, origin, direction, tMin, tMax, skipCsg);
 }
 
 NwbShadowInstanceStatus NwbSwShadowInstanceOptics<const u32 occluder, const b8 skipCsg>(
@@ -271,7 +337,7 @@ NwbShadowInstanceStatus NwbSwShadowInstanceOptics<const u32 occluder, const b8 s
     if(!NwbSwShadowRayAabbFma(invDir, minBias, maxBias, tMin, tMax, VectorSingle(node.aabbMin, 0.0f), VectorSingle(node.aabbMax, 0.0f)))
         return NwbShadowInstanceStatus::NoIntersection;
 
-    while(true){
+    [loop] while(true){
         if(NwbBvhNodeIsLeaf(node)){
             const u32 triangle = NwbBvhLeafPrimitive(node);
             VectorSingle v0 = VectorSingle(0.0f);
@@ -384,7 +450,7 @@ void NwbSwShadowOccluded<const u32 occluder, const b8 skipCsg>(
     mut NwbShadowVisibilityAccumulator acc
 ){
     if(occluder == s_ShaderSwShadowOccluderOpaque){
-        if(NwbSwShadowOpaqueBlocked<skipCsg>(materialContextSlots, instanceCount, origin, direction, tMin, tMax))
+        if(NwbSwShadowOpaqueBlocked(materialContextSlots, instanceCount, origin, direction, tMin, tMax, skipCsg))
             acc.transmittance = f16x3(0.0h, 0.0h, 0.0h);
         return;
     }
@@ -409,7 +475,7 @@ void NwbSwShadowOccluded<const u32 occluder, const b8 skipCsg>(
     if(!NwbSwShadowRayAabbFma(invDir, minBias, maxBias, tMin, tMax, VectorSingle(node.aabbMin, 0.0f), VectorSingle(node.aabbMax, 0.0f)))
         return;
 
-    while(true){
+    [loop] while(true){
         if(NwbBvhNodeIsLeaf(node)){
             NwbSwShadowInstanceOccluded<occluder, skipCsg>(contextSlots, NwbBvhLeafPrimitive(node), origin, direction, tMin, tMax, acc);
             const VectorHalf transmittance = VectorHalf(acc.transmittance, 0.0h);

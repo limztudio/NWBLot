@@ -56,8 +56,23 @@ u32 NwbLightSpacePixelIndex(in LightSpaceViewGpu view, in u32x2u pixel){
     return view.map.z + pixel.y * view.map.x + pixel.x;
 }
 
+u32 NwbLightSpaceEventWordBase(in u32 pixel, in u32 eventIndex){
+    return (pixel * s_ShaderLightSpaceEventsPerTexel + eventIndex) * s_ShaderLightSpaceEventWords;
+}
+
 NwbLightSpaceEvent NwbLightSpaceLoadEvent(in GpuBuffer<u32> events, in u32 pixel, in u32 eventIndex){
-    const u32 wordBase = (pixel * s_ShaderLightSpaceEventsPerTexel + eventIndex) * s_ShaderLightSpaceEventWords;
+    const u32 wordBase = NwbLightSpaceEventWordBase(pixel, eventIndex);
+    NwbLightSpaceEvent event;
+    event.depth = AsFloat(events[wordBase]);
+    event.instanceAndFacing = events[wordBase + 1u];
+    event.primitive = events[wordBase + 2u];
+    event.absorptionRG = events[wordBase + 3u];
+    event.absorptionBInterface = events[wordBase + 4u];
+    return event;
+}
+
+NwbLightSpaceEvent NwbLightSpaceLoadEventMut(mut GpuBuffer<u32> events, in u32 pixel, in u32 eventIndex){
+    const u32 wordBase = NwbLightSpaceEventWordBase(pixel, eventIndex);
     NwbLightSpaceEvent event;
     event.depth = AsFloat(events[wordBase]);
     event.instanceAndFacing = events[wordBase + 1u];

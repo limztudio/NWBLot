@@ -13,6 +13,10 @@
 #define NWB_RT_CSG_ENABLED 0
 #endif
 
+#ifndef NWB_OPTICAL_CSG_FAST
+#define NWB_OPTICAL_CSG_FAST 0
+#endif
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -24,6 +28,9 @@
 #include "optical_scene_constants.adhd"
 #include "impl/ecs_render/optics/ray_precision.adhd"
 #include "impl/ecs_render/optics/dielectric.adhd"
+#if NWB_OPTICAL_CSG_FAST
+#include "impl/ecs_render/csg/ray_geometry.adhd"
+#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -52,8 +59,11 @@ class NwbOpticalTraceResult{
     public f16x4 radiance = f16x4(0.0h);
     public f32 distance = 0.0f;
     public u32 queryBudgetUnits = 0u;
-#if NWB_RT_CSG_ENABLED
+#if NWB_RT_CSG_ENABLED || NWB_OPTICAL_CSG_FAST
     public u32 physicalQueries = 0u;
+#endif
+#if NWB_OPTICAL_CSG_FAST
+    public b8 csgDeferred = false;
 #endif
     public u32 bootstrapEventCount = 0u;
     public u32 tirCount = 0u;

@@ -39,10 +39,12 @@ void NwbCausticResolvePrepareRun(
                     );
                 }
             }
-            flux = flux / s_CausticFixedPointScale;
-            const f32 area = NwbCausticResolveHalfPixelArea(params, geometryTex, texel);
-            const VectorSingle scaled = (flux / area) * params.causticIntensity;
-            result = VectorHalf(cast<f16>(scaled.x), cast<f16>(scaled.y), cast<f16>(scaled.z), 1.0h);
+            if(flux.x > 0.0f || flux.y > 0.0f || flux.z > 0.0f){
+                flux = flux / s_CausticFixedPointScale;
+                const f32 area = NwbCausticResolveHalfPixelArea(params, geometryTex, texel);
+                const VectorSingle scaled = (flux / area) * params.causticIntensity;
+                result = VectorHalf(cast<f16>(scaled.x), cast<f16>(scaled.y), cast<f16>(scaled.z), 1.0h);
+            }
         }
         resolveOutput.store(pixel, f32x4(cast<f32>(result.x), cast<f32>(result.y), cast<f32>(result.z), cast<f32>(result.w)));
     }

@@ -18,6 +18,8 @@
 #include <impl/ecs_render/caustic/caustic_photon_hw_deferred_cs.adhd>
 #include <impl/ecs_render/caustic/caustic_photon_hw_fast_cs.adhd>
 #include <impl/ecs_render/caustic/caustic_photon_sw_cs.adhd>
+#include <impl/ecs_render/caustic/caustic_photon_sw_deferred_cs.adhd>
+#include <impl/ecs_render/caustic/caustic_photon_sw_fast_cs.adhd>
 #include <impl/ecs_render/caustic/caustic_resolve_cs.adhd>
 
 
@@ -36,9 +38,33 @@ StringView SelectHwCausticCsgVariant(in b8 hasCsg){
     return GpuVariantName(CausticPhotonHwPipeline, CausticPhotonHwPipeline::NwbRtCsgEnabled::V0);
 }
 
+StringView SelectHwCausticFastCsgVariant(in b8 hasCsg){
+    if(hasCsg)
+        return GpuVariantName(CausticPhotonHwFastPipeline, CausticPhotonHwFastPipeline::NwbRtCsgEnabled::V1);
+    return GpuVariantName(CausticPhotonHwFastPipeline, CausticPhotonHwFastPipeline::NwbRtCsgEnabled::V0);
+}
+
+StringView SelectHwCausticDeferredCsgVariant(in b8 hasCsg){
+    if(hasCsg)
+        return GpuVariantName(CausticPhotonHwDeferredPipeline, CausticPhotonHwDeferredPipeline::NwbRtCsgEnabled::V1);
+    return GpuVariantName(CausticPhotonHwDeferredPipeline, CausticPhotonHwDeferredPipeline::NwbRtCsgEnabled::V0);
+}
+
+StringView SelectSwCausticFastCsgVariant(in b8 hasCsg){
+    if(hasCsg)
+        return GpuVariantName(CausticPhotonSwFastPipeline, CausticPhotonSwFastPipeline::NwbRtCsgEnabled::V1);
+    return GpuVariantName(CausticPhotonSwFastPipeline, CausticPhotonSwFastPipeline::NwbRtCsgEnabled::V0);
+}
+
+StringView SelectSwCausticDeferredCsgVariant(in b8 hasCsg){
+    if(hasCsg)
+        return GpuVariantName(CausticPhotonSwDeferredPipeline, CausticPhotonSwDeferredPipeline::NwbRtCsgEnabled::V1);
+    return GpuVariantName(CausticPhotonSwDeferredPipeline, CausticPhotonSwDeferredPipeline::NwbRtCsgEnabled::V0);
+}
+
 b8 AreAllCausticResolveStagePipelinesReady(in GpuKernelPipelineCache kernelPipelineCache){
     const Name shaderId = GpuShaderId(CausticResolvePipeline, "compute");
-    return kernelPipelineCache.findPipeline(shaderId, GpuVariantName(CausticResolvePipeline, CausticResolvePipeline::NwbCausticResolveCompiledStage::V3)).has_value()
+    return kernelPipelineCache.findPipeline(shaderId, GpuVariantName(CausticResolvePipeline, CausticResolvePipeline::NwbCausticResolveCompiledStage::V0)).has_value()
         && kernelPipelineCache.findPipeline(shaderId, GpuVariantName(CausticResolvePipeline, CausticResolvePipeline::NwbCausticResolveCompiledStage::V1)).has_value()
         && kernelPipelineCache.findPipeline(shaderId, GpuVariantName(CausticResolvePipeline, CausticResolvePipeline::NwbCausticResolveCompiledStage::V5)).has_value()
         && kernelPipelineCache.findPipeline(shaderId, GpuVariantName(CausticResolvePipeline, CausticResolvePipeline::NwbCausticResolveCompiledStage::V6)).has_value()
@@ -61,8 +87,30 @@ b8 EnsureSwCausticPipelineVariant(
     in b8 csg,
     mut GpuKernelPipelineCache kernelPipelineCache,
     mut Device device,
-    mut RendererShaderSystem shaderSystem
+    mut RendererShaderSystem shaderSystem,
+    mut RtCausticState caustics
 ){
+    const b8 fastReady = RegisterRendererComputePipeline<RefractiveSubsystem>(
+        kernelPipelineCache,
+        device,
+        shaderSystem,
+        GpuShaderId(CausticPhotonSwFastPipeline, "compute"),
+        SelectSwCausticFastCsgVariant(csg),
+        false
+    );
+    const b8 deferredReady = fastReady && RegisterRendererComputePipeline<RefractiveSubsystem>(
+        kernelPipelineCache,
+        device,
+        shaderSystem,
+        GpuShaderId(CausticPhotonSwDeferredPipeline, "compute"),
+        SelectSwCausticDeferredCsgVariant(csg),
+        false
+    );
+    if(deferredReady){
+        caustics.m_hwCausticSplitPipelineFailed = false;
+        return true;
+    }
+    caustics.m_hwCausticSplitPipelineFailed = true;
     if(!RegisterRendererComputePipeline<RefractiveSubsystem>(
         kernelPipelineCache,
         device,
@@ -154,7 +202,7 @@ void EnsureHwCausticDeferredScratch(mut GraphicsRuntime graphics, mut RtCausticS
 }
 
 b8 CausticPipelineSet::ensureSwCausticPipeline(){
-    return EnsureSwCausticPipelineVariant(this.m_hasCsg, this.m_kernelPipelineCache, this.m_graphics.getDevice(), this.m_shaderSystem);
+    return EnsureSwCausticPipelineVariant(this.m_hasCsg, this.m_kernelPipelineCache, this.m_graphics.getDevice(), this.m_shaderSystem, this.m_caustic);
 }
 
 b8 CausticPipelineSet::ensureCausticResolvePipeline(){
@@ -172,7 +220,7 @@ b8 CausticPipelineSet::ensureCausticResolvePipeline(){
     }
 
     Array<StringView, 6u> variants;
-    variants[0u] = GpuVariantName(CausticResolvePipeline, CausticResolvePipeline::NwbCausticResolveCompiledStage::V3);
+    variants[0u] = GpuVariantName(CausticResolvePipeline, CausticResolvePipeline::NwbCausticResolveCompiledStage::V0);
     variants[1u] = GpuVariantName(CausticResolvePipeline, CausticResolvePipeline::NwbCausticResolveCompiledStage::V1);
     variants[2u] = GpuVariantName(CausticResolvePipeline, CausticResolvePipeline::NwbCausticResolveCompiledStage::V5);
     variants[3u] = GpuVariantName(CausticResolvePipeline, CausticResolvePipeline::NwbCausticResolveCompiledStage::V6);
@@ -226,17 +274,15 @@ b8 CausticPipelineSet::ensureCausticAccumulatorDecayPipeline(){
 }
 
 b8 CausticPipelineSet::ensureHwCausticPipeline(){
-    const Name directShaderId = GpuShaderId(CausticPhotonHwPipeline, "compute");
-    if(this.m_hasCsg)
-        return EnsureHwCausticPipeline(directShaderId, SelectHwCausticCsgVariant(true), this.m_graphics, this.m_kernelPipelineCache, this.m_shaderSystem);
-    if(!EnsureHwCausticPipeline(directShaderId, SelectHwCausticCsgVariant(false), this.m_graphics, this.m_kernelPipelineCache, this.m_shaderSystem))
-        return false;
-    if(!this.m_caustic.m_hwCausticSplitPipelineFailed){
-        const b8 fastReady = EnsureHwCausticPipeline(GpuShaderId(CausticPhotonHwFastPipeline, "compute"), s_ShaderArchiveDefaultVariant, this.m_graphics, this.m_kernelPipelineCache, this.m_shaderSystem);
-        if(!fastReady || !EnsureHwCausticPipeline(GpuShaderId(CausticPhotonHwDeferredPipeline, "compute"), s_ShaderArchiveDefaultVariant, this.m_graphics, this.m_kernelPipelineCache, this.m_shaderSystem))
-            this.m_caustic.m_hwCausticSplitPipelineFailed = true;
+    const b8 fastReady = EnsureHwCausticPipeline(GpuShaderId(CausticPhotonHwFastPipeline, "compute"), SelectHwCausticFastCsgVariant(this.m_hasCsg), this.m_graphics, this.m_kernelPipelineCache, this.m_shaderSystem);
+    const b8 deferredReady = fastReady && EnsureHwCausticPipeline(GpuShaderId(CausticPhotonHwDeferredPipeline, "compute"), SelectHwCausticDeferredCsgVariant(this.m_hasCsg), this.m_graphics, this.m_kernelPipelineCache, this.m_shaderSystem);
+    if(deferredReady){
+        this.m_caustic.m_hwCausticSplitPipelineFailed = false;
+        return true;
     }
-    return true;
+    this.m_caustic.m_hwCausticSplitPipelineFailed = true;
+    const Name directShaderId = GpuShaderId(CausticPhotonHwPipeline, "compute");
+    return EnsureHwCausticPipeline(directShaderId, SelectHwCausticCsgVariant(this.m_hasCsg), this.m_graphics, this.m_kernelPipelineCache, this.m_shaderSystem);
 }
 
 b8 CausticActivityResources::prepareCausticResolveActivity(in u32 halfWidth, in u32 halfHeight){
@@ -396,8 +442,12 @@ CausticResolveActivitySnapshot RendererRayTracingSystem::causticResolveActivityS
 }
 
 b8 RendererRayTracingSystem::hasHwCausticWork(in MeshViewBufferSnapshot meshView)const{
-    const StringView variant = SelectHwCausticCsgVariant(this.m_lightSpaceShadow.m_csg.snapshot.hasCsg);
-    const b8 pipelineReady = this.m_kernelPipelineCache.findPipeline(GpuShaderId(CausticPhotonHwPipeline, "compute"), variant).has_value();
+    const b8 csg = this.m_lightSpaceShadow.m_csg.snapshot.hasCsg;
+    const StringView variant = SelectHwCausticCsgVariant(csg);
+    const b8 splitPipelinesReady =
+        this.m_kernelPipelineCache.findPipeline(GpuShaderId(CausticPhotonHwFastPipeline, "compute"), SelectHwCausticFastCsgVariant(csg)).has_value()
+        && this.m_kernelPipelineCache.findPipeline(GpuShaderId(CausticPhotonHwDeferredPipeline, "compute"), SelectHwCausticDeferredCsgVariant(csg)).has_value();
+    const b8 pipelineReady = splitPipelinesReady || this.m_kernelPipelineCache.findPipeline(GpuShaderId(CausticPhotonHwPipeline, "compute"), variant).has_value();
     return
         this.m_graphics.queryFeatureSupport(Feature::RayTracingAccelStruct)
         && this.m_graphics.queryFeatureSupport(Feature::RayQuery)
@@ -427,15 +477,17 @@ b8 RendererRayTracingSystem::prepareCausticResources(in MeshViewBufferSnapshot m
     RayTraceMaterialResources materialResources(this.m_graphics, this.m_rayTracingState.sceneBvh, this.m_rayTracingState.shadow);
     b8 producerReady = materialResources.ensureRayTraceMaterialContextSlotsHeapHandle();
     if(producerReady){
-        if(hardware){
+        if(hardware)
             producerReady = pipelines.ensureHwCausticPipeline();
-            if(producerReady && !this.m_lightSpaceShadow.m_csg.snapshot.hasCsg){
-                const CausticPhotonBudget budget = MakeCausticPhotonBudget(this.m_causticQualitySettings, s_CausticHwPhotonGridSide, s_CausticTemporalPhaseCount);
-                EnsureHwCausticDeferredScratch(this.m_graphics, this.m_rayTracingState.caustics, budget.photonsPerFrame);
-            }
-        }
         else
             producerReady = pipelines.ensureSwCausticPipeline();
+        if(producerReady){
+            u32 gridSide = s_ShaderCausticSwGridSide;
+            if(hardware)
+                gridSide = s_CausticHwPhotonGridSide;
+            const CausticPhotonBudget budget = MakeCausticPhotonBudget(this.m_causticQualitySettings, gridSide, s_CausticTemporalPhaseCount);
+            EnsureHwCausticDeferredScratch(this.m_graphics, this.m_rayTracingState.caustics, budget.photonsPerFrame);
+        }
     }
     const b8 resolveReady = pipelines.ensureCausticGeometryDownsamplePipeline() && pipelines.ensureCausticResolvePipeline();
     const b8 temporalReady = pipelines.ensureCausticAccumulatorDecayPipeline();
@@ -480,7 +532,12 @@ b8 RendererRayTracingSystem::hasCommonCausticWork(in MeshViewBufferSnapshot mesh
 
 u32 RendererRayTracingSystem::invalidateCausticShaderPipelines(in Name shaderAssetId){
     if(
-        (shaderAssetId == GpuShaderId(CausticPhotonHwFastPipeline, "compute") || shaderAssetId == GpuShaderId(CausticPhotonHwDeferredPipeline, "compute"))
+        (
+            shaderAssetId == GpuShaderId(CausticPhotonHwFastPipeline, "compute")
+            || shaderAssetId == GpuShaderId(CausticPhotonHwDeferredPipeline, "compute")
+            || shaderAssetId == GpuShaderId(CausticPhotonSwFastPipeline, "compute")
+            || shaderAssetId == GpuShaderId(CausticPhotonSwDeferredPipeline, "compute")
+        )
         && this.m_rayTracingState.caustics.m_hwCausticSplitPipelineFailed
     ){
         this.m_rayTracingState.caustics.m_hwCausticSplitPipelineFailed = false;

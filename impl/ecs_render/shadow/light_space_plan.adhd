@@ -106,11 +106,17 @@ u32 LightSpaceCasterDrawCount(in u32 meshletCount){
 }
 
 b8 LightSpaceCasterEligibleForCapturePass(in b8 casterTransparent, in b8 casterCsg, in b8 passTransparent, in u32 indexCount, in u32 csgFlags){
-    if((casterTransparent || casterCsg) != passTransparent || indexCount == 0u)
+    if(indexCount == 0u)
         return false;
-    if((csgFlags & s_ShaderCsgShadowFlagHwCompose) != 0u && !casterCsg)
+    if((csgFlags & s_ShaderCsgShadowFlagEnabled) == 0u)
+        return casterTransparent == passTransparent;
+    if(casterTransparent)
+        return passTransparent;
+    if(casterCsg)
+        return true;
+    if((csgFlags & s_ShaderCsgShadowFlagHwCompose) != 0u)
         return false;
-    return true;
+    return !passTransparent;
 }
 
 u8 ResolveLightSpaceLightRequestType(in f32 lightTypeParam, in b8 hasCsg){

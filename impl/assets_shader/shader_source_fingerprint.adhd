@@ -19,7 +19,7 @@ class ShaderSourceFingerprint{
         in StringView name,
         in StringView stage,
         in StringView archiveStage,
-        in ShaderOptimizationLevel optimizationLevel,
+        in StringView slangOptimization,
         in b8 emitDebugInfo,
         in StringView entryPoint,
         in StringView variantSignature
@@ -30,7 +30,7 @@ class ShaderSourceFingerprint{
         this.appendChecksumLine(stage, checksum);
         this.appendChecksumLine(archiveStage, checksum);
         this.appendChecksumLine(s_Spirv15TargetProfileText, checksum);
-        this.appendChecksumLine(ShaderOptimizationLevelText(optimizationLevel), checksum);
+        this.appendChecksumLine(slangOptimization, checksum);
         if(emitDebugInfo)
             this.appendChecksumLine("debug-info:1", checksum);
         else
@@ -88,8 +88,9 @@ class ShaderSourceFingerprint{
             this.appendFingerprintText(mapping.stage, inOutFingerprint);
             this.appendFingerprintText(mapping.slangStage, inOutFingerprint);
         }
-        for(u8 optimizationLevel = 0u; optimizationLevel < cast<u8>(ShaderOptimizationLevel::kCount); ++optimizationLevel)
-            this.appendFingerprintText(SlangOptimizationArgument(cast<ShaderOptimizationLevel>(optimizationLevel)), inOutFingerprint);
+        this.appendFingerprintText(s_SlangOptimizationNoneArgument, inOutFingerprint);
+        this.appendFingerprintText(s_SlangOptimizationDefaultArgument, inOutFingerprint);
+        this.appendFingerprintText(s_SlangOptimizationMaximalArgument, inOutFingerprint);
         return inOutFingerprint;
     }
 }

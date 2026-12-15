@@ -62,6 +62,10 @@ class DeferredCsgTextureImports{
     private Expected<GpuGraphResourceId> m_csgRemovedIntervalCapNormal = MakeUnexpected(Failure());
     private Expected<GpuGraphResourceId> m_csgRemovedIntervalData = MakeUnexpected(Failure());
     private Expected<GpuGraphResourceId> m_csgRemovedIntervalCount = MakeUnexpected(Failure());
+    private Expected<GpuGraphResourceId> m_transparentCsgRemovedIntervalDepth = MakeUnexpected(Failure());
+    private Expected<GpuGraphResourceId> m_transparentCsgRemovedIntervalCapNormal = MakeUnexpected(Failure());
+    private Expected<GpuGraphResourceId> m_transparentCsgRemovedIntervalData = MakeUnexpected(Failure());
+    private Expected<GpuGraphResourceId> m_transparentCsgRemovedIntervalCount = MakeUnexpected(Failure());
 
     public void capture(mut GpuTaskGraph graph, in DeferredFrameTargets deferredTargets);
     public b8 valid()const;

@@ -1,0 +1,159 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#define NWB_RT_CSG_CAP_FIELDS 1
+
+#include "resolve_common.adhd"
+#include "resolve_hw_records.adhd"
+#include "hardware_background_trace.adhd"
+#include "impl/ecs_render/raytrace/surface_reconstruct.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[no_param_spill]
+class RefractionResolveHwShadePipeline{
+    [numthreads(s_ShaderRefractionDeferredGroupSize)]
+    public void compute(
+        in GpuConstant<NwbMeshViewBuffer> view,
+        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        in GpuConstant<NwbSceneShadingBuffer> sceneShading,
+        in GpuBuffer<NwbSceneLight> lightList,
+        in GpuBuffer<u32> deferredArgs,
+        in GpuBuffer<u32> deferredPixels,
+        in u32 width,
+        in u32 height,
+        in u32 deferredCapacity,
+        out GpuRWTexture2D<f32x4> outputImage
+    ){
+        const u32 idx = GpuIndex3().x;
+        const u32 shadeCount = Min(deferredArgs[s_ShaderRefractionShadeArgsWordOffset + 3u], deferredCapacity);
+        if(idx >= shadeCount)
+            return;
+
+        const NwbRefractionShadeRecord rec = NwbRefractionLoadShadeRecord(deferredPixels, deferredCapacity, idx);
+        const u32x2u pixel = u32x2u(rec.packedPixel & 0xffffu, rec.packedPixel >> 16u);
+        if(pixel.x >= width || pixel.y >= height)
+            return;
+
+        const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
+        const u32 instanceMaterialSlot = materialContext.instanceMaterial.slot;
+        const u32 instanceSlot = materialContext.meshInstances.slot;
+        const u32 materialTypedSlot = materialContext.materialTyped.slot;
+        const u32 csgContextSlot = materialContext.csgContext.slot;
+
+        NwbRayTraceGeometryHit geometry;
+        geometry.hit = true;
+        geometry.frontFace = rec.frontFace;
+        geometry.instance = rec.instance;
+        geometry.primitive = rec.primitive;
+        geometry.barycentrics = rec.barycentrics;
+        if(rec.isCap){
+            geometry.cutter = 0u;
+            geometry.geometricNormal = f32x4(rec.capNormal.x, rec.capNormal.y, rec.capNormal.z, 0.0f);
+        }
+        else{
+            geometry.cutter = s_ShaderCsgRayInvalidIndex;
+            geometry.worldToObject = NwbRefractionReconstructWorldToObject(csgContextSlot, instanceMaterialSlot, instanceSlot, rec.instance);
+        }
+
+        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialSlot)[rec.instance];
+        const NwbMeshSurface surface = NwbRayTraceEvaluateGeometrySurface(
+            material,
+            instanceSlot,
+            materialTypedSlot,
+            view.slot,
+            VectorSingle(rec.position, 0.0f),
+            VectorSingle(rec.rayDirection, 0.0f),
+            geometry
+        );
+        const VectorHalf shaded = NwbRefractionHardwareShadeSurfaceHit(
+            sceneShading,
+            lightList,
+            surface,
+            VectorSingle(rec.position, 0.0f),
+            VectorSingle(rec.rayDirection, 0.0f)
+        );
+        const VectorHalf combined = shaded * VectorHalf(rec.contAtten);
+        outputImage.store(pixel, f32x4(cast<f32>(combined.x), cast<f32>(combined.y), cast<f32>(combined.z), 1.0f));
+    }
+}
+
+[no_param_spill]
+class RefractionResolveHwScreenFallbackPipeline{
+    [numthreads(s_ShaderRefractionDeferredGroupSize)]
+    public void compute(
+        in GpuTexture2D<f32x4> refractionDepth,
+        in GpuTexture2D<f32x4> refractionNormalIor,
+        in GpuTexture2D<f32x4> refractionTintCoverage,
+        in GpuTexture2D<f32x4> refractionInstance,
+        in GpuTexture2D<f32x4> avboitAccumColor,
+        in GpuTexture2D<f32x4> avboitAccumExtinction,
+        in GpuTexture2D<f32x4> avboitForegroundExtinction,
+        in GpuTexture2D<f32x4> opaqueColor,
+        in GpuTexture2D<f32x4> opaqueReflection,
+        in GpuTexture2D<f32x4> gbufferDepth,
+        in GpuConstant<NwbMeshViewBuffer> view,
+        in GpuBuffer<u32> deferredArgs,
+        in GpuBuffer<u32> deferredPixels,
+        in u32 width,
+        in u32 height,
+        in u32 flags,
+        in u32 deferredCapacity,
+        out GpuRWTexture2D<f32x4> outputImage
+    ){
+        const u32 idx = GpuIndex3().x;
+        const u32 fallbackCount = Min(deferredArgs[s_ShaderRefractionFallbackArgsWordOffset + 3u], deferredCapacity);
+        if(idx >= fallbackCount)
+            return;
+
+        const NwbRefractionFallbackRecord rec = NwbRefractionLoadFallbackRecord(deferredPixels, deferredCapacity, idx);
+        const u32x2u pixel = u32x2u(rec.packedPixel & 0xffffu, rec.packedPixel >> 16u);
+        if(pixel.x >= width || pixel.y >= height)
+            return;
+
+        const NwbMeshViewBuffer viewData = view.loadUniform();
+        NwbRefractionEntry entry;
+        if(!NwbRefractionLoadEntry(viewData, refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, entry)){
+            outputImage.store(pixel, f32x4(0.0f));
+            return;
+        }
+
+        NwbRefractionEntry continuationEntry = entry;
+        if(rec.volumeExited){
+            continuationEntry.position = f32x4(rec.continuationOrigin.x, rec.continuationOrigin.y, rec.continuationOrigin.z, 0.0f);
+            const VectorSingle cameraPosition = VectorSingle(viewData.cameraPosition);
+            continuationEntry.cameraDistance = Length((VectorSingle(rec.continuationOrigin, 0.0f) - cameraPosition).xyz);
+        }
+        const VectorSingle contDirection = VectorSingle(rec.continuationDirection, 0.0f);
+        u32x2u samplePixel = pixel;
+        b8 displaced = false;
+        if(Dot(contDirection.xyz, contDirection.xyz) > s_RefractionDirectionLengthSquaredMin)
+            displaced = NwbRefractionScreenBackgroundPixel(viewData, gbufferDepth, width, height, continuationEntry, contDirection, samplePixel);
+        u32x2u targetPixel = pixel;
+        if(displaced)
+            targetPixel = samplePixel;
+        const b8 requireMatchingPrimary = displaced && (samplePixel.x != pixel.x || samplePixel.y != pixel.y);
+        const VectorHalf backgroundRadiance = NwbRefractionBackgroundForEntry(
+            refractionDepth,
+            refractionInstance,
+            avboitAccumColor,
+            avboitAccumExtinction,
+            avboitForegroundExtinction,
+            opaqueColor,
+            opaqueReflection,
+            flags,
+            targetPixel,
+            entry,
+            true,
+            requireMatchingPrimary
+        );
+        const VectorHalf resolvedColor = VectorHalf((backgroundRadiance * VectorHalf(rec.contAtten)).xyz, 1.0h);
+        outputImage.store(pixel, f32x4(cast<f32>(resolvedColor.x), cast<f32>(resolvedColor.y), cast<f32>(resolvedColor.z), 1.0f));
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

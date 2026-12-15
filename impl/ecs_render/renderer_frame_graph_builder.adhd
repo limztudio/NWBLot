@@ -262,8 +262,10 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
         meshViewUpload.viewState,
         meshViewUpload.uploadRequired,
         graphResources,
+        rayTracingGraphResources,
         Span<GpuGraphResourceId>(traceGeometry.traceGeometry),
         traceGeometry.shadowTraceGeometrySet,
+        traceGeometry.traceMaterialSampledTextureSet,
         asyncPrefixTimingSpansOnePacket,
         graphicsPrefixTimingTickets,
         deferredTargets,
@@ -411,45 +413,37 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     GpuExternalCompletionId writerDrain;
     if(features.laggedLightingHistoryWriterWaitPending)
         writerDrain = this.m_deferredLightingHistoryWriterDrainCompletion;
-    const ShadowVisibilityGraphContext shadowGraphContext(this.m_graphics, this.m_deferredLightingTaskGraph, this.m_raytracingSystem,
-        this.m_shadowPrepareGraph.m_shadowPreparationOutcome.ready);
-    if(!this.m_shadowVisibilityGraph.declareDeferredShadowVisibilityTask(
-        shadowGraphContext,
+
+    const SurfelGiGraphContext surfelGraphContext(this.m_deferredLightingTaskGraph, this.m_raytracingSystem, this.m_deferredFrameTimingEndTask);
+    if(!this.m_surfelGiGraph.declareDeferredSurfelGiTask(
+        surfelGraphContext,
         deferredLightingResources,
-        rayTracingShadowResources,
         rayTracingGraphResources,
-        rayTracingShadowVisibilityPlan,
-        sceneReads,
-        declaresHardwareCaustics,
+        rayTracingSurfelResources,
         graphResources.worldPosition,
         graphResources.normal,
-        graphResources.depth,
-        graphResources.currentShadowVisibility,
+        graphResources.currentSurfelIrradiance,
         graphResources.currentBindlessSlots,
         graphResources.sceneShading,
         graphResources.lights,
         graphResources.materialContextSlots,
-        SelectFrameTraceGeometry(traceGeometry, rayTracingShadowVisibilityPlan.hardwareTransparentTrace),
-        SelectFrameTraceGeometrySet(traceGeometry, rayTracingShadowVisibilityPlan.hardwareTransparentTrace),
+        SelectFrameTraceGeometry(traceGeometry, rayTracingGraphResources.surfelUsesHardwareTrace),
+        SelectFrameTraceGeometrySet(traceGeometry, rayTracingGraphResources.surfelUsesHardwareTrace),
         traceGeometry.traceMaterialSampledTextureSet,
         postGbufferTask,
-        writerDrain,
+        useLaggedLightingHistory,
+        this.m_deferredSurfelGiCounterReadbackCompletion,
         deferredTargets,
-        shadowVisibilityTimingTicket,
-        shadowVisibilityAsyncTiming,
-        shadowVisibilityTiming,
-        opaqueSoftResolveTiming,
-        transparentSoftResolveTiming,
-        shadowVisibilityOpaqueProduced,
-        shadowVisibilityTransparentTraceProduced,
-        shadowVisibilityOpaqueFrameIndex
+        surfelGiTimingTicket,
+        surfelGiAsyncTiming
     ))
         return;
+
     const CausticsGraphContext causticsGraphContext(
         this.m_meshSystem,
         this.m_raytracingSystem,
         this.m_deferredLightingTaskGraph,
-        this.m_shadowVisibilityGraph.m_deferredShadowVisibilityTask,
+        postGbufferTask,
         this.m_shadowPrepareGraph.m_shadowPreparationOutcome.ready
     );
     if(!declaresHardwareCaustics && !this.m_causticsGraph.declareDeferredSoftwareCausticsTask(
@@ -472,33 +466,6 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
         softwareCausticsTimingTicket,
         causticPhotonTiming,
         causticResolveTiming
-    ))
-        return;
-    GpuTaskId effectsTask = this.m_causticsGraph.m_deferredSoftwareCausticsTask;
-    if(declaresHardwareCaustics)
-        effectsTask = this.m_shadowVisibilityGraph.m_deferredShadowVisibilityTask;
-    const SurfelGiGraphContext surfelGraphContext(this.m_deferredLightingTaskGraph, this.m_raytracingSystem, this.m_deferredFrameTimingEndTask);
-    if(!this.m_surfelGiGraph.declareDeferredSurfelGiTask(
-        surfelGraphContext,
-        deferredLightingResources,
-        rayTracingGraphResources,
-        rayTracingSurfelResources,
-        graphResources.worldPosition,
-        graphResources.normal,
-        graphResources.currentSurfelIrradiance,
-        graphResources.currentBindlessSlots,
-        graphResources.sceneShading,
-        graphResources.lights,
-        graphResources.materialContextSlots,
-        SelectFrameTraceGeometry(traceGeometry, rayTracingGraphResources.surfelUsesHardwareTrace),
-        SelectFrameTraceGeometrySet(traceGeometry, rayTracingGraphResources.surfelUsesHardwareTrace),
-        traceGeometry.traceMaterialSampledTextureSet,
-        effectsTask,
-        useLaggedLightingHistory,
-        this.m_deferredSurfelGiCounterReadbackCompletion,
-        deferredTargets,
-        surfelGiTimingTicket,
-        surfelGiAsyncTiming
     ))
         return;
 
@@ -545,6 +512,41 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
         this.m_causticsGraph.m_deferredCausticResolveUpsampleTask = hardwareCausticsStageResult.value().causticResolveUpsampleTask;
         this.m_causticsGraph.m_deferredHardwareCausticsTask = hardwareCausticsStageResult.value().hardwareCausticsTask;
     }
+
+    const ShadowVisibilityGraphContext shadowGraphContext(this.m_graphics, this.m_deferredLightingTaskGraph, this.m_raytracingSystem,
+        this.m_shadowPrepareGraph.m_shadowPreparationOutcome.ready);
+    if(!this.m_shadowVisibilityGraph.declareDeferredShadowVisibilityTask(
+        shadowGraphContext,
+        deferredLightingResources,
+        rayTracingShadowResources,
+        rayTracingGraphResources,
+        rayTracingShadowVisibilityPlan,
+        sceneReads,
+        declaresHardwareCaustics,
+        graphResources.worldPosition,
+        graphResources.normal,
+        graphResources.depth,
+        graphResources.currentShadowVisibility,
+        graphResources.currentBindlessSlots,
+        graphResources.sceneShading,
+        graphResources.lights,
+        graphResources.materialContextSlots,
+        SelectFrameTraceGeometry(traceGeometry, rayTracingShadowVisibilityPlan.hardwareTransparentTrace),
+        SelectFrameTraceGeometrySet(traceGeometry, rayTracingShadowVisibilityPlan.hardwareTransparentTrace),
+        traceGeometry.traceMaterialSampledTextureSet,
+        postGbufferTask,
+        writerDrain,
+        deferredTargets,
+        shadowVisibilityTimingTicket,
+        shadowVisibilityAsyncTiming,
+        shadowVisibilityTiming,
+        opaqueSoftResolveTiming,
+        transparentSoftResolveTiming,
+        shadowVisibilityOpaqueProduced,
+        shadowVisibilityTransparentTraceProduced,
+        shadowVisibilityOpaqueFrameIndex
+    ))
+        return;
 
     const b8 refractionActive = IsRefractionStageActive(this.m_preparedRefractionActive, ShouldRequestOpticalCapture(hasTransparentRenderers, this.m_refractionEnabled, this.m_reflectionSettings.traceMode != ReflectionTraceMode::Disabled));
     RayTracingRefractionGraphResources refractionResources = this.m_preparedRefractionResources;

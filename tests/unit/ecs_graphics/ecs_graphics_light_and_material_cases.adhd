@@ -1117,12 +1117,16 @@ void VerifyLightSpaceShadowStorage_RejectsInvalidAndOverflowingDrawSpansWithoutW
     EXPECT_EQ(emptySpan.value(), 0u);
     for(mut LightSpaceShadowCaster caster : casters)
         caster.meshletCount = u32.max;
+    const u32 expectedSingleMax = ((u32.max - 1u) / s_ShaderLightSpaceMeshletsPerDraw) + 1u;
+    const u32 maxRepresentableCasters = u32.max / expectedSingleMax;
+    ASSERT_LT(maxRepresentableCasters, casters.size());
     const Expected<u32> singleMaximum = LightSpaceShadowDrawCount(ShadowCasterSpan(casters.data(), 1u));
     ASSERT_TRUE(singleMaximum.has_value());
-    EXPECT_EQ(singleMaximum.value(), 134217728u);
-    const Expected<u32> lastRepresentable = LightSpaceShadowDrawCount(ShadowCasterSpan(casters.data(), 31u));
+    EXPECT_EQ(singleMaximum.value(), expectedSingleMax);
+    const Expected<u32> lastRepresentable = LightSpaceShadowDrawCount(ShadowCasterSpan(casters.data(), maxRepresentableCasters));
     ASSERT_TRUE(lastRepresentable.has_value());
-    EXPECT_EQ(lastRepresentable.value(), 4160749568u);
+    EXPECT_EQ(lastRepresentable.value(), maxRepresentableCasters * expectedSingleMax);
+    EXPECT_FALSE(LightSpaceShadowDrawCount(ShadowCasterSpan(casters.data(), maxRepresentableCasters + 1u)).has_value());
     EXPECT_FALSE(LightSpaceShadowDrawCount(casters).has_value());
 }
 

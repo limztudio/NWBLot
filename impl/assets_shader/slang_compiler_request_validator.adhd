@@ -29,7 +29,8 @@ class SlangCompilerRequestValidator{
         in b8 requireOutputPath,
         in StringView entryPoint,
         in StringView stage,
-        in u8 optimizationLevelValue,
+        in StringView buildConfiguration,
+        in b8 emitDebugInfo,
         in Span<SlangStageMapping> stageMappings
     )const{
         if(sourcePathEmpty){
@@ -49,13 +50,9 @@ class SlangCompilerRequestValidator{
             error("Unknown shader stage '{}' in entry '{}'", stage, shaderName);
             return MakeUnexpected(Failure());
         }
-        if(optimizationLevelValue >= cast<u8>(ShaderOptimizationLevel::kCount)){
-            error("Shader '{}' uses an invalid optimization level {}", shaderName, cast<u32>(optimizationLevelValue));
-            return MakeUnexpected(Failure());
-        }
         SlangCompilerValidatedInputs result = SlangCompilerValidatedInputs();
         result.stage = slangStage.value();
-        result.optimization = SlangOptimizationArgument(cast<ShaderOptimizationLevel>(optimizationLevelValue));
+        result.optimization = ResolveAutomaticSlangOptimizationArgument(buildConfiguration, emitDebugInfo);
         return result;
     }
 }

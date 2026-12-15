@@ -179,7 +179,6 @@ struct Stmt{
     MStringView slangRequiredHeader;
     MStringView importedTopInclude;
     MStringView importedSourceFile;
-    MStringView shaderOptLevel;
     MVector<ShaderDefineAxis> shaderDefines;
     Array<MStringView, 3u> gpuNumThreads{};
     Array<Expr*, 3u> gpuNumThreadExprs{};
@@ -210,7 +209,6 @@ struct Stmt{
     b8 gpuHasWaveSize = false;
     b8 hasGpuCpuThreshold = false;
     b8 gpuCpuThresholdParallel = false;
-    b8 hasShaderOpt = false;
     b8 gpuForUsesGraphPass = false;
     b8 gpuForHasCpuConsumer = false;
     b8 gpuForUsesCpuTaskScope = false;

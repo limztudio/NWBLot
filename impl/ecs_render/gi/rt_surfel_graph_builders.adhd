@@ -28,6 +28,9 @@ const StringView s_SurfelHashBuildMarkerLabel = "Surfel GI Hash Build";
 const StringView s_SurfelSpawnMarkerLabel = "Surfel GI Spawn";
 const StringView s_SurfelTraceBuildArgsMarkerLabel = "Surfel GI Trace Build Args";
 const StringView s_SurfelTraceMarkerLabel = "Surfel GI Trace";
+const StringView s_SurfelTraceStreamMarkerLabel = "Surfel GI Trace Stream";
+const StringView s_SurfelTraceDeferredMarkerLabel = "Surfel GI Trace Deferred";
+const StringView s_SurfelTraceFinalizeMarkerLabel = "Surfel GI Trace Finalize";
 const StringView s_SurfelResolveMarkerLabel = "Surfel GI Resolve";
 const StringView s_SurfelPassMarkerLabel = "Surfel GI";
 const StringView s_SurfelInitPoolClearMarkerLabel = "Surfel GI Initialize Pool Clear";
@@ -186,33 +189,35 @@ b8 SurfelGiGraphCoordinator::declareDeferredSurfelGiTask(
     this.m_deferredSurfelGiSnapshotCopyTask = surfelGiLifecycleResult.value().snapshotCopyTask;
     GpuTaskId surfelGiDependency = surfelGiLifecycleResult.value().dependency;
 
-    GpuTaskSchedulingHint surfelIrradianceClearScheduling;
-    surfelIrradianceClearScheduling.cost = GpuTaskCostHint::Tiny;
-    surfelIrradianceClearScheduling.allowPacketMerge = true;
-    surfelIrradianceClearScheduling.mergeWithPrevious = !useLaggedLightingHistory;
-    surfelIrradianceClearScheduling.allowMergeAcrossConsumerFrontier = !useLaggedLightingHistory;
-    surfelIrradianceClearScheduling.allowParallelRecording = true;
-    ConfigureComputeEffectRoutingHint(false, surfelIrradianceClearScheduling);
-    GpuTaskDesc surfelIrradianceClearDesc;
-    surfelIrradianceClearDesc
-        .setIdentity(Name(s_SurfelGraphIrradianceClear))
-        .setMarkerLabel(s_SurfelIrradianceClearMarkerLabel)
-        .setScheduling(surfelIrradianceClearScheduling)
-        .setDependency(surfelGiDependency)
-    ;
-    GpuClearTextureTaskDesc surfelIrradianceClear;
-    surfelIrradianceClear.destination = surfelIrradiance;
-    surfelIrradianceClear.subresources = s_FramebufferSubresources;
-    surfelIrradianceClear.valueType = GpuClearTextureTaskValueType::Float;
-    surfelIrradianceClear.floatValue = s_SurfelIrradianceClearColor;
-    const auto surfelIrradianceClearTaskResult = context.graph.addClearTextureTask(surfelIrradianceClearDesc, surfelIrradianceClear);
-    if(!surfelIrradianceClearTaskResult.has_value()){
-        warning("RendererSystem: could not declare graph-owned deferred surfel-irradiance clear");
-        return false;
+    if(!surfelGiResourcePlan.graphOwnsSurfelGiResolve || !hasSurfelWork){
+        GpuTaskSchedulingHint surfelIrradianceClearScheduling;
+        surfelIrradianceClearScheduling.cost = GpuTaskCostHint::Tiny;
+        surfelIrradianceClearScheduling.allowPacketMerge = true;
+        surfelIrradianceClearScheduling.mergeWithPrevious = !useLaggedLightingHistory;
+        surfelIrradianceClearScheduling.allowMergeAcrossConsumerFrontier = !useLaggedLightingHistory;
+        surfelIrradianceClearScheduling.allowParallelRecording = true;
+        ConfigureComputeEffectRoutingHint(false, surfelIrradianceClearScheduling);
+        GpuTaskDesc surfelIrradianceClearDesc;
+        surfelIrradianceClearDesc
+            .setIdentity(Name(s_SurfelGraphIrradianceClear))
+            .setMarkerLabel(s_SurfelIrradianceClearMarkerLabel)
+            .setScheduling(surfelIrradianceClearScheduling)
+            .setDependency(surfelGiDependency)
+        ;
+        GpuClearTextureTaskDesc surfelIrradianceClear;
+        surfelIrradianceClear.destination = surfelIrradiance;
+        surfelIrradianceClear.subresources = s_FramebufferSubresources;
+        surfelIrradianceClear.valueType = GpuClearTextureTaskValueType::Float;
+        surfelIrradianceClear.floatValue = s_SurfelIrradianceClearColor;
+        const auto surfelIrradianceClearTaskResult = context.graph.addClearTextureTask(surfelIrradianceClearDesc, surfelIrradianceClear);
+        if(!surfelIrradianceClearTaskResult.has_value()){
+            warning("RendererSystem: could not declare graph-owned deferred surfel-irradiance clear");
+            return false;
+        }
+        const GpuTaskId surfelIrradianceClearTask = surfelIrradianceClearTaskResult.value();
+        this.m_deferredSurfelGiIrradianceClearTask = surfelIrradianceClearTask;
+        surfelGiDependency = surfelIrradianceClearTask;
     }
-    const GpuTaskId surfelIrradianceClearTask = surfelIrradianceClearTaskResult.value();
-    this.m_deferredSurfelGiIrradianceClearTask = surfelIrradianceClearTask;
-    surfelGiDependency = surfelIrradianceClearTask;
 
     GpuTaskSchedulingHint surfelGiScheduling = scheduling;
     surfelGiScheduling.forceSubmissionBoundary = false;
@@ -228,11 +233,17 @@ b8 SurfelGiGraphCoordinator::declareDeferredSurfelGiTask(
             WriteUse(surfelGiResourcePlan.surfelFreeList, ResourceStates::UnorderedAccess)
         );
 
+        GpuTaskSchedulingHint ageFreeScheduling = surfelGiScheduling;
+        if(!this.m_deferredSurfelGiIrradianceClearTask.valid()){
+            ageFreeScheduling.mergeWithPrevious = !useLaggedLightingHistory;
+            ageFreeScheduling.allowMergeAcrossConsumerFrontier = !useLaggedLightingHistory;
+            ConfigureComputeEffectRoutingHint(false, ageFreeScheduling);
+        }
         GpuTaskDesc ageFreeDesc;
         ageFreeDesc
             .setIdentity(Name(s_SurfelGraphAgeFree))
             .setMarkerLabel(s_SurfelAgeFreeMarkerLabel)
-            .setScheduling(surfelGiScheduling)
+            .setScheduling(ageFreeScheduling)
             .setDependency(surfelGiDependency)
             .setExternalDependencies(externalDependencies)
             .setResourceUses(ageFreeResourceUses)
@@ -305,10 +316,13 @@ b8 SurfelGiGraphCoordinator::declareDeferredSurfelGiTask(
         }
         this.m_deferredSurfelGiSpawnTask = deferredSurfelGiSpawnTaskResult.value();
 
-        const Array<GpuTaskResourceUse, 3u> traceBuildArgsResourceUses(
+        const Array<GpuTaskResourceUse, 6u> traceBuildArgsResourceUses(
             ReadUse(surfelGiResourcePlan.surfelConstants, ResourceStates::ConstantBuffer),
             ReadUse(surfelGiResourcePlan.surfelCounter, ResourceStates::UnorderedAccess),
-            WriteUse(surfelGiResourcePlan.surfelTraceIndirectArgs, ResourceStates::UnorderedAccess)
+            WriteUse(surfelGiResourcePlan.surfelTraceIndirectArgs, ResourceStates::UnorderedAccess),
+            WriteUse(surfelGiResourcePlan.surfelTraceDeferredArgs, ResourceStates::UnorderedAccess),
+            WriteUse(surfelGiResourcePlan.surfelTraceFallbackArgs, ResourceStates::UnorderedAccess),
+            WriteUse(surfelGiResourcePlan.surfelTraceFinalizeArgs, ResourceStates::UnorderedAccess)
         );
         GpuTaskDesc traceBuildArgsDesc;
         traceBuildArgsDesc
@@ -342,6 +356,53 @@ b8 SurfelGiGraphCoordinator::declareDeferredSurfelGiTask(
             return false;
         }
         this.m_deferredSurfelGiTraceTask = deferredSurfelGiTraceTaskResult.value();
+        GpuTaskId resolveDependency = this.m_deferredSurfelGiTraceTask;
+        if(surfelGiResourcePlan.csgTraceContext.valid()){
+            GpuTaskDesc traceStreamDesc;
+            traceStreamDesc
+                .setIdentity(Name(s_SurfelGraphTraceStream))
+                .setMarkerLabel(s_SurfelTraceStreamMarkerLabel)
+                .setScheduling(surfelGiScheduling)
+                .setDependency(this.m_deferredSurfelGiTraceTask)
+                .setResourceUses(surfelGiResourcePlan.traceStreamResourceUses)
+                .setResourceSetUses(Span<GpuTaskResourceSetUse>(traceResourceSets.uses).first(traceResourceSets.useCount))
+            ;
+            const auto traceStreamTaskResult = surfelGiTasks.declarePhaseTask(traceStreamDesc, deferredLightingResources, SurfelGraphPhase::TraceStream, deferredTargets, timingTicket, asyncTiming);
+            if(!traceStreamTaskResult.has_value()){
+                warning("RendererSystem: could not declare deferred surfel-GI CSG stream trace graph task");
+                return false;
+            }
+
+            GpuTaskDesc traceDeferredDesc;
+            traceDeferredDesc
+                .setIdentity(Name(s_SurfelGraphTraceDeferred))
+                .setMarkerLabel(s_SurfelTraceDeferredMarkerLabel)
+                .setScheduling(surfelGiScheduling)
+                .setDependency(traceStreamTaskResult.value())
+                .setResourceUses(surfelGiResourcePlan.traceDeferredResourceUses)
+                .setResourceSetUses(Span<GpuTaskResourceSetUse>(traceResourceSets.uses).first(traceResourceSets.useCount))
+            ;
+            const auto deferredSurfelGiTraceDeferredTaskResult = surfelGiTasks.declarePhaseTask(traceDeferredDesc, deferredLightingResources, SurfelGraphPhase::TraceDeferred, deferredTargets, timingTicket, asyncTiming);
+            if(!deferredSurfelGiTraceDeferredTaskResult.has_value()){
+                warning("RendererSystem: could not declare deferred surfel-GI CSG trace graph task");
+                return false;
+            }
+
+            GpuTaskDesc traceFinalizeDesc;
+            traceFinalizeDesc
+                .setIdentity(Name(s_SurfelGraphTraceFinalize))
+                .setMarkerLabel(s_SurfelTraceFinalizeMarkerLabel)
+                .setScheduling(surfelGiScheduling)
+                .setDependency(deferredSurfelGiTraceDeferredTaskResult.value())
+                .setResourceUses(surfelGiResourcePlan.traceFinalizeResourceUses)
+            ;
+            const auto traceFinalizeTaskResult = surfelGiTasks.declarePhaseTask(traceFinalizeDesc, deferredLightingResources, SurfelGraphPhase::TraceFinalize, deferredTargets, timingTicket, asyncTiming);
+            if(!traceFinalizeTaskResult.has_value()){
+                warning("RendererSystem: could not declare deferred surfel-GI CSG finalize graph task");
+                return false;
+            }
+            resolveDependency = traceFinalizeTaskResult.value();
+        }
 
         const Array<GpuTaskResourceUse, 6u> resolveResourceUses(
             ReadUse(worldPosition),
@@ -356,7 +417,7 @@ b8 SurfelGiGraphCoordinator::declareDeferredSurfelGiTask(
             .setIdentity(Name(s_SurfelGraphResolve))
             .setMarkerLabel(s_SurfelResolveMarkerLabel)
             .setScheduling(surfelGiScheduling)
-            .setDependency(this.m_deferredSurfelGiTraceTask)
+            .setDependency(resolveDependency)
             .setResourceUses(resolveResourceUses)
         ;
         const auto deferredSurfelGiResolveTaskResult = surfelGiTasks.declarePhaseTask(resolveDesc, deferredLightingResources, SurfelGraphPhase::Resolve, deferredTargets, timingTicket, asyncTiming);

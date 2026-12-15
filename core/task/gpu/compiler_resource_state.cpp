@@ -359,7 +359,11 @@ struct CrossPacketSeedResult{
                     const b8 compatibleReadStates = previousState
                         && previousState->access == GpuTaskResourceAccess::Read
                         && use.access == GpuTaskResourceAccess::Read
-                        && (before == use.requiredState || (resource.type == GpuGraphResourceType::Texture && GraphicsBackend::AreTextureReadStatesCompatible(before, use.requiredState)))
+                        && (
+                            before == use.requiredState
+                            || (resource.type == GpuGraphResourceType::Texture && GraphicsBackend::AreTextureReadStatesCompatible(before, use.requiredState))
+                            || (resource.type == GpuGraphResourceType::Buffer && GraphicsBackend::AreBufferReadStatesCompatible(before, use.requiredState))
+                        )
                     ;
                     if(previousState && previousState->access == GpuTaskResourceAccess::Read && before != use.requiredState && !compatibleReadStates && !AppendOverlappingReaderDependencies(plan, resource, fragment.range, *previousState, compiledTask.packet))
                         return false;

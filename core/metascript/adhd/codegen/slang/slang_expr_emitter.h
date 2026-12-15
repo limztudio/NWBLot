@@ -182,6 +182,63 @@ public:
     MVector<SlangMethodFuncInfo> methodFuncInfos;
 };
 
+struct SlangUniformFieldKey{
+    const void* owner = nullptr;
+    u32 paramIndex = 0u;
+    MStringView fieldName;
+
+    [[nodiscard]] b8 operator==(const SlangUniformFieldKey& rhs)const noexcept = default;
+};
+
+struct SlangUniformFieldKeyHash{
+    [[nodiscard]] usize operator()(const SlangUniformFieldKey& key)const noexcept{
+        usize seed = static_cast<usize>(reinterpret_cast<uintptr_t>(key.owner));
+        HashCombineHash(seed, static_cast<usize>(key.paramIndex));
+        HashCombineHash(seed, MStringViewHash{}(key.fieldName));
+        return seed;
+    }
+};
+
+struct SlangUniformityInfo{
+    HashMap<const Stmt*, u8, MetaArena> uniformLocals;
+    HashMap<const Stmt*, u8, MetaArena> reassignedLocals;
+    HashMap<const MethodDecl*, u64, MetaArena> uniformParamMasks;
+    HashMap<const MethodDecl*, u64, MetaArena> reassignedParamMasks;
+    HashMap<const MethodDecl*, u8, MetaArena> escapedFunctions;
+    HashMap<const MethodDecl*, u8, MetaArena> returnsUniform;
+    HashMap<const MethodDecl*, u8, MetaArena> uniformThisMethods;
+    HashMap<SlangUniformFieldKey, u8, MetaArena, SlangUniformFieldKeyHash> uniformLocalFields;
+    HashMap<SlangUniformFieldKey, u8, MetaArena, SlangUniformFieldKeyHash> uniformParamFields;
+    HashMap<SlangUniformFieldKey, u8, MetaArena, SlangUniformFieldKeyHash> uniformClassFields;
+
+    explicit SlangUniformityInfo(MetaArena& arena)noexcept
+        : uniformLocals(arena)
+        , reassignedLocals(arena)
+        , uniformParamMasks(arena)
+        , reassignedParamMasks(arena)
+        , escapedFunctions(arena)
+        , returnsUniform(arena)
+        , uniformThisMethods(arena)
+        , uniformLocalFields(arena)
+        , uniformParamFields(arena)
+        , uniformClassFields(arena)
+    {}
+
+    [[nodiscard]] b8 isLocalUniform(const Stmt* decl)const noexcept{
+        return decl && uniformLocals.find(decl) != uniformLocals.end();
+    }
+
+    [[nodiscard]] b8 isParamUniform(const MethodDecl* method, MStringView name)const noexcept;
+
+    [[nodiscard]] b8 isExprUniform(
+        const Expr& expr,
+        const MethodDecl* activeMethod,
+        const ClassDecl* ownerClass,
+        const SymbolTable& symbols,
+        const SlangTypeEmitter& typeEmitter
+    )const noexcept;
+};
+
 class SlangExprEmitter final{
 public:
     SlangExprEmitter(MetaArena& arena, const SlangTypeEmitter& typeEmitter, SlangHelperNeeds& helpers)noexcept
@@ -198,6 +255,9 @@ public:
     void setLambdaThisRemap(const b8 remap)const noexcept{ m_inLambdaThisRemap = remap; }
     void setCallableRegistry(const SlangCallableRegistry* const registry)const noexcept{ m_callableRegistry = registry; }
     void setActiveCallableInstIndex(const i32 instIndex)const noexcept{ m_activeCallableInstIndex = instIndex; }
+    void setUniformityInfo(const SlangUniformityInfo* const info)const noexcept{ m_uniformityInfo = info; }
+    void setActiveMethod(const MethodDecl* const method)const noexcept{ m_activeMethod = method; }
+    [[nodiscard]] const MethodDecl* activeMethod()const noexcept{ return m_activeMethod; }
     [[nodiscard]] SlangExprEmitter forConstantInitializer()const noexcept{
         SlangExprEmitter result(*this);
         result.m_constantInitializer = true;
@@ -206,6 +266,7 @@ public:
     [[nodiscard]] const SlangCallableRegistry* callableRegistry()const noexcept{ return m_callableRegistry; }
     void emitCallableTypeName(MString& out, const Expr& initExpr)const;
     void emitExpr(MString& out, const Expr& expr, b8 omitOuterBinaryParens = false)const;
+    void emitStmtExpr(MString& out, const Expr& expr)const;
     void emitValueForType(MString& out, const Expr& expr, const TypeRef* destination)const;
     [[nodiscard]] b8 emitGpuTypedView(MString& out, Span<const Expr* const> arguments)const;
     void emitArguments(MString& out, Span<const Expr* const> arguments, const MethodDecl* targetMethod = nullptr, const TypeRef* constructorType = nullptr)const;
@@ -217,9 +278,13 @@ private:
         b8 omitOuterBinaryParens = false;
         b8 padRegSwizzle = true;
         b8 narrowToHalf = false;
+        b8 isLValue = false;
+        b8 isStatementRoot = false;
         MStringView targetScalar{};
     };
 
+    [[nodiscard]] GpuHandleKind::Enum resolveGpuHandleKind(const Expr& expr)const noexcept;
+    void emitUniformHandleReceiver(MString& out, const Expr& recv)const;
     void emitExprImpl(MString& out, const Expr& expr, ExpressionOptions options)const;
     void emitCallExpr(MString& out, const Expr& expr, b8 widenHalfInputs)const;
 
@@ -235,6 +300,8 @@ private:
     mutable b8 m_inLambdaThisRemap = false;
     mutable const SlangCallableRegistry* m_callableRegistry = nullptr;
     mutable i32 m_activeCallableInstIndex = -1;
+    mutable const SlangUniformityInfo* m_uniformityInfo = nullptr;
+    mutable const MethodDecl* m_activeMethod = nullptr;
 };
 
 

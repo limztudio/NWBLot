@@ -39,7 +39,11 @@ class RefractionTargetBuilder : NoCopy{
 
 
 u64 ComputeRefractionTileListByteSize(in u64 tileCount){
-    return tileCount * 4u;
+    return tileCount * cast<u64>(s_ShaderRefractionGroupSize * s_ShaderRefractionGroupSize) * 4u;
+}
+
+u64 ComputeRefractionCsgDeferredPixelsByteSize(in u64 tileCount){
+    return tileCount * cast<u64>(s_ShaderRefractionGroupSize * s_ShaderRefractionGroupSize) * cast<u64>(s_ShaderRefractionDeferredRecordWords) * 4u;
 }
 
 void LogFailedRefractionTileBuffers(){

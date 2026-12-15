@@ -119,10 +119,19 @@ b8 NwbAvboitCsgPixelDiscard(in NwbAvboitDrawPushConstants push, in VectorSingle 
     const u32 csgContextHeapSlot = push.avboit.nwbAvboitHeapSlots[s_ShaderAvboitPushHeapSlotCsgContext];
     const VectorSingle worldPos3 = VectorSingle(worldPosition.xyz, 0.0f);
     const f32 worldDistanceTolerance = NwbCsgPixelWorldDistanceTolerance(worldPos3);
-    b8 csgPixelDiscard = NwbCsgReceiverPixelDiscardWithWorldTolerance(csgContextHeapSlot, receiverIndex, worldPos3, worldDistanceTolerance);
-    if(!csgPixelDiscard)
-        csgPixelDiscard = NwbCsgReceiverIntervalPixelDiscard(csgContextHeapSlot, rasterPosition, receiverIndex, worldPos3, worldDistanceTolerance);
-    return csgPixelDiscard;
+    const u32 clipState = NwbCsgReceiverPixelClipState(
+        csgContextHeapSlot,
+        receiverIndex,
+        rasterPosition,
+        worldPos3,
+        worldDistanceTolerance,
+        worldDistanceTolerance * s_ShaderCsgReceiverIntervalWorldToleranceScale
+    );
+    if(clipState == 2u)
+        return true;
+    if(clipState == 1u)
+        return NwbCsgReceiverIntervalPixelDiscardChecked(csgContextHeapSlot, rasterPosition, receiverIndex, worldPos3, worldDistanceTolerance);
+    return false;
 }
 #endif
 

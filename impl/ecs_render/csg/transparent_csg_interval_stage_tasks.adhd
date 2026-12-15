@@ -74,18 +74,14 @@ Expected<FrameGraphTransparentCsgTaskResult> FrameGraphTransparentCsgTasks::decl
     Vector<GpuTaskResourceUse> avboitIntervalResourceUses;
     avboitIntervalResourceUses.reserve(s_TransparentCsgIntervalResourceUseCapacity);
     if(prePayload.transparentCsgStreamsUploaded){
-        avboitIntervalResourceUses.push_back(ReadUse(inputs.resources.albedo, ResourceStates::RenderTarget));
-        avboitIntervalResourceUses.push_back(ReadUse(inputs.resources.normal, ResourceStates::RenderTarget));
-        avboitIntervalResourceUses.push_back(ReadUse(inputs.resources.worldPosition, ResourceStates::RenderTarget));
-        avboitIntervalResourceUses.push_back(ReadUse(inputs.resources.specularRoughness, ResourceStates::RenderTarget));
-        avboitIntervalResourceUses.push_back(ReadUse(inputs.resources.depth, ResourceStates::DepthWrite));
+        avboitIntervalResourceUses.push_back(ReadUse(inputs.resources.depth, ResourceStates::DepthRead));
         avboitIntervalResourceUses.push_back(ReadUse(inputs.resources.meshView, ResourceStates::ConstantBuffer));
         avboitIntervalResourceUses.push_back(ReadBufferUse(inputs.resources.materialInstances, transparentCsgInstanceRange));
         avboitIntervalResourceUses.push_back(ReadBufferUse(inputs.resources.materialTyped, transparentCsgMaterialTypedRange));
         avboitIntervalResourceUses.push_back(ReadBufferUse(inputs.resources.csgReceiverRanges, transparentCsgReceiverRange));
         avboitIntervalResourceUses.push_back(ReadBufferUse(inputs.resources.csgCutters, transparentCsgCutterRange));
         avboitIntervalResourceUses.push_back(ReadUse(inputs.resources.csgClipContextSlots, ResourceStates::ConstantBuffer));
-        avboitIntervalResourceUses.push_back(ReadUse(inputs.resources.csgIntervalSampleState, ResourceStates::ConstantBuffer));
+        avboitIntervalResourceUses.push_back(ReadUse(inputs.resources.transparentCsgIntervalSampleState, ResourceStates::ConstantBuffer));
         avboitIntervalResourceUses.push_back(WriteTextureUse(inputs.resources.csgCapBackNormal, inputs.resources.csgPeelSubresources, ResourceStates::UnorderedAccess));
         avboitIntervalResourceUses.push_back(WriteTextureUse(inputs.resources.csgIntervalDepth, inputs.resources.csgPeelSubresources, ResourceStates::UnorderedAccess));
         avboitIntervalResourceUses.push_back(ReadWriteTextureUse(inputs.resources.csgIntervalId, inputs.resources.csgPeelSubresources, ResourceStates::UnorderedAccess));
@@ -241,7 +237,7 @@ Expected<FrameGraphTransparentCsgTaskResult> FrameGraphTransparentCsgTasks::decl
                 const CsgFrameGpuDataView frame = spanSnapshot.csgFrameDataView();
                 const b8 frameReady = spanFrameBindings.frameReady(spanSnapshot.instanceCount, spanSnapshot.materialTypedByteCount);
                 const b8 csgReady = spanCsgResources.frameReady(frame);
-                if(!EvaluateTransparentCsgIntervalReadiness(spanBuffersUploaded, spanTargets.framebuffer.valid(), spanSnapshot.hasReceiverSurfaceDrawItems, frame.hasWork(), frameReady, csgReady, spanSnapshot.receiverSurfaceDrawResourcesReady))
+                if(!EvaluateTransparentCsgIntervalReadiness(spanBuffersUploaded, spanTargets.depthReadOnlyFramebuffer.valid(), spanSnapshot.hasReceiverSurfaceDrawItems, frame.hasWork(), frameReady, csgReady, spanSnapshot.receiverSurfaceDrawResourcesReady))
                     DiscardGpuTimingMeasure(spanIntervalsTiming);
                 else if(!spanCsgSystem.dispatchCsgReceiverSpanBuild(cmdContext.commandList(), spanTargets, frame, spanCsgResources))
                     return false;
@@ -264,10 +260,10 @@ Expected<FrameGraphTransparentCsgTaskResult> FrameGraphTransparentCsgTasks::decl
             ReadTextureUse(inputs.resources.csgReceiverSpanCount, inputs.resources.csgReceiverSpanCountSubresources, ResourceStates::UnorderedAccess),
             ReadUse(inputs.resources.csgClipContextSlots, ResourceStates::ConstantBuffer),
             ReadUse(inputs.resources.currentBindlessSlots, ResourceStates::ConstantBuffer),
-            WriteTextureUse(inputs.resources.csgRemovedIntervalDepth, inputs.resources.csgRemovedIntervalSubresources, ResourceStates::UnorderedAccess),
-            WriteTextureUse(inputs.resources.csgRemovedIntervalCapNormal, inputs.resources.csgRemovedIntervalSubresources, ResourceStates::UnorderedAccess),
-            WriteTextureUse(inputs.resources.csgRemovedIntervalData, inputs.resources.csgRemovedIntervalSubresources, ResourceStates::UnorderedAccess),
-            WriteTextureUse(inputs.resources.csgRemovedIntervalCount, inputs.resources.csgRemovedIntervalCountSubresources, ResourceStates::UnorderedAccess)
+            WriteTextureUse(inputs.resources.transparentCsgRemovedIntervalDepth, inputs.resources.csgRemovedIntervalSubresources, ResourceStates::UnorderedAccess),
+            WriteTextureUse(inputs.resources.transparentCsgRemovedIntervalCapNormal, inputs.resources.csgRemovedIntervalSubresources, ResourceStates::UnorderedAccess),
+            WriteTextureUse(inputs.resources.transparentCsgRemovedIntervalData, inputs.resources.csgRemovedIntervalSubresources, ResourceStates::UnorderedAccess),
+            WriteTextureUse(inputs.resources.transparentCsgRemovedIntervalCount, inputs.resources.csgRemovedIntervalCountSubresources, ResourceStates::UnorderedAccess)
         );
         GpuTaskSchedulingHint avboitIntervalCombineScheduling;
         avboitIntervalCombineScheduling.cost = GpuTaskCostHint::Medium;
@@ -317,7 +313,7 @@ Expected<FrameGraphTransparentCsgTaskResult> FrameGraphTransparentCsgTasks::decl
                 const CsgFrameGpuDataView frame = combineSnapshot.csgFrameDataView();
                 const b8 frameReady = combineFrameBindings.frameReady(combineSnapshot.instanceCount, combineSnapshot.materialTypedByteCount);
                 const b8 csgReady = combineCsgResources.frameReady(frame);
-                if(!EvaluateTransparentCsgIntervalReadiness(combineBuffersUploaded, combineTargets.framebuffer.valid(), combineSnapshot.hasReceiverSurfaceDrawItems, frame.hasWork(), frameReady, csgReady, combineSnapshot.receiverSurfaceDrawResourcesReady))
+                if(!EvaluateTransparentCsgIntervalReadiness(combineBuffersUploaded, combineTargets.depthReadOnlyFramebuffer.valid(), combineSnapshot.hasReceiverSurfaceDrawItems, frame.hasWork(), frameReady, csgReady, combineSnapshot.receiverSurfaceDrawResourcesReady))
                     DiscardGpuTimingMeasure(combineIntervalsTiming);
                 else{
                     const b8 dispatched = combineCsgSystem.dispatchCsgIntervalCombine(cmdContext.commandList(), combineTargets, frame, combineCsgResources);
@@ -371,7 +367,7 @@ Expected<TransparentCsgIntervalProducerResult> TransparentCsgIntervalBuilder::de
         CsgFrameGpuData transparentCsgFrameData;
         MaterialTypedInstanceRangeVector transparentCsgMaterialTypedRanges;
         MaterialTypedByteDataVector transparentCsgMaterialTypedBytes;
-        FramebufferHandle framebuffer = inputs.targets.framebuffer;
+        FramebufferHandle framebuffer = inputs.targets.depthReadOnlyFramebuffer;
         this.m_materialSystem.gatherMaterialPassDrawItems(
             framebuffer,
             MaterialPipelinePass::CsgReceiverSurface,
@@ -394,7 +390,7 @@ Expected<TransparentCsgIntervalProducerResult> TransparentCsgIntervalBuilder::de
                 || !inputs.resources.csgReceiverRanges.valid()
                 || !inputs.resources.csgCutters.valid()
                 || !inputs.resources.csgClipContextSlots.valid()
-                || !inputs.resources.csgIntervalSampleState.valid()
+                || !inputs.resources.transparentCsgIntervalSampleState.valid()
                 || !inputs.frameBindings.frameReady(transparentCsgInstanceData.size(), transparentCsgMaterialTypedBytes.size())
                 || !inputs.csgResources.frameReady(frame)
                 || !this.m_materialSystem.drawRecorder().materialPassDrawResourcesReady(MaterialPassDrawItemsView(transparentCsgDrawItems.csgReceiverSurface), inputs.frameBindings)
@@ -441,7 +437,7 @@ Expected<TransparentCsgIntervalProducerResult> TransparentCsgIntervalBuilder::de
             ValidateMaterialTypedUploadRanges(transparentCsgMaterialTypedRanges, transparentCsgMaterialTypedBytes);
             }
 
-            const auto clipContextSlotResult = this.m_csgSystem.prepareCsgClipContextSlotData(inputs.targets, frame, inputs.csgResources, inputs.frameBindings);
+            const auto clipContextSlotResult = this.m_csgSystem.prepareCsgClipContextSlotData(inputs.targets, frame, inputs.csgResources, inputs.frameBindings, true);
             if(!clipContextSlotResult.has_value()){
                 warning("RendererSystem: could not snapshot transparent CSG interval auxiliary upload data");
                 return MakeUnexpected(Failure());
@@ -527,7 +523,7 @@ Expected<TransparentCsgIntervalProducerResult> TransparentCsgIntervalBuilder::de
             }
             if(!AppendImmutableBufferUpload(
                 interval.value(),
-                inputs.resources.csgIntervalSampleState,
+                inputs.resources.transparentCsgIntervalSampleState,
                 s_RenderNameRenderAvboitTransparentCsgIntervalSampleStateUpload,
                 "Transparent CSG Interval State Upload",
                 true,

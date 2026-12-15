@@ -193,6 +193,11 @@ class CsgReceiverSpanBuildPipeline{
         GpuRWTexture2DArray<u32x4> spanDataTex = resources.csgReceiverSpanData;
         GpuRWTexture2DArray<u32x2u> spanCountTex = resources.csgReceiverSpanCount;
 
+        if(eventCount == 0u){
+            spanCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(0u, flags);
+            return;
+        }
+
         u32 spanCount = 0u;
         if(eventCount == s_CsgReceiverSpanBuildPairEventCount && NwbCsgReceiverSpanBuildPairSingleReceiver(csgContextHeapSlot, pixel, spanLayerCount, spanDataTex, spanCount, flags)){
             spanCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(spanCount, flags);

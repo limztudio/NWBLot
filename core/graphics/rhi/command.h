@@ -404,6 +404,7 @@ struct RenderPassParameters{
     RenderPassAttachmentActions stencilAttachmentActions;
     f32 depthClearValue = s_DepthClearValue;
     u8 stencilClearValue = 0;
+    Rect renderArea{};
 };
 
 struct VertexBufferBinding{

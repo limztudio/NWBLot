@@ -30,7 +30,7 @@ class NwbCsgClippedInterval{
 
 
 u32x2u NwbCsgIntervalCombineFrameExtent(in u32 csgContextHeapSlot){
-    const u32x3u dims = NwbCsgBindlessResources(csgContextHeapSlot).csgRemovedIntervalCount.getDimensions();
+    const u32x3u dims = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot).removedIntervalCount.getDimensions();
     return u32x2u(dims.x, dims.y);
 }
 
@@ -209,6 +209,7 @@ void NwbCsgIntervalCombineSpan(
 }
 
 void NwbCsgIntervalCombineWriteEntries(
+    in CsgClipContextSlots csgSlots,
     in GpuRWTexture2DArray<f32x4> backCapNormalTex,
     in GpuRWTexture2DArray<u32x4> receiverSpanDataTex,
     in u32x2u pixel,
@@ -218,14 +219,13 @@ void NwbCsgIntervalCombineWriteEntries(
     in u32 removedIntervalLayerCount,
     in u32 removedIntervalCount,
     in u32 flags,
-    mut DeferredBindlessResourceSlots resources,
     mut Array<f16x4, s_ShaderCsgPeelLayerCount> cachedCapNormals,
     mut u32 inOutCachedCapNormalMask
 ){
-    GpuRWTexture2DArray<f32x4> removedIntervalDepthTex = resources.csgRemovedIntervalDepth;
-    GpuRWTexture2DArray<f32x4> removedIntervalCapNormalTex = resources.csgRemovedIntervalCapNormal;
-    GpuRWTexture2DArray<u32x4> removedIntervalDataTex = resources.csgRemovedIntervalData;
-    GpuRWTexture2DArray<u32x2u> removedIntervalCountTex = resources.csgRemovedIntervalCount;
+    GpuRWTexture2DArray<f32x4> removedIntervalDepthTex = csgSlots.removedIntervalDepth;
+    GpuRWTexture2DArray<f32x4> removedIntervalCapNormalTex = csgSlots.removedIntervalCapNormal;
+    GpuRWTexture2DArray<u32x4> removedIntervalDataTex = csgSlots.removedIntervalData;
+    GpuRWTexture2DArray<u32x2u> removedIntervalCountTex = csgSlots.removedIntervalCount;
 
     const u32 storedIntervalCount = Min(removedIntervalCount, removedIntervalLayerCount);
     [loop] for(u32 layerIndex = 0u; layerIndex < storedIntervalCount; ++layerIndex){
@@ -286,9 +286,10 @@ class CsgIntervalCombinePipeline{
         if(pixel.x >= frameExtent.x || pixel.y >= frameExtent.y)
             return;
 
-        DeferredBindlessResourceSlots resources = NwbCsgBindlessResources(csgContextHeapSlot);
+        const CsgClipContextSlots csgSlots = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot);
+        DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(csgSlots.deferredBindlessResources);
         const GpuRWTexture2DArray<u32x2u> receiverSpanCountTex = resources.csgReceiverSpanCount;
-        GpuRWTexture2DArray<u32x2u> removedIntervalCountTex = resources.csgRemovedIntervalCount;
+        GpuRWTexture2DArray<u32x2u> removedIntervalCountTex = csgSlots.removedIntervalCount;
 
         const u32x2u spanCounts = receiverSpanCountTex.load(u32x3u(pixel.x, pixel.y, 0u));
         const u32 spanLayerCount = NwbCsgReceiverSpanLayerCount(csgContextHeapSlot);
@@ -351,7 +352,7 @@ class CsgIntervalCombinePipeline{
             NwbCsgIntervalCombineSpan(backCapNormalTex, pixel, u32x4u(spanData.x, spanData.y, spanData.z, spanData.w), spanIndex, loadedIntervalCount, removedIntervalLayerCount, intervalIds, intervalDepths, cachedCapNormals, cachedCapNormalMask, entries, removedIntervalCount, flags);
         }
 
-        NwbCsgIntervalCombineWriteEntries(backCapNormalTex, receiverSpanDataTex, pixel, cachedSpanData, intervalDepths, entries, removedIntervalLayerCount, removedIntervalCount, flags, resources, cachedCapNormals, cachedCapNormalMask);
+        NwbCsgIntervalCombineWriteEntries(csgSlots, backCapNormalTex, receiverSpanDataTex, pixel, cachedSpanData, intervalDepths, entries, removedIntervalLayerCount, removedIntervalCount, flags, cachedCapNormals, cachedCapNormalMask);
     }
 }
 

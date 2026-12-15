@@ -1053,7 +1053,7 @@ HRESULT STDMETHODCALLTYPE Win32UiaNodeProvider::Navigate(const enum NavigateDire
             targetId = m_shared->nodes[targetIdx].id;
     }
     if(targetId != 0u)
-        return MakeNodeFragment(m_shared, targetId, pRetVal);
+        return MakeNodeFragment(targetId, m_shared, pRetVal);
     return S_OK;
 }
 

@@ -439,7 +439,7 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
                 return false;
             }
             if(!matchedCook){
-                m_cursor.error(attr.line, attr.column, "'gpu_instantiate' only supports '[shader_opt(...)]'");
+                m_cursor.error(attr.line, attr.column, "'gpu_instantiate' does not support attributes");
                 return false;
             }
             if(attr.name == KeywordSemantics::s_ShaderDefine){
@@ -477,8 +477,6 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
             }
             inst->targetQualifier = InternArenaString(m_cursor.arena(), MStringView(qualBuf.data(), qualBuf.size()));
         }
-        inst->shaderOptLevel = cookAttrs.optLevel;
-        inst->hasShaderOpt = cookAttrs.hasOpt;
         inst->span = span;
         inst->isImported = isImported;
         inst->cppNamespace = isImported ? importedNamespace : MStringView{};

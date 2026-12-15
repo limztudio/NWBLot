@@ -1083,9 +1083,7 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
             m_cursor.error(cookErrLine, cookErrCol, MStringView(cookErr.data(), cookErr.size()));
             return nullptr;
         }
-        decl->shaderOptLevel = classCookAttrs.optLevel;
         decl->shaderDefines = Move(classCookAttrs.defines);
-        decl->hasShaderOpt = classCookAttrs.hasOpt;
     }
 
     if(decl->isGpuPipeline && (decl->isSerialize || decl->isReflect || decl->isArenaOwner || decl->isExtensible || decl->isMaterialBlock() || decl->isMaterialContext || decl->isMaterialInstance || decl->recordAlignment || !decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->subsystemTypeName.empty() || !decl->componentTypeName.empty() || !decl->implementedInterfaces.empty())){
@@ -1230,7 +1228,7 @@ b8 DeclParser::parseClassMethodOrOperatorTail(
     if(!parseMethodParamsAndValidateArity(*method, span))
         return false;
     if(allowPipelineStageAttrs){
-        if(HasShaderMethodAttrs(*method) || method->hasShaderOpt || !method->shaderDefines.empty() || method->hasWaveSize)
+        if(HasShaderMethodAttrs(*method) || !method->shaderDefines.empty() || method->hasWaveSize)
             classDecl.isGpuPipeline = true;
         for(const ParamDecl& p : method->params){
             if(HasShaderParamAttrs(p))

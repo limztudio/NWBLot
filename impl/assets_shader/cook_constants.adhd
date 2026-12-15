@@ -11,16 +11,20 @@
 const StringView s_Spirv15TargetProfileText = "spirv_1_5";
 const StringView s_SpvRayQueryCapabilityText = "spvRayQueryKHR";
 
-const StringView s_ShaderNoneOptText = "none";
 const StringView s_ShaderDefaultVariantText = "default";
-const StringView s_ShaderHighOptText = "high";
-const StringView s_ShaderMaximalOptText = "maximal";
+const StringView s_ShaderDebugConfigText = "dbg";
+const StringView s_ShaderToolDebugConfigText = "tooldbg";
+const StringView s_ShaderOptConfigText = "opt";
+const StringView s_ShaderFinalConfigText = "fin";
+const StringView s_SlangOptimizationNoneArgument = "-O0";
+const StringView s_SlangOptimizationDefaultArgument = "-O2";
+const StringView s_SlangOptimizationMaximalArgument = "-O3";
 
 const u32 s_ShaderDependencyChecksumVersion = 4u;
-const StringView s_ShaderSourceChecksumVersionTag = "shader-source-v12";
+const StringView s_ShaderSourceChecksumVersionTag = "shader-source-v13";
 const StringView s_ShaderCompositionManifestFileName = "shader_composition.manifest";
 const u32 s_ShaderCompositionManifestMagic = 0x4E574243u;
-const u32 s_ShaderCompositionManifestVersion = 2u;
+const u32 s_ShaderCompositionManifestVersion = 3u;
 
 const StringView s_SlangCapabilityArgument = "-capability";
 const StringView s_SlangDebugInfoArgument = "-g1";
@@ -72,14 +76,6 @@ const Array<StringView, 3u> s_ReservedShaderDefines = Array<StringView, 3u>(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-enum<u8> ShaderOptimizationLevel{
-    None,
-    Default,
-    High,
-    Maximal,
-    kCount
-}
-
 enum<u8> IncludeKind{
     Relative,
     Standard,
@@ -114,8 +110,6 @@ class ShaderProgrammaticInstantiation{
     public Vector<String> templateArgs;
     public Vector<String> extraModulePaths;
     public String shaderCustomName;
-    public ShaderOptimizationLevel optimizationLevel = ShaderOptimizationLevel::Default;
-    public b8 hasShaderOpt = false;
 }
 
 class DependencyChecksum{

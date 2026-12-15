@@ -77,12 +77,15 @@ class NwbCsgReceiverRange{
     public u32x4 screenWorkRect = u32x4(0u, 0u, s_ShaderCsgInvalidReceiverIndex, s_ShaderCsgInvalidReceiverIndex);
 }
 
+const u32 s_ShaderCsgCutterFlagFiniteSymmetricObb = 1u;
+const u32 s_ShaderCsgCutterFlagExactBox = 2u;
+
 [align(16)]
 class NwbCsgCutter{
     public u32 shapeType = 0u;
     public f32 worldToShapeScaleBound = 1.0f;
-    public u32 padding0 = 0u;
-    public u32 padding1 = 0u;
+    public u32 localHalfExtentsXY = 0u;
+    public u32 localHalfExtentsZFlags = 0u;
     public f32x4 worldToShapeRow0 = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 worldToShapeRow1 = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
     public f32x4 worldToShapeRow2 = f32x4(0.0f, 0.0f, 1.0f, 0.0f);

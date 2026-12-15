@@ -22,6 +22,8 @@
 
 const u32 s_ShaderCsgRayReceiverActive = 1u;
 const u32 s_ShaderCsgRayReceiverUnsupported = 2u;
+const u32 s_ShaderCsgRayReceiverAllClosed = 4u;
+const u32 s_ShaderCsgRayReceiverTransparent = 8u;
 const u32 s_ShaderCsgRayMaxCutters = 8u;
 
 const u32 s_ShaderCsgRayMembershipWordBits = 32u;
@@ -35,6 +37,23 @@ const u32 s_ShaderCsgRayFailureAmbiguousNormal = 8u;
 const u32 s_ShaderCsgRayFailureOpenCapacity = 16u;
 
 
+const u32 s_ShaderCsgRayHeaderAllSupported = 1u;
+const u32 s_ShaderCsgRayHeaderGlobalCutterBoundsValid = 2u;
+const u32 s_ShaderCsgRayHeaderGlobalReceiverBoundsValid = 4u;
+const u32 s_ShaderCsgRayHeaderActiveReceiverBoundsValid = 8u;
+const u32 s_ShaderCsgRayHeaderNoOrdinaryTransparent = 16u;
+const u32 s_ShaderCsgRayHeaderOpaqueCutterBoundsValid = 32u;
+const u32 s_ShaderCsgRayHeaderTransparentCutterBoundsValid = 64u;
+const u32 s_ShaderCsgRayHeaderOpaqueReceiverBoundsValid = 128u;
+const u32 s_ShaderCsgRayHeaderTransparentReceiverBoundsValid = 256u;
+const u32 s_ShaderCsgRayHeaderNoOpaqueCutters = 512u;
+const u32 s_ShaderCsgRayHeaderNoTransparentCutters = 1024u;
+const u32 s_ShaderCsgRayHeaderNoOpaqueReceivers = 2048u;
+const u32 s_ShaderCsgRayHeaderNoTransparentReceivers = 4096u;
+const u32 s_ShaderCsgRayActiveReceiverBoundsBytes = 32u;
+const u32 s_ShaderCsgRayActiveReceiverBoundsLimit = 64u;
+
+
 class NwbCsgRayContextHeader{
     public u32 instanceCount = 0u;
     public u32 rangeByteOffset = 0u;
@@ -44,6 +63,46 @@ class NwbCsgRayContextHeader{
     public u32 activeReceiverByteOffset = 0u;
     public u32 activeReceiverCount = 0u;
     public u32 rayFailureFlags = 0u;
+    public u32 headerFlags = 0u;
+    public u32 activeReceiverWorldBoundsByteOffset = 0u;
+    public f32 globalCutterMinX = 0.0f;
+    public f32 globalCutterMinY = 0.0f;
+    public f32 globalCutterMinZ = 0.0f;
+    public f32 globalCutterMaxX = 0.0f;
+    public f32 globalCutterMaxY = 0.0f;
+    public f32 globalCutterMaxZ = 0.0f;
+    public f32 globalReceiverMinX = 0.0f;
+    public f32 globalReceiverMinY = 0.0f;
+    public f32 globalReceiverMinZ = 0.0f;
+    public f32 globalReceiverMaxX = 0.0f;
+    public f32 globalReceiverMaxY = 0.0f;
+    public f32 globalReceiverMaxZ = 0.0f;
+    public u32 cutterFirstElement = 0u;
+    public u32 instanceFirstElement = 0u;
+    public f32 opaqueCutterMinX = 0.0f;
+    public f32 opaqueCutterMinY = 0.0f;
+    public f32 opaqueCutterMinZ = 0.0f;
+    public f32 opaqueCutterMaxX = 0.0f;
+    public f32 opaqueCutterMaxY = 0.0f;
+    public f32 opaqueCutterMaxZ = 0.0f;
+    public f32 transparentCutterMinX = 0.0f;
+    public f32 transparentCutterMinY = 0.0f;
+    public f32 transparentCutterMinZ = 0.0f;
+    public f32 transparentCutterMaxX = 0.0f;
+    public f32 transparentCutterMaxY = 0.0f;
+    public f32 transparentCutterMaxZ = 0.0f;
+    public f32 opaqueReceiverMinX = 0.0f;
+    public f32 opaqueReceiverMinY = 0.0f;
+    public f32 opaqueReceiverMinZ = 0.0f;
+    public f32 opaqueReceiverMaxX = 0.0f;
+    public f32 opaqueReceiverMaxY = 0.0f;
+    public f32 opaqueReceiverMaxZ = 0.0f;
+    public f32 transparentReceiverMinX = 0.0f;
+    public f32 transparentReceiverMinY = 0.0f;
+    public f32 transparentReceiverMinZ = 0.0f;
+    public f32 transparentReceiverMaxX = 0.0f;
+    public f32 transparentReceiverMaxY = 0.0f;
+    public f32 transparentReceiverMaxZ = 0.0f;
 }
 
 class NwbCsgRayInstance{
@@ -60,4 +119,5 @@ class NwbCsgRayInstance{
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 

@@ -54,7 +54,11 @@ CsgClipContextSlots ResolveCsgClipContextSlots(
     in GpuRawBuffer materialTyped,
     in GpuBuffer<NwbMeshInstanceData> meshInstances,
     in GpuConstant<DeferredBindlessResourceSlots> deferredBindlessResourcesSlot,
-    in GpuConstant<CsgIntervalSampleStateGpuData> intervalSampleState
+    in GpuConstant<CsgIntervalSampleStateGpuData> intervalSampleState,
+    in GpuRWTexture2DArray<f32x4> removedIntervalDepth,
+    in GpuRWTexture2DArray<f32x4> removedIntervalCapNormal,
+    in GpuRWTexture2DArray<u32x4> removedIntervalData,
+    in GpuRWTexture2DArray<u32x2u> removedIntervalCount
 ){
     CsgClipContextSlots contextSlots;
     contextSlots.receiverRanges = receiverRanges;
@@ -63,6 +67,10 @@ CsgClipContextSlots ResolveCsgClipContextSlots(
     contextSlots.meshInstances = meshInstances;
     contextSlots.deferredBindlessResources = deferredBindlessResourcesSlot;
     contextSlots.intervalSampleState = intervalSampleState;
+    contextSlots.removedIntervalDepth = removedIntervalDepth;
+    contextSlots.removedIntervalCapNormal = removedIntervalCapNormal;
+    contextSlots.removedIntervalData = removedIntervalData;
+    contextSlots.removedIntervalCount = removedIntervalCount;
     return contextSlots;
 }
 

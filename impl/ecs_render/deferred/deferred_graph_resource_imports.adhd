@@ -88,6 +88,10 @@ b8 DeferredCsgTextureImports::valid()const{
         && this.m_csgRemovedIntervalCapNormal.has_value()
         && this.m_csgRemovedIntervalData.has_value()
         && this.m_csgRemovedIntervalCount.has_value()
+        && this.m_transparentCsgRemovedIntervalDepth.has_value()
+        && this.m_transparentCsgRemovedIntervalCapNormal.has_value()
+        && this.m_transparentCsgRemovedIntervalData.has_value()
+        && this.m_transparentCsgRemovedIntervalCount.has_value()
     ;
 }
 
@@ -103,6 +107,10 @@ void DeferredCsgTextureImports::publish(mut DeferredGraphResourceImportResult re
     result.csgRemovedIntervalCapNormal = this.m_csgRemovedIntervalCapNormal.value();
     result.csgRemovedIntervalData = this.m_csgRemovedIntervalData.value();
     result.csgRemovedIntervalCount = this.m_csgRemovedIntervalCount.value();
+    result.transparentCsgRemovedIntervalDepth = this.m_transparentCsgRemovedIntervalDepth.value();
+    result.transparentCsgRemovedIntervalCapNormal = this.m_transparentCsgRemovedIntervalCapNormal.value();
+    result.transparentCsgRemovedIntervalData = this.m_transparentCsgRemovedIntervalData.value();
+    result.transparentCsgRemovedIntervalCount = this.m_transparentCsgRemovedIntervalCount.value();
 }
 
 
@@ -155,6 +163,10 @@ void DeferredCsgTextureImports::capture(mut GpuTaskGraph graph, in DeferredFrame
     this.m_csgRemovedIntervalCapNormal = ImportExternalTexture(graph, deferredTargets.csgRemovedIntervalCapNormal, Name(s_DeferredImportNameRenderDeferredCsgRemovedIntervalCapNormal), "CSG Removed Interval Cap Normal");
     this.m_csgRemovedIntervalData = ImportExternalTexture(graph, deferredTargets.csgRemovedIntervalData, Name(s_DeferredImportNameRenderDeferredCsgRemovedIntervalData), "CSG Removed Interval Data");
     this.m_csgRemovedIntervalCount = ImportExternalTexture(graph, deferredTargets.csgRemovedIntervalCount, Name(s_DeferredImportNameRenderDeferredCsgRemovedIntervalCount), "CSG Removed Interval Count");
+    this.m_transparentCsgRemovedIntervalDepth = ImportExternalTexture(graph, deferredTargets.transparentCsgRemovedIntervalDepth, Name(s_DeferredImportNameRenderDeferredTransparentCsgRemovedIntervalDepth), "Transparent CSG Removed Interval Depth");
+    this.m_transparentCsgRemovedIntervalCapNormal = ImportExternalTexture(graph, deferredTargets.transparentCsgRemovedIntervalCapNormal, Name(s_DeferredImportNameRenderDeferredTransparentCsgRemovedIntervalCapNormal), "Transparent CSG Removed Interval Cap Normal");
+    this.m_transparentCsgRemovedIntervalData = ImportExternalTexture(graph, deferredTargets.transparentCsgRemovedIntervalData, Name(s_DeferredImportNameRenderDeferredTransparentCsgRemovedIntervalData), "Transparent CSG Removed Interval Data");
+    this.m_transparentCsgRemovedIntervalCount = ImportExternalTexture(graph, deferredTargets.transparentCsgRemovedIntervalCount, Name(s_DeferredImportNameRenderDeferredTransparentCsgRemovedIntervalCount), "Transparent CSG Removed Interval Count");
 }
 
 
@@ -214,6 +226,8 @@ Expected<DeferredGraphResourceImportResult> DeferredGraphResourceImportBuilder::
         CollectDeferredResource(ImportExternalBuffer(this.m_graph, inputs.csgResources.clipContextSlots, s_DeferredImportNameRenderDeferredCsgClipContextSlots, "CSG Clip Context Slots"), result.csgClipContextSlots, complete);
     if(inputs.csgResources.intervalSampleState.valid())
         CollectDeferredResource(ImportExternalBuffer(this.m_graph, inputs.csgResources.intervalSampleState, s_DeferredImportNameRenderDeferredCsgIntervalSampleState, "CSG Interval Sample State"), result.csgIntervalSampleState, complete);
+    if(inputs.csgResources.transparentIntervalSampleState.valid())
+        CollectDeferredResource(ImportExternalBuffer(this.m_graph, inputs.csgResources.transparentIntervalSampleState, s_DeferredImportNameRenderDeferredTransparentCsgIntervalSampleState, "Transparent CSG Interval Sample State"), result.transparentCsgIntervalSampleState, complete);
     if(inputs.history.has_value()){
         in BufferHandle slots = inputs.history.value().slotsBuffer;
         CollectDeferredResource(ImportExternalBuffer(this.m_graph, slots, s_LightingBindlessSlotsName, "Lagged Deferred Bindless Slots"), result.bindlessSlots, complete);

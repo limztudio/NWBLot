@@ -42,6 +42,9 @@ const u32 s_ShaderSurfelRecordSize = 96u;
 const u32 s_ShaderSurfelLastSeenFrameWordOffset = 11u;
 const u32 s_ShaderSurfelGuideFloat4Stride = 16u;
 const u32 s_ShaderSurfelGuideFloat4sPerSurfel = 4u;
+const u32 s_ShaderSurfelGuideBinsPerFloat4 = 4u;
+const u32 s_ShaderSurfelGuideFloat4BinShift = 2u;
+const u32 s_ShaderSurfelGuideFloat4BinMask = 3u;
 
 const u32 s_ShaderSurfelCellInvalid = 0xffffffffu;
 
@@ -57,6 +60,13 @@ const i32 s_ShaderSurfelGatherCellExtent = 2;
 const u32 s_ShaderSurfelSpawnTile = 16u;
 const u32 s_ShaderSurfelLinearGroupSize = 64u;
 const u32 s_ShaderSurfelRaysPerSurfel = 64u;
+const u32 s_ShaderSurfelPackCount = 4u;
+const u32 s_ShaderSurfelPackLanes = 16u;
+const u32 s_ShaderSurfelDeferredIndirectArgsWordCount = 4u;
+const u32 s_ShaderSurfelMaxDeferredRaysPerSurfel = 32u;
+const u32 s_ShaderSurfelCsgPartialStateSize = 208u;
+const u32 s_ShaderSurfelCsgRayResultSize = 64u;
+const u32 s_ShaderSurfelTraceRayListGroupSize = 64u;
 const u32 s_ShaderSurfelConvergedSampleCount = 8u;
 const u32 s_ShaderSurfelSampleCountMax = 0xffffu;
 const u32 s_ShaderSurfelConvergedRaysPerSurfel = 12u;

@@ -136,11 +136,6 @@ Expected<u64> ComputeShaderCompositionTopologyHash(
         in ShaderProgrammaticInstantiation inst = programmaticInst.value();
         fingerprint.appendChecksumLine(StringView(inst.targetName), hash);
         fingerprint.appendChecksumLine(StringView(inst.shaderCustomName), hash);
-        Fnv64AppendValue(hash, cast<u8>(inst.optimizationLevel));
-        if(inst.hasShaderOpt)
-            Fnv64AppendValue(hash, cast<u8>(1u));
-        else
-            Fnv64AppendValue(hash, cast<u8>(0u));
         Fnv64AppendValue(hash, inst.templateArgs.size());
         for(in String arg : inst.templateArgs)
             fingerprint.appendChecksumLine(StringView(arg), hash);
@@ -231,11 +226,6 @@ b8 WriteShaderCompositionManifest(
         )
             return false;
         AppendU32LittleEndian(encoded, cast<u32>(cast<u8>(item.stage)));
-        AppendU32LittleEndian(encoded, cast<u32>(cast<u8>(item.instantiation.optimizationLevel)));
-        if(item.instantiation.hasShaderOpt)
-            AppendU32LittleEndian(encoded, 1u);
-        else
-            AppendU32LittleEndian(encoded, 0u);
 
         if(item.instantiation.templateArgs.size() > cast<usize>(u32.max))
             return false;
@@ -346,16 +336,12 @@ b8 LoadShaderCompositionManifest(
         const Expected<StringView> targetName = ReadString(payload, cursor);
         const Expected<StringView> customName = ReadString(payload, cursor);
         const Expected<u32> rawStage = ReadU32LittleEndian(payload, cursor);
-        const Expected<u32> rawOpt = ReadU32LittleEndian(payload, cursor);
-        const Expected<u32> hasOpt = ReadU32LittleEndian(payload, cursor);
         const Expected<u32> argCount = ReadU32LittleEndian(payload, cursor);
         if(
             !shaderName.has_value() || !sourcePath.has_value() || !targetName.has_value() || !customName.has_value()
-            || !rawStage.has_value() || !rawOpt.has_value() || !hasOpt.has_value() || !argCount.has_value()
+            || !rawStage.has_value() || !argCount.has_value()
             || shaderName.value().empty() || sourcePath.value().empty() || targetName.value().empty() || argCount.value() == 0u
             || rawStage.value() > 0xFFu
-            || rawOpt.value() > cast<u32>(cast<u8>(ShaderOptimizationLevel::Maximal))
-            || hasOpt.value() > 1u
         ){
             error("ShaderHotReloader: malformed programmatic shader entry in '{}'", manifestPath);
             return false;
@@ -373,8 +359,6 @@ b8 LoadShaderCompositionManifest(
         prog.sourcePath.assign(sourcePath.value());
         prog.instantiation.targetName.assign(targetName.value());
         prog.instantiation.shaderCustomName.assign(customName.value());
-        prog.instantiation.optimizationLevel = cast<ShaderOptimizationLevel>(cast<u8>(rawOpt.value()));
-        prog.instantiation.hasShaderOpt = hasOpt.value() == 1u;
 
         prog.instantiation.templateArgs.reserve(cast<usize>(argCount.value()));
         for(u32 ai = 0u; ai < argCount.value(); ++ai){

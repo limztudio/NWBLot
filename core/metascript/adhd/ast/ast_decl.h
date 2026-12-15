@@ -340,7 +340,6 @@ struct MethodDecl{
     MStringView maxVertexCountText;
     MStringView geometryInstanceCountText;
     MStringView returnSemantic;
-    MStringView shaderOptLevel;
     MStringView shaderCustomName;
     MVector<ShaderDefineAxis> shaderDefines;
     Array<MStringView, 3u> numThreads{};
@@ -360,7 +359,6 @@ struct MethodDecl{
     b8 hasNumThreads = false;
     b8 hasResolvedNumThreads = false;
     b8 hasWaveSize = false;
-    b8 hasShaderOpt = false;
     b8 isGpuKernel = false;
     b8 isGpuForKernel = false;
     const MethodDecl* gpuForOwner = nullptr;
@@ -602,7 +600,6 @@ struct ClassDecl{
     MStringView slangRequiredHeader;
     MStringView importedTopInclude;
     MStringView importedSourceFile;
-    MStringView shaderOptLevel;
     MVector<ShaderDefineAxis> shaderDefines;
     GpuPipelineStateDesc pipelineState;
     struct GpuPipelineStageBorrow{
@@ -614,7 +611,6 @@ struct ClassDecl{
         MStringView resolvedStageName;
     };
     MVector<GpuPipelineStageBorrow> borrowedStages;
-    b8 hasShaderOpt = false;
     b8 isImported = false;
     b8 isExtern = false;
     b8 isSlangExtern = false;
@@ -767,8 +763,6 @@ struct GpuTemplateInstantiation{
     MStringView mangledSuffix;
     MStringView mangledEntryBase;
     MStringView shaderCustomName;
-    MStringView shaderOptLevel;
-    b8 hasShaderOpt = false;
     SourceSpan span;
     b8 isImported = false;
     b8 isProgrammatic = false;

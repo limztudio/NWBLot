@@ -342,26 +342,44 @@ NwbWoopRay NwbMakeWoopRay(in VectorSingle origin, in VectorSingle direction){
         return woop;
 
     const VectorSingle absoluteDirection = Abs(VectorSingle(direction.xyz, 0.0f));
+    f32 dx = direction.x;
+    f32 dy = direction.y;
+    f32 dz = direction.z;
+    u32 x = 0u;
+    u32 y = 1u;
     u32 z = 2u;
     if(absoluteDirection.x > absoluteDirection.y){
-        if(absoluteDirection.x > absoluteDirection.z)
+        if(absoluteDirection.x > absoluteDirection.z){
             z = 0u;
+            x = 1u;
+            y = 2u;
+            dz = direction.x;
+            dx = direction.y;
+            dy = direction.z;
+        }
     }
     else if(absoluteDirection.y > absoluteDirection.z){
         z = 1u;
+        x = 2u;
+        y = 0u;
+        dz = direction.y;
+        dx = direction.z;
+        dy = direction.x;
     }
-    u32 x = (z + 1u) % 3u;
-    u32 y = (z + 2u) % 3u;
-    if(direction[z] < 0.0f){
-        x = (z + 2u) % 3u;
-        y = (z + 1u) % 3u;
+    if(dz < 0.0f){
+        const u32 tmpIdx = x;
+        x = y;
+        y = tmpIdx;
+        const f32 tmpVal = dx;
+        dx = dy;
+        dy = tmpVal;
     }
     woop.x = x;
     woop.y = y;
     woop.z = z;
-    woop.dirZ = direction[z];
-    woop.invDirZ = 1.0f / woop.dirZ;
-    woop.shear = f32x2u(direction[x] / woop.dirZ, direction[y] / woop.dirZ);
+    woop.dirZ = dz;
+    woop.invDirZ = 1.0f / dz;
+    woop.shear = f32x2u(dx / dz, dy / dz);
     return woop;
 }
 

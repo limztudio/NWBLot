@@ -66,7 +66,7 @@ VectorSingle NwbRefractionExitNormal(
     in NwbRayTraceGeometryHit geometry,
     in GpuBuffer<NwbRayTracePackedVertexAttrib> primaryAttributes
 ){
-#if NWB_RT_CSG_ENABLED
+#if NWB_RT_CSG_ENABLED || NWB_REFRACTION_CSG_FAST || NWB_REFRACTION_CSG_STREAM
     if(geometry.cutter != s_ShaderCsgRayInvalidIndex)
         return VectorSingle(geometry.geometricNormal);
 #endif
@@ -83,4 +83,5 @@ VectorSingle NwbRefractionExitNormal(
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 

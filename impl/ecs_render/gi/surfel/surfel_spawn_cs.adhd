@@ -87,8 +87,32 @@ class SurfelSpawnPipeline{
         const f32 defaultRadius = constants.defaultRadius;
         const f32 normalBias = constants.normalBias;
 
+        const u32 lastSeenByteOffset = s_ShaderSurfelLastSeenFrameWordOffset * 4u;
+        const u32 maxAge = constants.maxAge;
         const i32x3u myCell = NwbSurfelCellCoord(worldPosition, cellSize);
         const u32 bucket = NwbSurfelHashCell(myCell, cellCount);
+        {
+            u32 snapId = snapshotCellHead[bucket];
+            u32 snapWalk = 0u;
+            [loop] while(snapId < poolCapacity && snapWalk < s_ShaderSurfelMaxWalk){
+                ++snapWalk;
+                const NwbSurfel snap = snapshotPool[snapId];
+                const VectorSingle snapPos = VectorSingle(snap.position, 0.0f);
+                const VectorSingle snapNorm = VectorSingle(snap.normal, 0.0f);
+                const VectorSingle delta = VectorSingle(worldPosition.xyz, 0.0f) - snapPos;
+                const f32 planeDistance = Max(Abs(Dot(delta.xyz, snapNorm.xyz)), Abs(Dot(delta.xyz, worldNormal.xyz)));
+                if(
+                    NwbSurfelIsAlive(snap.sampleState)
+                    && (frameIndex - snap.lastSeenFrame) < maxAge
+                    && NwbSurfelSpawnCoversCandidate(NwbSurfelSameCell(snap.cell, myCell), Dot(worldNormal.xyz, snapNorm.xyz), Dot(delta.xyz, delta.xyz), planeDistance, defaultRadius, normalBias)
+                ){
+                    pool.atomicExchange(snapId * s_ShaderSurfelRecordSize + lastSeenByteOffset, frameIndex);
+                    return;
+                }
+                snapId = snap.nextInCell;
+            }
+        }
+
         const u32 oldHead = cellHead.atomicOr(bucket, 0u);
         if(oldHead >= poolCapacity && oldHead != s_ShaderSurfelCellInvalid)
             return;
@@ -96,7 +120,6 @@ class SurfelSpawnPipeline{
         DeviceMemoryBarrier();
         u32 walk = 0u;
         u32 covered = this.findSpawnCoverage(oldHead, poolCapacity, myCell, defaultRadius, worldPosition, worldNormal, normalBias, pool, walk);
-        const u32 lastSeenByteOffset = s_ShaderSurfelLastSeenFrameWordOffset * 4u;
         if(covered != s_ShaderSurfelCellInvalid){
             pool.atomicExchange(covered * s_ShaderSurfelRecordSize + lastSeenByteOffset, frameIndex);
             return;
@@ -153,7 +176,6 @@ class SurfelSpawnPipeline{
         VectorHalf seedShB = VectorHalf(0.0h);
         f16 seedWeight = 0.0h;
         const f32 safeRadius = Max(defaultRadius, s_ShaderSurfelRadiusMin);
-        const u32 maxAge = constants.maxAge;
         for(i32 dz = -s_ShaderSurfelSeedCellExtent; dz <= s_ShaderSurfelSeedCellExtent; ++dz)
         for(i32 dy = -s_ShaderSurfelSeedCellExtent; dy <= s_ShaderSurfelSeedCellExtent; ++dy)
         for(i32 dx = -s_ShaderSurfelSeedCellExtent; dx <= s_ShaderSurfelSeedCellExtent; ++dx){

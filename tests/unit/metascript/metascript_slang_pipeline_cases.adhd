@@ -12,9 +12,9 @@
 void VerifyAdhdCompiler_ShaderCookAttributesAndMetadataExtraction(){
     AdhdTestArena arena = AdhdTestArena();
 
-    const StringView validShaderSource = "#include <nonexistent/preproc_header.adhd>\r\n#if 1\r\nconst u32 kConstTag = 1u;\r\n#endif\r\nclass MeshVert{\r\n    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n}\r\n[gpu_kernel(8, 8, 1), shader_opt(\"maximal\"), shader_define(\"MODE\", \"0\", \"1\"), shader_define(\"ENABLE_GI\", \"1\")]\r\nvoid main(in GpuAccelStruct tlas, out GpuSpan<u32> outBuf){\r\n    const u32 tid = GpuIndex();\r\n    RayDesc ray;\r\n    ray.Origin = f32x3u(0.0f, 0.0f, 0.0f);\r\n    ray.TMin = 0.001f;\r\n    ray.Direction = f32x3u(0.0f, 0.0f, 1.0f);\r\n    ray.TMax = 100.0f;\r\n    RayQuery<RAY_FLAG_NONE> q;\r\n    q.TraceRayInline(tlas.get(), RAY_FLAG_NONE, 255u, ray);\r\n    while(q.Proceed()){\r\n    }\r\n    if(q.CommittedStatus() == COMMITTED_TRIANGLE_HIT)\r\n        outBuf[tid] = kConstTag;\r\n}\r\n";
+    const StringView validShaderSource = "#include <nonexistent/preproc_header.adhd>\r\n#if 1\r\nconst u32 kConstTag = 1u;\r\n#endif\r\nclass MeshVert{\r\n    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n}\r\n[gpu_kernel(8, 8, 1), shader_define(\"MODE\", \"0\", \"1\"), shader_define(\"ENABLE_GI\", \"1\")]\r\nvoid main(in GpuAccelStruct tlas, out GpuSpan<u32> outBuf){\r\n    const u32 tid = GpuIndex();\r\n    RayDesc ray;\r\n    ray.Origin = f32x3u(0.0f, 0.0f, 0.0f);\r\n    ray.TMin = 0.001f;\r\n    ray.Direction = f32x3u(0.0f, 0.0f, 1.0f);\r\n    ray.TMax = 100.0f;\r\n    RayQuery<RAY_FLAG_NONE> q;\r\n    q.TraceRayInline(tlas.get(), RAY_FLAG_NONE, 255u, ray);\r\n    while(q.Proceed()){\r\n    }\r\n    if(q.CommittedStatus() == COMMITTED_TRIANGLE_HIT)\r\n        outBuf[tid] = kConstTag;\r\n}\r\n";
 
-    const StringView validCompileSource = "class MeshVert{\r\n    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n}\r\nu32 TraceInlineHelper(in GpuAccelStruct tlas, in RayDesc ray){\r\n    RayQuery<RAY_FLAG_NONE> q;\r\n    q.TraceRayInline(tlas.get(), RAY_FLAG_NONE, 255u, ray);\r\n    while(q.Proceed()){\r\n    }\r\n    if(q.CommittedStatus() == COMMITTED_TRIANGLE_HIT){ return 1u; }\r\n    return 0u;\r\n}\r\n[gpu_kernel(8, 8, 1), shader_opt(\"maximal\"), shader_define(\"MODE\", \"0\", \"1\"), shader_define(\"ENABLE_GI\", \"1\")]\r\nvoid main(in GpuAccelStruct tlas, out GpuSpan<u32> outBuf){\r\n    const u32 tid = GpuIndex();\r\n    RayDesc ray;\r\n    ray.Origin = f32x3u(0.0f, 0.0f, 0.0f);\r\n    ray.TMin = 0.001f;\r\n    ray.Direction = f32x3u(0.0f, 0.0f, 1.0f);\r\n    ray.TMax = 100.0f;\r\n    outBuf[tid] = TraceInlineHelper(tlas, ray);\r\n}\r\n[shader_opt(\"high\")]\r\nclass CookMeshPipe{\r\n    [numthreads(1, 1, 1)]\r\n    public void mesh(out OutputVertices<MeshVert, 3> verts, out OutputIndices<u32x3u, 1> tris){\r\n        SetMeshOutputCounts(3u, 1u);\r\n        MeshVert v;\r\n        verts[0] = v;\r\n        verts[1] = v;\r\n        verts[2] = v;\r\n        tris[0] = u32x3u(0u, 1u, 2u);\r\n    }\r\n}\r\n";
+    const StringView validCompileSource = "class MeshVert{\r\n    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n}\r\nu32 TraceInlineHelper(in GpuAccelStruct tlas, in RayDesc ray){\r\n    RayQuery<RAY_FLAG_NONE> q;\r\n    q.TraceRayInline(tlas.get(), RAY_FLAG_NONE, 255u, ray);\r\n    while(q.Proceed()){\r\n    }\r\n    if(q.CommittedStatus() == COMMITTED_TRIANGLE_HIT){ return 1u; }\r\n    return 0u;\r\n}\r\n[gpu_kernel(8, 8, 1), shader_define(\"MODE\", \"0\", \"1\"), shader_define(\"ENABLE_GI\", \"1\")]\r\nvoid main(in GpuAccelStruct tlas, out GpuSpan<u32> outBuf){\r\n    const u32 tid = GpuIndex();\r\n    RayDesc ray;\r\n    ray.Origin = f32x3u(0.0f, 0.0f, 0.0f);\r\n    ray.TMin = 0.001f;\r\n    ray.Direction = f32x3u(0.0f, 0.0f, 1.0f);\r\n    ray.TMax = 100.0f;\r\n    outBuf[tid] = TraceInlineHelper(tlas, ray);\r\n}\r\nclass CookMeshPipe{\r\n    [numthreads(1, 1, 1)]\r\n    public void mesh(out OutputVertices<MeshVert, 3> verts, out OutputIndices<u32x3u, 1> tris){\r\n        SetMeshOutputCounts(3u, 1u);\r\n        MeshVert v;\r\n        verts[0] = v;\r\n        verts[1] = v;\r\n        verts[2] = v;\r\n        tris[0] = u32x3u(0u, 1u, 2u);\r\n    }\r\n}\r\n";
 
     CompilerOptions compileOpts;
     compileOpts.source = validCompileSource;
@@ -50,7 +50,7 @@ void VerifyAdhdCompiler_ShaderCookAttributesAndMetadataExtraction(){
     EXPECT_FALSE(badMeta.ok);
     EXPECT_NE(StringView(badMeta.firstError).find("prohibited"), usize.max);
 
-    extractSources.push_back(GlobalString("[shader_opt(\"none\")]\r\nclass AlphaPipe{ public f32x4 fragment(){ return f32x4(1.0f); } }\r\n", arena.arena));
+    extractSources.push_back(GlobalString("[gpu_pipeline]\r\nclass AlphaPipe{ public f32x4 fragment(){ return f32x4(1.0f); } }\r\n", arena.arena));
     extractPaths.push_back(GlobalString("impl/ecs_render/alpha/common_ps.adhd", arena.arena));
     extractSources.push_back(GlobalString("class BetaMeshPipe{\r\n    [numthreads(1, 1, 1)] public void mesh(){}\r\n    public f32x4 fragment(){ return f32x4(0.5f); }\r\n}\r\n", arena.arena));
     extractPaths.push_back(GlobalString("impl/ecs_render/beta/common_ps.adhd", arena.arena));
@@ -61,10 +61,10 @@ void VerifyAdhdCompiler_ShaderCookAttributesAndMetadataExtraction(){
     EXPECT_EQ(metaRes.entryCount, 4u);
 
     const StringView summary(metaRes.summary);
-    EXPECT_NE(summary.find("impl/ecs_render/deferred/lighting_cs|cs|main|maximal|MODE=0,1;ENABLE_GI=1\n"), usize.max);
-    EXPECT_NE(summary.find("impl/ecs_render/alpha/common_ps/AlphaPipe_fragment|ps|AlphaPipe_fragment|none|\n"), usize.max);
-    EXPECT_NE(summary.find("impl/ecs_render/beta/common_ps/BetaMeshPipe_mesh|mesh|BetaMeshPipe_mesh|default|\n"), usize.max);
-    EXPECT_NE(summary.find("impl/ecs_render/beta/common_ps/BetaMeshPipe_fragment|ps|BetaMeshPipe_fragment|default|\n"), usize.max);
+    EXPECT_NE(summary.find("impl/ecs_render/deferred/lighting_cs|cs|main|MODE=0,1;ENABLE_GI=1\n"), usize.max);
+    EXPECT_NE(summary.find("impl/ecs_render/alpha/common_ps/AlphaPipe_fragment|ps|AlphaPipe_fragment|\n"), usize.max);
+    EXPECT_NE(summary.find("impl/ecs_render/beta/common_ps/BetaMeshPipe_mesh|mesh|BetaMeshPipe_mesh|\n"), usize.max);
+    EXPECT_NE(summary.find("impl/ecs_render/beta/common_ps/BetaMeshPipe_fragment|ps|BetaMeshPipe_fragment|\n"), usize.max);
 
     HeapStorageVector<GlobalString> guardedSources(arena.arena);
     HeapStorageVector<GlobalString> guardedPaths(arena.arena);
@@ -74,7 +74,7 @@ void VerifyAdhdCompiler_ShaderCookAttributesAndMetadataExtraction(){
     RunExtractShaderMetadata(guardedSources, guardedPaths, arena.arena, guardedRes);
     ASSERT_TRUE(guardedRes.ok);
     EXPECT_EQ(guardedRes.entryCount, 1u);
-    EXPECT_NE(StringView(guardedRes.summary).find("impl/ecs_render/mesh/shared_ms/SharedMeshPipeline_mesh|mesh|SharedMeshPipeline_mesh|default|\n"), usize.max);
+    EXPECT_NE(StringView(guardedRes.summary).find("impl/ecs_render/mesh/shared_ms/SharedMeshPipeline_mesh|mesh|SharedMeshPipeline_mesh|\n"), usize.max);
 
     CompilerOptions hostCallsShaderHelperOpts;
     hostCallsShaderHelperOpts.source = "[groupshared] u32 g_TestShared;\r\nu32 ShaderHelperSlot(){ return g_TestShared; }\r\nu32 HostCaller(){ Vector<u32> hostOnly; return ShaderHelperSlot(); }\r\nclass HostCallsShaderHelperPipe{\r\n    [numthreads(8, 8, 1)]\r\n    public void compute(in u32 param){ }\r\n}\r\n";
@@ -110,14 +110,22 @@ void VerifyAdhdCompiler_ShaderCookAttributesAndMetadataExtraction(){
 
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
-        "[shader_opt(\"maximal\")]\r\nvoid NotAShader(){}\r\n",
+        "[shader_define(\"MODE\", \"0\", \"1\")]\r\nvoid NotAShader(){}\r\n",
         "impl/shaders/bad_cook_non_shader.adhd",
         emptyDirs,
         emptyDirs,
         "require '[gpu_kernel]' or '[gpu_pipeline]'"
     );
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "[gpu_kernel(64), shader_opt(\"maximal\")]\r\nvoid ProhibitedShaderOpt(){}\r\n",
+        "impl/shaders/bad_shader_opt_standalone.adhd",
+        emptyDirs,
+        emptyDirs,
+        "'[shader_opt]' attribute is prohibited in adhd"
+    );
     CompilerOptions kernelCookOpts;
-    kernelCookOpts.source = "[gpu_kernel(64), shader_opt(\"maximal\"), shader_define(\"USE_FAST\", \"0\", \"1\")]\r\nvoid KernelCookOk(){}\r\n";
+    kernelCookOpts.source = "[gpu_kernel(64), shader_define(\"USE_FAST\", \"0\", \"1\")]\r\nvoid KernelCookOk(){}\r\n";
     kernelCookOpts.virtualFilePath = "impl/shaders/good_cook_kernel.adhd";
     CompileResult kernelCookRes(arena.arena);
     EXPECT_TRUE(CompileOptionsResult(kernelCookOpts, arena.arena, kernelCookRes));
@@ -225,7 +233,7 @@ void VerifyAdhdCompiler_ShaderCookAttributesAndMetadataExtraction(){
         "impl/shaders/bad_opt_level.adhd",
         emptyDirs,
         emptyDirs,
-        "expects one of"
+        "'[shader_opt]' attribute is prohibited in adhd"
     );
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
@@ -234,14 +242,6 @@ void VerifyAdhdCompiler_ShaderCookAttributesAndMetadataExtraction(){
         emptyDirs,
         emptyDirs,
         "duplicate value"
-    );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "[gpu_kernel(1, 1, 1), shader_opt(\"none\"), shader_opt(\"high\")]\r\nvoid BadDupOpt(){}\r\n",
-        "impl/shaders/bad_dup_opt.adhd",
-        emptyDirs,
-        emptyDirs,
-        "duplicate attribute in '[...]' list"
     );
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
@@ -258,7 +258,7 @@ class Wave1BIncludeResolver : MetascriptIIncludeResolver{
         if(includePath == "impl/w1b/shaders.adhd"){
             outResolvedKey = GlobalString("/w1b/shaders.adhd", rArena);
             const StringView s_Src =
-                "class W1BVertOut{\r\n    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n}\r\n[gpu_kernel(32), shader_opt(\"maximal\"), shader_define(\"MODE\", \"0\", \"1\"), shader_define(\"QUALITY\", \"low\", \"high\")]\r\nvoid ComputeK(mut GpuSpan<u32> outWords, in u32 val){\r\n    outWords[GpuIndex()] = val;\r\n}\r\n[shader_opt(\"high\"), shader_define(\"PASS\", \"fast\", \"full\")]\r\nclass CompPipe{\r\n    [numthreads(8, 1, 1)]\r\n    public void compute(mut GpuSpan<u32> outWords, in u32 addend){\r\n        outWords[GpuIndex()] = addend;\r\n    }\r\n}\r\n[shader_opt(\"high\"), shader_define(\"SHARED\", \"0\", \"1\")]\r\nclass GfxPipe{\r\n    [shader_define(\"VS_SKIN\", \"0\", \"1\"), shader_opt(\"maximal\")]\r\n    public W1BVertOut vertex(in f32 scale){\r\n        W1BVertOut o;\r\n        o.svPos = f32x4(scale, 0.0f, 0.0f, 1.0f);\r\n        return o;\r\n    }\r\n    [shader_define(\"FS_ALPHA\", \"0\", \"1\")]\r\n    public f32x4 fragment(in W1BVertOut v, in f32 gain){\r\n        return f32x4(gain, gain, gain, 1.0f);\r\n    }\r\n}\r\n";
+                "class W1BVertOut{\r\n    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n}\r\n[gpu_kernel(32), shader_define(\"MODE\", \"0\", \"1\"), shader_define(\"QUALITY\", \"low\", \"high\")]\r\nvoid ComputeK(mut GpuSpan<u32> outWords, in u32 val){\r\n    outWords[GpuIndex()] = val;\r\n}\r\n[shader_define(\"PASS\", \"fast\", \"full\")]\r\nclass CompPipe{\r\n    [numthreads(8, 1, 1)]\r\n    public void compute(mut GpuSpan<u32> outWords, in u32 addend){\r\n        outWords[GpuIndex()] = addend;\r\n    }\r\n}\r\n[shader_define(\"SHARED\", \"0\", \"1\")]\r\nclass GfxPipe{\r\n    [shader_define(\"VS_SKIN\", \"0\", \"1\")]\r\n    public W1BVertOut vertex(in f32 scale){\r\n        W1BVertOut o;\r\n        o.svPos = f32x4(scale, 0.0f, 0.0f, 1.0f);\r\n        return o;\r\n    }\r\n    [shader_define(\"FS_ALPHA\", \"0\", \"1\")]\r\n    public f32x4 fragment(in W1BVertOut v, in f32 gain){\r\n        return f32x4(gain, gain, gain, 1.0f);\r\n    }\r\n}\r\n";
             outContent = GlobalString(s_Src, rArena);
             return true;
         }
@@ -276,7 +276,7 @@ void VerifyAdhdCompiler_Wave1BPerStageCookAttrsAndTypedVariants(){
     HeapStorageVector<GlobalString> emptyDirs(arena.arena);
 
     const StringView asymPipeSrc =
-        "class AsymVertOut{\r\n    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n}\r\n[shader_opt(\"high\"), shader_define(\"SHARED\", \"0\", \"1\")]\r\nclass AsymPipe{\r\n    [shader_define(\"VS_SKIN\", \"0\", \"1\"), shader_opt(\"maximal\")]\r\n    public AsymVertOut vertex(in f32 scale){\r\n        AsymVertOut o;\r\n        o.svPos = f32x4(scale, 0.0f, 0.0f, 1.0f);\r\n        return o;\r\n    }\r\n    [shader_define(\"FS_ALPHA\", \"0\", \"1\")]\r\n    public f32x4 fragment(in AsymVertOut v, in f32 gain){\r\n        return f32x4(gain, gain, gain, 1.0f);\r\n    }\r\n}\r\n";
+        "class AsymVertOut{\r\n    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n}\r\n[shader_define(\"SHARED\", \"0\", \"1\")]\r\nclass AsymPipe{\r\n    [shader_define(\"VS_SKIN\", \"0\", \"1\")]\r\n    public AsymVertOut vertex(in f32 scale){\r\n        AsymVertOut o;\r\n        o.svPos = f32x4(scale, 0.0f, 0.0f, 1.0f);\r\n        return o;\r\n    }\r\n    [shader_define(\"FS_ALPHA\", \"0\", \"1\")]\r\n    public f32x4 fragment(in AsymVertOut v, in f32 gain){\r\n        return f32x4(gain, gain, gain, 1.0f);\r\n    }\r\n}\r\n";
 
     HeapStorageVector<GlobalString> metaSources(arena.arena);
     HeapStorageVector<GlobalString> metaPaths(arena.arena);
@@ -287,8 +287,8 @@ void VerifyAdhdCompiler_Wave1BPerStageCookAttrsAndTypedVariants(){
     ASSERT_TRUE(metaRes.ok);
     EXPECT_EQ(metaRes.entryCount, 2u);
     const StringView metaSummary(metaRes.summary);
-    EXPECT_NE(metaSummary.find("impl/w1b/asym_pipe/AsymPipe_vertex|vs|AsymPipe_vertex|maximal|SHARED=0,1;VS_SKIN=0,1\n"), usize.max);
-    EXPECT_NE(metaSummary.find("impl/w1b/asym_pipe/AsymPipe_fragment|ps|AsymPipe_fragment|high|SHARED=0,1;FS_ALPHA=0,1\n"), usize.max);
+    EXPECT_NE(metaSummary.find("impl/w1b/asym_pipe/AsymPipe_vertex|vs|AsymPipe_vertex|SHARED=0,1;VS_SKIN=0,1\n"), usize.max);
+    EXPECT_NE(metaSummary.find("impl/w1b/asym_pipe/AsymPipe_fragment|ps|AsymPipe_fragment|SHARED=0,1;FS_ALPHA=0,1\n"), usize.max);
 
     {
         CompilerOptions asymOpts;
@@ -327,7 +327,7 @@ void VerifyAdhdCompiler_Wave1BPerStageCookAttrsAndTypedVariants(){
 
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
-        "class HelperAttrPipe{\r\n    [shader_opt(\"maximal\")]\r\n    private f32 helper(in f32 x)const{ return x; }\r\n    [numthreads(8, 1, 1)]\r\n    public void compute(){}\r\n}\r\n",
+        "class HelperAttrPipe{\r\n    [shader_define(\"BAD\", \"0\", \"1\")]\r\n    private f32 helper(in f32 x)const{ return x; }\r\n    [numthreads(8, 1, 1)]\r\n    public void compute(){}\r\n}\r\n",
         "impl/w1b/helper_attr.adhd",
         emptyDirs,
         emptyDirs,

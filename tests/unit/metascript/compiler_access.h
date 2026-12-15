@@ -193,9 +193,7 @@ public:
                 MetaApi::MStringView(s.targetName.data(), s.targetName.size()),
                 Span<const MetaApi::MString>(s.templateArgs.data(), s.templateArgs.size()),
                 Span<const MetaApi::MString>(s.extraModulePaths.data(), s.extraModulePaths.size()),
-                MetaApi::MStringView(s.shaderCustomName.data(), s.shaderCustomName.size()),
-                {},
-                false
+                MetaApi::MStringView(s.shaderCustomName.data(), s.shaderCustomName.size())
             });
         }
         options.interfaceDispatchTables = Span<const CompilerApi::Compiler::InterfaceDispatchTable>(finalTables.data(), finalTables.size());
@@ -343,8 +341,6 @@ inline void RunExtractShaderMetadataImpl(
         out.summary.append(e.stage.data(), e.stage.size());
         out.summary.push_back('|');
         out.summary.append(e.entryPoint.data(), e.entryPoint.size());
-        out.summary.push_back('|');
-        out.summary.append(e.optimizationLevel.data(), e.optimizationLevel.size());
         out.summary.push_back('|');
         for(usize d = 0u; d < e.defines.size(); ++d){
             if(d > 0u)

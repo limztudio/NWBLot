@@ -81,6 +81,8 @@ b8 NwbLightSpaceBuildView(
             return false;
 
         f32 minimumCasterDistance = farPlane;
+        const u32 instanceHeapSlot = contextSlots.meshInstances.slot;
+        const u32 materialSlot = contextSlots.instanceMaterial.slot;
         for(u32 instanceIndex = 0u; instanceIndex < params.instanceCount; ++instanceIndex){
             if(NwbCsgShadowHardwareCompose(params.csgFlags) && !NwbCsgShadowReceiver(params.csgFlags, params.instanceCount, csgContext, instanceIndex))
                 continue;
@@ -92,12 +94,53 @@ b8 NwbLightSpaceBuildView(
             const VectorSingle row0 = VectorSingle(instance.worldToObjectRow0);
             const VectorSingle row1 = VectorSingle(instance.worldToObjectRow1);
             const VectorSingle row2 = VectorSingle(instance.worldToObjectRow2);
-            const f32 inverseNorm = Sqrt(Dot(row0.xyz, row0.xyz) + Dot(row1.xyz, row1.xyz) + Dot(row2.xyz, row2.xyz));
+            const f32 len0Sq = Dot(row0.xyz, row0.xyz);
+            const f32 len1Sq = Dot(row1.xyz, row1.xyz);
+            const f32 len2Sq = Dot(row2.xyz, row2.xyz);
+            f32 inverseNorm = Sqrt(len0Sq + len1Sq + len2Sq);
+            const f32 len0 = Sqrt(len0Sq);
+            const f32 len1 = Sqrt(len1Sq);
+            const f32 len2 = Sqrt(len2Sq);
+            if(
+                Abs(Dot(row0.xyz, row1.xyz)) <= 1.0e-4f * len0 * len1
+                && Abs(Dot(row0.xyz, row2.xyz)) <= 1.0e-4f * len0 * len2
+                && Abs(Dot(row1.xyz, row2.xyz)) <= 1.0e-4f * len1 * len2
+            )
+                inverseNorm = Max(len0, Max(len1, len2));
             const VectorSingle outside = Max(Max(meshRootMin - origin, origin - meshRootMax), VectorSingle(0.0f));
             const f32 conservativeDistance = Length(outside.xyz) / inverseNorm;
             if(!IsFinite(origin) || !IsFinite(meshRootMin) || !IsFinite(meshRootMax) || Any(meshRootMin.xyz > meshRootMax.xyz) || !IsFinite(conservativeDistance) || conservativeDistance <= minimumNearPlane)
                 return false;
-            minimumCasterDistance = Min(minimumCasterDistance, conservativeDistance);
+
+            const NwbMeshInstanceData transform = NwbHeapMeshInstances(instanceHeapSlot)[NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex].meshInstanceIndex];
+            const VectorSingle instScale = VectorSingle(transform.scale, 1.0f);
+            const VectorSingle instRotation = VectorSingle(transform.rotation);
+            const VectorSingle instTranslation = VectorSingle(transform.translation, 0.0f);
+            b8 allBehindFwd = true;
+            b8 allLeft = true;
+            b8 allRight = true;
+            b8 allBelow = true;
+            b8 allAbove = true;
+            b8 allWorldFinite = true;
+            for(u32 corner = 0u; corner < s_ShaderLightSpaceAabbCornerCount; ++corner){
+                const VectorSingle localCorner = NwbLightSpaceAabbCorner(meshRootMin, meshRootMax, corner);
+                const VectorSingle worldCorner = NwbRotateVectorByQuaternion(localCorner * instScale, instRotation) + instTranslation;
+                if(!IsFinite(VectorSingle(worldCorner.xyz, 0.0f))){
+                    allWorldFinite = false;
+                    break;
+                }
+                const VectorSingle rel = VectorSingle((worldCorner - lightPos3).xyz, 0.0f);
+                const f32 fwd = Dot(rel.xyz, forward.xyz);
+                const f32 rgt = Dot(rel.xyz, right.xyz);
+                const f32 upv = Dot(rel.xyz, up.xyz);
+                allBehindFwd = allBehindFwd && (fwd <= 0.0f);
+                allLeft = allLeft && (rgt < -fwd);
+                allRight = allRight && (rgt > fwd);
+                allBelow = allBelow && (upv < -fwd);
+                allAbove = allAbove && (upv > fwd);
+            }
+            if(!allWorldFinite || !(allBehindFwd || allLeft || allRight || allBelow || allAbove))
+                minimumCasterDistance = Min(minimumCasterDistance, conservativeDistance);
         }
 
         const f32 nearPlane = Max(minimumNearPlane, minimumCasterDistance * (0.5f / Sqrt(s_ShaderLightSpaceSpatialDimensionCount)));
@@ -152,7 +195,7 @@ b8 NwbLightSpaceBuildView(
         if(!IsFinite(VectorSingle(view.worldToClipRows[row])))
             return false;
     }
-    if(NwbCsgShadowHardwareCompose(params.csgFlags))
+    if(NwbCsgShadowHardwareCompose(params.csgFlags) || !point)
         view.light.w |= s_ShaderLightSpaceFlagFittedCoverage;
     return true;
 }

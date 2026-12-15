@@ -123,6 +123,10 @@ Expected<void> DeferredBindlessDescriptorRegistrar::registerCsgIntervalTargets()
         || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.csgRemovedIntervalCapNormal, this.m_targets.csgRemovedIntervalCapNormalFormat, TextureDimension::Texture2DArray), bindless.slots.csgRemovedIntervalCapNormal)
         || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<u32x4>(this.m_heap, this.m_targets.csgRemovedIntervalData, this.m_targets.csgRemovedIntervalDataFormat, TextureDimension::Texture2DArray), bindless.slots.csgRemovedIntervalData)
         || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<u32x2u>(this.m_heap, this.m_targets.csgRemovedIntervalCount, this.m_targets.csgRemovedIntervalCountFormat, TextureDimension::Texture2DArray), bindless.slots.csgRemovedIntervalCount)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.transparentCsgRemovedIntervalDepth, this.m_targets.csgRemovedIntervalDepthFormat, TextureDimension::Texture2DArray), bindless.transparentCsgRemovedIntervalDepth)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.transparentCsgRemovedIntervalCapNormal, this.m_targets.csgRemovedIntervalCapNormalFormat, TextureDimension::Texture2DArray), bindless.transparentCsgRemovedIntervalCapNormal)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<u32x4>(this.m_heap, this.m_targets.transparentCsgRemovedIntervalData, this.m_targets.csgRemovedIntervalDataFormat, TextureDimension::Texture2DArray), bindless.transparentCsgRemovedIntervalData)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<u32x2u>(this.m_heap, this.m_targets.transparentCsgRemovedIntervalCount, this.m_targets.csgRemovedIntervalCountFormat, TextureDimension::Texture2DArray), bindless.transparentCsgRemovedIntervalCount)
     )
         return MakeUnexpected(Failure());
     return Expected<void>();

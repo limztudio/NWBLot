@@ -110,6 +110,7 @@ void RendererDeferredSystem::resetDeferredFrameTargets(mut DeferredFrameTargets 
     this.resetLaggedLightingHistoryResources(targets);
     this.resetDeferredBindlessFrameResources(targets);
     targets.framebuffer.reset();
+    targets.depthReadOnlyFramebuffer.reset();
     targets.compositeFramebuffer.reset();
     targets.compositeDebugFramebuffer.reset();
 
@@ -264,6 +265,18 @@ Expected<DeferredFrameTargets> RendererDeferredSystem::createDeferredFrameTarget
     }
     createdTargets.framebuffer = framebufferResult.value();
 
+    FramebufferAttachment readOnlyDepthAttachment;
+    readOnlyDepthAttachment.setTexture(createdTargets.depth.deref()).setSubresources(s_FramebufferSubresources).setIsReadOnly(true);
+    FramebufferDesc depthReadOnlyFramebufferDesc;
+    depthReadOnlyFramebufferDesc.setDepthAttachment(readOnlyDepthAttachment);
+    const Expected<FramebufferHandle> depthReadOnlyFramebufferResult = device.createFramebuffer(depthReadOnlyFramebufferDesc);
+    if(!depthReadOnlyFramebufferResult.has_value()){
+        createdTargets.depthReadOnlyFramebuffer.reset();
+        error("RendererSystem: failed to create deferred depth-only framebuffer");
+        return MakeUnexpected(Failure());
+    }
+    createdTargets.depthReadOnlyFramebuffer = depthReadOnlyFramebufferResult.value();
+
     FramebufferAttachment compositeDebugColorAttachment;
     compositeDebugColorAttachment.setTexture(createdTargets.compositeColor.deref()).setSubresources(s_FramebufferSubresources);
     FramebufferDesc compositeFramebufferDesc;
@@ -300,7 +313,7 @@ Expected<DeferredFrameTargets> RendererDeferredSystem::createDeferredFrameTarget
 
 b8 DeferredFrameTargets::valid()const{
     if(!s_RuntimeAssertionsEnabled)
-        return this.framebuffer.valid() && this.compositeFramebuffer.valid() && (!CanEnableDebugRuntime() || this.compositeDebugFramebuffer.valid());
+        return this.framebuffer.valid() && this.depthReadOnlyFramebuffer.valid() && this.compositeFramebuffer.valid() && (!CanEnableDebugRuntime() || this.compositeDebugFramebuffer.valid());
     return
         ValidDeferredTargetExtent(this.width, this.height)
         && this.albedoFormat != Format::UNKNOWN
@@ -319,6 +332,7 @@ b8 DeferredFrameTargets::valid()const{
         && this.compositeColor.valid()
         && this.depth.valid()
         && this.framebuffer.valid()
+        && this.depthReadOnlyFramebuffer.valid()
         && this.compositeFramebuffer.valid()
         && (!CanEnableDebugRuntime() || this.compositeDebugFramebuffer.valid())
         && this.bindless.valid()

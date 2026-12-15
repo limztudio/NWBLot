@@ -50,6 +50,43 @@ b8 NwbCsgReceiverPixelDiscardWithWorldTolerance(in u32 csgContextHeapSlot, in u3
     return false;
 }
 
+u32 NwbCsgReceiverPixelClipState(
+    in u32 csgContextHeapSlot,
+    in u32 receiverIndex,
+    in VectorSingle rasterPosition,
+    in VectorSingle worldPosition,
+    in f32 worldDistanceTolerance,
+    in f32 intervalDistanceTolerance
+){
+    const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot)[receiverIndex];
+    const u32 pad = 2u;
+    const u32 minX = Max(receiverRange.screenWorkRect.x, pad) - pad;
+    const u32 minY = Max(receiverRange.screenWorkRect.y, pad) - pad;
+    const u32 maxX = Min(receiverRange.screenWorkRect.z, u32.max - pad) + pad;
+    const u32 maxY = Min(receiverRange.screenWorkRect.w, u32.max - pad) + pad;
+    const i32 px = cast<i32>(rasterPosition.x);
+    const i32 py = cast<i32>(rasterPosition.y);
+    if(px < 0 || py < 0 || cast<u32>(px) < minX || cast<u32>(py) < minY || cast<u32>(px) >= maxX || cast<u32>(py) >= maxY)
+        return 0u;
+
+    const GpuBuffer<NwbCsgCutter> cutters = NwbCsgCutters(csgContextHeapSlot);
+    const f32 safeWorldDistanceTolerance = Max(worldDistanceTolerance, 0.0f);
+    const f32 safeIntervalDistanceTolerance = Max(intervalDistanceTolerance, safeWorldDistanceTolerance);
+    b8 nearInterval = false;
+    for(u32 cutterIndex = 0u; cutterIndex < receiverRange.rangeInfo.y; ++cutterIndex){
+        const NwbCsgCutter cutter = cutters[receiverRange.rangeInfo.x + cutterIndex];
+        const f32 dist = NwbCsgEvaluateDistance(worldPosition, cutter);
+        if(dist <= safeWorldDistanceTolerance * cutter.worldToShapeScaleBound)
+            return 2u;
+        if(dist <= safeIntervalDistanceTolerance * cutter.worldToShapeScaleBound)
+            nearInterval = true;
+    }
+
+    if(nearInterval)
+        return 1u;
+    return 0u;
+}
+
 u32 NwbCsgClassifyMeshlet(in u32 csgContextHeapSlot, in u32 receiverIndex, in VectorSingle center, in f32 radius){
     const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot)[receiverIndex];
     const GpuBuffer<NwbCsgCutter> cutters = NwbCsgCutters(csgContextHeapSlot);

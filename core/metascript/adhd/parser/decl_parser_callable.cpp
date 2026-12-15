@@ -447,9 +447,7 @@ b8 DeclParser::applyCallableAttributes(MethodDecl& decl, const Span<const Parsed
             m_cursor.error(cookErrLine, cookErrCol, MStringView(cookErr.data(), cookErr.size()));
             return false;
         }
-        decl.shaderOptLevel = shaderCookAttrs.optLevel;
         decl.shaderDefines = Move(shaderCookAttrs.defines);
-        decl.hasShaderOpt = shaderCookAttrs.hasOpt;
     }
     return true;
 }

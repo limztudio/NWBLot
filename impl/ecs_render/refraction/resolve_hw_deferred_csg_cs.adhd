@@ -1,0 +1,95 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#define NWB_REFRACTION_DIAGNOSTICS 0
+#define NWB_RT_CSG_ENABLED 1
+#define NWB_REFRACTION_CSG_FAST 0
+
+#include "resolve_hw_common.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[no_param_spill]
+class RefractionResolveHwDeferredCsgPipeline{
+    [numthreads(s_ShaderRefractionDeferredGroupSize)]
+    public void compute(
+        in GpuTexture2D<f32x4> refractionDepth,
+        in GpuTexture2D<f32x4> refractionNormalIor,
+        in GpuTexture2D<f32x4> refractionTintCoverage,
+        in GpuTexture2D<f32x4> refractionInstance,
+        in GpuTexture2D<f32x4> avboitAccumColor,
+        in GpuTexture2D<f32x4> avboitAccumExtinction,
+        in GpuTexture2D<f32x4> avboitForegroundExtinction,
+        in GpuTexture2D<f32x4> opaqueColor,
+        in GpuTexture2D<f32x4> opaqueReflection,
+        in GpuTexture2D<f32x4> gbufferDepth,
+        in GpuTexture2D<f32x4> gbufferWorldPosition,
+        in GpuConstant<NwbMeshViewBuffer> view,
+        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        in GpuConstant<NwbSceneShadingBuffer> sceneShading,
+        in GpuBuffer<NwbSceneLight> lightList,
+        in GpuBuffer<u32> deferredArgs,
+        in GpuBuffer<u32> deferredPixels,
+        in u32 width,
+        in u32 height,
+        in u32 flags,
+        in u32 certifiedInstanceIndex,
+        in u32 deferredCapacity,
+        in GpuAccelStruct tlas,
+        out GpuRWTexture2D<f32x4> outputImage
+    ){
+        const u32x3u dispatchThreadID = GpuIndex3();
+        const u32 deferredCount = Min(deferredArgs[3u], deferredCapacity);
+        if(dispatchThreadID.x >= deferredCount)
+            return;
+
+        const u32 packed = deferredPixels[deferredCapacity * s_ShaderRefractionDeferredPixelOffsetWords + dispatchThreadID.x];
+        const u32x2u pixel = u32x2u(packed & 0xffffu, packed >> 16u);
+        if(pixel.x >= width || pixel.y >= height)
+            return;
+
+        const NwbMeshViewBuffer viewData = view.loadUniform();
+        const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
+        NwbRefractionEntry entry;
+        if(NwbRefractionLoadEntry(viewData, refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, entry)){
+            const VectorHalf resolved = NwbRefractionResolveHardware(
+                tlas,
+                viewData,
+                view.slot,
+                materialContext,
+                refractionDepth,
+                refractionInstance,
+                avboitAccumColor,
+                avboitAccumExtinction,
+                avboitForegroundExtinction,
+                opaqueColor,
+                opaqueReflection,
+                gbufferDepth,
+                gbufferWorldPosition,
+                sceneShading,
+                lightList,
+                width,
+                height,
+                flags,
+                certifiedInstanceIndex,
+                pixel,
+                entry
+            );
+            outputImage.store(pixel, f32x4(cast<f32>(resolved.x), cast<f32>(resolved.y), cast<f32>(resolved.z), cast<f32>(resolved.w)));
+        }
+        else{
+            outputImage.store(pixel, f32x4(0.0f));
+        }
+    }
+}
+
+#undef NWB_REFRACTION_CSG_FAST
+#undef NWB_RT_CSG_ENABLED
+#undef NWB_REFRACTION_DIAGNOSTICS
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

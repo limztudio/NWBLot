@@ -31,7 +31,6 @@ class ShaderCookEntry{
     public String source;
     public ShaderDefineMap defineValues;
     public HashMap<String, String> implicitDefines;
-    public ShaderOptimizationLevel optimizationLevel = ShaderOptimizationLevel::Default;
     public Optional<ShaderProgrammaticInstantiation> programmaticInstantiation;
     public b8 emitOnlyProgrammaticGpuEntrypoints = false;
 
@@ -67,7 +66,6 @@ b8 ExtractAdhdShaderCookEntries(in Path sourcePath, in Path repoRoot, in StringV
         dst.entryPoint.assign(StringView(src.entryPoint));
         dst.meshComputeShadowEntryPoint.assign(StringView(src.meshComputeShadowEntryPoint));
         dst.source.assign(StringView(src.sourcePath));
-        dst.optimizationLevel = src.optimizationLevel;
         for(in AdhdExtractedShaderDefine srcDef : src.defines){
             mut ShaderDefineEntry defEntry = GetOrCreateTextRecord<ShaderDefineEntry>(dst.defineValues, StringView(srcDef.name));
             defEntry.values.reserve(srcDef.values.size());

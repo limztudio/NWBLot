@@ -33,6 +33,10 @@ b8 NwbBvhNodeContainsTransparentOccluder(in NwbBvhNode node){
     return (node.rightChild & s_BvhTransparentSubtreeFlag) != 0u;
 }
 
+b8 NwbBvhNodeContainsOpaqueOccluder(in NwbBvhNode node){
+    return (node.rightChild & s_BvhOpaqueSubtreeFlag) != 0u;
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

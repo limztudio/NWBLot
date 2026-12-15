@@ -1,0 +1,197 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#ifndef NWB_CAUSTIC_PHOTON_TRANSPORT
+#define NWB_CAUSTIC_PHOTON_TRANSPORT 1
+#elif NWB_CAUSTIC_PHOTON_TRANSPORT != 1
+#error "NWB_CAUSTIC_PHOTON_TRANSPORT is fixed by this photon shader source"
+#endif
+
+#include "caustic_photon_sw_fast.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[groupshared] u32 g_NwbCausticSwDeferMaskLow;
+[groupshared] u32 g_NwbCausticSwDeferMaskHigh;
+[groupshared] u32 g_NwbCausticSwDeferBaseIndex;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u32 NwbCausticSwFastRemapPhotonIndex(
+    in NwbCausticPhotonParams params,
+    in GpuConstant<NwbSceneShadingBuffer> sceneShading,
+    in GpuBuffer<NwbSceneLight> lightList,
+    in u32 dispatchIndex
+){
+    if(dispatchIndex >= params.photonCount || params.emissionTargetCount == 0u)
+        return dispatchIndex;
+
+    const u32 lightCount = Min(NwbSceneLightCount(sceneShading), s_ShaderMaxSceneLights);
+    u32 causticLightCount = 0u;
+    for(u32 i = 0u; i < lightCount; ++i){
+        if(lightList[i].params.w >= 0.0f)
+            ++causticLightCount;
+    }
+    if(causticLightCount == 0u)
+        return dispatchIndex;
+
+    const u32 totalCombos = causticLightCount * params.emissionTargetCount;
+    if(totalCombos >= params.photonCount)
+        return dispatchIndex;
+
+    u32 comboStart = 0u;
+    u32 localIndex = dispatchIndex;
+    u32 localCount = params.photonCount;
+    if(totalCombos > 1u){
+        const u32 baseCount = params.photonCount / totalCombos;
+        const u32 rem = params.photonCount % totalCombos;
+        const u32 split = rem * (baseCount + 1u);
+        if(dispatchIndex < split){
+            const u32 blockSize = baseCount + 1u;
+            const u32 combo = dispatchIndex / blockSize;
+            comboStart = combo * blockSize;
+            localIndex = dispatchIndex - comboStart;
+            localCount = blockSize;
+        }
+        else{
+            const u32 tail = dispatchIndex - split;
+            const u32 combo = tail / baseCount;
+            comboStart = split + combo * baseCount;
+            localIndex = tail - combo * baseCount;
+            localCount = baseCount;
+        }
+    }
+
+    u32 phaseCount = s_CausticTemporalDisabledPhaseCount;
+    if(params.temporalPhaseCount == s_CausticTemporalPhaseCount)
+        phaseCount = s_CausticTemporalPhaseCount;
+
+    u32 cols = 1u;
+    if(totalCombos == 1u){
+        if(phaseCount == s_CausticTemporalPhaseCount)
+            cols = Max(params.gridSide >> 1u, 1u);
+        else
+            cols = Max(params.gridSide, 1u);
+    }
+    else if(phaseCount == s_CausticTemporalPhaseCount){
+        cols = Max(cast<u32>(Ceil(Sqrt(cast<f32>(localCount * s_CausticTemporalPhaseCount)) * 0.5f)), 1u);
+    }
+    else{
+        cols = Max(cast<u32>(Ceil(Sqrt(cast<f32>(localCount)))), 1u);
+    }
+
+    const u32 fullCols = cols & ~7u;
+    if(fullCols == 0u)
+        return dispatchIndex;
+
+    const u32 bandSize = 8u * cols;
+    const u32 bandIndex = localIndex / bandSize;
+    const u32 bandLimit = (localCount / bandSize) * bandSize;
+    if(localIndex >= bandLimit)
+        return dispatchIndex;
+
+    const u32 bandBase = bandIndex * bandSize;
+    const u32 bandLocal = localIndex - bandBase;
+    const u32 fullBandCount = 8u * fullCols;
+    u32 mappedLocal = localIndex;
+    if(bandLocal < fullBandCount){
+        const u32 tile = bandLocal >> 6u;
+        const u32 intra = bandLocal & 63u;
+        const u32 r = intra >> 3u;
+        const u32 c = (tile << 3u) + (intra & 7u);
+        mappedLocal = bandBase + r * cols + c;
+    }
+    else{
+        const u32 remLocal = bandLocal - fullBandCount;
+        const u32 remCols = cols - fullCols;
+        const u32 r = remLocal / remCols;
+        const u32 c = fullCols + (remLocal - r * remCols);
+        mappedLocal = bandBase + r * cols + c;
+    }
+    return comboStart + mappedLocal;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[shader_define("NWB_RT_CSG_ENABLED", "0", "1")]
+class CausticPhotonSwFastPipeline{
+    [numthreads(s_CausticSwGroupSize)]
+    public void compute(
+        in GpuTexture2D<f32x4> depthTex,
+        in GpuTexture2D<f32x4> worldPositionTex,
+        in GpuBuffer<CausticEmissionTarget> emissionTargets,
+        in GpuConstant<NwbMeshViewBuffer> view,
+        in GpuConstant<NwbSceneShadingBuffer> sceneShading,
+        in GpuBuffer<NwbSceneLight> lightList,
+        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        in NwbCausticPhotonParams params,
+        mut GpuRWTexture2DArray<u32> accumulator,
+        mut GpuBuffer<u32> deferredArgsWrite,
+        mut GpuBuffer<u32> deferredQueueWrite
+    ){
+        const u32x3u dispatchThreadID = GpuIndex3();
+        const u32x3u groupThreadID = GpuLocalIndex3();
+        const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
+        const u32 photonIndex = NwbCausticSwFastRemapPhotonIndex(params, sceneShading, lightList, dispatchThreadID.x);
+        b8 defer = false;
+        NwbCausticPhoton photon;
+        if(NwbCausticEmitPhoton(params, sceneShading, lightList, emissionTargets, photonIndex, photon)){
+            NwbCausticSwFastSplat splat;
+            NwbCausticSwFastTracePhoton(materialContext, params, photon, splat, defer);
+            if(!defer && splat.valid)
+                NwbCausticSplatPhoton(params, view, depthTex, worldPositionTex, VectorSingle(splat.worldPos, 0.0f), VectorHalf(splat.flux), accumulator);
+        }
+
+        if(groupThreadID.x == 0u){
+            g_NwbCausticSwDeferMaskLow = 0u;
+            g_NwbCausticSwDeferMaskHigh = 0u;
+            g_NwbCausticSwDeferBaseIndex = 0u;
+        }
+        GroupMemoryBarrierWithGroupSync();
+        if(defer){
+            const u32 laneBit = 1u << (groupThreadID.x & 31u);
+            u32 previousMask = 0u;
+            if(groupThreadID.x < 32u)
+                InterlockedOr(g_NwbCausticSwDeferMaskLow, laneBit, previousMask);
+            else
+                InterlockedOr(g_NwbCausticSwDeferMaskHigh, laneBit, previousMask);
+        }
+        GroupMemoryBarrierWithGroupSync();
+        if(groupThreadID.x == 0u){
+            const u32 totalDeferred = CountSetBits(g_NwbCausticSwDeferMaskLow) + CountSetBits(g_NwbCausticSwDeferMaskHigh);
+            if(totalDeferred != 0u){
+                const u32 baseIndex = deferredArgsWrite.atomicAdd(3u, totalDeferred);
+                g_NwbCausticSwDeferBaseIndex = baseIndex;
+                const u32 endCount = Min(baseIndex + totalDeferred, params.deferredCapacity);
+                const u32 groups = (endCount + s_CausticSwGroupSize - 1u) / s_CausticSwGroupSize;
+                const u32 ignored = deferredArgsWrite.atomicMax(0u, groups);
+            }
+        }
+        GroupMemoryBarrierWithGroupSync();
+        if(defer){
+            const u32 laneBit = 1u << (groupThreadID.x & 31u);
+            const u32 belowMask = laneBit - 1u;
+            u32 localOffset = 0u;
+            if(groupThreadID.x < 32u)
+                localOffset = CountSetBits(g_NwbCausticSwDeferMaskLow & belowMask);
+            else
+                localOffset = CountSetBits(g_NwbCausticSwDeferMaskLow) + CountSetBits(g_NwbCausticSwDeferMaskHigh & belowMask);
+            const u32 dstIndex = g_NwbCausticSwDeferBaseIndex + localOffset;
+            if(dstIndex < params.deferredCapacity)
+                deferredQueueWrite[dstIndex] = photonIndex;
+        }
+    }
+}
+
+#undef NWB_CAUSTIC_PHOTON_TRANSPORT
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

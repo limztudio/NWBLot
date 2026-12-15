@@ -85,10 +85,6 @@ f32 NwbCsgRayCollapsedOpticalBoundary(
 #endif
 
 VectorSingle NwbCsgRayCollectionSegment(in NwbCsgRayInstance instance, in NwbBvhNode root, in VectorSingle origin, in VectorSingle direction, in u32 cutCount){
-#if !NWB_CSG_RAY_HARDWARE || NWB_CSG_RAY_RETAINED_POSE
-    if(cutCount == 0u)
-        return VectorSingle(0.0f);
-#endif
     return NwbCsgRayReceiverSegment(instance, root, origin, direction);
 }
 
@@ -280,6 +276,10 @@ NwbCsgRayResolution NwbCsgRayResolveBoundaryWithCrossings<const u32 StackSize>(
         return result;
     }
 
+    const VectorSingle boxMin = VectorSingle(root.aabbMin, 0.0f);
+    const VectorSingle boxMax = VectorSingle(root.aabbMax, 0.0f);
+    const b8 outsideRoot = Any(localOrigin.xyz < boxMin.xyz) || Any(localOrigin.xyz > boxMax.xyz);
+
     NwbCsgRayNearestOpenVisitor openVisitor;
     openVisitor.boundary.distance = maximum;
     openVisitor.boundary.primitive = s_ShaderCsgRayInvalidIndex;
@@ -290,6 +290,7 @@ NwbCsgRayResolution NwbCsgRayResolveBoundaryWithCrossings<const u32 StackSize>(
 #endif
     if(!closedCrossingsReady){
         crossingCount = 0u;
+        const b8 allClosed = (range.z & s_ShaderCsgRayReceiverAllClosed) != 0u;
 #if NWB_CSG_RAY_HARDWARE
         const NwbCsgRayCollection collection = NwbCsgRayCollectCrossingsHw(
             tlas,
@@ -297,11 +298,11 @@ NwbCsgRayResolution NwbCsgRayResolveBoundaryWithCrossings<const u32 StackSize>(
             materialSlot,
 #if NWB_CSG_RAY_RETAINED_POSE
             instanceHeapSlot,
-#else
-            segment,
 #endif
+            segment,
             instanceIndex,
             range.w,
+            allClosed,
             origin,
             direction,
             minimum,
@@ -316,6 +317,7 @@ NwbCsgRayResolution NwbCsgRayResolveBoundaryWithCrossings<const u32 StackSize>(
         const NwbCsgRayCollection collection = NwbCsgRayCollectCrossingsSw<StackSize, NwbCsgRayNearestOpenVisitor>(
             contextSlot,
             materialSlot,
+            segment,
             instanceIndex,
             range.w,
             localOrigin,

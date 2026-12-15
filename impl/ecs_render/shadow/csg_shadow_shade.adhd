@@ -23,47 +23,8 @@ class NwbCsgShadowInterval{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbCsgShadowPixelRay(in LightSpaceViewGpu view, in u32x2u pixel, mut VectorSingle origin, mut VectorSingle direction){
-    origin = VectorSingle(0.0f);
-    direction = VectorSingle(0.0f);
-    if(view.map.x == 0u || view.map.y == 0u)
-        return false;
-
-    const VectorSingle ndc = VectorSingle(
-        (cast<f32>(pixel.x) + 0.5f) * 2.0f / cast<f32>(view.map.x) - 1.0f,
-        1.0f - (cast<f32>(pixel.y) + 0.5f) * 2.0f / cast<f32>(view.map.y),
-        0.0f,
-        0.0f
-    );
-    const VectorSingle row0 = VectorSingle(view.worldToClipRows[0u]);
-    const VectorSingle row1 = VectorSingle(view.worldToClipRows[1u]);
-    const VectorSingle row3 = VectorSingle(view.worldToClipRows[3u]);
-    const VectorSingle viewOriginOrDir = VectorSingle(view.originOrDirection);
-
-    if((view.light.w & s_ShaderLightSpaceFlagPoint) != 0u){
-        origin = VectorSingle(viewOriginOrDir.xyz, 0.0f);
-        const VectorSingle unnormalized = VectorSingle(row0.xyz, 0.0f) * ndc.x
-            + VectorSingle(row1.xyz, 0.0f) * ndc.y
-            + VectorSingle(row3.xyz, 0.0f);
-        direction = VectorSingle(Normalize(unnormalized.xyz).xyz, 0.0f);
-    }
-    else{
-        direction = -VectorSingle(viewOriginOrDir.xyz, 0.0f);
-        const VectorSingle right = VectorSingle(row0.xyz, 0.0f);
-        const VectorSingle up = VectorSingle(row1.xyz, 0.0f);
-        const f32 rightLength = Dot(right.xyz, right.xyz);
-        const f32 upLength = Dot(up.xyz, up.xyz);
-        if(rightLength <= 0.0f || upLength <= 0.0f)
-            return false;
-        origin = right * ((ndc.x - row0.w) / rightLength)
-            + up * ((ndc.y - row1.w) / upLength)
-            + direction * view.depthRange.z;
-    }
-    return IsFinite(origin) && IsFinite(direction);
-}
-
 void NwbCsgShadowStoreEvent(mut GpuBuffer<u32> events, in u32 pixel, in u32 index, in NwbLightSpaceEvent event){
-    const u32 wordBase = (pixel * s_ShaderLightSpaceEventsPerTexel + index) * s_ShaderLightSpaceEventWords;
+    const u32 wordBase = NwbLightSpaceEventWordBase(pixel, index);
     events[wordBase] = AsUInt(event.depth);
     events[wordBase + 1u] = event.instanceAndFacing;
     events[wordBase + 2u] = event.primitive;
@@ -71,9 +32,13 @@ void NwbCsgShadowStoreEvent(mut GpuBuffer<u32> events, in u32 pixel, in u32 inde
     events[wordBase + 4u] = event.absorptionBInterface;
 }
 
-void NwbCsgShadowConservativeTexel(mut GpuBuffer<u32> counts, mut GpuBuffer<u32> csgOpaqueDepth, in u32 pixel){
-    counts[pixel] = s_ShaderCsgShadowConservativeCount;
-    csgOpaqueDepth[pixel] = AsUInt(0.0f);
+void NwbCsgShadowConservativeTexel(mut GpuBuffer<u32> counts, mut GpuBuffer<u32> csgOpaqueDepth, in u32 pixel, in b8 clearOpaqueDepth, in b8 hasTransparent){
+    if(hasTransparent)
+        counts[pixel] = s_ShaderCsgShadowConservativeCount;
+    else
+        counts[pixel] = 0u;
+    if(clearOpaqueDepth)
+        csgOpaqueDepth[pixel] = AsUInt(0.0f);
 }
 
 b8 NwbCsgShadowCapEvent(
@@ -212,17 +177,31 @@ b8 NwbCsgShadowConvertEvents(
     mut GpuBuffer<u32> counts,
     mut GpuBuffer<u32> events,
     mut GpuBuffer<u32> csgOpaqueDepth,
-    mut b8 converted
+    mut b8 converted,
+    out b8 outHasOpaque,
+    out b8 outHasTransparent
 ){
     converted = false;
+    outHasOpaque = false;
+    outHasTransparent = false;
+    const b8 csgEnabled = NwbCsgShadowEnabled(csgFlags);
+    const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(csgContext.slot);
     Array<NwbLightSpaceEvent, s_ShaderLightSpaceEventsPerTexel> input;
     b8 hasCsg = false;
-    for(u32 index = 0u; index < count; ++index){
-        input[index] = NwbLightSpaceLoadEvent(events, pixel, index);
+    [loop] for(u32 index = 0u; index < count; ++index){
+        input[index] = NwbLightSpaceLoadEventMut(events, pixel, index);
         const u32 instance = input[index].instanceAndFacing & s_ShaderLightSpaceEventInstanceMask;
-        if(!IsFinite(input[index].depth) || instance >= instanceCount)
+        if(!IsFinite(input[index].depth) || instance >= instanceCount){
+            outHasOpaque = true;
+            outHasTransparent = true;
             return false;
-        hasCsg = hasCsg || NwbCsgShadowReceiver(csgFlags, instanceCount, csgContext, instance);
+        }
+        if((NwbLightSpaceMaterial(contextSlots, instance).flags & s_ShaderRtInstanceMaterialFlagTransparent) == 0u)
+            outHasOpaque = true;
+        else
+            outHasTransparent = true;
+        if(csgEnabled && (NwbCsgRayReceiverRangeFromHeader(csgContext.slot, csgHeader, instance).z & s_ShaderCsgRayReceiverActive) != 0u)
+            hasCsg = true;
     }
     if(!hasCsg)
         return true;
@@ -233,7 +212,8 @@ b8 NwbCsgShadowConvertEvents(
         return false;
 
     const u32 materialSlot = contextSlots.instanceMaterial.slot;
-    const u32 cutterCount = NwbCsgRayLoadHeader(csgContext.slot).cutterCount;
+    const u32 cutterCount = csgHeader.cutterCount;
+    const f32 existingOpaqueDepth = AsFloat(csgOpaqueDepth[pixel]);
     u32 outputCount = 0u;
     f32 opaqueDepth = AsFloat(s_FloatMaxBits);
     u32 first = 0u;
@@ -243,7 +223,7 @@ b8 NwbCsgShadowConvertEvents(
         while(end < count && (input[end].instanceAndFacing & s_ShaderLightSpaceEventInstanceMask) == instance)
             ++end;
 
-        const u32x4u range = NwbCsgShadowRange(csgFlags, instanceCount, csgContext, instance);
+        const u32x4u range = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, csgHeader, instance);
         if((range.z & s_ShaderCsgRayReceiverActive) == 0u){
             for(u32 index = first; index < end; ++index){
                 if(outputCount == s_ShaderLightSpaceEventsPerTexel)
@@ -257,17 +237,21 @@ b8 NwbCsgShadowConvertEvents(
 
         const NwbRtInstanceMaterial material = NwbLightSpaceMaterial(contextSlots, instance);
         const b8 transparent = (material.flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
+        f32 minEventDepth = input[first].depth;
+        f32 maxEventDepth = input[first].depth;
+        for(u32 eventIndex = first + 1u; eventIndex < end; ++eventIndex){
+            minEventDepth = Min(minEventDepth, input[eventIndex].depth);
+            maxEventDepth = Max(maxEventDepth, input[eventIndex].depth);
+        }
+        if(!transparent && minEventDepth >= existingOpaqueDepth){
+            first = end;
+            continue;
+        }
         Array<NwbCsgShadowInterval, s_ShaderCsgRayMaxCutters> intervals;
         u32 intervalCount = 0u;
         const b8 bounded = range.x <= cutterCount && range.y <= cutterCount - range.x && range.y <= s_ShaderCsgRayMaxCutters;
         b8 supported = bounded && (range.z & s_ShaderCsgRayReceiverUnsupported) == 0u;
         if(supported){
-            f32 minEventDepth = input[first].depth;
-            f32 maxEventDepth = input[first].depth;
-            for(u32 eventIndex = first + 1u; eventIndex < end; ++eventIndex){
-                minEventDepth = Min(minEventDepth, input[eventIndex].depth);
-                maxEventDepth = Max(maxEventDepth, input[eventIndex].depth);
-            }
             const f32 searchMargin = Max((maxEventDepth - minEventDepth) * 0.01f, s_ShaderCsgBoundsEpsilon);
             const f32 searchMin = minEventDepth - searchMargin;
             const f32 searchMax = maxEventDepth + searchMargin;
@@ -275,7 +259,7 @@ b8 NwbCsgShadowConvertEvents(
                 const u32 cutterIndex = range.x + index;
                 Array<f32x2u, s_ShaderCsgMaxIntervalsPerCutter> resolvedIntervals;
                 u32 resolvedCount = 0u;
-                if(!NwbCsgResolveCutterIntervals(NwbCsgShadowLoadCutter(csgContext, cutterIndex), rayOrigin, rayDirection, searchMin, searchMax, resolvedIntervals, resolvedCount)){
+                if(!NwbCsgResolveCutterIntervals(NwbCsgRayLoadCutterFromHeader(csgContext.slot, csgHeader, cutterIndex), rayOrigin, rayDirection, searchMin, searchMax, resolvedIntervals, resolvedCount)){
                     supported = false;
                     break;
                 }
@@ -318,7 +302,7 @@ b8 NwbCsgShadowConvertEvents(
                 const u32 eventIndex = index;
                 const NwbLightSpaceEvent event = input[index];
                 ++index;
-                if(!NwbCsgShadowEventClosed(csgContext, range, event.primitive)){
+                if(!NwbCsgShadowEventClosedFromHeader(csgContext, csgHeader, range, event.primitive)){
                     b8 removed = false;
                     for(u32 cutIndex = 0u; cutIndex < intervalCount; ++cutIndex){
                         if(event.depth >= intervals[cutIndex].depth.x && event.depth <= intervals[cutIndex].depth.y){
@@ -346,7 +330,7 @@ b8 NwbCsgShadowConvertEvents(
                     const NwbLightSpaceEvent previous = input[previousIndex];
                     if(((previous.instanceAndFacing & s_ShaderLightSpaceEventEntering) != 0u) != entering)
                         continue;
-                    if(!NwbCsgShadowEventClosed(csgContext, range, previous.primitive))
+                    if(!NwbCsgShadowEventClosedFromHeader(csgContext, csgHeader, range, previous.primitive))
                         continue;
                     if(NwbRayTraceCoplanarSeam(materialSlot, instance, previous.primitive, event.primitive)){
                         duplicate = true;
@@ -398,7 +382,11 @@ b8 NwbCsgShadowConvertEvents(
     }
 
     counts[pixel] = outputCount;
-    csgOpaqueDepth[pixel] = AsUInt(opaqueDepth);
+    if(opaqueDepth < AsFloat(s_FloatMaxBits)){
+        const u32 candidateBits = AsUInt(Max(opaqueDepth, 0.0f) + 0.0f);
+        if(candidateBits < csgOpaqueDepth[pixel])
+            csgOpaqueDepth[pixel] = candidateBits;
+    }
     converted = true;
     return true;
 }

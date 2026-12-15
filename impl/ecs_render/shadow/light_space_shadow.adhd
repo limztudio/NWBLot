@@ -13,10 +13,11 @@
 
 static_assert(align_of<LightSpaceViewGpu>() >= 16u);
 static_assert(size_of<LightSpaceViewGpu>() == cast<usize>(s_ShaderLightSpaceViewBytes));
+static_assert(size_of<LightSpaceCullCasterGpu>() == 24u);
 
 static_assert(size_of<NwbLightSpaceViewParams>() == 12u);
-static_assert(size_of<NwbLightSpaceCullParams>() == 28u);
-static_assert(size_of<NwbLightSpaceCaptureParams>() == 12u);
+static_assert(size_of<NwbLightSpaceCullParams>() == 16u);
+static_assert(size_of<NwbLightSpaceCaptureParams>() == 16u);
 static_assert(size_of<NwbLightSpaceShadeParams>() == 16u);
 static_assert(size_of<NwbLightSpaceResolveParams>() == 36u);
 static_assert(size_of<NwbLightSpaceFallbackParams>() == 32u);
@@ -29,10 +30,16 @@ class LightSpaceShadowSnapshot{
     public BufferHandle events;
     public BufferHandle views;
     public BufferHandle drawArguments;
+    public BufferHandle activeTexels;
+    public BufferHandle activeShadeArgs;
+    public BufferHandle cullCasters;
+    public BufferHandle cullChunks;
     public BufferHandle csgContext;
     public BufferHandle csgOpaqueDepth;
-    public Array<BufferHandle, 2u> fallbackLists;
-    public Array<BufferHandle, 2u> fallbackArgs;
+    public BufferHandle cutShadeTexels;
+    public BufferHandle cutShadeArgs;
+    public Array<BufferHandle, 4u> fallbackLists;
+    public Array<BufferHandle, 4u> fallbackArgs;
     public BufferHandle receiverView;
     public BufferHandle receiverCsgSampleState;
     public TextureHandle depth;
@@ -40,10 +47,18 @@ class LightSpaceShadowSnapshot{
     public GpuBuffer<u32> eventsDescriptor;
     public GpuBuffer<LightSpaceViewGpu> viewsDescriptor;
     public GpuBuffer<u32> drawArgumentsDescriptor;
+    public GpuBuffer<u32> activeTexelsDescriptor;
+    public GpuBuffer<u32> activeShadeArgsDescriptor;
+    public GpuBuffer<LightSpaceCullCasterGpu> cullCastersDescriptor;
+    public GpuBuffer<u32> cullChunksDescriptor;
+    public u32 cullCasterCapacity = 0u;
+    public u32 cullChunkCapacity = 0u;
     public GpuBuffer<u32> csgContextDescriptor;
     public GpuBuffer<u32> csgOpaqueDepthDescriptor;
-    public Array<GpuBuffer<u32>, 2u> fallbackListDescriptors;
-    public Array<GpuBuffer<u32>, 2u> fallbackArgsDescriptors;
+    public GpuBuffer<u32> cutShadeTexelsDescriptor;
+    public GpuBuffer<u32> cutShadeArgsDescriptor;
+    public Array<GpuBuffer<u32>, 4u> fallbackListDescriptors;
+    public Array<GpuBuffer<u32>, 4u> fallbackArgsDescriptors;
     public u64 fallbackPixelCapacity = 0u;
     public GpuTexture2DArray<f32x4> depthDescriptor;
     public GpuAccelStruct csgTlas;
@@ -81,6 +96,7 @@ type FrozenLightSpaceShadowHandle = Shared<FrozenLightSpaceShadowSnapshot>;
 class LightSpaceShadowState : NoCopy{
     public SharedPool m_frozenPool = SharedPool();
     public GpuDescriptorTracker m_storageDescriptors;
+    public GpuDescriptorTracker m_cullDescriptors;
     public GpuDescriptorTracker m_csgDescriptors;
     public GpuDescriptorTracker m_fallbackDescriptors;
     public LightSpaceShadowSnapshot m_snapshot;
@@ -124,6 +140,7 @@ class LightSpaceShadowRecorder{
         in LightSpaceShadowSnapshot snapshot,
         in u32 frameIndex,
         in u32 sampleCount,
+        in TextureHandle outputTexture,
         in GpuRWTexture2DArray<f32x4> outputStorage,
         in b8 transparent,
         mut GraphicsRuntime graphics,

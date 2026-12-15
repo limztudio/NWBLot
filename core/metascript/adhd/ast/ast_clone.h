@@ -228,7 +228,6 @@ template<typename SubTypeFn, typename SubConstIdentFn>
     dst->slangRequiredHeader = src.slangRequiredHeader;
     dst->importedTopInclude = src.importedTopInclude;
     dst->importedSourceFile = src.importedSourceFile;
-    dst->shaderOptLevel = src.shaderOptLevel;
     dst->shaderDefines.reserve(src.shaderDefines.size());
     for(const ShaderDefineAxis& sd : src.shaderDefines){
         dst->shaderDefines.emplace_back(arena);
@@ -266,7 +265,6 @@ template<typename SubTypeFn, typename SubConstIdentFn>
     dst->gpuHasWaveSize = src.gpuHasWaveSize;
     dst->hasGpuCpuThreshold = src.hasGpuCpuThreshold;
     dst->gpuCpuThresholdParallel = src.gpuCpuThresholdParallel;
-    dst->hasShaderOpt = src.hasShaderOpt;
     dst->gpuForUsesGraphPass = src.gpuForUsesGraphPass;
     dst->gpuForHasCpuConsumer = src.gpuForHasCpuConsumer;
     dst->gpuForUsesCpuTaskScope = src.gpuForUsesCpuTaskScope;

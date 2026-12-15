@@ -27,7 +27,7 @@ VectorHalf NwbSwShadowLightVisible<const u32 occluder, const b8 skipCsg>(
 
     const VectorSingle origin = VectorSingle(worldPosition.xyz, 0.0f) + VectorSingle(normal.xyz, 0.0f) * tMin;
     if(occluder == s_ShaderSwShadowOccluderOpaque){
-        if(NwbSwShadowOpaqueBlocked<skipCsg>(materialContextSlots, instanceCount, origin, toLight, tMin, tEnd))
+        if(NwbSwShadowOpaqueBlocked(materialContextSlots, instanceCount, origin, toLight, tMin, tEnd, skipCsg))
             return VectorHalf(0.0h, 0.0h, 0.0h, 0.0h);
         return VectorHalf(1.0h, 1.0h, 1.0h, 0.0h);
     }

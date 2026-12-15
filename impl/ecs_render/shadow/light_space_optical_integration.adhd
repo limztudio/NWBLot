@@ -108,6 +108,7 @@ b8 NwbLightSpaceOpticalSample(
     in GpuBuffer<u32> counts,
     in GpuBuffer<u32> events,
     in GpuBuffer<u32> csgContext,
+    in NwbCsgRayContextHeader csgHeader,
     in u32 csgFlags,
     in u32 instanceCount,
     in LightSpaceViewGpu view,
@@ -125,18 +126,23 @@ b8 NwbLightSpaceOpticalSample(
             return false;
     }
 
+    const b8 csgEnabled = NwbCsgShadowEnabled(csgFlags);
     VectorHalf opticalDepth = VectorHalf(0.0h);
     f16 interfaceProduct = 1.0h;
     u32 index = 0u;
     while(index < count){
         const NwbLightSpaceEvent firstEvent = NwbLightSpaceLoadEvent(events, pixelIndex, index);
         const u32 instance = firstEvent.instanceAndFacing & s_ShaderLightSpaceEventInstanceMask;
-        const u32x4u csgRange = NwbCsgShadowRange(csgFlags, instanceCount, csgContext, instance);
+        u32x4u csgRange = u32x4u(0u);
+        if(csgEnabled)
+            csgRange = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, csgHeader, instance);
         if((csgRange.z & s_ShaderCsgRayReceiverActive) != 0u){
             const u32 begin = index;
             NwbLightSpaceOpticalIntegrateInstance(events, csgContext, pixelIndex, count, instance, receiverDepth, csgRange, true, index, opticalDepth, interfaceProduct);
-            u32 openIndex = begin;
-            NwbLightSpaceOpticalIntegrateInstance(events, csgContext, pixelIndex, index, instance, receiverDepth, csgRange, false, openIndex, opticalDepth, interfaceProduct);
+            if((csgRange.z & s_ShaderCsgRayReceiverAllClosed) == 0u){
+                u32 openIndex = begin;
+                NwbLightSpaceOpticalIntegrateInstance(events, csgContext, pixelIndex, index, instance, receiverDepth, csgRange, false, openIndex, opticalDepth, interfaceProduct);
+            }
         }
         else{
             const u32 mode = NwbShadowOpticalBoundaryMode(contextSlots.opticalScene.slot, contextSlots.opticalInstanceCount, instance);

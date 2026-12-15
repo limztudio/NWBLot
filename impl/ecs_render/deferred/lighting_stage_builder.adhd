@@ -104,8 +104,6 @@ class DeferredLightingStageBuilder : NoCopy{
             dependencies.push_back(inputs.graphicsPrefixTask);
             if(laggedBindlessSlotsGraphOwned)
                 dependencies.push_back(result.historySlotsUploadTask);
-            if(inputs.hasTransparentRenderers)
-                dependencies.push_back(inputs.avboitFinalTask);
             external.push_back(inputs.historyReadReadyCompletion);
         }
         else{
@@ -113,7 +111,6 @@ class DeferredLightingStageBuilder : NoCopy{
             if(!inputs.declaresHardwareCaustics)
                 dependencies.push_back(inputs.softwareCausticsTask);
             dependencies.push_back(inputs.surfelGiTask);
-            dependencies.push_back(inputs.avboitFinalTask);
             if(inputs.declaresHardwareCaustics)
                 dependencies.push_back(inputs.hardwareCausticsTask);
         }
@@ -133,8 +130,9 @@ class DeferredLightingStageBuilder : NoCopy{
         );
         GpuTaskSchedulingHint scheduling;
         scheduling.cost = GpuTaskCostHint::Large;
-        scheduling.forceSubmissionBoundary = !laggedBindlessSlotsGraphOwned;
-        scheduling.allowPacketMerge = laggedBindlessSlotsGraphOwned;
+        scheduling.forceSubmissionBoundary = false;
+        scheduling.allowPacketMerge = true;
+        scheduling.allowMergeAcrossConsumerFrontier = true;
         scheduling.mergeWithPrevious = laggedBindlessSlotsGraphOwned;
         GpuTaskDesc desc;
         desc

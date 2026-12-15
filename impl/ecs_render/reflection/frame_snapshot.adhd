@@ -23,6 +23,7 @@ class ReflectionFrameSnapshot{
     public BufferHandle indirectArgs;
     public BufferHandle frameParameters;
     public Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant> fastHardwareVariant;
+    public Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant> opticalFastHardwareVariant;
     public Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant> hardwareVariant;
     public b8 hardwarePipelineReady = false;
     public ReflectionDepthPyramidSnapshot depthPyramid;
@@ -34,6 +35,7 @@ class ReflectionFrameSnapshot{
     public b8 classifyPipelineReady = false;
     public b8 buildArgsPipelineReady = false;
     public b8 buildOpticalArgsPipelineReady = false;
+    public b8 buildCsgOpticalArgsPipelineReady = false;
     public b8 buildArgsCsgVariant = false;
 
     public b8 hasHardwareWork()const{
@@ -41,7 +43,11 @@ class ReflectionFrameSnapshot{
     }
 
     public b8 usesSplitOpticalHardware()const{
-        return !this.scene.csgTraceContextBuffer.valid() && this.fastHardwareVariant.has_value() && this.hardwarePipelineReady && this.buildOpticalArgsPipelineReady;
+        return this.fastHardwareVariant.has_value() && this.hardwarePipelineReady && this.buildOpticalArgsPipelineReady;
+    }
+
+    public b8 usesThreeStageCsgOpticalHardware()const{
+        return this.usesSplitOpticalHardware() && this.opticalFastHardwareVariant.has_value() && this.buildCsgOpticalArgsPipelineReady;
     }
 
     public b8 valid()const{

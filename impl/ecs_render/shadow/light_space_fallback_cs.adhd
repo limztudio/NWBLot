@@ -86,7 +86,7 @@ class LightSpaceFallbackPipeline{
         const u32 lightCount = Min(NwbLightSpaceSceneLightCount(deferred), s_ShaderMaxSceneLights);
         const GpuBuffer<NwbSceneLight> lights = NwbLightSpaceSceneLights(deferred);
 
-        for(u32 index = 0u; index < lightCount; ++index){
+        [loop] for(u32 index = 0u; index < lightCount; ++index){
             const NwbSceneLight light = lights[index];
             if(light.params.z < 0.0f)
                 continue;
@@ -103,7 +103,7 @@ class LightSpaceFallbackPipeline{
 #endif
 
             VectorHalf result = VectorHalf(0.0h);
-            for(u32 sampleIndex = 0u; sampleIndex < sampleCount; ++sampleIndex){
+            [loop] for(u32 sampleIndex = 0u; sampleIndex < sampleCount; ++sampleIndex){
                 const VectorSingle jitter = NwbLightSpaceSampleJitter(params.frameIndex, pixel, sampleIndex);
 #if NWB_LIGHT_SPACE_CSG_ENABLED
                 VectorHalf visibility = VectorHalf(1.0h);
@@ -119,12 +119,8 @@ class LightSpaceFallbackPipeline{
 #endif
                     if(ordinaryRequired){
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
-                        for(u32 instance = 0u; instance < params.instanceCount; ++instance){
-                            if(NwbSwShadowInstanceBlockedOpaque<NWB_LIGHT_SPACE_SKIP_CSG>(contextSlots, instance, origin, direction, minimum, maximum)){
-                                visibility = VectorHalf(0.0h);
-                                break;
-                            }
-                        }
+                        if(NwbSwShadowOpaqueBlockedFromSlots(contextSlots, params.instanceCount, origin, direction, minimum, maximum, NWB_LIGHT_SPACE_SKIP_CSG))
+                            visibility = VectorHalf(0.0h);
 #else
                         NwbShadowVisibilityAccumulator accumulator = NwbShadowVisibilityBegin();
                         NwbSwShadowOccluded<NWB_LIGHT_SPACE_OCCLUDER_CLASS, NWB_LIGHT_SPACE_SKIP_CSG>(materialContextSlots, params.instanceCount, origin, direction, minimum, maximum, accumulator);

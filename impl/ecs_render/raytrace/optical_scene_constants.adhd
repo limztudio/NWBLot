@@ -6,7 +6,6 @@ const u32 s_ShaderRtOpticalBoundaryUnspecified = 0u;
 const u32 s_ShaderRtOpticalBoundaryClosedNested = 1u;
 const u32 s_ShaderRtOpticalBoundaryClosedPriority = 2u;
 
-const u32 s_ShaderRtOpticalBaseInstanceMask = 0x1u;
 const u32 s_ShaderRtOpticalTransparentInstanceMask = 0x2u;
 
 const u32 s_ShaderRtOpticalSceneFlagBoundsValid = 1u;
@@ -37,8 +36,18 @@ class NwbOpticalInstance{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const u32 s_ShaderRtOpticalInstanceFirstElement = 2u;
+
 u32 NwbOpticalInstanceByteOffset(in u32 instance){
     return cast<u32>(size_of<NwbOpticalSceneHeader>()) + instance * cast<u32>(size_of<NwbOpticalInstance>());
+}
+
+NwbOpticalSceneHeader NwbOpticalLoadSceneHeader(in u32 opticalSceneSlot){
+    return GpuBuffer<NwbOpticalSceneHeader>(opticalSceneSlot).loadUniform(0u);
+}
+
+NwbOpticalInstance NwbOpticalLoadInstanceRecord(in u32 opticalSceneSlot, in u32 instance){
+    return GpuBuffer<NwbOpticalInstance>(opticalSceneSlot)[s_ShaderRtOpticalInstanceFirstElement + instance];
 }
 
 

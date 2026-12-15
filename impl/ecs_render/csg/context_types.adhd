@@ -28,6 +28,10 @@ class CsgClipContextSlots{
     public GpuBuffer<NwbMeshInstanceData> meshInstances;
     public GpuConstant<DeferredBindlessResourceSlots> deferredBindlessResources;
     public GpuConstant<CsgIntervalSampleStateGpuData> intervalSampleState;
+    public GpuRWTexture2DArray<f32x4> removedIntervalDepth;
+    public GpuRWTexture2DArray<f32x4> removedIntervalCapNormal;
+    public GpuRWTexture2DArray<u32x4> removedIntervalData;
+    public GpuRWTexture2DArray<u32x2u> removedIntervalCount;
     public u32 padding0 = 0u;
     public u32 padding1 = 0u;
 }

@@ -10,7 +10,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[shader_opt("none")]
 class DeferredLightingPipeline{
     [numthreads(s_ShaderDeferredLightingGroupSize, s_ShaderDeferredLightingGroupSize)]
     public void compute(in GpuConstant<DeferredBindlessResourceSlots> resourceSlots){

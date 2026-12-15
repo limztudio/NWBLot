@@ -12,9 +12,41 @@
 const f32 s_OpticalBootstrapRayDirectionX = 0.754877666f;
 const f32 s_OpticalBootstrapRayDirectionY = 0.569840291f;
 const f32 s_OpticalBootstrapRayDirectionZ = 0.324717957f;
+const f32 s_OpticalBootstrapMajorAxis = 0.993f;
+const f32 s_OpticalBootstrapMinorAxisA = 0.07f;
+const f32 s_OpticalBootstrapMinorAxisB = 0.09f;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void NwbOpticalBuildBootstrapRay(
+    in VectorSingle o3,
+    in VectorSingle boundsMin,
+    in VectorSingle boundsMax,
+    in f32 tolerance,
+    in VectorSingle dir,
+    out VectorSingle outOrigin,
+    out f32 outDistance
+){
+    f32 tx = 0.0f;
+    if(dir.x > 0.0f)
+        tx = (o3.x - boundsMin.x) / dir.x;
+    else
+        tx = (boundsMax.x - o3.x) / (-dir.x);
+    f32 ty = 0.0f;
+    if(dir.y > 0.0f)
+        ty = (o3.y - boundsMin.y) / dir.y;
+    else
+        ty = (boundsMax.y - o3.y) / (-dir.y);
+    f32 tz = 0.0f;
+    if(dir.z > 0.0f)
+        tz = (o3.z - boundsMin.z) / dir.z;
+    else
+        tz = (boundsMax.z - o3.z) / (-dir.z);
+    outDistance = Max(0.0f, Min(tx, Min(ty, tz))) + tolerance * 2.0f;
+    outOrigin = o3 - dir * outDistance;
+}
 
 
 #if NWB_RT_CSG_ENABLED
@@ -52,9 +84,19 @@ NwbRayTraceGeometryHit NwbOpticalNextCsgBoundary(
 }
 #endif
 
-b8 NwbOpticalBootstrap(in GpuAccelStruct tlas, in NwbOpticalTraceConfig config, in VectorSingle origin, in VectorSingle direction, mut NwbOpticalMedia media, mut NwbOpticalTraceResult result){
+b8 NwbOpticalBootstrap(
+    in GpuAccelStruct tlas,
+    in NwbOpticalTraceConfig config,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    mut NwbOpticalMedia media,
+    mut NwbOpticalTraceResult result
+#if NWB_RT_CSG_ENABLED
+    , mut Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> csgCrossings
+#endif
+){
     media = NwbOpticalMedia();
-    const NwbOpticalSceneHeader header = config.opticalScene.loadUniform<NwbOpticalSceneHeader>(0u);
+    const NwbOpticalSceneHeader header = NwbOpticalLoadSceneHeader(config.opticalScene.slot);
     if((header.flags & s_ShaderRtOpticalSceneFlagBoundsValid) == 0u){
         result.termination = s_ShaderOpticalTerminationUnsupported;
         return false;
@@ -72,22 +114,92 @@ b8 NwbOpticalBootstrap(in GpuAccelStruct tlas, in NwbOpticalTraceConfig config, 
     if(Any(o3 < boundsMin) || Any(o3 > boundsMax))
         return true;
 
+#if !NWB_OPTICAL_CSG_FAST
+    if(config.view.valid()){
+        const VectorSingle loadedCameraPos = VectorSingle(config.view.loadUniform().cameraPosition);
+        const VectorSingle cameraPos = VectorSingle(loadedCameraPos.xyz, 0.0f);
+        if(IsFinite(cameraPos) && (Any(cameraPos < boundsMin) || Any(cameraPos > boundsMax))){
+            const VectorSingle toCam = cameraPos - o3;
+            const f32 camDist = Length(toCam.xyz);
+            if(IsFinite(camDist) && camDist > 0.0f){
+                if(!NwbOpticalConsumeQuery(config, result))
+                    return false;
+                RayDesc camRay;
+                camRay.Origin = o3.xyz;
+                camRay.Direction = (toCam / camDist).xyz;
+                camRay.TMin = 0.0f;
+                camRay.TMax = camDist;
+                RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> camQuery;
+                camQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtOpticalTransparentInstanceMask, camRay);
+#if NWB_RT_CSG_ENABLED || NWB_OPTICAL_CSG_FAST
+                ++result.physicalQueries;
+#endif
+                while(camQuery.Proceed()){}
+                if(camQuery.CommittedStatus() == COMMITTED_NOTHING){
+                    result.transparentPath = false;
+                    return true;
+                }
+            }
+        }
+    }
+#endif
+
     const f32 tolerance = s_OpticsPositionToleranceScale * Max(NwbOpticsPositionUncertainty(boundsMin), NwbOpticsPositionUncertainty(boundsMax));
     const VectorSingle positiveDirection = VectorSingle(Normalize(VectorSingle(s_OpticalBootstrapRayDirectionX, s_OpticalBootstrapRayDirectionY, s_OpticalBootstrapRayDirectionZ, 0.0f).xyz), 0.0f);
-    const VectorSingle invPosDir = VectorSingle(1.0f) / VectorSingle(positiveDirection.xyz, 1.0f);
-    const VectorSingle toMin = (o3 - boundsMin) * invPosDir;
-    const VectorSingle toMax = (boundsMax - o3) * invPosDir;
-    const f32 exitNeg = Min(toMin.x, Min(toMin.y, toMin.z));
-    const f32 exitPos = Min(toMax.x, Min(toMax.y, toMax.z));
-    const b8 useNegSign = exitPos < exitNeg;
-    VectorSingle bootstrapDirection = positiveDirection;
-    f32 bootstrapDistance = exitNeg + tolerance * 2.0f;
-    if(useNegSign){
-        bootstrapDirection = VectorSingle((-positiveDirection).xyz, 0.0f);
-        bootstrapDistance = exitPos + tolerance * 2.0f;
+
+    const f32 dNegX = o3.x - boundsMin.x;
+    const f32 dPosX = boundsMax.x - o3.x;
+    const f32 dNegY = o3.y - boundsMin.y;
+    const f32 dPosY = boundsMax.y - o3.y;
+    const f32 dNegZ = o3.z - boundsMin.z;
+    const f32 dPosZ = boundsMax.z - o3.z;
+    f32 bestFaceDist = dNegX;
+    VectorSingle bootstrapDirection = VectorSingle(Normalize(VectorSingle(s_OpticalBootstrapMajorAxis, s_OpticalBootstrapMinorAxisA, s_OpticalBootstrapMinorAxisB, 0.0f).xyz), 0.0f);
+    if(dPosX < bestFaceDist){
+        bestFaceDist = dPosX;
+        bootstrapDirection = VectorSingle(Normalize(VectorSingle(-s_OpticalBootstrapMajorAxis, s_OpticalBootstrapMinorAxisA, s_OpticalBootstrapMinorAxisB, 0.0f).xyz), 0.0f);
+    }
+    if(dNegY < bestFaceDist){
+        bestFaceDist = dNegY;
+        bootstrapDirection = VectorSingle(Normalize(VectorSingle(s_OpticalBootstrapMinorAxisA, s_OpticalBootstrapMajorAxis, s_OpticalBootstrapMinorAxisB, 0.0f).xyz), 0.0f);
+    }
+    if(dPosY < bestFaceDist){
+        bestFaceDist = dPosY;
+        bootstrapDirection = VectorSingle(Normalize(VectorSingle(s_OpticalBootstrapMinorAxisA, -s_OpticalBootstrapMajorAxis, s_OpticalBootstrapMinorAxisB, 0.0f).xyz), 0.0f);
+    }
+    if(dNegZ < bestFaceDist){
+        bestFaceDist = dNegZ;
+        bootstrapDirection = VectorSingle(Normalize(VectorSingle(s_OpticalBootstrapMinorAxisA, s_OpticalBootstrapMinorAxisB, s_OpticalBootstrapMajorAxis, 0.0f).xyz), 0.0f);
+    }
+    if(dPosZ < bestFaceDist){
+        bestFaceDist = dPosZ;
+        bootstrapDirection = VectorSingle(Normalize(VectorSingle(s_OpticalBootstrapMinorAxisA, s_OpticalBootstrapMinorAxisB, -s_OpticalBootstrapMajorAxis, 0.0f).xyz), 0.0f);
     }
 
-    VectorSingle rayOrigin = o3 - bootstrapDirection * bootstrapDistance;
+#if NWB_OPTICAL_CSG_FAST || NWB_RT_CSG_ENABLED
+    b8 csgContextReady = false;
+    NwbCsgRayContextHeader probeCsgHeader = NwbCsgRayContextHeader();
+    if(config.csgContext.valid()){
+        probeCsgHeader = NwbCsgRayLoadHeader(config.csgContext.slot);
+        csgContextReady = NwbCsgRaySupportsGlobalFastPath(probeCsgHeader);
+    }
+    if(csgContextReady && probeCsgHeader.cutterCount != 0u && (probeCsgHeader.headerFlags & s_ShaderCsgRayHeaderNoTransparentCutters) == 0u){
+        f32 cutterMinY = probeCsgHeader.globalCutterMinY;
+        f32 cutterMaxY = probeCsgHeader.globalCutterMaxY;
+        if((probeCsgHeader.headerFlags & s_ShaderCsgRayHeaderTransparentCutterBoundsValid) != 0u){
+            cutterMinY = probeCsgHeader.transparentCutterMinY;
+            cutterMaxY = probeCsgHeader.transparentCutterMaxY;
+        }
+        if(o3.y > cutterMaxY + tolerance)
+            bootstrapDirection = VectorSingle(Normalize(VectorSingle(s_OpticalBootstrapMinorAxisA, -s_OpticalBootstrapMajorAxis, s_OpticalBootstrapMinorAxisB, 0.0f).xyz), 0.0f);
+        else if(o3.y < cutterMinY - tolerance)
+            bootstrapDirection = VectorSingle(Normalize(VectorSingle(s_OpticalBootstrapMinorAxisA, s_OpticalBootstrapMajorAxis, s_OpticalBootstrapMinorAxisB, 0.0f).xyz), 0.0f);
+    }
+#endif
+
+    VectorSingle rayOrigin = VectorSingle(0.0f);
+    f32 bootstrapDistance = 0.0f;
+    NwbOpticalBuildBootstrapRay(o3, boundsMin, boundsMax, tolerance, bootstrapDirection, rayOrigin, bootstrapDistance);
     RayDesc ray;
     ray.Origin = rayOrigin.xyz;
     ray.Direction = bootstrapDirection.xyz;
@@ -109,98 +221,176 @@ b8 NwbOpticalBootstrap(in GpuAccelStruct tlas, in NwbOpticalTraceConfig config, 
     if(!NwbOpticalConsumeQuery(config, result))
         return false;
 
-    RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> query;
-#if NWB_RT_CSG_ENABLED
-    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtShadowTransparentInstanceMask, ray);
-#else
-    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtOpticalTransparentInstanceMask, ray);
-#endif
-#if NWB_RT_CSG_ENABLED
+    RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> probeQuery;
+    probeQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtOpticalTransparentInstanceMask, ray);
+#if NWB_RT_CSG_ENABLED || NWB_OPTICAL_CSG_FAST
     ++result.physicalQueries;
+#endif
+    while(probeQuery.Proceed()){}
+    if(probeQuery.CommittedStatus() == COMMITTED_NOTHING){
+        result.transparentPath = false;
+        return true;
+    }
+#if NWB_OPTICAL_CSG_FAST
+    if(!config.csgContext.valid() || !csgContextReady){
+        result.csgDeferred = true;
+        return false;
+    }
+    f32 probeCutEntryT = 0.0f;
+    b8 probeCuts = NwbCsgRayTransparentCutterEntryT(probeCsgHeader, rayOrigin, bootstrapDirection, 0.0f, bootstrapDistance, probeCutEntryT);
+    if(probeCuts){
+        [loop] for(u32 altTry = 0u; altTry < 4u && result.queryBudgetUnits + 2u < config.maxQueries; ++altTry){
+            VectorSingle altDirection = VectorSingle(Normalize(VectorSingle(s_OpticalBootstrapMinorAxisA, -s_OpticalBootstrapMajorAxis, s_OpticalBootstrapMinorAxisB, 0.0f).xyz), 0.0f);
+            if(altTry == 1u)
+                altDirection = VectorSingle(Normalize(VectorSingle(s_OpticalBootstrapMinorAxisA, s_OpticalBootstrapMajorAxis, s_OpticalBootstrapMinorAxisB, 0.0f).xyz), 0.0f);
+            else if(altTry == 2u)
+                altDirection = VectorSingle(Normalize(VectorSingle(s_OpticalBootstrapMinorAxisA, s_OpticalBootstrapMinorAxisB, s_OpticalBootstrapMajorAxis, 0.0f).xyz), 0.0f);
+            else if(altTry == 3u)
+                altDirection = VectorSingle(Normalize(VectorSingle(s_OpticalBootstrapMinorAxisA, s_OpticalBootstrapMinorAxisB, -s_OpticalBootstrapMajorAxis, 0.0f).xyz), 0.0f);
+            if(All(altDirection == bootstrapDirection))
+                continue;
+            VectorSingle altOrigin = VectorSingle(0.0f);
+            f32 altDistance = 0.0f;
+            NwbOpticalBuildBootstrapRay(o3, boundsMin, boundsMax, tolerance, altDirection, altOrigin, altDistance);
+            if(IsFinite(altDistance) && altDistance > 0.0f && IsFinite(altOrigin) && (Any(altOrigin < boundsMin) || Any(altOrigin > boundsMax))){
+                f32 altCutEntryT = 0.0f;
+                if(NwbCsgRayTransparentCutterEntryT(probeCsgHeader, altOrigin, altDirection, 0.0f, altDistance, altCutEntryT))
+                    continue;
+                if(!NwbOpticalConsumeQuery(config, result))
+                    return false;
+                RayDesc altRay;
+                altRay.Origin = altOrigin.xyz;
+                altRay.Direction = altDirection.xyz;
+                altRay.TMin = 0.0f;
+                altRay.TMax = altDistance;
+                RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> altQuery;
+                altQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtOpticalTransparentInstanceMask, altRay);
+                ++result.physicalQueries;
+                while(altQuery.Proceed()){}
+                if(altQuery.CommittedStatus() == COMMITTED_NOTHING){
+                    result.transparentPath = false;
+                    return true;
+                }
+                rayOrigin = altOrigin;
+                bootstrapDirection = altDirection;
+                bootstrapDistance = altDistance;
+                ray = altRay;
+                probeCuts = false;
+                break;
+            }
+        }
+    }
+    if(probeCuts){
+        result.csgDeferred = true;
+        return false;
+    }
+#endif
+
+#if NWB_RT_CSG_ENABLED
+    const NwbCsgRayContextHeader csgHeader = probeCsgHeader;
+    f32 cutEntryT = 0.0f;
+    const b8 cutsPossible = !csgContextReady || NwbCsgRayTransparentCutterEntryT(csgHeader, rayOrigin, bootstrapDirection, 0.0f, bootstrapDistance, cutEntryT);
+    const b8 skipOrdinaryQuery = cutsPossible && csgContextReady && (csgHeader.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u;
+#else
+    const b8 skipOrdinaryQuery = false;
 #endif
 #if NWB_OPTICAL_CLOSED_MEDIA
     Array<NwbOpticalBootstrapEvent, s_ShaderOpticalMaxCandidateEvents> events;
     u32 eventCount = 0u;
 #endif
-    b8 complete = false;
-    [loop] for(u32 candidate = 0u; candidate < s_ShaderOpticalMaxCandidateEvents; ++candidate){
-        if(!query.Proceed()){
-            complete = true;
-            break;
-        }
-        ++result.bootstrapEventCount;
-        if(query.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE){
-            query.Abort();
-            result.termination = s_ShaderOpticalTerminationUnsupported;
+    if(!skipOrdinaryQuery){
+        if(!NwbOpticalConsumeQuery(config, result))
             return false;
-        }
-        const u32 instance = query.CandidateInstanceID();
-        NwbOpticalInstance optical;
-        if(!NwbOpticalReadInstance(config, instance, optical, result)){
-            query.Abort();
-            return false;
-        }
-        if(optical.mode == s_ShaderRtOpticalBoundaryUnspecified){
-            const NwbRayTraceSurfaceHit hit = NwbRayTraceReconstructSurfaceHit(
-                config.instanceMaterials.slot,
-                config.instances.slot,
-                config.materialTyped.slot,
-                config.view.slot,
-                rayOrigin,
-                bootstrapDirection,
-                query.CandidateTriangleRayT(),
-                instance,
-                query.CandidatePrimitiveIndex(),
-                query.CandidateTriangleBarycentrics(),
-                query.CandidateWorldToObject3x4()
-            );
-            if(!IsFinite(cast<f32>(hit.surface.refractionIor)) || hit.surface.refractionIor != 1.0h){
+
+        RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> query;
+#if NWB_RT_CSG_ENABLED
+        u32 bootstrapMask = s_ShaderRtOpticalTransparentInstanceMask;
+        if(cutsPossible)
+            bootstrapMask = s_ShaderRtShadowTransparentInstanceMask;
+        query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, bootstrapMask, ray);
+        ++result.physicalQueries;
+#else
+        query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtOpticalTransparentInstanceMask, ray);
+#endif
+        b8 complete = false;
+        [loop] for(u32 candidate = 0u; candidate < s_ShaderOpticalMaxCandidateEvents; ++candidate){
+            if(!query.Proceed()){
+                complete = true;
+                break;
+            }
+            ++result.bootstrapEventCount;
+            if(query.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE){
                 query.Abort();
                 result.termination = s_ShaderOpticalTerminationUnsupported;
                 return false;
             }
-            continue;
-        }
+            const u32 instance = query.CandidateInstanceID();
+            NwbOpticalInstance optical;
+            if(!NwbOpticalReadInstance(config, instance, optical, result)){
+                query.Abort();
+                return false;
+            }
+            if(optical.mode == s_ShaderRtOpticalBoundaryUnspecified){
+                const NwbRayTraceSurfaceHit hit = NwbRayTraceReconstructSurfaceHit(
+                    config.instanceMaterials.slot,
+                    config.instances.slot,
+                    config.materialTyped.slot,
+                    config.view.slot,
+                    rayOrigin,
+                    bootstrapDirection,
+                    query.CandidateTriangleRayT(),
+                    instance,
+                    query.CandidatePrimitiveIndex(),
+                    query.CandidateTriangleBarycentrics(),
+                    query.CandidateWorldToObject3x4()
+                );
+                if(!IsFinite(cast<f32>(hit.surface.refractionIor)) || hit.surface.refractionIor != 1.0h){
+                    query.Abort();
+                    result.termination = s_ShaderOpticalTerminationUnsupported;
+                    return false;
+                }
+                continue;
+            }
 #if NWB_OPTICAL_CLOSED_MEDIA
-        if(optical.mode != s_ShaderRtOpticalBoundaryClosedNested && optical.mode != s_ShaderRtOpticalBoundaryClosedPriority){
+            if(optical.mode != s_ShaderRtOpticalBoundaryClosedNested && optical.mode != s_ShaderRtOpticalBoundaryClosedPriority){
+                query.Abort();
+                result.termination = s_ShaderOpticalTerminationUnsupported;
+                return false;
+            }
+            const NwbRtInstanceMaterial material = config.instanceMaterials[instance];
+            const VectorSingle normal = NwbRayTraceTriangleGeometricNormal(material, query.CandidatePrimitiveIndex(), MatrixSingle(query.CandidateWorldToObject3x4()));
+            const f32 facing = Dot(bootstrapDirection.xyz, normal.xyz);
+            const f32 distance = query.CandidateTriangleRayT();
+            if(!IsFinite(facing) || Abs(facing) <= s_OpticalFacingEpsilon || bootstrapDistance - distance <= tolerance){
+                query.Abort();
+                result.termination = s_ShaderOpticalTerminationAmbiguous;
+                return false;
+            }
+            NwbOpticalBootstrapEvent event;
+            event.distance = distance;
+            event.instance = instance;
+            event.primitive = query.CandidatePrimitiveIndex();
+            if(facing < 0.0f)
+                event.entering = 1u;
+            else
+                event.entering = 0u;
+            events[eventCount] = event;
+            ++eventCount;
+#else
             query.Abort();
             result.termination = s_ShaderOpticalTerminationUnsupported;
             return false;
+#endif
         }
-        const NwbRtInstanceMaterial material = config.instanceMaterials[instance];
-        const VectorSingle normal = NwbRayTraceTriangleGeometricNormal(material, query.CandidatePrimitiveIndex(), MatrixSingle(query.CandidateWorldToObject3x4()));
-        const f32 facing = Dot(bootstrapDirection.xyz, normal.xyz);
-        const f32 distance = query.CandidateTriangleRayT();
-        if(!IsFinite(facing) || Abs(facing) <= s_OpticalFacingEpsilon || bootstrapDistance - distance <= tolerance){
+        if(!complete){
             query.Abort();
-            result.termination = s_ShaderOpticalTerminationAmbiguous;
+            result.termination = s_ShaderOpticalTerminationEventLimit;
             return false;
         }
-        NwbOpticalBootstrapEvent event;
-        event.distance = distance;
-        event.instance = instance;
-        event.primitive = query.CandidatePrimitiveIndex();
-        if(facing < 0.0f)
-            event.entering = 1u;
-        else
-            event.entering = 0u;
-        events[eventCount] = event;
-        ++eventCount;
-#else
-        query.Abort();
-        result.termination = s_ShaderOpticalTerminationUnsupported;
-        return false;
-#endif
-    }
-    if(!complete){
-        query.Abort();
-        result.termination = s_ShaderOpticalTerminationEventLimit;
-        return false;
     }
 
 #if NWB_RT_CSG_ENABLED
-    const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(config.csgContext.slot);
-    [loop] for(u32 activeIndex = 0u; activeIndex < csgHeader.activeReceiverCount; ++activeIndex){
+    [loop] for(u32 activeIndex = 0u; cutsPossible && activeIndex < csgHeader.activeReceiverCount; ++activeIndex){
         const u32 instance = NwbCsgRayActiveInstance(config.csgContext.slot, csgHeader, activeIndex);
         NwbOpticalInstance optical;
         if(!NwbOpticalReadInstance(config, instance, optical, result))
@@ -211,7 +401,6 @@ b8 NwbOpticalBootstrap(in GpuAccelStruct tlas, in NwbOpticalTraceConfig config, 
         const NwbBvhNode root = NwbCsgRayReceiverRoot(receiver);
         if(!NwbCsgRayBoundsIntersect(receiver, root, rayOrigin, bootstrapDirection, 0.0f, bootstrapDistance))
             continue;
-        Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings;
         u32 crossingCount = 0u;
         b8 closedCrossingsReady = false;
         f32 minimum = 0.0f;
@@ -227,7 +416,7 @@ b8 NwbOpticalBootstrap(in GpuAccelStruct tlas, in NwbOpticalTraceConfig config, 
                 bootstrapDirection,
                 minimum,
                 bootstrapDistance,
-                crossings,
+                csgCrossings,
                 crossingCount,
                 closedCrossingsReady
             );

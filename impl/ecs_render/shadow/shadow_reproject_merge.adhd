@@ -194,6 +194,15 @@ NwbShadowMergeResult NwbShadowMergeChannel(
     }
 
     const f16 lumaCur = NwbShadowMergeLuminance(currentVisibilitySample);
+    if(!historyAccepted || n <= 0.0h){
+        const f16 m1 = lumaCur;
+        const f16 m2 = lumaCur * lumaCur;
+        NwbShadowMergeResult result;
+        result.history = f32x4(cast<f32>(currentVisibilitySample.x), cast<f32>(currentVisibilitySample.y), cast<f32>(currentVisibilitySample.z), 1.0f);
+        result.moments = f32x4(cast<f32>(m1), cast<f32>(m2), 1.0f, 0.0f);
+        return result;
+    }
+
     const f16 lumaHistRaw = NwbShadowMergeLuminance(VectorHalf(cast<f16>(hist.x), cast<f16>(hist.y), cast<f16>(hist.z), 0.0h));
     const f16 temporalDelta = lumaCur - lumaHistRaw;
     const f16 temporalDeltaAbs = Abs(temporalDelta);

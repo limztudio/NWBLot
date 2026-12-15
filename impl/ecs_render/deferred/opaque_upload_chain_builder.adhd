@@ -79,7 +79,7 @@ class OpaqueUploadChainBuilder : NoCopy{
                 return MakeUnexpected(Failure());
             if(!ValidateAddressableUploadElementCount(inputs.csgFrameData.receiverRanges.size(), size_of<NwbCsgReceiverRange>()) || !ValidateAddressableUploadElementCount(inputs.csgFrameData.cutters.size(), size_of<NwbCsgCutter>()))
                 return MakeUnexpected(Failure());
-            const auto clip = this.m_csgSystem.prepareCsgClipContextSlotData(inputs.targets, inputs.csgFrameData, inputs.csgResources, inputs.frameBindings);
+            const auto clip = this.m_csgSystem.prepareCsgClipContextSlotData(inputs.targets, inputs.csgFrameData, inputs.csgResources, inputs.frameBindings, false);
             if(!clip.has_value())
                 return MakeUnexpected(Failure());
             const auto state = this.m_csgSystem.prepareCsgIntervalSampleStateData(inputs.targets, inputs.csgFrameData, inputs.csgResources, inputs.frameBindings);

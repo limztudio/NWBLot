@@ -14,6 +14,49 @@ const f32 s_BvhRayDirectionEpsilon = 1.0e-8f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 NwbBvhRayConservativeAabbInterval(
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minimum,
+    in f32 maximum,
+    in VectorSingle boxMin,
+    in VectorSingle boxMax,
+    mut f32 entry,
+    mut f32 exitDistance
+){
+    const f32 roundoff = 8.0f * s_FloatEpsilon;
+    const VectorSingle error = roundoff * (Max(Abs(boxMin), Abs(boxMax)) + Abs(origin)) + s_FloatMinNormal;
+    const VectorSingle divisor = Select(direction == VectorSingle(0.0f), VectorSingle(1.0f), direction);
+    const VectorSingle first = (boxMin - origin) / divisor;
+    const VectorSingle second = (boxMax - origin) / divisor;
+    const VectorSingle uncertainty = error / Abs(divisor) + roundoff * Max(Abs(first), Abs(second));
+    const VectorSingle lower = Min(first, second) - uncertainty;
+    const VectorSingle upper = Max(first, second) + uncertainty;
+    const VectorSingle nearSlab = Select(uncertainty <= VectorSingle(s_FloatMax), lower, VectorSingle(minimum));
+    const VectorSingle farSlab = Select(uncertainty <= VectorSingle(s_FloatMax), upper, VectorSingle(maximum));
+    const VectorSingle nearAxis = Select(direction == VectorSingle(0.0f), VectorSingle(minimum), nearSlab);
+    const VectorSingle farAxis = Select(direction == VectorSingle(0.0f), VectorSingle(maximum), farSlab);
+    const VectorSingle parallelOrigin = Select(direction == VectorSingle(0.0f), origin, boxMin);
+    const b8 inputsValid = All(boxMin.xyz <= boxMax.xyz) && All(Max(error, Abs(direction)).xyz <= VectorSingle(s_FloatMax).xyz);
+    const b8 parallelMiss = Any(parallelOrigin.xyz < (boxMin - error).xyz) || Any(parallelOrigin.xyz > (boxMax + error).xyz);
+    const f32 slabEntry = Max(Max(minimum, nearAxis.x), Max(nearAxis.y, nearAxis.z));
+    const f32 slabExit = Min(Min(maximum, farAxis.x), Min(farAxis.y, farAxis.z));
+    entry = minimum;
+    exitDistance = maximum;
+    b8 hit = true;
+    if(inputsValid){
+        if(!parallelMiss){
+            entry = slabEntry;
+            exitDistance = slabExit;
+            hit = entry <= exitDistance;
+        }
+        else{
+            hit = false;
+        }
+    }
+    return hit;
+}
+
 b8 NwbBvhRayConservativeAabb(
     in VectorSingle origin,
     in VectorSingle direction,
@@ -23,28 +66,8 @@ b8 NwbBvhRayConservativeAabb(
     in VectorSingle boxMax,
     mut f32 entry
 ){
-    entry = minimum;
-    if(!IsFinite(VectorSingle(origin.xyz, 0.0f)) || !IsFinite(VectorSingle(direction.xyz, 0.0f)) || !IsFinite(VectorSingle(boxMin.xyz, 0.0f)) || !IsFinite(VectorSingle(boxMax.xyz, 0.0f)) || Any(boxMin.xyz > boxMax.xyz))
-        return true;
-    const f32 roundoff = 8.0f * s_FloatEpsilon;
-    const VectorSingle error = roundoff * (Max(Abs(boxMin), Abs(boxMax)) + Abs(origin)) + s_FloatMinNormal;
-    const VectorSingle divisor = Select(direction == VectorSingle(0.0f), VectorSingle(1.0f), direction);
-    const VectorSingle first = (boxMin - origin) / divisor;
-    const VectorSingle second = (boxMax - origin) / divisor;
-    const VectorSingle uncertainty = error / Abs(divisor) + roundoff * Max(Abs(first), Abs(second));
-    const VectorSingle lower = Min(first, second) - uncertainty;
-    const VectorSingle upper = Max(first, second) + uncertainty;
-    const VectorSingle parallelOrigin = Select(direction == VectorSingle(0.0f), origin, boxMin);
-    if(Any(parallelOrigin.xyz < (boxMin - error).xyz) || Any(parallelOrigin.xyz > (boxMax + error).xyz))
-        return false;
-
-    const VectorSingle nearSlab = Select(uncertainty <= VectorSingle(s_FloatMax), lower, VectorSingle(minimum));
-    const VectorSingle farSlab = Select(uncertainty <= VectorSingle(s_FloatMax), upper, VectorSingle(maximum));
-    const VectorSingle nearAxis = Select(direction == VectorSingle(0.0f), VectorSingle(minimum), nearSlab);
-    const VectorSingle farAxis = Select(direction == VectorSingle(0.0f), VectorSingle(maximum), farSlab);
-    entry = Max(Max(minimum, nearAxis.x), Max(nearAxis.y, nearAxis.z));
-    const f32 farDistance = Min(Min(maximum, farAxis.x), Min(farAxis.y, farAxis.z));
-    return entry <= farDistance;
+    f32 unusedExit = maximum;
+    return NwbBvhRayConservativeAabbInterval(origin, direction, minimum, maximum, boxMin, boxMax, entry, unusedExit);
 }
 
 

@@ -1021,7 +1021,9 @@ void VerifyAssetsGraphics_ShaderCookSharesFlatCacheAcrossConfigurationsAndAssetR
     ASSERT_TRUE(WriteStandaloneShaderProbe(assetRoot));
 
     const GraphicsTestPath outputDbg = JoinGraphicsPath(root, "out_dbg");
+    const GraphicsTestPath outputToolDbg = JoinGraphicsPath(root, "out_tooldbg");
     const GraphicsTestPath outputOpt = JoinGraphicsPath(root, "out_opt");
+    const GraphicsTestPath outputOptTwoRoots = JoinGraphicsPath(root, "out_opt_two_roots");
     const GraphicsTestPath outputFin = JoinGraphicsPath(root, "out_fin");
 
     ASSERT_TRUE(CookSingleShaderRootWithConfiguration(testArena, root, outputDbg, assetRoot, standalonePath, "dbg"));
@@ -1041,23 +1043,41 @@ void VerifyAssetsGraphics_ShaderCookSharesFlatCacheAcrossConfigurationsAndAssetR
     const Expected<u64> dbgChecksum = FindTestShaderSourceChecksum(dbgRecords.value(), Name(s_ProjectShadersStandalonePs), Name(s_ShaderStagePs));
     ASSERT_TRUE(dbgChecksum.has_value());
 
-    ASSERT_TRUE(CookTwoAssetRootsShaderWithConfiguration(testArena, root, outputOpt, assetRoot, extraAssetRoot, standalonePath, "opt"));
+    ASSERT_TRUE(CookTwoAssetRootsShaderWithConfiguration(testArena, root, outputToolDbg, assetRoot, extraAssetRoot, standalonePath, "tooldbg"));
+    const Expected<b8, ErrorCode> toolDbgSubdirExists = GraphicsFileExists(JoinGraphicsPath(cacheRoot, "tooldbg"));
+    ASSERT_TRUE(toolDbgSubdirExists.has_value());
+    EXPECT_FALSE(toolDbgSubdirExists.value());
+
+    const Expected<GraphicsTestPath> toolDbgSpv = FindSingleShaderBytecodeCachePath(cacheRoot, testArena);
+    ASSERT_TRUE(toolDbgSpv.has_value());
+    EXPECT_EQ(toolDbgSpv.value(), dbgSpv.value());
+    const Expected<GraphicsTestPath> toolDbgSlangSpv = FindSingleLoweredSlangCachePath(cacheRoot, testArena);
+    ASSERT_TRUE(toolDbgSlangSpv.has_value());
+    EXPECT_EQ(toolDbgSlangSpv.value(), dbgSlangSpv.value());
+
+    const Expected<ShaderArchiveRecordVector> toolDbgRecords = LoadShaderArchiveRecords(testArena, outputToolDbg);
+    ASSERT_TRUE(toolDbgRecords.has_value());
+    const Expected<u64> toolDbgChecksum = FindTestShaderSourceChecksum(toolDbgRecords.value(), Name(s_ProjectShadersStandalonePs), Name(s_ShaderStagePs));
+    ASSERT_TRUE(toolDbgChecksum.has_value());
+    EXPECT_EQ(toolDbgChecksum.value(), dbgChecksum.value());
+
+    ASSERT_TRUE(CookSingleShaderRootWithConfiguration(testArena, root, outputOpt, assetRoot, standalonePath, "opt"));
     const Expected<b8, ErrorCode> optSubdirExists = GraphicsFileExists(JoinGraphicsPath(cacheRoot, "opt"));
     ASSERT_TRUE(optSubdirExists.has_value());
     EXPECT_FALSE(optSubdirExists.value());
-
-    const Expected<GraphicsTestPath> optSpv = FindSingleShaderBytecodeCachePath(cacheRoot, testArena);
-    ASSERT_TRUE(optSpv.has_value());
-    EXPECT_EQ(optSpv.value(), dbgSpv.value());
-    const Expected<GraphicsTestPath> optSlangSpv = FindSingleLoweredSlangCachePath(cacheRoot, testArena);
-    ASSERT_TRUE(optSlangSpv.has_value());
-    EXPECT_EQ(optSlangSpv.value(), dbgSlangSpv.value());
 
     const Expected<ShaderArchiveRecordVector> optRecords = LoadShaderArchiveRecords(testArena, outputOpt);
     ASSERT_TRUE(optRecords.has_value());
     const Expected<u64> optChecksum = FindTestShaderSourceChecksum(optRecords.value(), Name(s_ProjectShadersStandalonePs), Name(s_ShaderStagePs));
     ASSERT_TRUE(optChecksum.has_value());
-    EXPECT_EQ(optChecksum.value(), dbgChecksum.value());
+    EXPECT_NE(optChecksum.value(), dbgChecksum.value());
+
+    ASSERT_TRUE(CookTwoAssetRootsShaderWithConfiguration(testArena, root, outputOptTwoRoots, assetRoot, extraAssetRoot, standalonePath, "opt"));
+    const Expected<ShaderArchiveRecordVector> optTwoRootsRecords = LoadShaderArchiveRecords(testArena, outputOptTwoRoots);
+    ASSERT_TRUE(optTwoRootsRecords.has_value());
+    const Expected<u64> optTwoRootsChecksum = FindTestShaderSourceChecksum(optTwoRootsRecords.value(), Name(s_ProjectShadersStandalonePs), Name(s_ShaderStagePs));
+    ASSERT_TRUE(optTwoRootsChecksum.has_value());
+    EXPECT_EQ(optTwoRootsChecksum.value(), optChecksum.value());
 
     ASSERT_TRUE(CookSingleShaderRootWithConfiguration(testArena, root, outputFin, assetRoot, standalonePath, "fin"));
     const Expected<b8, ErrorCode> finSubdirExists = GraphicsFileExists(JoinGraphicsPath(cacheRoot, "fin"));
@@ -1075,6 +1095,7 @@ void VerifyAssetsGraphics_ShaderCookSharesFlatCacheAcrossConfigurationsAndAssetR
     const Expected<u64> finChecksum = FindTestShaderSourceChecksum(finRecords.value(), Name(s_ProjectShadersStandalonePs), Name(s_ShaderStagePs));
     ASSERT_TRUE(finChecksum.has_value());
     EXPECT_NE(finChecksum.value(), dbgChecksum.value());
+    EXPECT_NE(finChecksum.value(), optChecksum.value());
 
     EXPECT_EQ(logger.errorCount(), 0u);
     EXPECT_TRUE(GraphicsRemoveAllIfExists(root).has_value());

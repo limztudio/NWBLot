@@ -8,6 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+static_assert(size_of<NwbCsgRayContextHeader>() == 192u);
 static_assert(is_standard_layout<NwbCsgRayContextHeader>());
 static_assert(is_trivially_copyable<NwbCsgRayContextHeader>());
 static_assert(is_standard_layout<CsgShadowReceiverRangeGpu>());
@@ -27,6 +28,19 @@ class LightSpaceCsgContextPacker{
         in Span<NwbCsgCutter> cutters,
         in Span<NwbCsgRayInstance> instances,
         in Span<Span<u32>> solidTriangleMasks,
+        in u32 headerFlags,
+        in VectorSingle globalCutterMin,
+        in VectorSingle globalCutterMax,
+        in VectorSingle globalReceiverMin,
+        in VectorSingle globalReceiverMax,
+        in VectorSingle opaqueCutterMin,
+        in VectorSingle opaqueCutterMax,
+        in VectorSingle transparentCutterMin,
+        in VectorSingle transparentCutterMax,
+        in VectorSingle opaqueReceiverMin,
+        in VectorSingle opaqueReceiverMax,
+        in VectorSingle transparentReceiverMin,
+        in VectorSingle transparentReceiverMax,
         mut Vector<u8> outBytes,
         mut u32 outCutterByteOffset,
         mut u32 outInstanceByteOffset
@@ -39,14 +53,20 @@ class LightSpaceCsgContextPacker{
         const usize rangeBytes = receiverRanges.size() * size_of<CsgShadowReceiverRangeGpu>();
         const usize cutterBytes = cutters.size() * size_of<NwbCsgCutter>();
         const usize instanceBytes = instances.size() * size_of<NwbCsgRayInstance>();
+        const usize cutterStride = size_of<NwbCsgCutter>();
+        const usize rangeEnd = size_of<NwbCsgRayContextHeader>() + rangeBytes;
+        const usize cutterOffset = ((rangeEnd + cutterStride - 1u) / cutterStride) * cutterStride;
+        const usize instanceOffset = cutterOffset + cutterBytes;
         u32 activeReceiverCount = 0u;
         for(in CsgShadowReceiverRangeGpu range : receiverRanges){
             if((range.flags & s_ShaderCsgRayReceiverActive) != 0u)
                 ++activeReceiverCount;
         }
         const usize activeReceiverBytes = cast<usize>(activeReceiverCount) * size_of<u32>();
-        const usize activeReceiverOffset = size_of<NwbCsgRayContextHeader>() + rangeBytes + cutterBytes + instanceBytes;
-        usize totalBytes = activeReceiverOffset + activeReceiverBytes;
+        const usize activeReceiverOffset = instanceOffset + instanceBytes;
+        const usize activeReceiverWorldBoundsOffset = (activeReceiverOffset + activeReceiverBytes + 15u) & ~cast<usize>(15u);
+        const usize activeReceiverWorldBoundsBytes = cast<usize>(activeReceiverCount) * cast<usize>(s_ShaderCsgRayActiveReceiverBoundsBytes);
+        usize totalBytes = activeReceiverWorldBoundsOffset + activeReceiverWorldBoundsBytes;
         if(totalBytes > cast<usize>(u32.max))
             return false;
         const usize membershipOffset = totalBytes;
@@ -67,11 +87,25 @@ class LightSpaceCsgContextPacker{
         outBytes.reserve(totalBytes);
         const NwbCsgRayContextHeader header = this.buildHeader(
             instances.size(),
-            rangeBytes,
-            cutterBytes,
+            cutterOffset,
             cutters.size(),
+            instanceOffset,
             activeReceiverOffset,
-            activeReceiverCount
+            activeReceiverCount,
+            activeReceiverWorldBoundsOffset,
+            headerFlags,
+            globalCutterMin,
+            globalCutterMax,
+            globalReceiverMin,
+            globalReceiverMax,
+            opaqueCutterMin,
+            opaqueCutterMax,
+            transparentCutterMin,
+            transparentCutterMax,
+            opaqueReceiverMin,
+            opaqueReceiverMax,
+            transparentReceiverMin,
+            transparentReceiverMax
         );
         outCutterByteOffset = header.cutterByteOffset;
         outInstanceByteOffset = header.instanceByteOffset;
@@ -82,10 +116,29 @@ class LightSpaceCsgContextPacker{
             CsgShadowReceiverRangeGpu range = receiverRanges[index];
             if((range.flags & s_ShaderCsgRayReceiverActive) != 0u){
                 range.solidTriangleWordOffset = cast<u32>(maskOffset);
-                maskOffset += solidTriangleMasks[index].size() * size_of<u32>();
+                const Span<u32> words = solidTriangleMasks[index];
+                const u32 primCount = instances[index].primitiveCount;
+                const u32 fullWords = primCount / 32u;
+                const u32 remBits = primCount % 32u;
+                b8 allClosed = primCount != 0u;
+                for(u32 w = 0u; w < fullWords; ++w){
+                    if(words[cast<usize>(w)] != 0xffffffffu){
+                        allClosed = false;
+                        break;
+                    }
+                }
+                if(allClosed && remBits != 0u){
+                    const u32 remMask = (1u << remBits) - 1u;
+                    if((words[cast<usize>(fullWords)] & remMask) != remMask)
+                        allClosed = false;
+                }
+                if(allClosed)
+                    range.flags |= s_ShaderCsgRayReceiverAllClosed;
+                maskOffset += words.size() * size_of<u32>();
             }
             AppendPOD(outBytes, range);
         }
+        outBytes.resize(cutterOffset, 0u);
         if(!AppendBinaryVectorPayload(outBytes, cutters).has_value())
             return false;
         if(!AppendBinaryVectorPayload(outBytes, instances).has_value())
@@ -94,6 +147,7 @@ class LightSpaceCsgContextPacker{
             if((receiverRanges[cast<usize>(index)].flags & s_ShaderCsgRayReceiverActive) != 0u)
                 AppendPOD(outBytes, index);
         }
+        outBytes.resize(membershipOffset, 0u);
         for(usize index = 0u; index < receiverRanges.size(); ++index){
             if((receiverRanges[index].flags & s_ShaderCsgRayReceiverActive) == 0u)
                 continue;
@@ -105,25 +159,80 @@ class LightSpaceCsgContextPacker{
 
     private NwbCsgRayContextHeader buildHeader(
         in usize instanceCount,
-        in usize rangeBytes,
-        in usize cutterBytes,
+        in usize cutterOffset,
         in usize cutterCount,
+        in usize instanceOffset,
         in usize activeReceiverOffset,
-        in u32 activeReceiverCount
+        in u32 activeReceiverCount,
+        in usize activeReceiverWorldBoundsOffset,
+        in u32 headerFlags,
+        in VectorSingle globalCutterMin,
+        in VectorSingle globalCutterMax,
+        in VectorSingle globalReceiverMin,
+        in VectorSingle globalReceiverMax,
+        in VectorSingle opaqueCutterMin,
+        in VectorSingle opaqueCutterMax,
+        in VectorSingle transparentCutterMin,
+        in VectorSingle transparentCutterMax,
+        in VectorSingle opaqueReceiverMin,
+        in VectorSingle opaqueReceiverMax,
+        in VectorSingle transparentReceiverMin,
+        in VectorSingle transparentReceiverMax
     )const{
         NwbCsgRayContextHeader header;
         header.instanceCount = cast<u32>(instanceCount);
         header.rangeByteOffset = cast<u32>(size_of<NwbCsgRayContextHeader>());
-        header.cutterByteOffset = cast<u32>(size_of<NwbCsgRayContextHeader>() + rangeBytes);
+        header.cutterByteOffset = cast<u32>(cutterOffset);
         header.cutterCount = cast<u32>(cutterCount);
-        header.instanceByteOffset = cast<u32>(size_of<NwbCsgRayContextHeader>() + rangeBytes + cutterBytes);
+        header.instanceByteOffset = cast<u32>(instanceOffset);
         header.activeReceiverByteOffset = cast<u32>(activeReceiverOffset);
         header.activeReceiverCount = activeReceiverCount;
         header.rayFailureFlags = 0u;
+        header.headerFlags = headerFlags;
+        header.activeReceiverWorldBoundsByteOffset = cast<u32>(activeReceiverWorldBoundsOffset);
+        header.globalCutterMinX = globalCutterMin.x;
+        header.globalCutterMinY = globalCutterMin.y;
+        header.globalCutterMinZ = globalCutterMin.z;
+        header.globalCutterMaxX = globalCutterMax.x;
+        header.globalCutterMaxY = globalCutterMax.y;
+        header.globalCutterMaxZ = globalCutterMax.z;
+        header.globalReceiverMinX = globalReceiverMin.x;
+        header.globalReceiverMinY = globalReceiverMin.y;
+        header.globalReceiverMinZ = globalReceiverMin.z;
+        header.globalReceiverMaxX = globalReceiverMax.x;
+        header.globalReceiverMaxY = globalReceiverMax.y;
+        header.globalReceiverMaxZ = globalReceiverMax.z;
+        header.cutterFirstElement = cast<u32>(cutterOffset / size_of<NwbCsgCutter>());
+        header.instanceFirstElement = cast<u32>(instanceOffset / size_of<NwbCsgRayInstance>());
+        header.opaqueCutterMinX = opaqueCutterMin.x;
+        header.opaqueCutterMinY = opaqueCutterMin.y;
+        header.opaqueCutterMinZ = opaqueCutterMin.z;
+        header.opaqueCutterMaxX = opaqueCutterMax.x;
+        header.opaqueCutterMaxY = opaqueCutterMax.y;
+        header.opaqueCutterMaxZ = opaqueCutterMax.z;
+        header.transparentCutterMinX = transparentCutterMin.x;
+        header.transparentCutterMinY = transparentCutterMin.y;
+        header.transparentCutterMinZ = transparentCutterMin.z;
+        header.transparentCutterMaxX = transparentCutterMax.x;
+        header.transparentCutterMaxY = transparentCutterMax.y;
+        header.transparentCutterMaxZ = transparentCutterMax.z;
+        header.opaqueReceiverMinX = opaqueReceiverMin.x;
+        header.opaqueReceiverMinY = opaqueReceiverMin.y;
+        header.opaqueReceiverMinZ = opaqueReceiverMin.z;
+        header.opaqueReceiverMaxX = opaqueReceiverMax.x;
+        header.opaqueReceiverMaxY = opaqueReceiverMax.y;
+        header.opaqueReceiverMaxZ = opaqueReceiverMax.z;
+        header.transparentReceiverMinX = transparentReceiverMin.x;
+        header.transparentReceiverMinY = transparentReceiverMin.y;
+        header.transparentReceiverMinZ = transparentReceiverMin.z;
+        header.transparentReceiverMaxX = transparentReceiverMax.x;
+        header.transparentReceiverMaxY = transparentReceiverMax.y;
+        header.transparentReceiverMaxZ = transparentReceiverMax.z;
         return header;
     }
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 

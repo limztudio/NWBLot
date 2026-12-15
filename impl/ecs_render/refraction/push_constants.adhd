@@ -3,6 +3,8 @@
 
 
 const u32 s_ShaderRefractionGroupSize = 8u;
+const u32 s_ShaderRefractionDeferredGroupSize = 64u;
+const u32 s_ShaderRefractionDeferredArgumentBytes = 16u;
 const u32 s_ShaderRefractionMaxGroupCountX = 65535u;
 const u32 s_ShaderRefractionTileCounterOffset = 12u;
 const u32 s_ShaderRefractionTileCounterWordIndex = 3u;
@@ -11,6 +13,23 @@ const u32 s_ShaderRefractionDenseArgumentWordOffset = 4u;
 const u32 s_ShaderRefractionTileArgumentBytes = 32u;
 const u32 s_ShaderRefractionFlagEnabled = 1u;
 const u32 s_ShaderRefractionFlagOpaqueReflection = 2u;
+const u32 s_ShaderRefractionStreamArgumentBytes = 16u;
+const u32 s_ShaderRefractionFinishArgumentBytes = 48u;
+const u32 s_ShaderRefractionShadeArgsByteOffset = 16u;
+const u32 s_ShaderRefractionFallbackArgsByteOffset = 32u;
+const u32 s_ShaderRefractionShadeArgsWordOffset = 4u;
+const u32 s_ShaderRefractionFallbackArgsWordOffset = 8u;
+const u32 s_ShaderRefractionStreamStateWords = 16u;
+const u32 s_ShaderRefractionShadeRecordWords = 13u;
+const u32 s_ShaderRefractionFallbackRecordWords = 9u;
+const u32 s_ShaderRefractionShadeOffsetWords = 16u;
+const u32 s_ShaderRefractionFallbackOffsetWords = 29u;
+const u32 s_ShaderRefractionDeferredPixelOffsetWords = 38u;
+const u32 s_ShaderRefractionDeferredRecordWords = 39u;
+const u32 s_ShaderRefractionOutcomeResolved = 0u;
+const u32 s_ShaderRefractionOutcomeDeferNextCsg = 1u;
+const u32 s_ShaderRefractionOutcomeShade = 2u;
+const u32 s_ShaderRefractionOutcomeScreenFallback = 3u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

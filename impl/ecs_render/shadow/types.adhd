@@ -225,6 +225,8 @@ class LightSpaceShadowGraph{
     public GpuGraphResourceId events = GpuGraphResourceId();
     public GpuGraphResourceId views = GpuGraphResourceId();
     public GpuGraphResourceId drawArguments = GpuGraphResourceId();
+    public GpuGraphResourceId activeTexels = GpuGraphResourceId();
+    public GpuGraphResourceId activeShadeArgs = GpuGraphResourceId();
     public GpuGraphResourceId depth = GpuGraphResourceId();
     public GpuGraphResourceId csgContext = GpuGraphResourceId();
     public GpuGraphResourceId csgOpaqueDepth = GpuGraphResourceId();

@@ -41,6 +41,9 @@ class AvboitFrameTargets{
     public GpuRWTexture3D<f32> transmittanceTextureStorageDescriptor;
     public GpuBuffer<u32> refractionTileListDescriptor;
     public GpuBuffer<u32> refractionTileArgumentsDescriptor;
+    public GpuBuffer<u32> refractionCsgDeferredPixelsDescriptor;
+    public GpuBuffer<u32> refractionCsgStreamArgsDescriptor;
+    public GpuBuffer<u32> refractionCsgDeferredArgsDescriptor;
     public GpuConstant<DeferredBindlessResourceSlots> deferredSlotsBufferDescriptor;
     public TextureHandle lowRasterTarget;
     public TextureHandle accumColor;
@@ -64,6 +67,9 @@ class AvboitFrameTargets{
     public BufferHandle extinctionOverflowBuffer;
     public BufferHandle refractionTileList;
     public BufferHandle refractionTileArguments;
+    public BufferHandle refractionCsgDeferredPixels;
+    public BufferHandle refractionCsgStreamArgs;
+    public BufferHandle refractionCsgDeferredArgs;
 
     public b8 valid()const;
 }

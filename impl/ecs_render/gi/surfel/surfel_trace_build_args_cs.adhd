@@ -14,7 +14,10 @@ class SurfelTraceBuildArgsPipeline{
     public void compute(
         in GpuConstant<NwbSurfelConstants> constantsBuffer,
         in GpuBuffer<u32> counter,
-        mut GpuBuffer<u32> traceIndirectArgs
+        mut GpuBuffer<u32> traceIndirectArgs,
+        mut GpuBuffer<u32> deferredTraceArgs,
+        mut GpuBuffer<u32> fallbackTraceArgs,
+        mut GpuBuffer<u32> finalizeTraceArgs
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         if(dispatchThreadID.x != 0u)
@@ -22,10 +25,23 @@ class SurfelTraceBuildArgsPipeline{
         const NwbSurfelConstants constants = constantsBuffer.loadUniform();
         const u32 bumpTop = counter[s_ShaderSurfelCounterBumpTop];
         const u32 divisor = Max(constants.updateDivisor, 1u);
-        const u32 groups = (bumpTop + divisor - 1u) / divisor;
+        const u32 rawGroups = (bumpTop + divisor - 1u) / divisor;
+        const u32 groups = (rawGroups + s_ShaderSurfelPackCount - 1u) / s_ShaderSurfelPackCount;
         traceIndirectArgs[s_ShaderSurfelTraceIndirectArgsGroupCountX] = groups;
         traceIndirectArgs[s_ShaderSurfelTraceIndirectArgsGroupCountY] = 1u;
         traceIndirectArgs[s_ShaderSurfelTraceIndirectArgsGroupCountZ] = 1u;
+        deferredTraceArgs[0u] = 0u;
+        deferredTraceArgs[1u] = 1u;
+        deferredTraceArgs[2u] = 1u;
+        deferredTraceArgs[3u] = 0u;
+        fallbackTraceArgs[0u] = 0u;
+        fallbackTraceArgs[1u] = 1u;
+        fallbackTraceArgs[2u] = 1u;
+        fallbackTraceArgs[3u] = 0u;
+        finalizeTraceArgs[0u] = 0u;
+        finalizeTraceArgs[1u] = 1u;
+        finalizeTraceArgs[2u] = 1u;
+        finalizeTraceArgs[3u] = 0u;
     }
 }
 

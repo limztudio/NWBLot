@@ -132,7 +132,7 @@ NwbRtInstanceMaterial ResolveInstanceShadowMaterialData(in u32 surfaceDispatchId
 }
 
 u32 ResolveRayTracingInstanceMask(in b8 transparent, in b8 refractive){
-    u32 mask = s_ShaderRtOpticalBaseInstanceMask | s_ShaderRtShadowBaseInstanceMask;
+    u32 mask = s_ShaderRtShadowBaseInstanceMask;
     if(transparent)
         mask |= s_ShaderRtOpticalTransparentInstanceMask | s_ShaderRtShadowTransparentInstanceMask;
     else
@@ -145,10 +145,9 @@ u32 ResolveRayTracingInstanceMask(in b8 transparent, in b8 refractive){
 }
 
 u32 ResolveRayTracingCsgInstanceMask(in b8 transparent){
-    u32 mask = s_ShaderRtOpticalBaseInstanceMask | s_ShaderRtCsgInstanceMask;
     if(transparent)
-        mask |= s_ShaderRtOpticalTransparentInstanceMask;
-    return mask;
+        return s_ShaderRtCsgTransparentInstanceMask | s_ShaderRtOpticalTransparentInstanceMask;
+    return s_ShaderRtCsgOpaqueInstanceMask;
 }
 
 

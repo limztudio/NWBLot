@@ -24,7 +24,8 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
     in NwbOpticalTraceConfig config,
     in VectorSingle initialOrigin,
     in VectorSingle initialDirection,
-    in b8 exterior
+    in b8 exterior,
+    in b8 originInAir
 ){
     NwbOpticalTraceResult result;
     result.termination = s_ShaderOpticalTerminationUnsupported;
@@ -41,9 +42,22 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
     VectorSingle origin = initOrigin3;
     VectorSingle physicalOrigin = initOrigin3;
     NwbOpticalMedia media;
-    if(!exterior){
+#if NWB_RT_CSG_ENABLED
+    Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> csgCrossings;
+#endif
+    if(!exterior && !originInAir){
         direction = VectorSingle(Normalize(initDir3.xyz), 0.0f);
-        if(!NwbOpticalBootstrap(tlas, config, origin, direction, media, result))
+        if(!NwbOpticalBootstrap(
+            tlas,
+            config,
+            origin,
+            direction,
+            media,
+            result
+#if NWB_RT_CSG_ENABLED
+            , csgCrossings
+#endif
+        ))
             return result;
     }
 
@@ -63,6 +77,14 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
 #if NWB_CSG_RAY_OPTICAL_REUSE
         NwbRayTraceCsgBoundaryCertificate certificate;
 #endif
+        u32 activeMediumInstance = 0xffffffffu;
+#if NWB_OPTICAL_CLOSED_MEDIA
+        if(media.count == 1u)
+            activeMediumInstance = media.entries[0u].instance;
+#endif
+#if NWB_OPTICAL_CSG_FAST
+        b8 capBoundaryCertified = false;
+#endif
         if(!NwbOpticalQueryClosestSurfaceHit(
             tlas,
             config,
@@ -70,11 +92,19 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             direction,
             minDistance,
             remaining,
+            media.count != 0u,
+            activeMediumInstance,
             hit,
 #if NWB_CSG_RAY_OPTICAL_REUSE
             certificate,
 #endif
+#if NWB_OPTICAL_CSG_FAST
+            capBoundaryCertified,
+#endif
             result
+#if NWB_RT_CSG_ENABLED
+            , csgCrossings
+#endif
         ))
             return result;
 
@@ -143,6 +173,13 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             result.termination = s_ShaderOpticalTerminationUnsupported;
             return result;
         }
+#if NWB_OPTICAL_CSG_FAST
+        if(capBoundaryCertified){
+            if(!NwbOpticalConsumeQuery(config, result))
+                return result;
+        }
+        else
+#endif
         if(!NwbOpticalQueryCheckBoundary(
             tlas,
             config,
@@ -153,6 +190,9 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             certificate,
 #endif
             result
+#if NWB_RT_CSG_ENABLED
+            , csgCrossings
+#endif
         ))
             return result;
 
@@ -221,4 +261,5 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 

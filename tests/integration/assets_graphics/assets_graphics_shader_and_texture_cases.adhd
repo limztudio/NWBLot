@@ -371,8 +371,8 @@ void VerifyAssetsGraphics_ShaderMetadataRejectsObsoleteProfilesAndInvalidConditi
     cases.reserve(9u);
     cases.push_back(ShaderRayQueryMetadataCase("", true));
     cases.push_back(ShaderRayQueryMetadataCase(", shader_ray_query", false));
-    cases.push_back(ShaderRayQueryMetadataCase(", shader_opt(\"none\")", true));
-    cases.push_back(ShaderRayQueryMetadataCase(", shader_opt(\"maximal\")", true));
+    cases.push_back(ShaderRayQueryMetadataCase(", shader_opt(\"none\")", false));
+    cases.push_back(ShaderRayQueryMetadataCase(", shader_opt(\"maximal\")", false));
     cases.push_back(ShaderRayQueryMetadataCase(", shader_ray_query(1)", false));
     cases.push_back(ShaderRayQueryMetadataCase(", shader_opt(\"ultra\")", false));
     cases.push_back(ShaderRayQueryMetadataCase(", target_profile(\"spirv_1_5\")", false));

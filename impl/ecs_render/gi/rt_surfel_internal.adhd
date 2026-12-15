@@ -92,6 +92,13 @@ class SurfelGiResourcePlan{
     public GpuGraphResourceId surfelCellHead;
     public GpuGraphResourceId surfelCounter;
     public GpuGraphResourceId surfelTraceIndirectArgs;
+    public GpuGraphResourceId surfelTraceDeferredArgs;
+    public GpuGraphResourceId surfelTraceDeferredList;
+    public GpuGraphResourceId surfelTracePartialState;
+    public GpuGraphResourceId surfelTraceStreamRayResults;
+    public GpuGraphResourceId surfelTraceFallbackRayList;
+    public GpuGraphResourceId surfelTraceFallbackArgs;
+    public GpuGraphResourceId surfelTraceFinalizeArgs;
     public GpuGraphResourceId surfelFreeList;
     public GpuGraphResourceId surfelPoolSnapshot;
     public GpuGraphResourceId surfelCellHeadSnapshot;
@@ -100,6 +107,9 @@ class SurfelGiResourcePlan{
     public GpuGraphResourceId tlas;
     public Vector<GpuTaskResourceUse> resourceUses;
     public Vector<GpuTaskResourceUse> traceResourceUses;
+    public Vector<GpuTaskResourceUse> traceStreamResourceUses;
+    public Vector<GpuTaskResourceUse> traceDeferredResourceUses;
+    public Vector<GpuTaskResourceUse> traceFinalizeResourceUses;
     public b8 graphOwnsSurfelGiResolve = false;
 
     public SurfelGiResourcePlan(){}
@@ -189,6 +199,7 @@ class SurfelGiPipelineSet : NoCopy{
     public b8 ensureSurfelHashBuildPipeline();
     public b8 ensureSurfelTracePipeline();
     public b8 ensureSurfelTraceHwPipeline();
+    public b8 ensureSurfelTraceFinalizeCsgPipeline();
     public b8 ensureSurfelResolvePipeline();
     public b8 ensureSurfelUpsamplePipeline();
     public b8 ensureSurfelTraceBuildArgsPipeline();

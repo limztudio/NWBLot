@@ -26,23 +26,23 @@ b8 NwbOpticalRayMissesBox(in VectorSingle origin, in VectorSingle rayDirection, 
     if(All(o3 >= bMin3) && All(o3 <= bMax3))
         return false;
 
-    f32 tEnter = 0.0f;
-    f32 tExit = maxDistance;
-    [unroll] for(u32 axis = 0u; axis < 3u; ++axis){
-        const f32 dirAxis = rayDirection[axis];
-        if(Abs(dirAxis) < s_OpticalBoundsRayParallelEpsilon){
-            if(o3[axis] < bMin3[axis] || o3[axis] > bMax3[axis])
-                return true;
-            continue;
-        }
-        const f32 invAxis = 1.0f / dirAxis;
-        const f32 t0 = (bMin3[axis] - o3[axis]) * invAxis;
-        const f32 t1 = (bMax3[axis] - o3[axis]) * invAxis;
-        if(!IsFinite(t0) || !IsFinite(t1))
-            return false;
-        tEnter = Max(tEnter, Min(t0, t1));
-        tExit = Min(tExit, Max(t0, t1));
-    }
+    const VectorSingle d3 = VectorSingle(rayDirection.xyz, 0.0f);
+    const VectorSingle absD = Abs(d3);
+    const b8 parX = absD.x < s_OpticalBoundsRayParallelEpsilon;
+    const b8 parY = absD.y < s_OpticalBoundsRayParallelEpsilon;
+    const b8 parZ = absD.z < s_OpticalBoundsRayParallelEpsilon;
+    if((parX && (o3.x < bMin3.x || o3.x > bMax3.x)) || (parY && (o3.y < bMin3.y || o3.y > bMax3.y)) || (parZ && (o3.z < bMin3.z || o3.z > bMax3.z)))
+        return true;
+    const VectorSingle safeD = Select(absD < VectorSingle(s_OpticalBoundsRayParallelEpsilon), VectorSingle(1.0f), d3);
+    const VectorSingle invD = VectorSingle(1.0f) / safeD;
+    const VectorSingle t0 = (bMin3 - o3) * invD;
+    const VectorSingle t1 = (bMax3 - o3) * invD;
+    if((!parX && (!IsFinite(t0.x) || !IsFinite(t1.x))) || (!parY && (!IsFinite(t0.y) || !IsFinite(t1.y))) || (!parZ && (!IsFinite(t0.z) || !IsFinite(t1.z))))
+        return false;
+    const VectorSingle tSmall = Select(absD < VectorSingle(s_OpticalBoundsRayParallelEpsilon), VectorSingle(0.0f), Min(t0, t1));
+    const VectorSingle tLarge = Select(absD < VectorSingle(s_OpticalBoundsRayParallelEpsilon), VectorSingle(maxDistance), Max(t0, t1));
+    const f32 tEnter = Max(0.0f, Max(tSmall.x, Max(tSmall.y, tSmall.z)));
+    const f32 tExit = Min(maxDistance, Min(tLarge.x, Min(tLarge.y, tLarge.z)));
     return IsFinite(tEnter) && IsFinite(tExit) && tEnter > tExit;
 }
 
@@ -79,7 +79,7 @@ b8 NwbOpticalLoadSceneBounds(in u32 opticalSceneHeapSlot, mut b8 outEmpty, mut V
     outEmpty = false;
     outBoundsMin = VectorSingle(0.0f);
     outBoundsMax = VectorSingle(0.0f);
-    const NwbOpticalSceneHeader header = GpuRawBuffer(opticalSceneHeapSlot).loadUniform<NwbOpticalSceneHeader>(0u);
+    const NwbOpticalSceneHeader header = NwbOpticalLoadSceneHeader(opticalSceneHeapSlot);
     if((header.flags & s_ShaderRtOpticalSceneFlagBoundsValid) == 0u)
         return false;
     if(header.transparentCount == 0u){

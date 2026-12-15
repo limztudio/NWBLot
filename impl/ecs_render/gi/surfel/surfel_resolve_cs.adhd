@@ -33,13 +33,13 @@ class SurfelResolvePipeline{
         const u32 fullPixelX = Min(halfPixel.x * factor, screenWidth - 1u);
         const u32 fullPixelY = Min(halfPixel.y * factor, screenHeight - 1u);
         const i32x3u loadCoord = i32x3u(cast<i32>(fullPixelX), cast<i32>(fullPixelY), 0);
-        const VectorSingle rawNormal = NwbGBufferQuantizeSampleXYZ(VectorSingle(normalTex.load(loadCoord)));
+        const VectorSingle rawNormal = NwbGBufferQuantizeSampleXYZ(VectorSingle(normalTex.loadUniform(loadCoord)));
         if(Dot(rawNormal.xyz, rawNormal.xyz) < s_ShaderSurfelGbufferNormalLengthSquaredMin){
             output.store(halfPixel, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
             return;
         }
 
-        const VectorSingle worldPositionLoad = VectorSingle(worldPositionTex.load(loadCoord));
+        const VectorSingle worldPositionLoad = VectorSingle(worldPositionTex.loadUniform(loadCoord));
         const VectorHalf worldPositionSample = VectorHalf(cast<f16>(worldPositionLoad.x), cast<f16>(worldPositionLoad.y), cast<f16>(worldPositionLoad.z), 0.0h);
         const VectorSingle worldPosition = VectorSingle(cast<f32>(worldPositionSample.x), cast<f32>(worldPositionSample.y), cast<f32>(worldPositionSample.z), 0.0f);
         const VectorSingle normal = NwbGBufferDecodeNormal(rawNormal);

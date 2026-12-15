@@ -16,6 +16,7 @@
 #define NWB_CAUSTIC_RESOLVE_COMPILED_STAGE 3
 #endif
 #if NWB_CAUSTIC_RESOLVE_COMPILED_STAGE != 3 \
+    && NWB_CAUSTIC_RESOLVE_COMPILED_STAGE != 0 \
     && NWB_CAUSTIC_RESOLVE_COMPILED_STAGE != 1 \
     && NWB_CAUSTIC_RESOLVE_COMPILED_STAGE != 2 \
     && NWB_CAUSTIC_RESOLVE_COMPILED_STAGE != 4 \
@@ -24,7 +25,7 @@
 #error "NWB_CAUSTIC_RESOLVE_COMPILED_STAGE must select a supported resolve compilation."
 #endif
 
-#define NWB_CAUSTIC_RESOLVE_USE_LDS_TILE (NWB_CAUSTIC_RESOLVE_COMPILED_STAGE != 4 && NWB_CAUSTIC_RESOLVE_COMPILED_STAGE != 2)
+#define NWB_CAUSTIC_RESOLVE_USE_LDS_TILE (NWB_CAUSTIC_RESOLVE_COMPILED_STAGE != 0 && NWB_CAUSTIC_RESOLVE_COMPILED_STAGE != 4 && NWB_CAUSTIC_RESOLVE_COMPILED_STAGE != 2)
 
 #if NWB_CAUSTIC_RESOLVE_COMPILED_STAGE == 5
 const u32 s_CausticResolveTileCapacityStep = 1u;
@@ -42,7 +43,6 @@ const u32 s_CausticResolveTileTexels = s_CausticResolveTileSide * s_CausticResol
 #if NWB_CAUSTIC_RESOLVE_USE_LDS_TILE
 [groupshared] Array<f16x4, s_CausticResolveTileTexels> g_NwbCausticResolveTileColor;
 [groupshared] Array<f16x4, s_CausticResolveTileTexels> g_NwbCausticResolveTileWorld;
-[groupshared] Array<u32, s_CausticResolveTileTexels> g_NwbCausticResolveTileValid;
 [groupshared] u32 g_NwbCausticResolveTileActive;
 #endif
 

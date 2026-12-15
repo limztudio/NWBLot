@@ -11,7 +11,10 @@
 
 
 class NwbSurfelGuide{
-    public Array<f32x4, s_ShaderSurfelGuideFloat4sPerSurfel> weights;
+    public f32x4 w0 = f32x4(0.0f);
+    public f32x4 w1 = f32x4(0.0f);
+    public f32x4 w2 = f32x4(0.0f);
+    public f32x4 w3 = f32x4(0.0f);
 }
 
 
@@ -20,10 +23,6 @@ class NwbSurfelGuide{
 
 const u32 s_ShaderSurfelGuideRandomDroppedBits = 10u;
 const f32 s_ShaderSurfelGuideRandomUnitScale = 1.0f / 4194304.0f;
-
-const u32 s_ShaderSurfelGuideBinsPerFloat4 = 4u;
-const u32 s_ShaderSurfelGuideFloat4BinShift = 2u;
-const u32 s_ShaderSurfelGuideFloat4BinMask = 3u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -45,13 +44,13 @@ f32 NwbSurfelGuideLaneComponent(in VectorSingle lane, in u32 comp){
 
 f32 NwbSurfelGuideWeight(in NwbSurfelGuide guide, in u32 bin){
     const u32 laneIndex = bin >> s_ShaderSurfelGuideFloat4BinShift;
-    VectorSingle lane = VectorSingle(guide.weights[3u]);
+    VectorSingle lane = VectorSingle(guide.w3);
     if(laneIndex == 0u)
-        lane = VectorSingle(guide.weights[0u]);
+        lane = VectorSingle(guide.w0);
     else if(laneIndex == 1u)
-        lane = VectorSingle(guide.weights[1u]);
+        lane = VectorSingle(guide.w1);
     else if(laneIndex == 2u)
-        lane = VectorSingle(guide.weights[2u]);
+        lane = VectorSingle(guide.w2);
     return Max(NwbSurfelGuideLaneComponent(lane, bin & s_ShaderSurfelGuideFloat4BinMask), s_ShaderSurfelGuideInitialWeight);
 }
 

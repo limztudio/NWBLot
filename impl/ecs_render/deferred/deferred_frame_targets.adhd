@@ -73,6 +73,10 @@ class DeferredBindlessFrameResources{
     public GpuRWTexture2DArray<f32x4> transparentMomentsAStorage;
     public GpuTexture2DArray<f32x4> transparentMomentsB;
     public GpuRWTexture2DArray<f32x4> transparentMomentsBStorage;
+    public GpuRWTexture2DArray<f32x4> transparentCsgRemovedIntervalDepth;
+    public GpuRWTexture2DArray<f32x4> transparentCsgRemovedIntervalCapNormal;
+    public GpuRWTexture2DArray<u32x4> transparentCsgRemovedIntervalData;
+    public GpuRWTexture2DArray<u32x2u> transparentCsgRemovedIntervalCount;
     public b8 slotsUploaded = false;
 
     public b8 valid()const{
@@ -149,6 +153,10 @@ class DeferredBindlessFrameResources{
             && this.slots.csgRemovedIntervalCapNormal.valid()
             && this.slots.csgRemovedIntervalData.valid()
             && this.slots.csgRemovedIntervalCount.valid()
+            && this.transparentCsgRemovedIntervalDepth.valid()
+            && this.transparentCsgRemovedIntervalCapNormal.valid()
+            && this.transparentCsgRemovedIntervalData.valid()
+            && this.transparentCsgRemovedIntervalCount.valid()
         ;
     }
 }
@@ -221,6 +229,10 @@ class DeferredFrameTargets{
     public TextureHandle csgRemovedIntervalCapNormal;
     public TextureHandle csgRemovedIntervalData;
     public TextureHandle csgRemovedIntervalCount;
+    public TextureHandle transparentCsgRemovedIntervalDepth;
+    public TextureHandle transparentCsgRemovedIntervalCapNormal;
+    public TextureHandle transparentCsgRemovedIntervalData;
+    public TextureHandle transparentCsgRemovedIntervalCount;
     public TextureHandle opaqueColor;
     public TextureHandle compositeColor;
     public TextureHandle depth;
@@ -247,6 +259,7 @@ class DeferredFrameTargets{
     public TextureHandle causticResolveHalf;
     public TextureHandle causticResolveGeometry;
     public FramebufferHandle framebuffer;
+    public FramebufferHandle depthReadOnlyFramebuffer;
     public FramebufferHandle compositeFramebuffer;
     public FramebufferHandle compositeDebugFramebuffer;
     public DeferredBindlessFrameResources bindless;
@@ -278,6 +291,10 @@ class DeferredFrameTargets{
             && this.csgRemovedIntervalCapNormal.valid()
             && this.csgRemovedIntervalData.valid()
             && this.csgRemovedIntervalCount.valid()
+            && this.transparentCsgRemovedIntervalDepth.valid()
+            && this.transparentCsgRemovedIntervalCapNormal.valid()
+            && this.transparentCsgRemovedIntervalData.valid()
+            && this.transparentCsgRemovedIntervalCount.valid()
         ;
     }
 
@@ -313,6 +330,10 @@ void ResetCsgIntervalTargets(mut DeferredFrameTargets targets){
     targets.csgRemovedIntervalCapNormal.reset();
     targets.csgRemovedIntervalData.reset();
     targets.csgRemovedIntervalCount.reset();
+    targets.transparentCsgRemovedIntervalDepth.reset();
+    targets.transparentCsgRemovedIntervalCapNormal.reset();
+    targets.transparentCsgRemovedIntervalData.reset();
+    targets.transparentCsgRemovedIntervalCount.reset();
 }
 
 

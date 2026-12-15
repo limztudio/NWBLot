@@ -203,7 +203,7 @@ b8 RendererFramePipeline::validateResources(in u32 width, in u32 height, in u32 
             return false;
     }
 
-    if(!this.m_reflectionSystem.prepareResources(width, height, this.m_graphics.queryFeatureSupport(Feature::RayQuery), false, this.m_reflectionSettings))
+    if(!this.m_reflectionSystem.prepareResources(width, height, this.m_graphics.queryFeatureSupport(Feature::RayQuery), false, 0u, this.m_reflectionSettings))
         return false;
 
     if(!this.m_materialSystem.graphicsPipelineCache().ensureBindingLayout())
@@ -345,8 +345,6 @@ b8 RendererFramePipeline::prepareResources(in FramebufferPtr framebuffer){
     this.m_preparedCsgFrameStateValid = true;
     const b8 hasCsgFrameWork = !this.m_preparedCsgFrameState.empty();
     const b8 rayQuerySupported = this.m_graphics.queryFeatureSupport(Feature::RayQuery);
-    if(!this.m_reflectionSystem.prepareResources(deferredTargets.width, deferredTargets.height, rayQuerySupported, hasCsgFrameWork && rayQuerySupported, this.m_reflectionSettings))
-        return false;
 
     if(hasCsgFrameWork && !deferredTargets.csgIntervalTargetsValid())
         return false;
@@ -396,6 +394,18 @@ b8 RendererFramePipeline::prepareResources(in FramebufferPtr framebuffer){
     }
     this.m_shadowPrepareGraph.m_shadowPreparationOutcome.resourcesValid = true;
     this.m_preparedReflectionSceneAvailable = IsReflectionHardwareTraceRequested(this.m_reflectionSettings.traceMode) && this.m_raytracingSystem.prepareSceneQueryResources();
+    u32 csgOpticalMode = 3u;
+    if(this.m_preparedReflectionSceneAvailable){
+        const RayTracingSceneGraphResources scene = this.m_raytracingSystem.snapshotSceneGraphResources();
+        if(scene.opticalScene.boundsComplete && scene.opticalScene.transparentCount == 0u)
+            csgOpticalMode = 0u;
+        else if(scene.opticalScene.unspecifiedBoundariesOnly)
+            csgOpticalMode = 2u;
+        else
+            csgOpticalMode = 1u;
+    }
+    if(!this.m_reflectionSystem.prepareResources(deferredTargets.width, deferredTargets.height, rayQuerySupported, hasCsgFrameWork && rayQuerySupported, csgOpticalMode, this.m_reflectionSettings))
+        return false;
     ++this.m_reflectionFrameIndex;
 
     const b8 opticalCaptureRequested = this.m_preparedHasTransparentRenderers && (this.m_refractionEnabled || this.m_reflectionSettings.traceMode != ReflectionTraceMode::Disabled);
@@ -407,6 +417,7 @@ b8 RendererFramePipeline::prepareResources(in FramebufferPtr framebuffer){
     this.m_preparedRefractionResources.refractionEnabled = this.m_refractionEnabled;
     if(!this.m_refractionEnabled){
         this.m_preparedRefractionResources.hardwarePipelinesReady = false;
+        this.m_preparedRefractionResources.fastCsgPipelinesReady = false;
         this.m_preparedRefractionResources.usesHardwareTrace = false;
         this.m_preparedRefractionResources.tlas = GpuAccelStruct();
     }

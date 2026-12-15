@@ -214,6 +214,7 @@ b8 ReadOrCompileShaderVariant(
     in ShaderDefineCombo defines,
     in Path cachePath,
     in u64 compilerFingerprint,
+    in StringView buildConfiguration,
     in b8 emitDebugInfo,
     mut Vector<u8> bytecode,
     mut b8 outCompiledFresh,
@@ -245,7 +246,7 @@ b8 ReadOrCompileShaderVariant(
     request.sourcePath = prepared.sourcePath;
     request.repoRoot = repoRoot;
     request.outputPath = cachePath;
-    request.optimizationLevel = entry.optimizationLevel;
+    request.buildConfiguration = buildConfiguration;
     request.compilerFingerprint = compilerFingerprint;
     request.emitDebugInfo = emitDebugInfo;
     request.useLoweredSlangCache = true;
@@ -264,6 +265,7 @@ b8 PlanShaderVariantCookJob(
     in Name stage,
     in ShaderDefineCombo defines,
     in u64 fingerprint,
+    in StringView buildConfiguration,
     in b8 emitDebugInfo,
     mut CookVolumeWriteContext context,
     mut HashMap<String, usize> uniqueByCacheKey,
@@ -287,7 +289,7 @@ b8 PlanShaderVariantCookJob(
         return false;
     }
 
-    const u64 sourceChecksum = ComputeShaderSourceChecksum(entry, variant, prepared.dependencyChecksum, fingerprint, emitDebugInfo);
+    const u64 sourceChecksum = ComputeShaderSourceChecksum(entry, variant, prepared.dependencyChecksum, fingerprint, buildConfiguration, emitDebugInfo);
     String hex;
     AppendHexU64(sourceChecksum, hex);
     const Path cache = BuildShaderVariantBytecodeCachePath(context.preparation.resolvedPaths.cacheDirectory, hex);
@@ -361,6 +363,7 @@ b8 GraphicsVolumeWriter::write(in GraphicsVolumeMetadata metadata, mut CookVolum
         fingerprint = result.value();
     }
 
+    const StringView buildConfiguration = StringView(context.preparation.configurationSafeName);
     const b8 emitDebugInfo = context.preparation.emitShaderDebugInfo;
     Vector<ShaderVariantUniqueJob> uniqueJobs;
     Vector<ShaderVariantCookJob> jobs;
@@ -389,11 +392,11 @@ b8 GraphicsVolumeWriter::write(in GraphicsVolumeMetadata metadata, mut CookVolum
         if(variants.value().empty())
             AppendArenaElement<ShaderDefineCombo>(variants.value());
         for(in ShaderDefineCombo combo : variants.value()){
-            if(!PlanShaderVariantCookJob(preparedIndex, prepared, shaderName, stageName, combo, fingerprint, emitDebugInfo, context, uniqueByCacheKey, uniqueJobs, jobs))
+            if(!PlanShaderVariantCookJob(preparedIndex, prepared, shaderName, stageName, combo, fingerprint, buildConfiguration, emitDebugInfo, context, uniqueByCacheKey, uniqueJobs, jobs))
                 return false;
             if(prepared.supportsCsgClipVariant || prepared.supportsAvboitCsgClipVariant){
                 const Expected<ShaderDefineCombo> clip = BuildClipDefineCombo(prepared.entry.name, combo);
-                if(!clip.has_value() || !PlanShaderVariantCookJob(preparedIndex, prepared, shaderName, stageName, clip.value(), fingerprint, emitDebugInfo, context, uniqueByCacheKey, uniqueJobs, jobs))
+                if(!clip.has_value() || !PlanShaderVariantCookJob(preparedIndex, prepared, shaderName, stageName, clip.value(), fingerprint, buildConfiguration, emitDebugInfo, context, uniqueByCacheKey, uniqueJobs, jobs))
                     return false;
             }
         }
@@ -437,7 +440,7 @@ b8 GraphicsVolumeWriter::write(in GraphicsVolumeMetadata metadata, mut CookVolum
             Vector<u8> bytecode;
             b8 compiledFresh = false;
             Vector<Path> gpuDeps;
-            if(ReadOrCompileShaderVariant(prepared, cookRepoRoot, StringView(uniqueJob.variant), uniqueJob.defines, uniqueJob.cachePath, fingerprint, emitDebugInfo, bytecode, compiledFresh, gpuDeps)){
+            if(ReadOrCompileShaderVariant(prepared, cookRepoRoot, StringView(uniqueJob.variant), uniqueJob.defines, uniqueJob.cachePath, fingerprint, buildConfiguration, emitDebugInfo, bytecode, compiledFresh, gpuDeps)){
                 result.bytecodeChecksum = UpdateFnv64(s_Fnv64OffsetBasis, Span<u8>(bytecode));
                 Vector<u8> localPayload;
                 const AssetPayloadEncodeFailure failure = EncodeAssetPayload(prepared.entry.entryPoint, bytecode, localPayload);
@@ -530,7 +533,7 @@ b8 GraphicsVolumeWriter::write(in GraphicsVolumeMetadata metadata, mut CookVolum
             for(in usize u : matchingUniqueIndices){
                 Path targetCachePath = uniqueJobs[u].cachePath;
                 if(publishPrunedKey){
-                    const u64 prunedSourceChecksum = ComputeShaderSourceChecksum(prepared.entry, StringView(uniqueJobs[u].variant), prunedDepChecksum.value(), fingerprint, emitDebugInfo);
+                    const u64 prunedSourceChecksum = ComputeShaderSourceChecksum(prepared.entry, StringView(uniqueJobs[u].variant), prunedDepChecksum.value(), fingerprint, buildConfiguration, emitDebugInfo);
                     String prunedHex;
                     AppendHexU64(prunedSourceChecksum, prunedHex);
                     targetCachePath = BuildShaderVariantBytecodeCachePath(context.preparation.resolvedPaths.cacheDirectory, prunedHex);
@@ -544,7 +547,7 @@ b8 GraphicsVolumeWriter::write(in GraphicsVolumeMetadata metadata, mut CookVolum
             if(publishPrunedKey){
                 for(mut ShaderVariantCookJob job : jobs){
                     if(uniqueJobs[job.uniqueJobIndex].preparedIndex == preparedIndex)
-                        job.sourceChecksum = ComputeShaderSourceChecksum(prepared.entry, StringView(job.variant), prunedDepChecksum.value(), fingerprint, emitDebugInfo);
+                        job.sourceChecksum = ComputeShaderSourceChecksum(prepared.entry, StringView(job.variant), prunedDepChecksum.value(), fingerprint, buildConfiguration, emitDebugInfo);
                 }
             }
         }

@@ -30,7 +30,9 @@ using namespace GpuTaskGraphCompilerDetail;
 
 
 [[nodiscard]] b8 ReadStatesCompatible(const GpuTaskGraphResourceView& resource, const ResourceStates::Mask lhs, const ResourceStates::Mask rhs)noexcept{
-    return lhs == rhs || (resource.type == GpuGraphResourceType::Texture && GraphicsBackend::AreTextureReadStatesCompatible(lhs, rhs));
+    return lhs == rhs
+        || (resource.type == GpuGraphResourceType::Texture && GraphicsBackend::AreTextureReadStatesCompatible(lhs, rhs))
+        || (resource.type == GpuGraphResourceType::Buffer && GraphicsBackend::AreBufferReadStatesCompatible(lhs, rhs));
 }
 
 [[nodiscard]] b8 NativeClosePreservesState(const GpuTaskGraph::DeclarationReadView& graph, const GpuTaskGraphResourceView& resource, const ResourceStates::Mask state)noexcept{

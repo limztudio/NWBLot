@@ -74,6 +74,13 @@ b8 CsgFrameHasReceiverPassWork(in CsgFrameState csgFrameState, in CsgReceiverPas
     }
 }
 
+u32 PackCsgConservativeHalfUp(in f32 value){
+    u32 bits = F32ToF16(value) & 0xffffu;
+    if(F16ToF32(bits) < value && bits < 0x7bffu)
+        ++bits;
+    return bits;
+}
+
 NwbCsgCutter BuildCsgCutterGpuData(
     in CsgShapeTypeId shapeType,
     in MatrixSingle worldToShape,
@@ -90,6 +97,39 @@ NwbCsgCutter BuildCsgCutterGpuData(
     const CsgShapeInlineParameters inlineParams = ReadCsgShapeInlineParameters(parameterBytes);
     outCutter.parameter0 = inlineParams.parameter0;
     outCutter.parameter1 = inlineParams.parameter1;
+
+    const auto boxId = TryResolveCsgShapeTypeIdFromName(s_CsgBoxShapeName);
+    const auto sphereId = TryResolveCsgShapeTypeIdFromName(s_CsgSphereShapeName);
+    const auto capsuleId = TryResolveCsgShapeTypeIdFromName(s_CsgCapsuleShapeName);
+    u32 obbFlags = 0u;
+    VectorSingle halfExtents(0.0f);
+    if(boxId.has_value() && shapeType == boxId.value()){
+        halfExtents = VectorSingle(inlineParams.parameter0.x, inlineParams.parameter0.y, inlineParams.parameter0.z, 0.0f);
+        obbFlags = s_ShaderCsgCutterFlagFiniteSymmetricObb | s_ShaderCsgCutterFlagExactBox;
+    }
+    else if(sphereId.has_value() && shapeType == sphereId.value()){
+        const f32 r = inlineParams.parameter0.x;
+        halfExtents = VectorSingle(r, r, r, 0.0f);
+        obbFlags = s_ShaderCsgCutterFlagFiniteSymmetricObb;
+    }
+    else if(capsuleId.has_value() && shapeType == capsuleId.value()){
+        const f32 r = inlineParams.parameter0.x;
+        const f32 h = inlineParams.parameter0.y;
+        if(ValidCsgFiniteNonNegativeScalar(h)){
+            halfExtents = VectorSingle(r, h + r, r, 0.0f);
+            obbFlags = s_ShaderCsgCutterFlagFiniteSymmetricObb;
+        }
+    }
+    if(
+        obbFlags != 0u
+        && ValidCsgPositiveVector3(halfExtents)
+        && halfExtents.x <= 65000.0f
+        && halfExtents.y <= 65000.0f
+        && halfExtents.z <= 65000.0f
+    ){
+        outCutter.localHalfExtentsXY = PackCsgConservativeHalfUp(halfExtents.x) | (PackCsgConservativeHalfUp(halfExtents.y) << 16u);
+        outCutter.localHalfExtentsZFlags = PackCsgConservativeHalfUp(halfExtents.z) | (obbFlags << 16u);
+    }
     return outCutter;
 }
 

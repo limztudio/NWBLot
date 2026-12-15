@@ -214,13 +214,13 @@ b8 AppendRefractionCaptureCsg(
     mut Vector<GpuTaskResourceUse> uses
 ){
     uses.reserve(s_RefractionCaptureCsgUseCapacity);
-    const auto clip = csgSystem.prepareCsgClipContextSlotData(targets, frame, csgResources, frameBindings);
+    const auto clip = csgSystem.prepareCsgClipContextSlotData(targets, frame, csgResources, frameBindings, true);
     if(!clip.has_value())
         return false;
     const auto ranges = FindOrImportBuffer(graph, csgResources.receiverRanges, s_RefractionCaptureBufferLabel);
     const auto cutters = FindOrImportBuffer(graph, csgResources.cutters, s_RefractionCaptureBufferLabel);
     const auto slots = FindOrImportBuffer(graph, csgResources.clipContextSlots, s_RefractionCaptureBufferLabel);
-    const auto interval = FindOrImportBuffer(graph, csgResources.intervalSampleState, s_RefractionCaptureBufferLabel);
+    const auto interval = FindOrImportBuffer(graph, csgResources.transparentIntervalSampleState, s_RefractionCaptureBufferLabel);
     if(!interval.has_value() || !ranges.has_value()
         || !AppendRefractionCaptureUpload(graph, dependency, s_RenderIdentityRenderRefractionCaptureCsgRangesUpload, ranges.value(), graph.copyUploadElements<NwbCsgReceiverRange>(frame.receiverRanges))
         || !cutters.has_value()
@@ -239,8 +239,8 @@ b8 AppendRefractionCaptureCsg(
         uses.push_back(ReadTextureUse(resource.value(), s_AllSubresources, ResourceStates::UnorderedAccess));
         return true;
     };
-    return appendIntervalRead(targets.csgRemovedIntervalDepth) && appendIntervalRead(targets.csgRemovedIntervalCapNormal)
-        && appendIntervalRead(targets.csgRemovedIntervalData) && appendIntervalRead(targets.csgRemovedIntervalCount);
+    return appendIntervalRead(targets.transparentCsgRemovedIntervalDepth) && appendIntervalRead(targets.transparentCsgRemovedIntervalCapNormal)
+        && appendIntervalRead(targets.transparentCsgRemovedIntervalData) && appendIntervalRead(targets.transparentCsgRemovedIntervalCount);
 }
 
 b8 AppendRefractionCaptureClear(mut GpuTaskGraph graph, mut GpuTaskId dependency, in Name identity, in GpuGraphResourceId destination, in b8 isDepth, in Color color){
@@ -264,7 +264,7 @@ b8 AppendRefractionCaptureClear(mut GpuTaskGraph graph, mut GpuTaskId dependency
 }
 
 class RefractionCaptureCapReceivers{
-    public Vector<u32> indices;
+    public Vector<CsgRefractionCapDraw> draws;
 }
 
 Expected<GpuTaskId> DeclareRefractionCaptureCaps(
@@ -282,6 +282,34 @@ Expected<GpuTaskId> DeclareRefractionCaptureCaps(
 ){
     if(!csgResources.refractionCapFillPipeline.valid())
         return MakeUnexpected(Failure());
+    const Rect workRect = ToCoreRect(frame.workRegion.resolveRect(targets.width, targets.height));
+    RefractionCaptureCapReceivers receivers;
+    receivers.draws.reserve(frame.receiverRanges.size());
+    b8 anyCutReceiver = false;
+    for(usize i = 0u; i < frame.receiverRanges.size(); ++i){
+        in NwbCsgReceiverRange range = frame.receiverRanges[i];
+        if(range.rangeInfo.y == 0u)
+            continue;
+        anyCutReceiver = true;
+        const u32 minX = Max(range.screenWorkRect.x, 2u) - 2u;
+        const u32 minY = Max(range.screenWorkRect.y, 2u) - 2u;
+        const u32 maxX = Min(range.screenWorkRect.z, u32.max - 2u) + 2u;
+        const u32 maxY = Min(range.screenWorkRect.w, u32.max - 2u) + 2u;
+        const i32 clampedMinX = Max(workRect.minX, cast<i32>(Min(minX, cast<u32>(workRect.maxX))));
+        const i32 clampedMaxX = Min(workRect.maxX, cast<i32>(Min(maxX, cast<u32>(workRect.maxX))));
+        const i32 clampedMinY = Max(workRect.minY, cast<i32>(Min(minY, cast<u32>(workRect.maxY))));
+        const i32 clampedMaxY = Min(workRect.maxY, cast<i32>(Min(maxY, cast<u32>(workRect.maxY))));
+        if(clampedMinX < clampedMaxX && clampedMinY < clampedMaxY){
+            CsgRefractionCapDraw draw;
+            draw.receiverIndex = cast<u32>(i);
+            draw.scissorRect = Rect(clampedMinX, clampedMaxX, clampedMinY, clampedMaxY);
+            receivers.draws.push_back(draw);
+        }
+    }
+    if(!anyCutReceiver)
+        return MakeUnexpected(Failure());
+    if(receivers.draws.empty())
+        return Expected<GpuTaskId>(dependency);
     Vector<GpuTaskResourceUse> uses;
     uses.reserve(ComputeRefractionCaptureCapUseCapacity(commonUses.size(), csgUses.size()));
     for(in GpuTaskResourceUse use : commonUses)
@@ -291,15 +319,6 @@ Expected<GpuTaskId> DeclareRefractionCaptureCaps(
     attachments.appendRasterUses(opaqueDepth, uses);
     GpuTaskDesc desc = TaskDesc(s_RenderIdentityRenderRefractionCaptureCaps, s_RefractionCaptureCapsLabel, dependency);
     desc.setResourceUses(uses).setResourceSetUses(sampledTextureSet);
-    const Rect workRect = ToCoreRect(frame.workRegion.resolveRect(targets.width, targets.height));
-    RefractionCaptureCapReceivers receivers;
-    receivers.indices.reserve(frame.receiverRanges.size());
-    for(usize i = 0u; i < frame.receiverRanges.size(); ++i){
-        if(frame.receiverRanges[i].rangeInfo.y != 0u)
-            receivers.indices.push_back(cast<u32>(i));
-    }
-    if(receivers.indices.empty())
-        return MakeUnexpected(Failure());
     const SharedPool capPool = SharedPool();
     const auto receiversSharedResult = capPool.make<RefractionCaptureCapReceivers>(receivers);
     if(!receiversSharedResult.has_value())
@@ -309,15 +328,16 @@ Expected<GpuTaskId> DeclareRefractionCaptureCaps(
     in DeferredFrameTargets targetsRef = targets;
     const CsgGraphResourceSnapshot csgResourcesCopy = csgResources;
     GpuGraphGraphicsPass capPass(desc, graph, csgSystem.graphics(), csgSystem.graphicsPipelineCache());
+    capPass.setTimingScope(s_TimingScopeAvboitRefractionCapture);
     capPass.endRenderPassBeforeLaunch();
     capPass.endRenderPassAfterLaunch();
     return capPass.submitBatch(
-        lambda[mut csgSystemRef, in targetsRef, in csgResourcesCopy, in workRect, in receiversShared](mut GpuGraphicsCommandContext cmdContext, in GpuTaskRecordContext context) -> b8{
-            in Vector<u32> receiverIndices = receiversShared.deref().indices;
+        lambda[mut csgSystemRef, in targetsRef, in csgResourcesCopy, in receiversShared](mut GpuGraphicsCommandContext cmdContext, in GpuTaskRecordContext context) -> b8{
+            in Vector<CsgRefractionCapDraw> capDraws = receiversShared.deref().draws;
             if(!CanRecordRefractionCaptureCapTask(csgResourcesCopy.refractionCapFillPipeline.valid(), csgResourcesCopy.bindingValid(),
-                targetsRef.avboit.refractionFramebuffer.valid(), targetsRef.bindless.slotsBufferDescriptor.valid(), receiverIndices.empty()))
+                targetsRef.avboit.refractionFramebuffer.valid(), targetsRef.bindless.slotsBufferDescriptor.valid(), capDraws.empty()))
                 return false;
-            return csgSystemRef.renderRefractionIntervalCaps(cmdContext.commandList(), targetsRef, csgResourcesCopy, workRect, receiverIndices);
+            return csgSystemRef.renderRefractionIntervalCaps(cmdContext.commandList(), targetsRef, csgResourcesCopy, capDraws);
         });
 }
 
@@ -522,6 +542,7 @@ Expected<GpuTaskId> DeclareAvboitRefractionCapture(
         }
         else{
             GpuGraphGraphicsPass graphicsDrawPass(desc, graph, materialSystem.graphics(), materialSystem.graphicsPipelineCache());
+            graphicsDrawPass.setTimingScope(s_TimingScopeAvboitRefractionCapture);
             drawTask = graphicsDrawPass.submitBatch(
                 lambda[mut materialSystem, in targetsRef, in frameBindingsCopy, in csgResourcesCopy, in drawItemsShared, in instanceCount, in materialTypedByteCount, in csg, in renderPath, in generate, in conservativeGeometryScissor](mut GpuGraphicsCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
                     return RecordRefractionCaptureDraw(

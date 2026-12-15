@@ -1,0 +1,129 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/ecs_render/gi/constants.adhd"
+#include "impl/assets_graphics/common/math.adhd"
+#include "surfel_record.adhd"
+#include "surfel_constants.adhd"
+#include "surfel_binding_slots.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void NwbSurfelAccumulateGuideBin(
+    in u32 bin,
+    in f32 obs,
+    mut VectorSingle obs0,
+    mut VectorSingle obs1,
+    mut VectorSingle obs2,
+    mut VectorSingle obs3,
+    mut VectorSingle cnt0,
+    mut VectorSingle cnt1,
+    mut VectorSingle cnt2,
+    mut VectorSingle cnt3
+){
+    const u32 laneGroup = bin >> s_ShaderSurfelGuideFloat4BinShift;
+    const u32 comp = bin & s_ShaderSurfelGuideFloat4BinMask;
+    const VectorSingle laneMask = Select(VectorSingle(0.0f, 1.0f, 2.0f, 3.0f) == VectorSingle(cast<f32>(comp)), VectorSingle(1.0f), VectorSingle(0.0f));
+    const VectorSingle obsVec = laneMask * obs;
+    if(laneGroup == 0u){
+        obs0 = obs0 + obsVec;
+        cnt0 = cnt0 + laneMask;
+    }
+    else if(laneGroup == 1u){
+        obs1 = obs1 + obsVec;
+        cnt1 = cnt1 + laneMask;
+    }
+    else if(laneGroup == 2u){
+        obs2 = obs2 + obsVec;
+        cnt2 = cnt2 + laneMask;
+    }
+    else{
+        obs3 = obs3 + obsVec;
+        cnt3 = cnt3 + laneMask;
+    }
+}
+
+f32x4 NwbSurfelUpdateGuideLane(in VectorSingle oldLane, in VectorSingle obsSum, in VectorSingle cntF){
+    const VectorSingle oldW = Max(oldLane, VectorSingle(s_ShaderSurfelGuideInitialWeight));
+    const VectorSingle meanObs = Max(obsSum / Max(cntF, VectorSingle(1.0f)), VectorSingle(s_ShaderSurfelGuideInitialWeight));
+    const VectorSingle decayed = Lerp(oldW, VectorSingle(s_ShaderSurfelGuideInitialWeight), s_ShaderSurfelGuideUnobservedDecay);
+    const VectorSingle blended = Lerp(oldW, meanObs, s_ShaderSurfelGuideObservedBlend);
+    return Select(cntF > VectorSingle(0.0f), blended, decayed).xyzw;
+}
+
+class SurfelTraceFinalizeCsgPipeline{
+    [numthreads(s_ShaderSurfelTraceRayListGroupSize)]
+    public void compute(
+        in GpuConstant<NwbSurfelConstants> constantsBuffer,
+        in GpuBuffer<u32> finalizeArgs,
+        in GpuBuffer<NwbSurfelCsgPartialState> partialStates,
+        in GpuBuffer<NwbSurfelCsgRayResult> streamRayResults,
+        mut GpuBuffer<NwbSurfel> pool,
+        mut GpuBuffer<f32x4> guidePool
+    ){
+        const NwbSurfelConstants constants = constantsBuffer.loadUniform();
+        const u32 partialCount = Min(finalizeArgs[3u], constants.poolCapacity);
+        const u32 partialSlot = GpuIndex3().x;
+        if(partialSlot >= partialCount)
+            return;
+
+        const NwbSurfelCsgPartialState partial = partialStates[partialSlot];
+        const u32 surfelIndex = partial.surfelIndex;
+        if(surfelIndex >= constants.poolCapacity || partial.rayCount == 0u)
+            return;
+
+        VectorSingle shRSum = VectorSingle(partial.shR);
+        VectorSingle shGSum = VectorSingle(partial.shG);
+        VectorSingle shBSum = VectorSingle(partial.shB);
+        VectorSingle obs0 = VectorSingle(partial.binObs0);
+        VectorSingle obs1 = VectorSingle(partial.binObs1);
+        VectorSingle obs2 = VectorSingle(partial.binObs2);
+        VectorSingle obs3 = VectorSingle(partial.binObs3);
+        VectorSingle cnt0 = VectorSingle(cast<f32>(partial.binCount0.x), cast<f32>(partial.binCount0.y), cast<f32>(partial.binCount0.z), cast<f32>(partial.binCount0.w));
+        VectorSingle cnt1 = VectorSingle(cast<f32>(partial.binCount1.x), cast<f32>(partial.binCount1.y), cast<f32>(partial.binCount1.z), cast<f32>(partial.binCount1.w));
+        VectorSingle cnt2 = VectorSingle(cast<f32>(partial.binCount2.x), cast<f32>(partial.binCount2.y), cast<f32>(partial.binCount2.z), cast<f32>(partial.binCount2.w));
+        VectorSingle cnt3 = VectorSingle(cast<f32>(partial.binCount3.x), cast<f32>(partial.binCount3.y), cast<f32>(partial.binCount3.z), cast<f32>(partial.binCount3.w));
+
+        const b8 updateGuide = partial.updateGuide != 0u;
+        const u32 maxStreamRays = constants.poolCapacity * s_ShaderSurfelMaxDeferredRaysPerSurfel;
+        const u32 endIdx = Min(partial.rayBase + partial.deferredRayCount, maxStreamRays);
+        [loop] for(u32 idx = partial.rayBase; idx < endIdx; ++idx){
+            const NwbSurfelCsgRayResult res = streamRayResults[idx];
+            shRSum = shRSum + VectorSingle(res.shR);
+            shGSum = shGSum + VectorSingle(res.shG);
+            shBSum = shBSum + VectorSingle(res.shB);
+            if(updateGuide && res.bin < s_ShaderSurfelGuideBinCount)
+                NwbSurfelAccumulateGuideBin(res.bin, res.obs, obs0, obs1, obs2, obs3, cnt0, cnt1, cnt2, cnt3);
+        }
+
+        const f32 projectionScale = 1.0f / cast<f32>(partial.rayCount);
+        const VectorSingle frameShR = shRSum * projectionScale;
+        const VectorSingle frameShG = shGSum * projectionScale;
+        const VectorSingle frameShB = shBSum * projectionScale;
+        const u32 accumCap = Max(constants.maxAccum, 1u);
+        const u32 n = Min(partial.sampleCount, accumCap);
+        const f16 historyWeight = cast<f16>(cast<f32>(n) / cast<f32>(n + 1u));
+        const f32 historyWeightF = cast<f32>(historyWeight);
+        NwbSurfel currentSurfel = pool[surfelIndex];
+        currentSurfel.shR = Lerp(frameShR, VectorSingle(currentSurfel.shR), historyWeightF).xyzw;
+        currentSurfel.shG = Lerp(frameShG, VectorSingle(currentSurfel.shG), historyWeightF).xyzw;
+        currentSurfel.shB = Lerp(frameShB, VectorSingle(currentSurfel.shB), historyWeightF).xyzw;
+        currentSurfel.sampleState = NwbSurfelLiveSampleState(Min(partial.sampleCount + 1u, s_ShaderSurfelSampleCountMax));
+        pool[surfelIndex] = currentSurfel;
+
+        if(updateGuide){
+            const u32 guideBase = surfelIndex * s_ShaderSurfelGuideFloat4sPerSurfel;
+            guidePool[guideBase + 0u] = NwbSurfelUpdateGuideLane(VectorSingle(guidePool[guideBase + 0u]), obs0, cnt0);
+            guidePool[guideBase + 1u] = NwbSurfelUpdateGuideLane(VectorSingle(guidePool[guideBase + 1u]), obs1, cnt1);
+            guidePool[guideBase + 2u] = NwbSurfelUpdateGuideLane(VectorSingle(guidePool[guideBase + 2u]), obs2, cnt2);
+            guidePool[guideBase + 3u] = NwbSurfelUpdateGuideLane(VectorSingle(guidePool[guideBase + 3u]), obs3, cnt3);
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

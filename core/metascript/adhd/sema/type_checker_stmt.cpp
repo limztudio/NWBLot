@@ -1999,7 +1999,6 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             if(inner.hasGpuNumThreads
                 || inner.gpuHasWaveSize
                 || inner.hasGpuCpuThreshold
-                || inner.hasShaderOpt
                 || inner.noParamSpill
                 || !inner.shaderDefines.empty()
                 || inner.gpuShaderVariantExpr != nullptr)
@@ -2060,7 +2059,6 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     if(s->hasGpuNumThreads
                         || s->gpuHasWaveSize
                         || s->hasGpuCpuThreshold
-                        || s->hasShaderOpt
                         || s->noParamSpill
                         || !s->shaderDefines.empty()
                         || s->gpuShaderVariantExpr != nullptr
@@ -2099,7 +2097,6 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     s->hasGpuNumThreads = false;
                     s->gpuHasWaveSize = false;
                     s->hasGpuCpuThreshold = false;
-                    s->hasShaderOpt = false;
                     s->shaderDefines.clear();
                 }
             }
@@ -2746,7 +2743,6 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         kernel->gpuForOwner = &method;
         kernel->cppNamespace = method.cppNamespace;
         kernel->isImported = method.isImported;
-        kernel->hasShaderOpt = stmt.hasShaderOpt;
         if(ownerClass)
             kernel->templateParams = ownerClass->templateParams;
         for(const TemplateParamDecl& tp : method.templateParams)
@@ -2763,8 +2759,6 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         kernel->waveSizeText = stmt.gpuWaveSizeText;
         kernel->waveSizeExpr = stmt.gpuWaveSizeExpr;
         kernel->waveSize = stmt.gpuWaveSize;
-        if(stmt.hasShaderOpt)
-            kernel->shaderOptLevel = stmt.shaderOptLevel;
         kernel->shaderDefines.reserve(stmt.shaderDefines.size());
         for(const ShaderDefineAxis& ax : stmt.shaderDefines)
             kernel->shaderDefines.push_back(ax);

@@ -53,7 +53,7 @@ Expected<GpuTaskId> DeclareSurfelPhaseTask(
     mut DeferredFrameTargets targetsRef = targets;
     GpuGraphComputePass phasePass(desc, graph, system.graphics(), system.kernelPipelineCache());
     phasePass.setTimingTicket(timingTicket);
-    if(phase == SurfelGraphPhase::Trace){
+    if(phase == SurfelGraphPhase::Trace || phase == SurfelGraphPhase::TraceStream || phase == SurfelGraphPhase::TraceDeferred){
         phasePass.setAccepted(
             lambda[mut systemRef](in QueueSubmissionToken token) -> void{
                 systemRef.confirmRayTraceContextReadSubmission(token);

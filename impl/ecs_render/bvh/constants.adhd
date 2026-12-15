@@ -12,7 +12,8 @@ const u32 s_ShaderBvhBuildModeFull = 0u;
 
 const u32 s_BvhLeafFlag = 0x80000000u;
 const u32 s_BvhTransparentSubtreeFlag = 0x80000000u;
-const u32 s_BvhChildIndexMask = 0x7fffffffu;
+const u32 s_BvhOpaqueSubtreeFlag = 0x40000000u;
+const u32 s_BvhChildIndexMask = 0x3fffffffu;
 const u32 s_BvhInvalid = 0xffffffffu;
 
 const u32 s_ShaderRtInstanceMaterialFlagTransparent = 0x1u;

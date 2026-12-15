@@ -192,7 +192,7 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
     case StmtKind::ExprStmt:{
         EmitCodegenIndent(out, indent);
         if(stmt.expr)
-            m_exprEmitter.emitExpr(out, *stmt.expr);
+            m_exprEmitter.emitStmtExpr(out, *stmt.expr);
         out.append(";\r\n");
         break;
     }

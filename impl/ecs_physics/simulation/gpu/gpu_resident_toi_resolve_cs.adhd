@@ -15,7 +15,7 @@ const u32 s_GpuResToiReduceSlots = s_GpuWorkgroupSize / 4u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[shader_opt("maximal"), no_param_spill]
+[no_param_spill]
 class ResidentToiReducePipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
@@ -195,7 +195,7 @@ class ResidentToiReducePipeline{
     }
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
 void ResidentToiApplyKernel(
     in GpuBuffer<GpuPhysicsNarrowphaseManifold> toiManifolds,
     in GpuBuffer<GpuPhysicsBulletToiMeta> bulletMetas,
@@ -343,7 +343,7 @@ b8 NwbPhysicsResToiDynApplyItem(
     return true;
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
 void ResidentToiDynClearKernel(
     in GpuBuffer<GpuPhysicsNarrowphaseManifold> toiManifolds,
     in GpuBuffer<GpuPhysicsBulletToiMeta> bulletMetas,
@@ -360,7 +360,7 @@ void ResidentToiDynClearKernel(
     NwbPhysicsResToiDynClearItem(bulletMetas, toiManifolds, shapes, shapeMats, bulletBaseOffset + tid, residentBodyCount, claims);
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
 void ResidentToiDynClaimKernel(
     in GpuBuffer<GpuPhysicsNarrowphaseManifold> toiManifolds,
     in GpuBuffer<GpuPhysicsBulletToiMeta> bulletMetas,
@@ -377,7 +377,7 @@ void ResidentToiDynClaimKernel(
     NwbPhysicsResToiDynClaimItem(tid, bulletMetas, toiManifolds, shapes, shapeMats, bulletBaseOffset + tid, residentBodyCount, claims);
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal"), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
 void ResidentToiDynApplyKernel(
     in GpuBuffer<GpuPhysicsNarrowphaseManifold> toiManifolds,
     in GpuBuffer<GpuPhysicsShapeMaterial> shapeMats,
@@ -429,7 +429,7 @@ void ResidentToiDynApplyKernel(
         toiCounters.atomicAdd(s_GpuToiCounterDynamicBulletCountOff, 0xffffffffu);
 }
 
-[shader_opt("maximal"), no_param_spill]
+[no_param_spill]
 class ResidentToiDynWorkgroupPipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(

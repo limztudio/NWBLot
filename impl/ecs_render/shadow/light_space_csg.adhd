@@ -20,9 +20,29 @@
 
 static_assert(is_standard_layout<NwbCsgRayInstance>());
 static_assert(is_trivially_copyable<NwbCsgRayInstance>());
+static_assert(size_of<NwbCsgRayInstance>() == 96u);
+static_assert(offset_of<NwbCsgRayInstance>(worldToObjectRow0) == 0u);
+static_assert(offset_of<NwbCsgRayInstance>(worldToObjectRow1) == 16u);
+static_assert(offset_of<NwbCsgRayInstance>(worldToObjectRow2) == 32u);
+static_assert(offset_of<NwbCsgRayInstance>(runtimeBounds) == 48u);
+static_assert(offset_of<NwbCsgRayInstance>(meshRoot) == 56u);
+static_assert(offset_of<NwbCsgRayInstance>(localMin) == 64u);
+static_assert(offset_of<NwbCsgRayInstance>(localMax) == 80u);
 static_assert(is_standard_layout<NwbCsgRayContextHeader>());
 static_assert(is_trivially_copyable<NwbCsgRayContextHeader>());
+static_assert(size_of<NwbCsgRayContextHeader>() == 192u);
+static_assert(size_of<NwbCsgCutter>() == 96u);
+static_assert(offset_of<NwbCsgRayContextHeader>(instanceByteOffset) == 16u);
+static_assert(offset_of<NwbCsgRayContextHeader>(activeReceiverByteOffset) == 20u);
+static_assert(offset_of<NwbCsgRayContextHeader>(activeReceiverCount) == 24u);
 static_assert(offset_of<NwbCsgRayContextHeader>(rayFailureFlags) == s_ShaderCsgShadowRayFailureOffset);
+static_assert(offset_of<NwbCsgRayContextHeader>(headerFlags) == 32u);
+static_assert(offset_of<NwbCsgRayContextHeader>(activeReceiverWorldBoundsByteOffset) == 36u);
+static_assert(offset_of<NwbCsgRayContextHeader>(globalReceiverMinX) == 64u);
+static_assert(offset_of<NwbCsgRayContextHeader>(globalReceiverMaxZ) == 84u);
+static_assert(offset_of<NwbCsgRayContextHeader>(opaqueCutterMinX) == 96u);
+static_assert(offset_of<NwbCsgRayContextHeader>(opaqueReceiverMinX) == 144u);
+static_assert(offset_of<NwbCsgRayContextHeader>(transparentReceiverMaxZ) == 188u);
 static_assert(size_of<u32>() == s_ShaderCsgRayMembershipWordBytes);
 
 
@@ -211,6 +231,19 @@ b8 FinishLightSpaceCsgGather(in CsgShapeRegistry registry, mut LightSpaceCsgStat
         state.snapshot.cutters,
         state.instances,
         state.solidTriangleMasks,
+        state.snapshot.headerFlags,
+        VectorSingle(state.snapshot.globalCutterMin),
+        VectorSingle(state.snapshot.globalCutterMax),
+        VectorSingle(state.snapshot.globalReceiverMin),
+        VectorSingle(state.snapshot.globalReceiverMax),
+        VectorSingle(state.snapshot.opaqueCutterMin),
+        VectorSingle(state.snapshot.opaqueCutterMax),
+        VectorSingle(state.snapshot.transparentCutterMin),
+        VectorSingle(state.snapshot.transparentCutterMax),
+        VectorSingle(state.snapshot.opaqueReceiverMin),
+        VectorSingle(state.snapshot.opaqueReceiverMax),
+        VectorSingle(state.snapshot.transparentReceiverMin),
+        VectorSingle(state.snapshot.transparentReceiverMax),
         state.bytes,
         state.cutterByteOffset,
         state.instanceByteOffset

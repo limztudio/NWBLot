@@ -37,7 +37,7 @@ const u32 s_ShaderSwShadowTransparentSpp = 3u;
 
 const u32 s_ShaderSwShadowTransparentJitterSalt = 2654435761u;
 
-const u32 s_ShaderSwShadowSceneStackSize = 32u;
+const u32 s_ShaderSwShadowSceneStackSize = 12u;
 const u32 s_ShaderSwShadowMeshStackSize = 64u;
 
 

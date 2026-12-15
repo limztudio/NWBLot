@@ -213,8 +213,9 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
     GpuTaskSchedulingHint presentScheduling;
     presentScheduling.cost = GpuTaskCostHint::Medium;
     presentScheduling.avoidQueueCrossing = inputs.useLaggedLightingHistory;
-    presentScheduling.forceSubmissionBoundary = true;
-    presentScheduling.allowPacketMerge = false;
+    presentScheduling.forceSubmissionBoundary = false;
+    presentScheduling.allowPacketMerge = true;
+    presentScheduling.mergeWithPrevious = !inputs.useLaggedLightingHistory;
     FixedVector<GpuTaskId, s_PresentMaxDependencyCount> presentDependencies;
     presentDependencies.push_back(prePresentCompositeTask);
     if(inputs.useLaggedLightingHistory){

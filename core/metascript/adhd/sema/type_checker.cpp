@@ -2813,7 +2813,6 @@ b8 TypeChecker::concretizeGpuTemplateInstantiation(
         cm->maxVertexCountText = orig.maxVertexCountText;
         cm->geometryInstanceCountText = orig.geometryInstanceCountText;
         cm->returnSemantic = orig.returnSemantic;
-        cm->shaderOptLevel = orig.shaderOptLevel;
         cm->shaderDefines.reserve(orig.shaderDefines.size());
         for(const ShaderDefineAxis& sd : orig.shaderDefines)
             cm->shaderDefines.push_back(sd);
@@ -2830,7 +2829,6 @@ b8 TypeChecker::concretizeGpuTemplateInstantiation(
         cm->maxTessFactorExpr = orig.maxTessFactorExpr;
         cm->maxVertexCountExpr = orig.maxVertexCountExpr;
         cm->geometryInstanceCountExpr = orig.geometryInstanceCountExpr;
-        cm->hasShaderOpt = orig.hasShaderOpt;
         cm->isGpuKernel = orig.isGpuKernel;
         cm->isGpuForKernel = orig.isGpuForKernel;
         cm->hasGpuCpuThreshold = orig.hasGpuCpuThreshold;
@@ -2866,10 +2864,6 @@ b8 TypeChecker::concretizeGpuTemplateInstantiation(
     if(kernel){
         inst.templateKernel = kernel;
         MethodDecl* concrete = cloneMethodForGpuInst(*kernel, nullptr, inst.mangledEntryBase, inst.isImported, inst.importedSourceFile);
-        if(inst.hasShaderOpt){
-            concrete->hasShaderOpt = true;
-            concrete->shaderOptLevel = inst.shaderOptLevel;
-        }
         const MString assetName = ShaderMetadataExtractor::ResolveGpuTemplateKernelAssetName(
             inst.shaderCustomName,
             inst.mangledEntryBase,
@@ -2923,8 +2917,6 @@ b8 TypeChecker::concretizeGpuTemplateInstantiation(
         concrete->cppNamespace = pipeline->cppNamespace;
         concrete->importedTopInclude = pipeline->importedTopInclude;
         concrete->importedSourceFile = inst.importedSourceFile;
-        concrete->shaderOptLevel = pipeline->shaderOptLevel;
-        concrete->hasShaderOpt = pipeline->hasShaderOpt;
         concrete->isImported = inst.isImported;
         concrete->isGpuPipeline = true;
         concrete->hasGpuCpuThreshold = pipeline->hasGpuCpuThreshold;
@@ -3068,10 +3060,6 @@ b8 TypeChecker::concretizeGpuTemplateInstantiation(
                     cm->outputControlPointsExpr = nullptr;
                     cm->patchConstantFunc = {};
                 }
-            }
-            if(inst.hasShaderOpt && !origM->hasShaderOpt){
-                cm->hasShaderOpt = true;
-                cm->shaderOptLevel = inst.shaderOptLevel;
             }
             if(cm->access == AccessSpecifier::Public && !cm->isConstructor && !cm->isDestructor && !cm->isOperator && cm->hasBody){
                 const MString stageAssetName = ShaderMetadataExtractor::ResolveGpuTemplatePipelineStageAssetName(

@@ -47,3 +47,74 @@ class RefractionClassifyTilesPipeline{
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+[groupshared] u32 g_NwbRefractionPixelMaskLow;
+[groupshared] u32 g_NwbRefractionPixelMaskHigh;
+[groupshared] u32 g_NwbRefractionPixelBaseIndex;
+
+[no_param_spill]
+class RefractionClassifyPixelsPipeline{
+    [numthreads(s_ShaderRefractionGroupSize, s_ShaderRefractionGroupSize)]
+    public void compute(
+        in GpuTexture2D<f32x4> refractionDepth,
+        in u32 width,
+        in u32 height,
+        in u32 pixelCapacity,
+        mut GpuBuffer<u32> pixelList,
+        mut GpuBuffer<u32> pixelArguments
+    ){
+        const u32x3u dispatchThreadId = GpuIndex3();
+        const u32 groupIndex = GpuGroupIndex();
+        if(groupIndex == 0u){
+            g_NwbRefractionPixelMaskLow = 0u;
+            g_NwbRefractionPixelMaskHigh = 0u;
+            g_NwbRefractionPixelBaseIndex = 0u;
+        }
+        GroupMemoryBarrierWithGroupSync();
+
+        const u32x2u pixel = u32x2u(dispatchThreadId.x, dispatchThreadId.y);
+        b8 active = false;
+        if(pixel.x < width && pixel.y < height){
+            const f32 depth = refractionDepth.loadUniform(i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0)).x;
+            active = depth < 1.0f;
+        }
+        if(active){
+            const u32 laneBit = 1u << (groupIndex & 31u);
+            u32 prev = 0u;
+            if(groupIndex < 32u)
+                InterlockedOr(g_NwbRefractionPixelMaskLow, laneBit, prev);
+            else
+                InterlockedOr(g_NwbRefractionPixelMaskHigh, laneBit, prev);
+        }
+        GroupMemoryBarrierWithGroupSync();
+
+        if(groupIndex == 0u){
+            const u32 totalActive = CountSetBits(g_NwbRefractionPixelMaskLow) + CountSetBits(g_NwbRefractionPixelMaskHigh);
+            if(totalActive != 0u){
+                const u32 baseIndex = pixelArguments.atomicAdd(s_ShaderRefractionTileCounterWordIndex, totalActive);
+                g_NwbRefractionPixelBaseIndex = baseIndex;
+                const u32 endCount = Min(baseIndex + totalActive, pixelCapacity);
+                const u32 groups = (endCount + s_ShaderRefractionDeferredGroupSize - 1u) / s_ShaderRefractionDeferredGroupSize;
+                const u32 ignored = pixelArguments.atomicMax(0u, groups);
+            }
+        }
+        GroupMemoryBarrierWithGroupSync();
+
+        if(active){
+            const u32 laneBit = 1u << (groupIndex & 31u);
+            const u32 belowMask = laneBit - 1u;
+            u32 localOffset = 0u;
+            if(groupIndex < 32u)
+                localOffset = CountSetBits(g_NwbRefractionPixelMaskLow & belowMask);
+            else
+                localOffset = CountSetBits(g_NwbRefractionPixelMaskLow) + CountSetBits(g_NwbRefractionPixelMaskHigh & belowMask);
+            const u32 dstIndex = g_NwbRefractionPixelBaseIndex + localOffset;
+            if(dstIndex < pixelCapacity)
+                pixelList[dstIndex] = (pixel.y << 16u) | (pixel.x & 0xffffu);
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

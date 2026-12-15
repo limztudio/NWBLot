@@ -261,7 +261,7 @@ Expected<u32> RendererRayTracingSystem::renderGpuBvhShadowVisibility(
             const u32 softSampleCount = SelectSoftShadowOpaqueSampleCount(this.softShadowTemporalHistoryUsable(), s_ShaderSwShadowSoftTemporalSpp, s_ShaderSwShadowSoftSpp);
             if(lightSpace.has_value() && lightSpace.value().ready){
                 assert(splitSoftTransparentFold);
-                if(!LightSpaceShadowRecorder().resolve(lightSpace.value(), frameIndex, softSampleCount, targets.bindless.shadowSoftHalfAStorage, false, this.m_graphics, this.m_kernelPipelineCache, commandList, this.m_graphics.gpuTiming()))
+                if(!LightSpaceShadowRecorder().resolve(lightSpace.value(), frameIndex, softSampleCount, targets.shadowSoftHalfA, targets.bindless.shadowSoftHalfAStorage, false, this.m_graphics, this.m_kernelPipelineCache, commandList, this.m_graphics.gpuTiming()))
                     return MakeUnexpected(Failure());
                 LightSpaceShadowLogReporter().reportCsgDispatch(
                     (lightSpace.value().csgFlags & s_ShaderCsgShadowFlagEnabled) != 0u,

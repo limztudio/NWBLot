@@ -163,33 +163,58 @@ f32 NwbCsgRayEdgeDistance(in VectorSingle first, in VectorSingle second, in f32 
     return Fma(weight, b.z - a.z, a.z) / direction;
 }
 
-NwbCsgRayTriangleIntersection NwbCsgRayTriangleIntersectionWoop(in VectorSingle v0, in VectorSingle v1, in VectorSingle v2, in NwbWoopRay woop, in b8 closed){
+NwbCsgRayTriangleIntersection NwbCsgRayTriangleIntersectionWoop<const b8 deferExactTies>(in VectorSingle v0, in VectorSingle v1, in VectorSingle v2, in NwbWoopRay woop, in b8 closed){
     NwbCsgRayTriangleIntersection result;
     const VectorSingle edge0 = VectorSingle(v1.xyz, 0.0f) - VectorSingle(v0.xyz, 0.0f);
     const VectorSingle edge1 = VectorSingle(v2.xyz, 0.0f) - VectorSingle(v0.xyz, 0.0f);
     const VectorSingle magnitude = Max(Abs(edge0), Abs(edge1));
     const f32 edgeScale = Max(magnitude.x, Max(magnitude.y, magnitude.z));
-    if(!IsFinite(edge0) || !IsFinite(edge1) || !woop.valid || !IsFinite(edgeScale)){
+    if(!woop.valid || !IsFinite(edge0) || !IsFinite(edge1) || !IsFinite(edgeScale)){
         result.failure = s_ShaderCsgRayFailureTopology;
         return result;
     }
-    const VectorSingle scaledCross = Cross((edge0 / edgeScale).xyz, (edge1 / edgeScale).xyz);
-    if(edgeScale == 0.0f || (scaledCross.x == 0.0f && scaledCross.y == 0.0f && scaledCross.z == 0.0f)){
+    if(edgeScale == 0.0f){
         if(closed)
             result.failure = s_ShaderCsgRayFailureTopology;
         return result;
     }
+    if(closed){
+        const f32 invEdgeScale = 1.0f / edgeScale;
+        const VectorSingle scaledCross = Cross((edge0 * invEdgeScale).xyz, (edge1 * invEdgeScale).xyz);
+        if(scaledCross.x == 0.0f && scaledCross.y == 0.0f && scaledCross.z == 0.0f){
+            result.failure = s_ShaderCsgRayFailureTopology;
+            return result;
+        }
+    }
 
-    const u32 x = woop.x;
-    const u32 y = woop.y;
-    const u32 z = woop.z;
     const VectorSingle woopOrigin = VectorSingle(woop.origin, 0.0f);
     const VectorSingle a = VectorSingle(v0.xyz, 0.0f) - woopOrigin;
     const VectorSingle b = VectorSingle(v1.xyz, 0.0f) - woopOrigin;
     const VectorSingle c = VectorSingle(v2.xyz, 0.0f) - woopOrigin;
-    const VectorSingle p0 = VectorSingle(Fma(-woop.shear.x, a[z], a[x]), Fma(-woop.shear.y, a[z], a[y]), a[z], 0.0f);
-    const VectorSingle p1 = VectorSingle(Fma(-woop.shear.x, b[z], b[x]), Fma(-woop.shear.y, b[z], b[y]), b[z], 0.0f);
-    const VectorSingle p2 = VectorSingle(Fma(-woop.shear.x, c[z], c[x]), Fma(-woop.shear.y, c[z], c[y]), c[z], 0.0f);
+    const VectorSingle tx = VectorSingle(a.x, b.x, c.x, 0.0f);
+    const VectorSingle ty = VectorSingle(a.y, b.y, c.y, 0.0f);
+    const VectorSingle tz = VectorSingle(a.z, b.z, c.z, 0.0f);
+    VectorSingle relKx = tx;
+    VectorSingle relKy = ty;
+    VectorSingle relKz = tz;
+    if(woop.z == 0u){
+        relKx = ty;
+        relKy = tz;
+        relKz = tx;
+    }
+    else if(woop.z == 1u){
+        relKx = tz;
+        relKy = tx;
+        relKz = ty;
+    }
+    if(woop.dirZ < 0.0f){
+        const VectorSingle tmp = relKx;
+        relKx = relKy;
+        relKy = tmp;
+    }
+    const VectorSingle p0 = VectorSingle(Fma(-woop.shear.x, relKz.x, relKx.x), Fma(-woop.shear.y, relKz.x, relKy.x), relKz.x, 0.0f);
+    const VectorSingle p1 = VectorSingle(Fma(-woop.shear.x, relKz.y, relKx.y), Fma(-woop.shear.y, relKz.y, relKy.y), relKz.y, 0.0f);
+    const VectorSingle p2 = VectorSingle(Fma(-woop.shear.x, relKz.z, relKx.z), Fma(-woop.shear.y, relKz.z, relKy.z), relKz.z, 0.0f);
     if(!IsFinite(p0) || !IsFinite(p1) || !IsFinite(p2)){
         result.failure = s_ShaderCsgRayFailureTopology;
         return result;
@@ -205,10 +230,16 @@ NwbCsgRayTriangleIntersection NwbCsgRayTriangleIntersectionWoop(in VectorSingle 
     const VectorSingle uncertainty = Max((8.0f * s_FloatEpsilon) * (Abs(left) + Abs(right)), VectorSingle(s_FloatMinNormal));
     VectorSingle signs = Select(edges > VectorSingle(0.0f), VectorSingle(1.0f), VectorSingle(-1.0f));
     if(!IsFinite(edges) || Any(Abs(edges).xyz <= uncertainty.xyz)){
-        [loop] for(u32 index = 0u; index < 3u; ++index){
-            if(!IsFinite(edges[index]) || Abs(edges[index]) <= uncertainty[index])
-                signs[index] = cast<f32>(NwbCsgRayEdgeSign(VectorSingle(firstX[index], firstY[index], 0.0f, 0.0f), VectorSingle(secondX[index], secondY[index], 0.0f, 0.0f)));
+        if(deferExactTies){
+            result.failure = s_ShaderCsgRayFailureTopology;
+            return result;
         }
+        if(!IsFinite(edges.x) || Abs(edges.x) <= uncertainty.x)
+            signs.x = cast<f32>(NwbCsgRayEdgeSign(VectorSingle(firstX.x, firstY.x, 0.0f, 0.0f), VectorSingle(secondX.x, secondY.x, 0.0f, 0.0f)));
+        if(!IsFinite(edges.y) || Abs(edges.y) <= uncertainty.y)
+            signs.y = cast<f32>(NwbCsgRayEdgeSign(VectorSingle(firstX.y, firstY.y, 0.0f, 0.0f), VectorSingle(secondX.y, secondY.y, 0.0f, 0.0f)));
+        if(!IsFinite(edges.z) || Abs(edges.z) <= uncertainty.z)
+            signs.z = cast<f32>(NwbCsgRayEdgeSign(VectorSingle(firstX.z, firstY.z, 0.0f, 0.0f), VectorSingle(secondX.z, secondY.z, 0.0f, 0.0f)));
     }
     const i32 sign0 = cast<i32>(signs.x);
     const i32 sign1 = cast<i32>(signs.y);
@@ -221,18 +252,22 @@ NwbCsgRayTriangleIntersection NwbCsgRayTriangleIntersectionWoop(in VectorSingle 
     i32 orientation = -1;
     if(anyPos)
         orientation = 1;
-    result.owned = !closed || (
-        (sign0 != 0 || NwbCsgRayOwnsEdge(p1, p2, orientation))
-        && (sign1 != 0 || NwbCsgRayOwnsEdge(p2, p0, orientation))
-        && (sign2 != 0 || NwbCsgRayOwnsEdge(p0, p1, orientation))
-    );
+    if(deferExactTies)
+        result.owned = true;
+    else
+        result.owned = !closed || (
+            (sign0 != 0 || NwbCsgRayOwnsEdge(p1, p2, orientation))
+            && (sign1 != 0 || NwbCsgRayOwnsEdge(p2, p0, orientation))
+            && (sign2 != 0 || NwbCsgRayOwnsEdge(p0, p1, orientation))
+        );
 
     const VectorSingle projectedMagnitude = Max(Abs(VectorSingle(p0.x, p0.y, 0.0f, 0.0f)), Max(Abs(VectorSingle(p1.x, p1.y, 0.0f, 0.0f)), Abs(VectorSingle(p2.x, p2.y, 0.0f, 0.0f))));
     const f32 scale = AsFloat(Max(AsUInt(Max(projectedMagnitude.x, projectedMagnitude.y)) & 0x7f800000u, s_FloatMinNormalBits));
-    const VectorSingle scaledFirstX = firstX / scale;
-    const VectorSingle scaledFirstY = firstY / scale;
-    const VectorSingle scaledSecondX = secondX / scale;
-    const VectorSingle scaledSecondY = secondY / scale;
+    const f32 invScale = 1.0f / scale;
+    const VectorSingle scaledFirstX = firstX * invScale;
+    const VectorSingle scaledFirstY = firstY * invScale;
+    const VectorSingle scaledSecondX = secondX * invScale;
+    const VectorSingle scaledSecondY = secondY * invScale;
     const VectorSingle product = scaledFirstY * scaledSecondX;
     const VectorSingle weights = Abs(Fma(scaledFirstX, scaledSecondY, -product) + Fma(-scaledFirstY, scaledSecondX, product));
     const VectorSingle masked = Select(signs == VectorSingle(0.0f), VectorSingle(0.0f), weights);
@@ -241,22 +276,29 @@ NwbCsgRayTriangleIntersection NwbCsgRayTriangleIntersectionWoop(in VectorSingle 
     f32 w2 = masked.z;
 
     if((sign0 != 0 && w0 == 0.0f) || (sign1 != 0 && w1 == 0.0f) || (sign2 != 0 && w2 == 0.0f)){
-        VectorSingle exact = VectorSingle(0.0f);
-        VectorSingle powers = VectorSingle(0.0f);
-        [loop] for(u32 index = 0u; index < 3u; ++index){
-            const VectorSingle edge = NwbCsgRayExactEdgeMagnitude(VectorSingle(firstX[index], firstY[index], 0.0f, 0.0f), VectorSingle(secondX[index], secondY[index], 0.0f, 0.0f));
-            exact[index] = edge.x;
-            powers[index] = edge.y;
+        if(deferExactTies){
+            result.failure = s_ShaderCsgRayFailureTopology;
+            return result;
         }
-        const f32 exponent = Max(powers.x, Max(powers.y, powers.z));
-        w0 = LdExp(exact.x, cast<i32>(powers.x - exponent));
-        w1 = LdExp(exact.y, cast<i32>(powers.y - exponent));
-        w2 = LdExp(exact.z, cast<i32>(powers.z - exponent));
+        const VectorSingle exactEdge0 = NwbCsgRayExactEdgeMagnitude(VectorSingle(firstX.x, firstY.x, 0.0f, 0.0f), VectorSingle(secondX.x, secondY.x, 0.0f, 0.0f));
+        const VectorSingle exactEdge1 = NwbCsgRayExactEdgeMagnitude(VectorSingle(firstX.y, firstY.y, 0.0f, 0.0f), VectorSingle(secondX.y, secondY.y, 0.0f, 0.0f));
+        const VectorSingle exactEdge2 = NwbCsgRayExactEdgeMagnitude(VectorSingle(firstX.z, firstY.z, 0.0f, 0.0f), VectorSingle(secondX.z, secondY.z, 0.0f, 0.0f));
+        const f32 exponent = Max(exactEdge0.y, Max(exactEdge1.y, exactEdge2.y));
+        w0 = LdExp(exactEdge0.x, cast<i32>(exactEdge0.y - exponent));
+        w1 = LdExp(exactEdge1.x, cast<i32>(exactEdge1.y - exponent));
+        w2 = LdExp(exactEdge2.x, cast<i32>(exactEdge2.y - exponent));
     }
 
     const f32 determinant = w0 + w1 + w2;
+    if(determinant == 0.0f || !IsFinite(determinant)){
+        result.failure = s_ShaderCsgRayFailureTopology;
+        return result;
+    }
+    const f32 invDeterminant = 1.0f / determinant;
     f32 distance = 0.0f;
-    if(sign1 == 0 && sign2 == 0)
+    if(deferExactTies)
+        distance = Dot((VectorSingle(w0, w1, w2, 0.0f) * invDeterminant).xyz, VectorSingle(p0.z, p1.z, p2.z, 0.0f).xyz) / woop.dirZ;
+    else if(sign1 == 0 && sign2 == 0)
         distance = p0.z / woop.dirZ;
     else if(sign2 == 0 && sign0 == 0)
         distance = p1.z / woop.dirZ;
@@ -269,9 +311,9 @@ NwbCsgRayTriangleIntersection NwbCsgRayTriangleIntersectionWoop(in VectorSingle 
     else if(sign2 == 0)
         distance = NwbCsgRayEdgeDistance(p0, p1, woop.dirZ);
     else
-        distance = Dot((VectorSingle(w0, w1, w2, 0.0f) / determinant).xyz, VectorSingle(p0.z, p1.z, p2.z, 0.0f).xyz) / woop.dirZ;
+        distance = Dot((VectorSingle(w0, w1, w2, 0.0f) * invDeterminant).xyz, VectorSingle(p0.z, p1.z, p2.z, 0.0f).xyz) / woop.dirZ;
 
-    if(determinant == 0.0f || !IsFinite(determinant) || !IsFinite(distance)){
+    if(!IsFinite(distance)){
         result.failure = s_ShaderCsgRayFailureTopology;
         return result;
     }
@@ -280,7 +322,7 @@ NwbCsgRayTriangleIntersection NwbCsgRayTriangleIntersectionWoop(in VectorSingle 
 
     result.hit = true;
     result.distance = distance;
-    result.barycentrics = f32x2u(w1 / determinant, w2 / determinant);
+    result.barycentrics = f32x2u(w1 * invDeterminant, w2 * invDeterminant);
     result.windingDelta = -orientation;
     return result;
 }

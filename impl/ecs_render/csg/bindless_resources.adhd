@@ -24,7 +24,7 @@ u32 NwbCsgReceiverSpanLayerCount(in u32 csgContextHeapSlot){
 }
 
 u32 NwbCsgRemovedIntervalLayerCount(in u32 csgContextHeapSlot){
-    const u32x3u dims = NwbCsgBindlessResources(csgContextHeapSlot).csgRemovedIntervalDepth.getDimensions();
+    const u32x3u dims = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot).removedIntervalDepth.getDimensions();
     return Min(dims.z, s_ShaderCsgRemovedIntervalLayerCount);
 }
 

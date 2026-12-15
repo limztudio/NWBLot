@@ -61,39 +61,47 @@ VectorHalf NwbCausticResolveWaveletFilter(
             g_NwbCausticResolveTileActive = 0u;
         GroupMemoryBarrierWithGroupSync();
 
+        b8 localActive = false;
         for(u32 i = threadIndex; i < tileTexels; i += threadCount){
             const i32 tx = tileOriginX + cast<i32>(i % cast<u32>(tileW));
             const i32 ty = tileOriginY + cast<i32>(i / cast<u32>(tileW));
             VectorHalf tapColor = VectorHalf(0.0h);
             VectorHalf tapWorld = VectorHalf(0.0h);
-            u32 tapValid = 0u;
+            f16 tapValid = 0.0h;
             if(tx >= 0 && ty >= 0 && tx < hw && ty < hh){
                 const i32x2u tapCoord = i32x2u(tx, ty);
                 const VectorHalf tapGeom = NwbCausticResolveGeometryAtHalf(geometryTex, tapCoord);
+                tapWorld = VectorHalf(tapGeom.x, tapGeom.y, tapGeom.z, 0.0h);
                 if(tapGeom.w > s_CausticResolveValidThreshold){
                     const VectorSingle sampledColor = VectorSingle(inputColorTex.load(i32x3u(tx, ty, 0)));
                     tapColor = VectorHalf(cast<f16>(sampledColor.x), cast<f16>(sampledColor.y), cast<f16>(sampledColor.z), 0.0h);
-                    tapWorld = VectorHalf(tapGeom.x, tapGeom.y, tapGeom.z, 0.0h);
-                    tapValid = 1u;
+                    tapValid = 1.0h;
                     if(Any(tapColor > VectorHalf(0.0h)))
-                        InterlockedOr(g_NwbCausticResolveTileActive, 1u);
+                        localActive = true;
                 }
             }
             g_NwbCausticResolveTileColor[i] = f16x4(tapColor.x, tapColor.y, tapColor.z, 0.0h);
-            g_NwbCausticResolveTileWorld[i] = f16x4(tapWorld.x, tapWorld.y, tapWorld.z, 0.0h);
-            g_NwbCausticResolveTileValid[i] = tapValid;
+            g_NwbCausticResolveTileWorld[i] = f16x4(tapWorld.x, tapWorld.y, tapWorld.z, tapValid);
         }
+        if(localActive)
+            InterlockedOr(g_NwbCausticResolveTileActive, 1u);
         GroupMemoryBarrierWithGroupSync();
 
         if(g_NwbCausticResolveTileActive == 0u)
             return VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
         if(!inBounds)
             return VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
-        if(!NwbCausticResolveValidAtHalf(geometryTex, texel))
+        const u32 centerIdx = cast<u32>((cast<i32>(groupThreadID.y) + s_CausticResolveKernelRadius * step) * tileW + (cast<i32>(groupThreadID.x) + s_CausticResolveKernelRadius * step));
+        if(g_NwbCausticResolveTileWorld[centerIdx].w <= 0.0h)
             return VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
 
-        const NwbCausticWaveletSpatialParameters parameters = NwbCausticWaveletComputeSpatialParameters(geometryTex, texel, hw, step);
-        const VectorSingle centerWorld = VectorSingle(parameters.centerWorld, 0.0f);
+        const VectorSingle centerWorld = NwbCausticResolveWorldHalfToSingle(VectorHalf(g_NwbCausticResolveTileWorld[centerIdx]));
+        VectorSingle rightWorld = centerWorld;
+        if(texel.x + 1 < hw)
+            rightWorld = NwbCausticResolveWorldHalfToSingle(VectorHalf(g_NwbCausticResolveTileWorld[centerIdx + 1u]));
+        const f32 pixelSpacing = Max(Length((rightWorld - centerWorld).xyz), s_CausticResolveMinPixelSpacing);
+        const f32 sigmaWorld = pixelSpacing * cast<f32>(step) * s_CausticResolveWaveletSigmaScale;
+        const f32 invTwoSigmaWorldSq = 1.0f / (2.0f * sigmaWorld * sigmaWorld);
 
         VectorHalf sum = VectorHalf(0.0h);
         f16 weightSum = 0.0h;
@@ -101,10 +109,11 @@ VectorHalf NwbCausticResolveWaveletFilter(
             const f16 kyWeight = NwbCausticResolveKernelWeight(ky);
             [unroll] for(i32 kx = -s_CausticResolveKernelRadius; kx <= s_CausticResolveKernelRadius; ++kx){
                 const u32 idx = cast<u32>((cast<i32>(groupThreadID.y) + (ky + s_CausticResolveKernelRadius) * step) * tileW + (cast<i32>(groupThreadID.x) + (kx + s_CausticResolveKernelRadius) * step));
-                if(g_NwbCausticResolveTileValid[idx] == 0u)
+                const f16x4 cachedWorld = g_NwbCausticResolveTileWorld[idx];
+                if(cachedWorld.w <= 0.0h)
                     continue;
-                const VectorSingle d = NwbCausticResolveWorldHalfToSingle(VectorHalf(g_NwbCausticResolveTileWorld[idx])) - centerWorld;
-                const f16 weight = NwbCausticResolveKernelWeight(kx) * kyWeight * cast<f16>(Exp(-Dot(d.xyz, d.xyz) * parameters.invTwoSigmaWorldSq));
+                const VectorSingle d = NwbCausticResolveWorldHalfToSingle(VectorHalf(cachedWorld)) - centerWorld;
+                const f16 weight = NwbCausticResolveKernelWeight(kx) * kyWeight * cast<f16>(Exp(-Dot(d.xyz, d.xyz) * invTwoSigmaWorldSq));
                 sum += VectorHalf(g_NwbCausticResolveTileColor[idx]) * weight;
                 weightSum += weight;
             }

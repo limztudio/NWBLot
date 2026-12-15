@@ -153,32 +153,33 @@ u32 NwbAvboitLowPixelIndex(in NwbAvboitDrawPushConstants push, in u32x2u lowPixe
     return lowPixel.y * NwbAvboitLowWidth(push) + lowPixel.x;
 }
 
-f32x2u NwbAvboitFullUvFromFragCoord(in NwbAvboitDrawPushConstants push, in f32x2u fragCoord){
+VectorSingle NwbAvboitFullUvFromFragCoord(in NwbAvboitDrawPushConstants push, in VectorSingle fragCoord){
     const VectorSingle fullSize = Max(VectorSingle(cast<f32>(NwbAvboitFullWidth(push)), cast<f32>(NwbAvboitFullHeight(push)), 0.0f, 0.0f), VectorSingle(1.0f));
     const VectorSingle uv = Clamp(VectorSingle(fragCoord.x, fragCoord.y, 0.0f, 0.0f) / fullSize, VectorSingle(0.0f), VectorSingle(1.0f));
-    return f32x2u(uv.x, uv.y);
+    return VectorSingle(uv.x, uv.y, 0.0f, 0.0f);
 }
 
-f32x2u NwbAvboitFullUvFromLowFragCoord(in NwbAvboitDrawPushConstants push, in f32x2u fragCoord){
+VectorSingle NwbAvboitFullUvFromLowFragCoord(in NwbAvboitDrawPushConstants push, in VectorSingle fragCoord){
     const VectorSingle lowSize = Max(VectorSingle(cast<f32>(NwbAvboitLowWidth(push)), cast<f32>(NwbAvboitLowHeight(push)), 0.0f, 0.0f), VectorSingle(1.0f));
     const VectorSingle uv = Clamp(VectorSingle(fragCoord.x, fragCoord.y, 0.0f, 0.0f) / lowSize, VectorSingle(0.0f), VectorSingle(1.0f));
-    return f32x2u(uv.x, uv.y);
+    return VectorSingle(uv.x, uv.y, 0.0f, 0.0f);
 }
 
 VectorSingle NwbAvboitFullRasterPositionFromLowFragCoord(in NwbAvboitDrawPushConstants push, in VectorSingle fragCoord){
     const VectorSingle fullSize = VectorSingle(cast<f32>(NwbAvboitFullWidth(push)), cast<f32>(NwbAvboitFullHeight(push)), 0.0f, 0.0f);
-    const f32x2u fullUv = NwbAvboitFullUvFromLowFragCoord(push, f32x2u(fragCoord.x, fragCoord.y));
+    const VectorSingle fullUv = NwbAvboitFullUvFromLowFragCoord(push, fragCoord);
     return VectorSingle(fullUv.x * fullSize.x, fullUv.y * fullSize.y, fragCoord.z, fragCoord.w);
 }
 
-u32x2u NwbAvboitLowPixelFromLowFragCoord(in NwbAvboitDrawPushConstants push, in f32x2u fragCoord){
+u32x2u NwbAvboitLowPixelFromLowFragCoord(in NwbAvboitDrawPushConstants push, in VectorSingle fragCoord){
     const VectorSingle lowMax = VectorSingle(cast<f32>(NwbAvboitLowWidth(push) - 1u), cast<f32>(NwbAvboitLowHeight(push) - 1u), 0.0f, 0.0f);
     const VectorSingle clamped = Clamp(VectorSingle(fragCoord.x, fragCoord.y, 0.0f, 0.0f), VectorSingle(0.0f), lowMax);
     return u32x2u(cast<u32>(clamped.x), cast<u32>(clamped.y));
 }
 
-f32 NwbAvboitOpaqueDepthFromLowFragCoord(in NwbAvboitDrawPushConstants push, in GpuTexture2D<f32x4> opaqueDepth, in GpuSampler pointSampler, in f32x2u fragCoord){
-    return opaqueDepth.sampleLevel(pointSampler, NwbAvboitFullUvFromLowFragCoord(push, fragCoord), 0.0f).x;
+f32 NwbAvboitOpaqueDepthFromLowFragCoord(in NwbAvboitDrawPushConstants push, in GpuTexture2D<f32x4> opaqueDepth, in GpuSampler pointSampler, in VectorSingle fragCoord){
+    const VectorSingle fullUv = NwbAvboitFullUvFromLowFragCoord(push, fragCoord);
+    return opaqueDepth.sampleLevel(pointSampler, f32x2u(fullUv.x, fullUv.y), 0.0f).x;
 }
 
 f32 NwbAvboitExtinctionFromAlpha(in f16 alpha){

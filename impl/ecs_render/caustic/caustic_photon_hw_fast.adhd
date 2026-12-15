@@ -79,7 +79,7 @@ b8 NwbCausticFastCheckSingleBoundary(
             return false;
         }
         const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[instance];
-        const VectorSingle normal = NwbRayTraceTriangleGeometricNormal(material, query.CandidatePrimitiveIndex(), query.CandidateWorldToObject3x4());
+        const VectorSingle normal = NwbRayTraceTriangleGeometricNormal(material, query.CandidatePrimitiveIndex(), MatrixSingle(query.CandidateWorldToObject3x4()));
         const f32 distance = query.CandidateTriangleRayT();
         const VectorSingle position = o3 + d3 * distance;
         const f32 facing = Dot(d3.xyz, normal.xyz);

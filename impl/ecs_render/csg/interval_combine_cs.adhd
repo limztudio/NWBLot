@@ -86,7 +86,7 @@ void NwbCsgIntervalCombineInsertEntry(
     }
 }
 
-b8 NwbCsgIntervalCombineBackCapVisible(in f32x2u spanDepth, in VectorSingle cutterDepth, in VectorHalf capNormal){
+b8 NwbCsgIntervalCombineBackCapVisible(in VectorSingle spanDepth, in VectorSingle cutterDepth, in VectorHalf capNormal){
     return capNormal.w > 0.0h
         && cutterDepth.w + s_ShaderCsgIntervalOverlapEpsilon >= spanDepth.x
         && cutterDepth.w <= spanDepth.y + s_ShaderCsgIntervalOverlapEpsilon;
@@ -111,7 +111,7 @@ VectorHalf NwbCsgIntervalCombineLoadCapNormal(
 void NwbCsgIntervalCombineAppendUnion(
     in GpuRWTexture2DArray<f32x4> backCapNormalTex,
     in u32x2u pixel,
-    in f32x2u spanDepth,
+    in VectorSingle spanDepth,
     in u32 spanIndex,
     in u32 firstInterval,
     in u32 lastInterval,
@@ -154,7 +154,7 @@ void NwbCsgIntervalCombineSpan(
     mut u32 inOutRemovedIntervalCount,
     mut u32 inOutFlags
 ){
-    const f32x2u spanDepth = f32x2u(AsFloat(spanData.y), AsFloat(spanData.z));
+    const VectorSingle spanDepth = VectorSingle(AsFloat(spanData.y), AsFloat(spanData.z), 0.0f, 0.0f);
     Array<NwbCsgClippedInterval, s_ShaderCsgPeelLayerCount> intervals;
     u32 intervalCount = 0u;
     [unroll] for(u32 intervalIndex = 0u; intervalIndex < s_ShaderCsgPeelLayerCount; ++intervalIndex){
@@ -248,7 +248,7 @@ void NwbCsgIntervalCombineWriteEntries(
             spanData = cachedSpanData[spanIndex];
         else
             spanData = receiverSpanDataTex.load(u32x3u(pixel.x, pixel.y, spanIndex));
-        const f32x2u spanDepth = f32x2u(AsFloat(spanData.y), AsFloat(spanData.z));
+        const VectorSingle spanDepth = VectorSingle(AsFloat(spanData.y), AsFloat(spanData.z), 0.0f, 0.0f);
         const VectorSingle firstDepth = VectorSingle(intervalDepths[firstInterval]);
         const VectorSingle lastDepth = VectorSingle(intervalDepths[lastInterval]);
         const f32 removedEnterLinearDepth = Max(spanDepth.x, firstDepth.z);

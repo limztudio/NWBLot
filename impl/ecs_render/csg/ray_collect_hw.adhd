@@ -28,7 +28,7 @@ NwbCsgRayCollection NwbCsgRayCollectCrossingsHw<T : NwbCsgRayOpenVisitor>(
 #if NWB_CSG_RAY_RETAINED_POSE
     in u32 instanceHeapSlot,
 #else
-    in f32x2u segment,
+    in VectorSingle segment,
 #endif
     in u32 instanceIndex,
     in u32 membershipOffset,

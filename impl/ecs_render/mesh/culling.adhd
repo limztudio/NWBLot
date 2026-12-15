@@ -111,14 +111,14 @@ u32 NwbMeshCsgRasterFlags(in u32 csgMeshletClass){
 }
 #endif
 
-f32x2u NwbMeshClipToFramebuffer(in NwbMeshDrawPushConstants push, in VectorSingle p){
+VectorSingle NwbMeshClipToFramebuffer(in NwbMeshDrawPushConstants push, in VectorSingle p){
     const VectorSingle viewportRect = VectorSingle(push.viewportRect);
     const VectorSingle viewportMin = VectorSingle(viewportRect.x, viewportRect.y, 0.0f, 0.0f);
     const VectorSingle viewportMax = VectorSingle(viewportRect.z, viewportRect.w, 0.0f, 0.0f);
     const VectorSingle viewportSize = viewportMax - viewportMin;
     const VectorSingle ndc = p / p.w;
 
-    return f32x2u(viewportMin.x + (ndc.x * 0.5f + 0.5f) * viewportSize.x, viewportMax.y - (ndc.y * 0.5f + 0.5f) * viewportSize.y);
+    return VectorSingle(viewportMin.x + (ndc.x * 0.5f + 0.5f) * viewportSize.x, viewportMax.y - (ndc.y * 0.5f + 0.5f) * viewportSize.y, 0.0f, 0.0f);
 }
 
 
@@ -161,14 +161,11 @@ b8 NwbMeshAllOutsideScissor(in NwbMeshDrawPushConstants push, in VectorSingle a,
     if(!NwbMeshInsideClipVolume(a) || !NwbMeshInsideClipVolume(b) || !NwbMeshInsideClipVolume(c))
         return false;
 
-    const f32x2u p0 = NwbMeshClipToFramebuffer(push, a);
-    const f32x2u p1 = NwbMeshClipToFramebuffer(push, b);
-    const f32x2u p2 = NwbMeshClipToFramebuffer(push, c);
-    const VectorSingle p0v = VectorSingle(p0.x, p0.y, 0.0f, 0.0f);
-    const VectorSingle p1v = VectorSingle(p1.x, p1.y, 0.0f, 0.0f);
-    const VectorSingle p2v = VectorSingle(p2.x, p2.y, 0.0f, 0.0f);
-    const VectorSingle triMin = Min(p0v, Min(p1v, p2v));
-    const VectorSingle triMax = Max(p0v, Max(p1v, p2v));
+    const VectorSingle p0 = NwbMeshClipToFramebuffer(push, a);
+    const VectorSingle p1 = NwbMeshClipToFramebuffer(push, b);
+    const VectorSingle p2 = NwbMeshClipToFramebuffer(push, c);
+    const VectorSingle triMin = Min(p0, Min(p1, p2));
+    const VectorSingle triMax = Max(p0, Max(p1, p2));
     const f32x4 scissorRect = push.scissorRect;
 
     return triMax.x < scissorRect.x || triMin.x > scissorRect.z || triMax.y < scissorRect.y || triMin.y > scissorRect.w;

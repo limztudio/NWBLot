@@ -67,7 +67,7 @@ class ShadowRayquerySoftPipeline{
                 continue;
             VectorHalf accum = VectorHalf(0.0h, 0.0h, 0.0h, 0.0h);
             [loop] for(u32 s = 0u; s < sampleCount; ++s){
-                const f32x2u sampleJitter = NwbShadowLowDiscrepancy2D(halfPixel, params.frameIndex * s_ShaderSwShadowSoftSpp + s);
+                const VectorSingle sampleJitter = NwbShadowLowDiscrepancy2D(halfPixel, params.frameIndex * s_ShaderSwShadowSoftSpp + s);
                 accum = accum + NwbShadowRqLightVisible(tlas, worldPosition, normal, light, sampleJitter);
             }
             const VectorHalf transmittance = accum * (1.0h / cast<f16>(sampleCount));

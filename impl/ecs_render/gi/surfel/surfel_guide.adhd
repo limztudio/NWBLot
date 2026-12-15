@@ -45,14 +45,14 @@ f32 NwbSurfelGuideLaneComponent(in VectorSingle lane, in u32 comp){
 
 f32 NwbSurfelGuideWeight(in NwbSurfelGuide guide, in u32 bin){
     const u32 laneIndex = bin >> s_ShaderSurfelGuideFloat4BinShift;
-    f32x4 lane = guide.weights[3u];
+    VectorSingle lane = VectorSingle(guide.weights[3u]);
     if(laneIndex == 0u)
-        lane = guide.weights[0u];
+        lane = VectorSingle(guide.weights[0u]);
     else if(laneIndex == 1u)
-        lane = guide.weights[1u];
+        lane = VectorSingle(guide.weights[1u]);
     else if(laneIndex == 2u)
-        lane = guide.weights[2u];
-    return Max(NwbSurfelGuideLaneComponent(VectorSingle(lane), bin & s_ShaderSurfelGuideFloat4BinMask), s_ShaderSurfelGuideInitialWeight);
+        lane = VectorSingle(guide.weights[2u]);
+    return Max(NwbSurfelGuideLaneComponent(lane, bin & s_ShaderSurfelGuideFloat4BinMask), s_ShaderSurfelGuideInitialWeight);
 }
 
 f32 NwbSurfelGuideTotal(in NwbSurfelGuide guide){
@@ -76,7 +76,7 @@ u32 NwbSurfelGuideSelectBin(in NwbSurfelGuide guide, in f32 target){
     return selected;
 }
 
-VectorSingle NwbSurfelGuideDirection(in u32 bin, in f32x2u withinBin){
+VectorSingle NwbSurfelGuideDirection(in u32 bin, in VectorSingle withinBin){
     const f32 azimuth = (cast<f32>(bin % s_ShaderSurfelGuideAzimuthBins) + withinBin.x) * (s_ShaderTwoPi / cast<f32>(s_ShaderSurfelGuideAzimuthBins));
     const f32 z = (cast<f32>(bin / s_ShaderSurfelGuideAzimuthBins) + withinBin.y) / cast<f32>(s_ShaderSurfelGuideHeightBins);
     const f32 radius = Sqrt(Max(1.0f - z * z, 0.0f));

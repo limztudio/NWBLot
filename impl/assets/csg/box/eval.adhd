@@ -38,8 +38,8 @@ NwbCsgSample NwbEvalCsgBoxShape(in VectorSingle shapePosition, in NwbCsgCutter c
     return sample;
 }
 
-u32 NwbCsgBoxInterval(in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut f32x2u interval){
-    interval = f32x2u(1.0f, 0.0f);
+u32 NwbCsgBoxInterval(in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut VectorSingle interval){
+    interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
     const VectorSingle param0 = VectorSingle(cutter.parameter0);
     if(!IsFinite(param0))
         return s_CsgIntervalResultInvalid;
@@ -49,21 +49,21 @@ u32 NwbCsgBoxInterval(in VectorSingle origin, in VectorSingle direction, in NwbC
     if(Any(he3 < VectorSingle(0.0f)))
         return s_CsgIntervalResultInvalid;
     const f32 unbounded = AsFloat(s_FloatMaxBits);
-    interval = f32x2u(-unbounded, unbounded);
+    interval = VectorSingle(-unbounded, unbounded, 0.0f, 0.0f);
     if(d3.x == 0.0f && Abs(o3.x) > he3.x){
-        interval = f32x2u(1.0f, 0.0f);
+        interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
         return s_CsgIntervalResultOk;
     }
     if(!NwbCsgAnalyticSlab(o3.x, d3.x, he3.x, interval))
         return s_CsgIntervalResultInvalid;
     if(d3.y == 0.0f && Abs(o3.y) > he3.y){
-        interval = f32x2u(1.0f, 0.0f);
+        interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
         return s_CsgIntervalResultOk;
     }
     if(!NwbCsgAnalyticSlab(o3.y, d3.y, he3.y, interval))
         return s_CsgIntervalResultInvalid;
     if(d3.z == 0.0f && Abs(o3.z) > he3.z){
-        interval = f32x2u(1.0f, 0.0f);
+        interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
         return s_CsgIntervalResultOk;
     }
     if(!NwbCsgAnalyticSlab(o3.z, d3.z, he3.z, interval))
@@ -105,7 +105,7 @@ class NwbCsgBoxEvaluator : INwbCsgShapeEvaluator{
         return true;
     }
 
-    public u32 evaluateInterval(in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut f32x2u interval)const override{
+    public u32 evaluateInterval(in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut VectorSingle interval)const override{
         return NwbCsgBoxInterval(origin, direction, cutter, interval);
     }
 

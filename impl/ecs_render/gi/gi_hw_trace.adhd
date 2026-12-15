@@ -81,14 +81,14 @@ NwbGiTraceHit NwbGiHwTraceClosest(
     query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
 #endif
     while(query.Proceed()){}
-    f32x3x4u worldToObject = f32x3x4u(0.0f);
+    MatrixSingle worldToObject = MatrixIdentity();
     if(query.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
         geometry.hit = true;
         geometry.instance = query.CommittedInstanceID();
         geometry.primitive = query.CommittedPrimitiveIndex();
         geometry.distance = query.CommittedRayT();
         geometry.barycentrics = query.CommittedTriangleBarycentrics();
-        worldToObject = query.CommittedWorldToObject3x4();
+        worldToObject = MatrixSingle(query.CommittedWorldToObject3x4());
 #if NWB_GI_CSG_ENABLED
         geometry.cutter = s_ShaderCsgRayInvalidIndex;
 #endif

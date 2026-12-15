@@ -36,8 +36,8 @@ b8 NwbCsgCutterNormalUnique(in NwbCsgCutter cutter, in VectorSingle worldPositio
     return NwbCsgShapeNormalUnique(cutter.shapeType, worldPosition, cutter);
 }
 
-u32 NwbCsgTryAnalyticCutterInterval(in VectorSingle rayOrigin, in VectorSingle rayDirection, in NwbCsgCutter cutter, mut f32x2u interval){
-    interval = f32x2u(1.0f, 0.0f);
+u32 NwbCsgTryAnalyticCutterInterval(in VectorSingle rayOrigin, in VectorSingle rayDirection, in NwbCsgCutter cutter, mut VectorSingle interval){
+    interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
     const VectorSingle origin = NwbCsgTransformWorldToShape(rayOrigin, cutter);
     const VectorSingle direction = NwbCsgTransformWorldVectorToShape(rayDirection, cutter);
     if(!IsFinite(origin) || !IsFinite(direction) || Dot(direction.xyz, direction.xyz) <= 0.0f)
@@ -68,10 +68,10 @@ u32 NwbCsgAnalyticCutterIntervals(
     mut u32 outCount
 ){
     outCount = 0u;
-    f32x2u analyticInterval = f32x2u(1.0f, 0.0f);
+    VectorSingle analyticInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
     const u32 analyticStatus = NwbCsgTryAnalyticCutterInterval(rayOrigin, rayDirection, cutter, analyticInterval);
     if(analyticStatus == s_CsgIntervalResultOk && analyticInterval.y > analyticInterval.x){
-        outIntervals[0u] = analyticInterval;
+        outIntervals[0u] = f32x2u(analyticInterval.x, analyticInterval.y);
         outCount = 1u;
     }
     return analyticStatus;

@@ -76,8 +76,8 @@ class NwbRayTraceSurfaceHit{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle NwbRayTraceTransformSurfaceNormal(in f32x3x4u worldToObject, in VectorSingle normal){
-    const VectorSingle transformed = NwbTransformNormalTransposeRows(VectorSingle(worldToObject[0]), VectorSingle(worldToObject[1]), VectorSingle(worldToObject[2]), normal);
+VectorSingle NwbRayTraceTransformSurfaceNormal(in MatrixSingle worldToObject, in VectorSingle normal){
+    const VectorSingle transformed = NwbTransformNormalTransposeRows(worldToObject[0u], worldToObject[1u], worldToObject[2u], normal);
     return NwbSafeNormalize(transformed, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
 }
 
@@ -123,7 +123,7 @@ NwbMeshSurface NwbRayTraceEvaluateGeometrySurface(
             VectorSingle(a0.uv0.x, a0.uv0.y, 0.0f, 0.0f) * weights.x
             + VectorSingle(a1.uv0.x, a1.uv0.y, 0.0f, 0.0f) * weights.y
             + VectorSingle(a2.uv0.x, a2.uv0.y, 0.0f, 0.0f) * weights.z;
-        surfaceHit.worldNormal = NwbRayTraceTransformSurfaceNormal(geometry.worldToObject, interpNormal).xyz;
+        surfaceHit.worldNormal = NwbRayTraceTransformSurfaceNormal(MatrixSingle(geometry.worldToObject), interpNormal).xyz;
         surfaceHit.uv0 = f32x2u(interpUv.x, interpUv.y);
     }
     const NwbMeshMaterialContext materialContext = NwbShadowBuildMaterialContext(surfaceHit, instanceHeapSlot, materialTypedHeapSlot, viewHeapSlot);
@@ -161,7 +161,7 @@ NwbRayTraceSurfaceHit NwbRayTraceReconstructValidatedSurfaceHit(
     else if(All(VectorSingle(geometry.geometricNormal) == VectorSingle(0.0f)))
 #endif
     {
-        const VectorSingle geomNormal = NwbRayTraceTriangleGeometricNormal(material, geometry.primitive, geometry.worldToObject);
+        const VectorSingle geomNormal = NwbRayTraceTriangleGeometricNormal(material, geometry.primitive, MatrixSingle(geometry.worldToObject));
         hit.geometricNormal = f32x4(geomNormal.x, geomNormal.y, geomNormal.z, 0.0f);
     }
     hit.surface = NwbRayTraceEvaluateGeometrySurface(material, instanceHeapSlot, materialTypedHeapSlot, viewHeapSlot, hitPos, direction, geometry);

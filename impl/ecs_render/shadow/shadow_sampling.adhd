@@ -45,7 +45,7 @@ u32 NwbShadowSeed(in u32x2u pixel, in u32 frameIndex){
     return NwbShadowHashU32(pixel.x * s_ShadowSeedMultiplierX + pixel.y * s_ShadowSeedMultiplierY + frameIndex * s_ShadowSeedMultiplierFrame);
 }
 
-f32x2u NwbShadowLowDiscrepancy2D(in u32x2u pixel, in u32 frameIndex){
+VectorSingle NwbShadowLowDiscrepancy2D(in u32x2u pixel, in u32 frameIndex){
     const f32 indexF = cast<f32>((frameIndex & s_ShadowSampleFieldMask) + 1u);
     const VectorSingle r2 = Frac(VectorSingle(s_ShadowR2Alpha1, s_ShadowR2Alpha2, 0.0f, 0.0f) * indexF);
 
@@ -58,7 +58,7 @@ f32x2u NwbShadowLowDiscrepancy2D(in u32x2u pixel, in u32 frameIndex){
     ) * (1.0f / s_ShadowSampleFieldRange);
 
     const VectorSingle jitter = Frac(r2 + offset);
-    return f32x2u(jitter.x, jitter.y);
+    return VectorSingle(jitter.x, jitter.y, 0.0f, 0.0f);
 }
 
 void NwbShadowBuildBasis(in VectorSingle axis, mut VectorSingle tangent, mut VectorSingle bitangent){
@@ -71,7 +71,7 @@ void NwbShadowBuildBasis(in VectorSingle axis, mut VectorSingle tangent, mut Vec
     bitangent = VectorSingle(b, sign + axis.y * axis.y * a, -axis.y, 0.0f);
 }
 
-VectorSingle NwbShadowJitterConeCos(in VectorSingle axis, in f32 cosHalfAngle, in f32x2u u){
+VectorSingle NwbShadowJitterConeCos(in VectorSingle axis, in f32 cosHalfAngle, in VectorSingle u){
     const VectorSingle axis3 = VectorSingle(axis.xyz, 0.0f);
     if(cosHalfAngle >= 1.0f)
         return axis3;
@@ -88,7 +88,7 @@ VectorSingle NwbShadowJitterConeCos(in VectorSingle axis, in f32 cosHalfAngle, i
     return VectorSingle(Normalize(dir.xyz).xyz, 0.0f);
 }
 
-VectorSingle NwbShadowJitterCone(in VectorSingle axis, in f32 halfAngle, in f32x2u u){
+VectorSingle NwbShadowJitterCone(in VectorSingle axis, in f32 halfAngle, in VectorSingle u){
     if(halfAngle <= 0.0f)
         return VectorSingle(axis.xyz, 0.0f);
 

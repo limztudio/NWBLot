@@ -53,20 +53,26 @@ f32 NwbCsgRayCollapsedOpticalBoundary(
         const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex];
         b8 tangent = true;
         for(u32 index = groupBegin + 1u; index < first; ++index){
-            if(!NwbRayTraceIncidentBoundary(material, crossings[groupBegin].primitive, crossings[groupBegin].barycentrics, crossings[index].primitive, crossings[index].barycentrics)){
+            if(!NwbRayTraceIncidentBoundary(
+                material,
+                crossings[groupBegin].primitive,
+                VectorSingle(crossings[groupBegin].barycentrics.x, crossings[groupBegin].barycentrics.y, 0.0f, 0.0f),
+                crossings[index].primitive,
+                VectorSingle(crossings[index].barycentrics.x, crossings[index].barycentrics.y, 0.0f, 0.0f)
+            )){
                 tangent = false;
                 break;
             }
         }
         if(tangent)
             continue;
-        const f32x2u segment = f32x2u(Max(distance, minimum), Min(crossings[first - 1u].distance, maximum));
+        const VectorSingle segment = VectorSingle(Max(distance, minimum), Min(crossings[first - 1u].distance, maximum), 0.0f, 0.0f);
         if(segment.y <= segment.x && (crossings[first - 1u].distance != distance || distance <= minimum || distance >= maximum))
             continue;
         const f32 margin = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(segment.x), Abs(segment.y)), s_CsgRayDistanceMagnitudeMin);
         b8 removed = false;
         for(u32 index = 0u; index < cutCount; ++index){
-            if(NwbCsgRayCutCoversSegment(cuts[index].distance, segment, margin)){
+            if(NwbCsgRayCutCoversSegment(VectorSingle(cuts[index].distance.x, cuts[index].distance.y, 0.0f, 0.0f), segment, margin)){
                 removed = true;
                 break;
             }
@@ -78,27 +84,27 @@ f32 NwbCsgRayCollapsedOpticalBoundary(
 }
 #endif
 
-f32x2u NwbCsgRayCollectionSegment(in NwbCsgRayInstance instance, in NwbBvhNode root, in VectorSingle origin, in VectorSingle direction, in u32 cutCount){
+VectorSingle NwbCsgRayCollectionSegment(in NwbCsgRayInstance instance, in NwbBvhNode root, in VectorSingle origin, in VectorSingle direction, in u32 cutCount){
 #if !NWB_CSG_RAY_HARDWARE || NWB_CSG_RAY_RETAINED_POSE
     if(cutCount == 0u)
-        return f32x2u(0.0f);
+        return VectorSingle(0.0f);
 #endif
     return NwbCsgRayReceiverSegment(instance, root, origin, direction);
 }
 
 b8 NwbCsgRayReceiverSegmentRemoved(
-    in f32x2u segment,
+    in VectorSingle segment,
     in VectorSingle origin,
     in f32 minimum,
     in f32 maximum,
     in Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts,
     in u32 cutCount
 ){
-    const f32x2u receiverSegment = f32x2u(Max(segment.x, minimum), Min(segment.y, maximum));
+    const VectorSingle receiverSegment = VectorSingle(Max(segment.x, minimum), Min(segment.y, maximum), 0.0f, 0.0f);
     if(cutCount != 0u && receiverSegment.y > receiverSegment.x){
         const f32 cutoffMargin = s_CsgRayCutoffEpsilonScale * s_FloatEpsilon * (Length(VectorSingle(origin.xyz, 0.0f).xyz) + Max(Abs(receiverSegment.x), Abs(receiverSegment.y)) + 1.0f);
         for(u32 index = 0u; index < cutCount; ++index){
-            if(NwbCsgRayCutCoversSegment(cuts[index].distance, receiverSegment, cutoffMargin))
+            if(NwbCsgRayCutCoversSegment(VectorSingle(cuts[index].distance.x, cuts[index].distance.y, 0.0f, 0.0f), receiverSegment, cutoffMargin))
                 return true;
         }
     }
@@ -155,7 +161,7 @@ NwbCsgRayBoundary NwbCsgRayResolveCollectedBoundary(
 NwbCsgRayClosedWindows NwbCsgRayResolveClosedWindows(
     in u32 materialSlot,
     in u32 instanceIndex,
-    in f32x2u segment,
+    in VectorSingle segment,
     in NwbBvhNode root,
     in VectorSingle localOrigin,
     in VectorSingle origin,
@@ -266,7 +272,7 @@ NwbCsgRayResolution NwbCsgRayResolveBoundaryWithCrossings<const u32 StackSize>(
         result.boundary.failure = s_ShaderCsgRayFailureUnsupported;
         return result;
     }
-    const f32x2u segment = NwbCsgRayCollectionSegment(instance, root, origin, direction, cutCount);
+    const VectorSingle segment = NwbCsgRayCollectionSegment(instance, root, origin, direction, cutCount);
     if(NwbCsgRayReceiverSegmentRemoved(segment, origin, minimum, maximum, cuts, cutCount)){
         result.boundary.primitive = s_ShaderCsgRayInvalidIndex;
         result.boundary.cutter = s_ShaderCsgRayInvalidIndex;

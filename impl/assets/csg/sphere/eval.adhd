@@ -24,8 +24,8 @@ NwbCsgSample NwbEvalCsgSphereShape(in VectorSingle shapePosition, in NwbCsgCutte
     return sample;
 }
 
-u32 NwbCsgSphereInterval(in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut f32x2u interval){
-    interval = f32x2u(1.0f, 0.0f);
+u32 NwbCsgSphereInterval(in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut VectorSingle interval){
+    interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
     const VectorSingle param0 = VectorSingle(cutter.parameter0);
     if(!IsFinite(param0) || param0.x < 0.0f)
         return s_CsgIntervalResultInvalid;
@@ -42,7 +42,7 @@ class NwbCsgSphereEvaluator : INwbCsgShapeEvaluator{
         return true;
     }
 
-    public u32 evaluateInterval(in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut f32x2u interval)const override{
+    public u32 evaluateInterval(in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut VectorSingle interval)const override{
         return NwbCsgSphereInterval(origin, direction, cutter, interval);
     }
 

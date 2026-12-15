@@ -54,11 +54,11 @@ class SwShadowTransparentResolvePipeline{
                     worldPosition,
                     normal,
                     light,
-                    f32x2u(0.0f, 0.0f)
+                    VectorSingle(0.0f)
                 );
             }
             else{
-                transmittance = NwbSwShadowInterpolateCoarse(coarseLight.samples, coarseLocation.weights);
+                transmittance = NwbSwShadowInterpolateCoarse(coarseLight.samples, VectorHalf(coarseLocation.weights.x, coarseLocation.weights.y, 0.0h, 0.0h));
             }
 
             NwbSwShadowStoreCombinedVisibility(visibilityStorage, pixel, slot, transmittance);

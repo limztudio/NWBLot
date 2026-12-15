@@ -209,10 +209,10 @@ class CsgRayProbePipeline{
         results[12u] = this.boolToU32(NwbBvhRayConservativeAabb(VectorSingle(0.0f), VectorSingle(-1e-9f, 0.0f, -1.0f, 0.0f), 0.0f, 2e9f, VectorSingle(-1.001f, -1.0f, -1.001e9f, 0.0f), VectorSingle(-0.999f, 1.0f, -0.999e9f, 0.0f), entry));
         results[13u] = this.boolToU32(NwbBvhRayConservativeAabb(VectorSingle(0.0f), VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), 0.0f, 3.0f, VectorSingle(1.0f, 1.0f, 2.0f, 0.0f), VectorSingle(2.0f, 2.0f, 3.0f, 0.0f), entry));
         const f32 next = AsFloat(0x3f800001u);
-        results[14u] = this.boolToU32(NwbCsgRayEdgeSign(f32x2u(1.0f, next), f32x2u(next, AsFloat(0x3f800002u))) == -1);
-        results[15u] = this.boolToU32(NwbCsgRayEdgeSign(f32x2u(next, AsFloat(0x3f800002u)), f32x2u(1.0f, next)) == 1);
-        results[16u] = this.boolToU32(NwbCsgRayEdgeSign(f32x2u(1e-25f, 2e-25f), f32x2u(2e-25f, 4e-25f)) == 0);
-        results[17u] = this.boolToU32(NwbCsgRayEdgeSign(f32x2u(1e-25f, 2e-25f), f32x2u(2e-25f, 3e-25f)) == -1);
+        results[14u] = this.boolToU32(NwbCsgRayEdgeSign(VectorSingle(1.0f, next, 0.0f, 0.0f), VectorSingle(next, AsFloat(0x3f800002u), 0.0f, 0.0f)) == -1);
+        results[15u] = this.boolToU32(NwbCsgRayEdgeSign(VectorSingle(next, AsFloat(0x3f800002u), 0.0f, 0.0f), VectorSingle(1.0f, next, 0.0f, 0.0f)) == 1);
+        results[16u] = this.boolToU32(NwbCsgRayEdgeSign(VectorSingle(1e-25f, 2e-25f, 0.0f, 0.0f), VectorSingle(2e-25f, 4e-25f, 0.0f, 0.0f)) == 0);
+        results[17u] = this.boolToU32(NwbCsgRayEdgeSign(VectorSingle(1e-25f, 2e-25f, 0.0f, 0.0f), VectorSingle(2e-25f, 3e-25f, 0.0f, 0.0f)) == -1);
         results[18u] = this.boolToU32(this.probePair(VectorSingle(1.0f, 0.0f, 1.0f, 0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), -direction, false));
         const NwbCsgRayTriangleIntersection nonfinite = this.probeTriangle(VectorSingle(AsFloat(0x7f800000u), 0.0f, 0.0f, 0.0f), VectorSingle(0.0f), VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), origin, direction, true);
         results[19u] = this.boolToU32(nonfinite.failure == s_ShaderCsgRayFailureTopology);
@@ -233,15 +233,15 @@ class CsgRayProbePipeline{
         NwbBvhNode root;
         root.aabbMin = f32x3u(-1.0f);
         root.aabbMax = f32x3u(1.0f);
-        const f32x2u forward = NwbCsgRayReceiverSegment(receiver, root, VectorSingle(0.0f, 0.0f, -3.0f, 0.0f), direction);
+        const VectorSingle forward = NwbCsgRayReceiverSegment(receiver, root, VectorSingle(0.0f, 0.0f, -3.0f, 0.0f), direction);
         results[27u] = this.boolToU32(forward.x > 0.0f && forward.x < 2.0f && forward.y > 4.0f);
-        const f32x2u reverse = NwbCsgRayReceiverSegment(receiver, root, VectorSingle(0.0f, 0.0f, 3.0f, 0.0f), -direction);
+        const VectorSingle reverse = NwbCsgRayReceiverSegment(receiver, root, VectorSingle(0.0f, 0.0f, 3.0f, 0.0f), -direction);
         results[28u] = this.boolToU32(All(reverse == forward));
-        const f32x2u inside = NwbCsgRayReceiverSegment(receiver, root, VectorSingle(0.0f), direction);
+        const VectorSingle inside = NwbCsgRayReceiverSegment(receiver, root, VectorSingle(0.0f), direction);
         results[29u] = this.boolToU32(inside.x == 0.0f && inside.y > 1.0f);
-        const f32x2u grazing = NwbCsgRayReceiverSegment(receiver, root, VectorSingle(1.0f, 0.0f, -3.0f, 0.0f), direction);
+        const VectorSingle grazing = NwbCsgRayReceiverSegment(receiver, root, VectorSingle(1.0f, 0.0f, -3.0f, 0.0f), direction);
         results[30u] = this.boolToU32(grazing.y <= grazing.x);
-        const f32x2u behind = NwbCsgRayReceiverSegment(receiver, root, VectorSingle(0.0f, 0.0f, 3.0f, 0.0f), direction);
+        const VectorSingle behind = NwbCsgRayReceiverSegment(receiver, root, VectorSingle(0.0f, 0.0f, 3.0f, 0.0f), direction);
         results[31u] = this.boolToU32(behind.y <= behind.x);
         for(u32 i = 0u; i < s_CsgRayProbeCaseCount; ++i)
             outputBuffer[i] = results[i];

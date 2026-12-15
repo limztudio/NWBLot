@@ -36,8 +36,8 @@ NwbGiGeometryHit NwbGiEmptyGeometryHit(in f32 maximum){
     return hit;
 }
 
-VectorSingle NwbGiTransformNormal(in f32x3x4u worldToObject, in VectorSingle objectNormal){
-    return NwbTransformNormalTransposeRows(VectorSingle(worldToObject[0]), VectorSingle(worldToObject[1]), VectorSingle(worldToObject[2]), objectNormal);
+VectorSingle NwbGiTransformNormal(in MatrixSingle worldToObject, in VectorSingle objectNormal){
+    return NwbTransformNormalTransposeRows(worldToObject[0u], worldToObject[1u], worldToObject[2u], objectNormal);
 }
 
 #if NWB_GI_CSG_ENABLED
@@ -126,7 +126,7 @@ NwbGiTraceHit NwbGiReconstructHit(
     in NwbRayTraceMaterialContextSlots slots,
     in NwbGiGeometryHit geometry,
     in u32 materialSlot,
-    in f32x3x4u worldToObject,
+    in MatrixSingle worldToObject,
     in VectorSingle origin,
     in VectorSingle direction
 ){

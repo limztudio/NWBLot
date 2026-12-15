@@ -25,8 +25,8 @@ NwbCsgSample NwbEvalCsgPlaneShape(in VectorSingle shapePosition, in NwbCsgCutter
     return sample;
 }
 
-u32 NwbCsgPlaneInterval(in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut f32x2u interval){
-    interval = f32x2u(1.0f, 0.0f);
+u32 NwbCsgPlaneInterval(in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut VectorSingle interval){
+    interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
     const VectorSingle normalDistance = VectorSingle(cutter.parameter0);
     if(!IsFinite(normalDistance))
         return s_CsgIntervalResultInvalid;
@@ -40,16 +40,16 @@ u32 NwbCsgPlaneInterval(in VectorSingle origin, in VectorSingle direction, in Nw
     const f32 unbounded = AsFloat(s_FloatMaxBits);
     if(slope == 0.0f){
         if(distance <= 0.0f)
-            interval = f32x2u(-unbounded, unbounded);
+            interval = VectorSingle(-unbounded, unbounded, 0.0f, 0.0f);
         return s_CsgIntervalResultOk;
     }
     const f32 boundary = -distance / slope;
     if(!IsFinite(boundary))
         return s_CsgIntervalResultInvalid;
     if(slope > 0.0f)
-        interval = f32x2u(-unbounded, boundary);
+        interval = VectorSingle(-unbounded, boundary, 0.0f, 0.0f);
     else
-        interval = f32x2u(boundary, unbounded);
+        interval = VectorSingle(boundary, unbounded, 0.0f, 0.0f);
     return s_CsgIntervalResultOk;
 }
 
@@ -59,7 +59,7 @@ class NwbCsgPlaneEvaluator : INwbCsgShapeEvaluator{
         return true;
     }
 
-    public u32 evaluateInterval(in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut f32x2u interval)const override{
+    public u32 evaluateInterval(in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut VectorSingle interval)const override{
         return NwbCsgPlaneInterval(origin, direction, cutter, interval);
     }
 

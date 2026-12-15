@@ -58,7 +58,7 @@ class ShadowRayqueryPipeline{
             if(slot < 0.0f)
                 continue;
 
-            const f32x2u jitter = NwbShadowLowDiscrepancy2D(pixel, frameIndex);
+            const VectorSingle jitter = NwbShadowLowDiscrepancy2D(pixel, frameIndex);
             const VectorHalf transmittance = NwbShadowRqLightVisible(tlas, worldPosition, normal, light, jitter);
             visibilityStorage.store(u32x3u(pixel.x, pixel.y, cast<u32>(slot)), f32x4(
                 cast<f32>(transmittance.x),

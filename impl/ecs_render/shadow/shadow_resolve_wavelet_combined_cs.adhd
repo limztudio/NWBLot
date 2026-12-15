@@ -95,7 +95,7 @@ class ShadowResolveWaveletCombinedPipeline{
         const f32 invTwoSigmaDistanceSq = 1.0f / (2.0f * sigmaDistance * sigmaDistance);
         VectorSingle centerNormal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
         if(centerValid)
-            centerNormal = NwbOctDecodeNormal(f32x2u(cast<f32>(centerGeom.x), cast<f32>(centerGeom.y)));
+            centerNormal = NwbOctDecodeNormal(VectorSingle(cast<f32>(centerGeom.x), cast<f32>(centerGeom.y), 0.0f, 0.0f));
 
         for(u32 index = lane; index < tileTexels; index += threadCount){
             const i32x2u tap = i32x2u(tileOrigin.x + cast<i32>(index % cast<u32>(tileWidth)), tileOrigin.y + cast<i32>(index / cast<u32>(tileWidth)));
@@ -103,7 +103,7 @@ class ShadowResolveWaveletCombinedPipeline{
             if(tap.x >= 0 && tap.y >= 0 && tap.x < hw && tap.y < hh){
                 const VectorHalf tapGeometry = this.combinedShadowWaveletGeometry(geometry, tap);
                 if(tapGeometry.w > s_ShadowGeometryValidThreshold){
-                    const VectorSingle decoded = NwbOctDecodeNormal(f32x2u(cast<f32>(tapGeometry.x), cast<f32>(tapGeometry.y)));
+                    const VectorSingle decoded = NwbOctDecodeNormal(VectorSingle(cast<f32>(tapGeometry.x), cast<f32>(tapGeometry.y), 0.0f, 0.0f));
                     packedGeom = f16x4(cast<f16>(decoded.x), cast<f16>(decoded.y), cast<f16>(decoded.z), tapGeometry.z);
                 }
             }

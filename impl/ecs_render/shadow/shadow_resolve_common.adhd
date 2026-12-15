@@ -60,8 +60,8 @@ f16 NwbShadowResolveNormalWeightDecoded(in VectorSingle centerNormal, in VectorH
     return NwbShadowResolveNormalPow8(Dot(centerNormal.xyz, tapSingle.xyz));
 }
 
-f16 NwbShadowResolveNormalWeightVec(in VectorSingle centerNormal, in f16x2 tapOct){
-    const VectorSingle decoded = NwbOctDecodeNormal(f32x2u(cast<f32>(tapOct.x), cast<f32>(tapOct.y)));
+f16 NwbShadowResolveNormalWeightVec(in VectorSingle centerNormal, in VectorHalf tapOct){
+    const VectorSingle decoded = NwbOctDecodeNormal(VectorSingle(cast<f32>(tapOct.x), cast<f32>(tapOct.y), 0.0f, 0.0f));
     return NwbShadowResolveNormalPow8(Dot(centerNormal.xyz, decoded.xyz));
 }
 

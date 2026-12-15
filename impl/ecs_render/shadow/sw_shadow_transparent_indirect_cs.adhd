@@ -38,7 +38,7 @@ void NwbSwShadowIndirectTrace(
         worldPosition,
         normal,
         light,
-        f32x2u(0.0f, 0.0f)
+        VectorSingle(0.0f)
     );
 
     NwbSwShadowStoreCombinedVisibility(visibilityStorage, pixel, slot, transmittance);

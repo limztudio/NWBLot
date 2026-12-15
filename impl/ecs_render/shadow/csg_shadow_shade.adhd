@@ -29,9 +29,11 @@ b8 NwbCsgShadowPixelRay(in LightSpaceViewGpu view, in u32x2u pixel, mut VectorSi
     if(view.map.x == 0u || view.map.y == 0u)
         return false;
 
-    const f32x2u ndc = f32x2u(
+    const VectorSingle ndc = VectorSingle(
         (cast<f32>(pixel.x) + 0.5f) * 2.0f / cast<f32>(view.map.x) - 1.0f,
-        1.0f - (cast<f32>(pixel.y) + 0.5f) * 2.0f / cast<f32>(view.map.y)
+        1.0f - (cast<f32>(pixel.y) + 0.5f) * 2.0f / cast<f32>(view.map.y),
+        0.0f,
+        0.0f
     );
     const VectorSingle row0 = VectorSingle(view.worldToClipRows[0u]);
     const VectorSingle row1 = VectorSingle(view.worldToClipRows[1u]);
@@ -116,8 +118,8 @@ b8 NwbCsgShadowCapEvent(
     if(entering)
         event.instanceAndFacing = instance | s_ShaderLightSpaceEventEntering;
     event.primitive = s_ShaderCsgShadowCapPrimitive;
-    event.absorptionRG = NwbPackHalf2x16(f32x2u(cast<f32>(absorption.x), cast<f32>(absorption.y)));
-    event.absorptionBInterface = NwbPackHalf2x16(f32x2u(cast<f32>(absorption.z), cast<f32>(transmission)));
+    event.absorptionRG = NwbPackHalf2x16(cast<f32>(absorption.x), cast<f32>(absorption.y));
+    event.absorptionBInterface = NwbPackHalf2x16(cast<f32>(absorption.z), cast<f32>(transmission));
     return true;
 }
 

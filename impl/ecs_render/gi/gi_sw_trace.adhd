@@ -124,13 +124,14 @@ NwbGiTraceHit NwbGiSwTraceClosest(
         closest.distance = tMin;
     }
 #endif
-    f32x3x4u worldToObject = f32x3x4u(0.0f);
+    MatrixSingle worldToObject = MatrixIdentity();
     if(closest.hit && closest.failure == 0u){
         const NwbSwBvhInstance instance = slots.sceneInstances[closest.instance];
-        worldToObject = f32x3x4u(
-            instance.worldToObjectRow0.x, instance.worldToObjectRow0.y, instance.worldToObjectRow0.z, instance.worldToObjectRow0.w,
-            instance.worldToObjectRow1.x, instance.worldToObjectRow1.y, instance.worldToObjectRow1.z, instance.worldToObjectRow1.w,
-            instance.worldToObjectRow2.x, instance.worldToObjectRow2.y, instance.worldToObjectRow2.z, instance.worldToObjectRow2.w
+        worldToObject = MatrixSingle(
+            VectorSingle(instance.worldToObjectRow0),
+            VectorSingle(instance.worldToObjectRow1),
+            VectorSingle(instance.worldToObjectRow2),
+            VectorSingle(0.0f, 0.0f, 0.0f, 1.0f)
         );
     }
     return NwbGiReconstructHit(slots, closest, slots.instanceMaterial.slot, worldToObject, origin, direction);

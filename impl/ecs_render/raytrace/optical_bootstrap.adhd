@@ -168,7 +168,7 @@ b8 NwbOpticalBootstrap(in GpuAccelStruct tlas, in NwbOpticalTraceConfig config, 
             return false;
         }
         const NwbRtInstanceMaterial material = config.instanceMaterials[instance];
-        const VectorSingle normal = NwbRayTraceTriangleGeometricNormal(material, query.CandidatePrimitiveIndex(), query.CandidateWorldToObject3x4());
+        const VectorSingle normal = NwbRayTraceTriangleGeometricNormal(material, query.CandidatePrimitiveIndex(), MatrixSingle(query.CandidateWorldToObject3x4()));
         const f32 facing = Dot(bootstrapDirection.xyz, normal.xyz);
         const f32 distance = query.CandidateTriangleRayT();
         if(!IsFinite(facing) || Abs(facing) <= s_OpticalFacingEpsilon || bootstrapDistance - distance <= tolerance){

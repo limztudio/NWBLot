@@ -15,9 +15,9 @@ class NwbMeshViewRayBasis{
     public f32x3u forward = f32x3u(0.0f);
 }
 
-f32x2u NwbMeshViewPixelNdc(in u32x2u pixel, in u32x2u extent){
+VectorSingle NwbMeshViewPixelNdc(in u32x2u pixel, in u32x2u extent){
     const VectorSingle uv = (VectorSingle(cast<f32>(pixel.x), cast<f32>(pixel.y), 0.0f, 0.0f) + VectorSingle(0.5f)) / VectorSingle(cast<f32>(extent.x), cast<f32>(extent.y), 1.0f, 1.0f);
-    return f32x2u(uv.x * 2.0f - 1.0f, 1.0f - uv.y * 2.0f);
+    return VectorSingle(uv.x * 2.0f - 1.0f, 1.0f - uv.y * 2.0f, 0.0f, 0.0f);
 }
 
 NwbMeshViewRayBasis NwbMeshViewBuildRayBasis(in u32 viewHeapSlot){
@@ -33,7 +33,7 @@ NwbMeshViewRayBasis NwbMeshViewBuildRayBasis(in u32 viewHeapSlot){
     return result;
 }
 
-VectorSingle NwbMeshViewBasisRayDirection(in f32x2u ndc, in NwbMeshViewRayBasis basis){
+VectorSingle NwbMeshViewBasisRayDirection(in VectorSingle ndc, in NwbMeshViewRayBasis basis){
     const VectorSingle horizontal = VectorSingle(basis.horizontal, 0.0f);
     const VectorSingle vertical = VectorSingle(basis.vertical, 0.0f);
     const VectorSingle forward = VectorSingle(basis.forward, 0.0f);
@@ -47,7 +47,7 @@ VectorSingle NwbMeshViewBasisRayDirection(in f32x2u ndc, in NwbMeshViewRayBasis 
     return VectorSingle(Normalize(oriented.xyz).xyz, 0.0f);
 }
 
-VectorSingle NwbMeshViewRayDirection(in u32 viewHeapSlot, in f32x2u ndc){
+VectorSingle NwbMeshViewRayDirection(in u32 viewHeapSlot, in VectorSingle ndc){
     return NwbMeshViewBasisRayDirection(ndc, NwbMeshViewBuildRayBasis(viewHeapSlot));
 }
 

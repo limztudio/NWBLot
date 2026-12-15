@@ -59,7 +59,12 @@ NwbRayTraceGeometryHit NwbRayTraceCsgBoundaryGeometry(
     geometry.distance = boundary.distance;
     geometry.barycentrics = boundary.barycentrics;
     const NwbCsgRayInstance instance = NwbCsgRayLoadInstance(contextSlot, instanceIndex);
-    geometry.worldToObject = NwbCsgRayWorldToObject(instance);
+    const MatrixSingle worldToObject = NwbCsgRayWorldToObject(instance);
+    geometry.worldToObject = f32x3x4u(
+        worldToObject[0u].x, worldToObject[0u].y, worldToObject[0u].z, worldToObject[0u].w,
+        worldToObject[1u].x, worldToObject[1u].y, worldToObject[1u].z, worldToObject[1u].w,
+        worldToObject[2u].x, worldToObject[2u].y, worldToObject[2u].z, worldToObject[2u].w
+    );
 
     VectorSingle geomNormal = VectorSingle(0.0f);
     const VectorSingle dir3 = VectorSingle(direction.xyz, 0.0f);
@@ -122,7 +127,7 @@ NwbRayTraceGeometryHit NwbRayTraceCsgBoundaryGeometry(
     }
     else{
         const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex];
-        geomNormal = NwbRayTraceTriangleGeometricNormal(material, boundary.primitive, geometry.worldToObject);
+        geomNormal = NwbRayTraceTriangleGeometricNormal(material, boundary.primitive, worldToObject);
     }
     geometry.geometricNormal = f32x4(geomNormal.x, geomNormal.y, geomNormal.z, 0.0f);
     geometry.frontFace = Dot(geomNormal.xyz, dir3.xyz) < 0.0f;

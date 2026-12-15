@@ -91,7 +91,7 @@ NwbAvboitAccumulatePixelOutput NwbAvboitAccumulatePsMain<TProvider : INwbMateria
 
     if(alpha <= 0.0h)
         discard;
-    const f16 volumeTransmittance = NwbAvboitLinearBiasedTransmittance(push, f32x2u(input.position.x, input.position.y), input.position.z);
+    const f16 volumeTransmittance = NwbAvboitLinearBiasedTransmittance(push, VectorSingle(input.position), input.position.z);
     const f16 weightedAlpha = alpha * volumeTransmittance;
 
     VectorHalf shadedColor = VectorHalf(0.0h);

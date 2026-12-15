@@ -14,7 +14,7 @@ void NwbAvboitExtinctionPsMain<TProvider : INwbMaterialSurfaceProvider>(in TProv
     if(!NwbAvboitLoadAcceptedMaterialAlpha<TProvider>(provider, input, push, alpha))
         discard;
 
-    const u32x2u lowPixel = NwbAvboitLowPixelFromLowFragCoord(push, f32x2u(input.position.x, input.position.y));
+    const u32x2u lowPixel = NwbAvboitLowPixelFromLowFragCoord(push, VectorSingle(input.position));
     const f16 extinction = cast<f16>(NwbAvboitExtinctionFromAlpha(alpha));
     NwbAvboitSplatExtinctionFromDepth(push, lowPixel, input.position.z, cast<f32>(extinction));
 }

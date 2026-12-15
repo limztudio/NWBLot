@@ -85,7 +85,7 @@ b8 NwbCausticEmitPhoton(
 
     const VectorSingle lightDir = NwbSafeNormalize(VectorSingle(-VectorSingle(light.direction).xyz, 0.0f), VectorSingle(0.0f, 0.0f, -1.0f, 0.0f));
     const CausticEmissionTarget target = emissionTargets[targetIndex];
-    f32x2u cell = f32x2u(0.0f);
+    VectorSingle cell = VectorSingle(0.0f);
     if(totalCombos == 1u)
         cell = NwbCausticTemporalCell(photonIndex, params.gridSide, params.frameIndex, params.temporalPhaseCount);
     else

@@ -17,7 +17,7 @@ VectorHalf NwbSwShadowLightVisible<const u32 occluder, const b8 skipCsg>(
     in VectorSingle worldPosition,
     in VectorSingle normal,
     in NwbSceneLight light,
-    in f32x2u jitter
+    in VectorSingle jitter
 ){
     VectorSingle toLight = VectorSingle(0.0f);
     f32 tMin = 0.0f;

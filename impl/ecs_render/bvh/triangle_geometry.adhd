@@ -36,7 +36,7 @@ VectorSingle NwbRayTraceNormalizeGeometryVector(in VectorSingle value){
     return VectorSingle((scaled * Rsqrt(lengthSquared)).xyz, 0.0f);
 }
 
-VectorSingle NwbRayTraceTriangleGeometricNormal(in NwbRtInstanceMaterial material, in u32 primitive, in f32x3x4u worldToObject){
+VectorSingle NwbRayTraceTriangleGeometricNormal(in NwbRtInstanceMaterial material, in u32 primitive, in MatrixSingle worldToObject){
     const u32 triangleBase = primitive * s_RaytraceTriangleCornerCount;
     const GpuBuffer<u32> indexBuffer = material.indices;
     const u32 i0 = indexBuffer[triangleBase + 0u];
@@ -49,9 +49,9 @@ VectorSingle NwbRayTraceTriangleGeometricNormal(in NwbRtInstanceMaterial materia
     const VectorSingle edge0 = NwbRayTraceScaleGeometryVector(v1 - v0);
     const VectorSingle edge1 = NwbRayTraceScaleGeometryVector(v2 - v0);
     const VectorSingle normal = NwbRayTraceScaleGeometryVector(Cross(edge0.xyz, edge1.xyz));
-    const VectorSingle row0 = VectorSingle(worldToObject[0]);
-    const VectorSingle row1 = VectorSingle(worldToObject[1]);
-    const VectorSingle row2 = VectorSingle(worldToObject[2]);
+    const VectorSingle row0 = worldToObject[0];
+    const VectorSingle row1 = worldToObject[1];
+    const VectorSingle row2 = worldToObject[2];
     const VectorSingle worldNormal = VectorSingle(
         Dot(VectorSingle(row0.x, row1.x, row2.x, 0.0f).xyz, normal.xyz),
         Dot(VectorSingle(row0.y, row1.y, row2.y, 0.0f).xyz, normal.xyz),
@@ -98,7 +98,7 @@ b8 NwbRayTraceCoplanarSeam(in u32 instanceMaterialHeapSlot, in u32 instance, in 
     return IsFinite(determinant) && IsFinite(error) && Dot(normal.xyz, normal.xyz) > 0.0f && Abs(determinant) <= error;
 }
 
-b8 NwbRayTraceIncidentBoundary(in NwbRtInstanceMaterial material, in u32 firstPrimitive, in f32x2u firstBarycentrics, in u32 secondPrimitive, in f32x2u secondBarycentrics){
+b8 NwbRayTraceIncidentBoundary(in NwbRtInstanceMaterial material, in u32 firstPrimitive, in VectorSingle firstBarycentrics, in u32 secondPrimitive, in VectorSingle secondBarycentrics){
     const VectorSingle firstWeights = VectorSingle(1.0f - firstBarycentrics.x - firstBarycentrics.y, firstBarycentrics.x, firstBarycentrics.y, 0.0f);
     const VectorSingle secondWeights = VectorSingle(1.0f - secondBarycentrics.x - secondBarycentrics.y, secondBarycentrics.x, secondBarycentrics.y, 0.0f);
     const f32 supportEpsilon = s_RaytraceIncidentSupportEpsilonScale * s_FloatEpsilon;

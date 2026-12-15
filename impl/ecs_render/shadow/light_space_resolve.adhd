@@ -130,7 +130,7 @@ u32 NwbLightSpaceAddress(in LightSpaceViewGpu view, in VectorSingle world, mut u
     if(!IsFinite(ndc))
         return s_LightSpaceAddressInvalid;
 
-    const f32x2u uv = NwbNdcToUv(ndc);
+    const VectorSingle uv = NwbNdcToUv(ndc);
     const b8 outsideXY = uv.x < 0.0f || uv.y < 0.0f || uv.x >= 1.0f || uv.y >= 1.0f;
     const b8 fitted = (view.light.w & s_ShaderLightSpaceFlagFittedCoverage) != 0u;
     const b8 point = (view.light.w & s_ShaderLightSpaceFlagPoint) != 0u;
@@ -547,7 +547,7 @@ void NwbLightSpaceResolveDispatch(
                 VectorHalf centerVisibility = VectorHalf(1.0h);
                 result = VectorHalf(0.0h);
                 for(u32 sampleIndex = 0u; sampleIndex < sampleCount; ++sampleIndex){
-                    const f32x2u jitter = NwbLightSpaceSampleJitter(params.frameIndex, pixel, sampleIndex);
+                    const VectorSingle jitter = NwbLightSpaceSampleJitter(params.frameIndex, pixel, sampleIndex);
                     VectorSingle direction = VectorSingle(0.0f);
                     f32 minimum = 0.0f;
                     f32 maximum = 0.0f;

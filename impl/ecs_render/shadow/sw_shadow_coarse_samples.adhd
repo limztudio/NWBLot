@@ -70,11 +70,10 @@ f16 NwbSwShadowCoarseRange(in NwbSwShadowCoarseSamples samples){
     return Max(Max(diff.x, diff.y), diff.z);
 }
 
-VectorHalf NwbSwShadowInterpolateCoarse(in NwbSwShadowCoarseSamples samples, in f16x2 weights){
-    const VectorHalf w = VectorHalf(weights.x, weights.y, 0.0h, 0.0h);
-    const VectorHalf tx0 = Lerp(VectorHalf(samples.t00, 0.0h), VectorHalf(samples.t10, 0.0h), w.x);
-    const VectorHalf tx1 = Lerp(VectorHalf(samples.t01, 0.0h), VectorHalf(samples.t11, 0.0h), w.x);
-    return VectorHalf(Lerp(tx0, tx1, w.y).xyz, 0.0h);
+VectorHalf NwbSwShadowInterpolateCoarse(in NwbSwShadowCoarseSamples samples, in VectorHalf weights){
+    const VectorHalf tx0 = Lerp(VectorHalf(samples.t00, 0.0h), VectorHalf(samples.t10, 0.0h), weights.x);
+    const VectorHalf tx1 = Lerp(VectorHalf(samples.t01, 0.0h), VectorHalf(samples.t11, 0.0h), weights.x);
+    return VectorHalf(Lerp(tx0, tx1, weights.y).xyz, 0.0h);
 }
 
 b8 NwbSwShadowLoadCoarseLight(

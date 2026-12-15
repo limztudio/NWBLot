@@ -50,7 +50,7 @@ NwbShadowMergeReprojection NwbShadowReprojectHistory(
     result.texel = i32x2u(0);
     if(clipPrev.w > 0.0f && historyValid != 0u){
         const VectorSingle ndc = VectorSingle(clipPrev.xyz, 0.0f) / clipPrev.w;
-        const f32x2u uv = NwbNdcToUv(ndc);
+        const VectorSingle uv = NwbNdcToUv(ndc);
         const f32 uvX = uv.x;
         const f32 uvY = uv.y;
         if(uvX >= 0.0f && uvX <= 1.0f && uvY >= 0.0f && uvY <= 1.0f && ndc.z >= 0.0f && ndc.z <= 1.0f){
@@ -77,7 +77,7 @@ b8 NwbShadowMergeHistoryAccepted(
     if(reprojection.onScreen && valid){
         const VectorHalf gp = NwbShadowMergeGeometry(geometryPrev, reprojection.texel);
         if(gp.w > s_ShadowGeometryValidThreshold){
-            const VectorSingle previousNormal = NwbOctDecodeNormal(f32x2u(cast<f32>(gp.x), cast<f32>(gp.y)));
+            const VectorSingle previousNormal = NwbOctDecodeNormal(VectorSingle(cast<f32>(gp.x), cast<f32>(gp.y), 0.0f, 0.0f));
             const f32 worldSpacing = Max(currentCameraDistance * s_ShaderShadowTemporalWorldSpacingScale, s_ShaderShadowTemporalWorldSpacingMin);
             const b8 planeOk = Abs(currentCameraDistance - cast<f32>(gp.z)) < (s_ShaderShadowTemporalPlaneK * worldSpacing);
             const b8 normalOk = Dot(currentNormal.xyz, previousNormal.xyz) > s_ShaderShadowTemporalNormalMin;
@@ -116,7 +116,7 @@ void NwbShadowMergePreparePixel(
     if(!outValid)
         return;
 
-    const VectorSingle currentNormal = NwbOctDecodeNormal(f32x2u(cast<f32>(gc.x), cast<f32>(gc.y)));
+    const VectorSingle currentNormal = NwbOctDecodeNormal(VectorSingle(cast<f32>(gc.x), cast<f32>(gc.y), 0.0f, 0.0f));
     const f32 currentCameraDistance = cast<f32>(gc.z);
     const i32x2u full = i32x2u(
         cast<i32>(Min(h.x * receiverFactor, fullWidth - 1u)),

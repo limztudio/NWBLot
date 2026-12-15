@@ -55,7 +55,7 @@ class SwShadowTransparentClassifyPipeline{
                 }
             }
             if(!enqueued){
-                const VectorHalf interp = NwbSwShadowInterpolateCoarse(coarseLight.samples, coarseLocation.weights);
+                const VectorHalf interp = NwbSwShadowInterpolateCoarse(coarseLight.samples, VectorHalf(coarseLocation.weights.x, coarseLocation.weights.y, 0.0h, 0.0h));
                 NwbSwShadowStoreCombinedVisibility(visibilityStorage, pixel, slot, interp);
             }
         }

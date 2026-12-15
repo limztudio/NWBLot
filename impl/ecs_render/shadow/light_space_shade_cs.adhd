@@ -208,8 +208,8 @@ class LightSpaceShadePipeline{
             depthBits = AsUInt(depth);
         events[wordBase] = depthBits;
         events[wordBase + 1u] = instanceIndex | facing;
-        events[wordBase + 3u] = NwbPackHalf2x16(f32x2u(cast<f32>(absorption.x), cast<f32>(absorption.y)));
-        events[wordBase + 4u] = NwbPackHalf2x16(f32x2u(cast<f32>(absorption.z), cast<f32>(fresnel)));
+        events[wordBase + 3u] = NwbPackHalf2x16(cast<f32>(absorption.x), cast<f32>(absorption.y));
+        events[wordBase + 4u] = NwbPackHalf2x16(cast<f32>(absorption.z), cast<f32>(fresnel));
     }
     NwbLightSpaceSortEvents(events, pixelIndex, count);
 #if NWB_LIGHT_SPACE_CSG_SHADE

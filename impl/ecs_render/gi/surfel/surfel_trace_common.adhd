@@ -134,7 +134,7 @@ void NwbSurfelTraceDispatch<T : INwbGiTraceBackend>(
             }
             inversePdf = NwbSurfelGuideInversePdf(guide, bin, uniformRayCount, rayCount, guideTotal);
         }
-        const f32x2u withinBin = f32x2u(NwbSurfelGuideRandom(randomSeed + 1u), NwbSurfelGuideRandom(randomSeed + 2u));
+        const VectorSingle withinBin = VectorSingle(NwbSurfelGuideRandom(randomSeed + 1u), NwbSurfelGuideRandom(randomSeed + 2u), 0.0f, 0.0f);
         const VectorSingle dirLocal = NwbSurfelGuideDirection(bin, withinBin);
         const VectorSingle rayDir = Normalize((tangent * dirLocal.x + bitangent * dirLocal.y + n * dirLocal.z).xyz);
 

@@ -97,7 +97,7 @@ void NwbShadowWaveletRun(
     const f32 centerGeomDistance = cast<f32>(centerGeom.z);
     const f32 sigmaDist = Max(centerGeomDistance * s_ShadowResolveWaveletDistFrac * cast<f32>(step), s_ShadowResolveSigmaDistanceMin);
     const f32 invTwoSigmaDistSq = 1.0f / (2.0f * sigmaDist * sigmaDist);
-    const VectorSingle centerNormalWavelet = NwbOctDecodeNormal(f32x2u(cast<f32>(centerGeom.x), cast<f32>(centerGeom.y)));
+    const VectorSingle centerNormalWavelet = NwbOctDecodeNormal(VectorSingle(cast<f32>(centerGeom.x), cast<f32>(centerGeom.y), 0.0f, 0.0f));
 
     const u32 momentsValid = params.momentsValid;
     const b8 centerValid = inBounds && centerGeom.w > s_ShadowGeometryValidThreshold;
@@ -120,7 +120,7 @@ void NwbShadowWaveletRun(
             if(t.x >= 0 && t.y >= 0 && t.x < hw && t.y < hh){
                 const VectorHalf g = NwbShadowResolveGeomAtHalf(geometry, t);
                 if(g.w > s_ShadowGeometryValidThreshold){
-                    const VectorSingle decoded = NwbOctDecodeNormal(f32x2u(cast<f32>(g.x), cast<f32>(g.y)));
+                    const VectorSingle decoded = NwbOctDecodeNormal(VectorSingle(cast<f32>(g.x), cast<f32>(g.y), 0.0f, 0.0f));
                     tapNormal = f16x4(cast<f16>(decoded.x), cast<f16>(decoded.y), cast<f16>(decoded.z), 0.0h);
                     tapDist = g.z;
                     tapValid = 1u;
@@ -219,7 +219,7 @@ void NwbShadowWaveletRun(
                 if(tapGeom.w > s_ShadowGeometryValidThreshold){
                     const f32 dDist = cast<f32>(tapGeom.z) - centerGeomDistance;
                     const f16 distWeight = cast<f16>(Exp(-dDist * dDist * invTwoSigmaDistSq));
-                    const f16 normalWeight = NwbShadowResolveNormalWeightVec(centerNormalWavelet, f16x2(tapGeom.x, tapGeom.y));
+                    const f16 normalWeight = NwbShadowResolveNormalWeightVec(centerNormalWavelet, tapGeom);
                     const f16 kwX = NwbShadowResolveKernelWeight(kx);
                     geoWeight = kwX * kwY * distWeight * normalWeight;
                 }

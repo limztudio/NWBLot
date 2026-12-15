@@ -65,8 +65,8 @@ void NwbLightSpaceOpticalIntegrateInstance(
         if(closed && facing == s_ShadowFacingBoth)
             continue;
         if(crossings == 0u){
-            const f32x2u absorptionRg = NwbUnpackHalf2x16(event.absorptionRG);
-            const f32x2u absorptionB = NwbUnpackHalf2x16(event.absorptionBInterface);
+            const VectorSingle absorptionRg = NwbUnpackHalf2x16(event.absorptionRG);
+            const VectorSingle absorptionB = NwbUnpackHalf2x16(event.absorptionBInterface);
             absorption = VectorHalf(
                 cast<f16>(absorptionRg.x),
                 cast<f16>(absorptionRg.y),

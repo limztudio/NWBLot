@@ -19,8 +19,8 @@ NwbCsgSample NwbEvalCsgShape(in u32 shapeType, in VectorSingle shapePosition, in
     return sample;
 }
 
-u32 NwbTryEvalCsgShapeInterval(in u32 shapeType, in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut f32x2u interval){
-    interval = f32x2u(1.0f, 0.0f);
+u32 NwbTryEvalCsgShapeInterval(in u32 shapeType, in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut VectorSingle interval){
+    interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
     return GpuDispatchInterface<INwbCsgShapeEvaluator>(shapeType, s_CsgIntervalResultUnhandled).evaluateInterval(origin, direction, cutter, interval);
 }
 

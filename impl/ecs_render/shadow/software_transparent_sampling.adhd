@@ -35,7 +35,7 @@ b8 NwbSwTransparentSamplingReproject(
     if(!NwbFiniteFloat4(clip) || clip.w <= 0.0f)
         return false;
     const VectorSingle ndc = VectorSingle(clip.xyz, 0.0f) / clip.w;
-    const f32x2u uv = NwbNdcToUv(ndc);
+    const VectorSingle uv = NwbNdcToUv(ndc);
     const f32 uvX = uv.x;
     const f32 uvY = uv.y;
     if(!NwbFiniteFloat3(ndc) || uvX < 0.0f || uvX > 1.0f || uvY < 0.0f || uvY > 1.0f || ndc.z < 0.0f || ndc.z > 1.0f)
@@ -61,8 +61,8 @@ b8 NwbSwTransparentSamplingGeometryMatches(in VectorHalf current, in VectorHalf 
     if(!NwbFiniteFloat4(currentSingle) || !NwbFiniteFloat4(previousSingle) || current.w <= s_ShadowGeometryValidThreshold || previous.w <= s_ShadowGeometryValidThreshold)
         return false;
     const f32 spacing = Max(cast<f32>(current.z) * s_ShaderShadowTemporalWorldSpacingScale, s_ShaderShadowTemporalWorldSpacingMin);
-    const VectorSingle currentNormal = NwbOctDecodeNormal(f32x2u(cast<f32>(current.x), cast<f32>(current.y)));
-    const VectorSingle previousNormal = NwbOctDecodeNormal(f32x2u(cast<f32>(previous.x), cast<f32>(previous.y)));
+    const VectorSingle currentNormal = NwbOctDecodeNormal(VectorSingle(cast<f32>(current.x), cast<f32>(current.y), 0.0f, 0.0f));
+    const VectorSingle previousNormal = NwbOctDecodeNormal(VectorSingle(cast<f32>(previous.x), cast<f32>(previous.y), 0.0f, 0.0f));
     return current.z >= 0.0h
         && previous.z >= 0.0h
         && Abs(cast<f32>(current.z) - cast<f32>(previous.z)) < s_ShaderShadowTemporalPlaneK * spacing

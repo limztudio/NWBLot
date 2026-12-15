@@ -151,7 +151,7 @@ u32 NwbCsgShadowRayInstanceOptics(
     if(!NwbCsgRayLoadCutUnion(contextSlot, range, instance, root, origin, direction, minimum, maximum, cuts, cutCount, windowDependent))
         return s_ShaderCsgRayFailureUnsupported;
 
-    const f32x2u segment = NwbCsgRayCollectionSegment(instance, root, origin, direction, cutCount);
+    const VectorSingle segment = NwbCsgRayCollectionSegment(instance, root, origin, direction, cutCount);
     if(NwbCsgRayReceiverSegmentRemoved(segment, origin, minimum, maximum, cuts, cutCount))
         return 0u;
 

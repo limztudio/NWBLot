@@ -104,7 +104,7 @@ class LightSpaceFallbackPipeline{
 
             VectorHalf result = VectorHalf(0.0h);
             for(u32 sampleIndex = 0u; sampleIndex < sampleCount; ++sampleIndex){
-                const f32x2u jitter = NwbLightSpaceSampleJitter(params.frameIndex, pixel, sampleIndex);
+                const VectorSingle jitter = NwbLightSpaceSampleJitter(params.frameIndex, pixel, sampleIndex);
 #if NWB_LIGHT_SPACE_CSG_ENABLED
                 VectorHalf visibility = VectorHalf(1.0h);
                 VectorSingle direction = VectorSingle(0.0f);

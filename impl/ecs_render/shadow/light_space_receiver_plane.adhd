@@ -27,7 +27,7 @@ b8 NwbLightSpaceIntersectReceiverPlane(
     in u32x2u pixel,
     in VectorSingle origin,
     in VectorSingle receiverNormal,
-    mut f32x2u outNdc,
+    mut VectorSingle outNdc,
     mut b8 outPoint,
     mut VectorSingle outDirection,
     mut VectorSingle outRelativeAnchor,
@@ -38,9 +38,11 @@ b8 NwbLightSpaceIntersectReceiverPlane(
     mut f32 outDenominatorError,
     mut f32 outDistance
 ){
-    outNdc = f32x2u(
+    outNdc = VectorSingle(
         (cast<f32>(pixel.x) + 0.5f) * 2.0f / cast<f32>(view.map.x) - 1.0f,
-        1.0f - (cast<f32>(pixel.y) + 0.5f) * 2.0f / cast<f32>(view.map.y)
+        1.0f - (cast<f32>(pixel.y) + 0.5f) * 2.0f / cast<f32>(view.map.y),
+        0.0f,
+        0.0f
     );
     outPoint = (view.light.w & s_ShaderLightSpaceFlagPoint) != 0u;
     outDirection = VectorSingle(0.0f);
@@ -108,7 +110,7 @@ b8 NwbLightSpaceReceiverDepth(
         return false;
 #endif
 
-    f32x2u ndc = f32x2u(0.0f);
+    VectorSingle ndc = VectorSingle(0.0f);
     b8 point = false;
     VectorSingle direction = VectorSingle(0.0f);
     VectorSingle relativeAnchor = VectorSingle(0.0f);
@@ -166,8 +168,7 @@ b8 NwbLightSpaceReceiverDepth(
         const f32 scale = view.depthRange.x * view.depthRange.y;
         const f32 span = view.depthRange.y - view.depthRange.x;
         const f32 viewZ = scale / (view.depthRange.y - projectedDepth * span);
-        const VectorSingle ndc2 = VectorSingle(ndc.x, ndc.y, 0.0f, 0.0f);
-        linearDepth = viewZ * Sqrt(1.0f + Dot(ndc2.xy, ndc2.xy));
+        linearDepth = viewZ * Sqrt(1.0f + Dot(ndc.xy, ndc.xy));
         if(!IsFinite(linearDepth) || distance - linearDepth > footprint)
             return false;
     }
@@ -192,7 +193,7 @@ b8 NwbLightSpaceReceiverEstimateDepth(
     if(!IsFinite(origin3) || !IsFinite(normal3) || view.map.x == 0u || view.map.y == 0u)
         return false;
 
-    f32x2u ndc = f32x2u(0.0f);
+    VectorSingle ndc = VectorSingle(0.0f);
     b8 point = false;
     VectorSingle direction = VectorSingle(0.0f);
     VectorSingle relativeAnchor = VectorSingle(0.0f);

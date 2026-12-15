@@ -15,7 +15,7 @@ b8 NwbShadowBuildLightRay(
     in VectorSingle worldPosition,
     in VectorSingle normal,
     in NwbSceneLight light,
-    in f32x2u jitter,
+    in VectorSingle jitter,
     mut VectorSingle outDirection,
     mut f32 outTMin,
     mut f32 outTEnd

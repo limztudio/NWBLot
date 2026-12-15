@@ -52,7 +52,7 @@ b8 NwbCausticHwWalkRefractiveCandidates<T : INwbCausticBoundaryVisitor>(
         const u32 instance = query.CandidateInstanceID();
         const u32 primitive = query.CandidatePrimitiveIndex();
         const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[instance];
-        const VectorSingle normal = NwbRayTraceTriangleGeometricNormal(material, primitive, query.CandidateWorldToObject3x4());
+        const VectorSingle normal = NwbRayTraceTriangleGeometricNormal(material, primitive, MatrixSingle(query.CandidateWorldToObject3x4()));
         if(!visitor.visit(instance, primitive, query.CandidateTriangleRayT(), normal, result)){
             query.Abort();
             return false;

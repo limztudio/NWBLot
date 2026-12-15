@@ -107,8 +107,8 @@ b8 NwbReflectionBuildScreenRay(in NwbReflectionScreenSettings settings, in NwbRe
 
     const VectorSingle firstNdc = clippedFirst / clippedFirst.w;
     const VectorSingle lastNdc = clippedLast / clippedLast.w;
-    const f32x2u originUv = NwbNdcToUv(firstNdc);
-    const f32x2u endUv = NwbNdcToUv(lastNdc);
+    const VectorSingle originUv = NwbNdcToUv(firstNdc);
+    const VectorSingle endUv = NwbNdcToUv(lastNdc);
     const VectorSingle screenOrigin = VectorSingle(originUv.x, originUv.y, firstNdc.z, 0.0f);
     const VectorSingle screenEnd = VectorSingle(endUv.x, endUv.y, lastNdc.z, 0.0f);
     const VectorSingle screenDirection = screenEnd - screenOrigin;
@@ -147,11 +147,9 @@ b8 NwbReflectionBuildScreenRay(in NwbReflectionScreenSettings settings, in NwbRe
     return true;
 }
 
-f32 NwbReflectionScreenMipExit(in u32x2u cell, in f32x2u mipInvDirStep, in f32x2u mipEdgeBias){
+f32 NwbReflectionScreenMipExit(in u32x2u cell, in VectorSingle mipInvDirStep, in VectorSingle mipEdgeBias){
     const VectorSingle cellVec = VectorSingle(cast<f32>(cell.x), cast<f32>(cell.y), 0.0f, 0.0f);
-    const VectorSingle invVec = VectorSingle(mipInvDirStep.x, mipInvDirStep.y, 0.0f, 0.0f);
-    const VectorSingle biasVec = VectorSingle(mipEdgeBias.x, mipEdgeBias.y, 0.0f, 0.0f);
-    const VectorSingle exitXY = Fma(cellVec, invVec, biasVec);
+    const VectorSingle exitXY = Fma(cellVec, mipInvDirStep, mipEdgeBias);
     return Min(1.0f, Min(exitXY.x, exitXY.y));
 }
 
@@ -159,24 +157,22 @@ void NwbReflectionSelectScreenMip(
     in u32 mip,
     in u32x2u fullDimensions,
     in NwbReflectionScreenRay ray,
-    mut f32x2u mipFloatDimensions,
+    mut VectorSingle mipFloatDimensions,
     mut u32x2u mipMaxCell,
-    mut f32x2u mipInvDirStep,
-    mut f32x2u mipEdgeBias
+    mut VectorSingle mipInvDirStep,
+    mut VectorSingle mipEdgeBias
 ){
     const u32 mipDimX = Max(1u, fullDimensions.x >> mip);
     const u32 mipDimY = Max(1u, fullDimensions.y >> mip);
-    mipFloatDimensions = f32x2u(cast<f32>(mipDimX), cast<f32>(mipDimY));
+    mipFloatDimensions = VectorSingle(cast<f32>(mipDimX), cast<f32>(mipDimY), 0.0f, 0.0f);
     mipMaxCell = u32x2u(mipDimX - 1u, mipDimY - 1u);
     const VectorSingle rcpDim = Rcp(VectorSingle(mipFloatDimensions.x, mipFloatDimensions.y, 1.0f, 1.0f));
-    const VectorSingle invStep = rcpDim * VectorSingle(ray.invScreenDirection.x, ray.invScreenDirection.y, 0.0f, 0.0f);
-    mipInvDirStep = f32x2u(invStep.x, invStep.y);
-    const VectorSingle edgeBias = Fma(
+    mipInvDirStep = rcpDim * VectorSingle(ray.invScreenDirection.x, ray.invScreenDirection.y, 0.0f, 0.0f);
+    mipEdgeBias = Fma(
         VectorSingle(ray.stepEdgeOffset.x, ray.stepEdgeOffset.y, 0.0f, 0.0f),
-        invStep,
+        mipInvDirStep,
         VectorSingle(ray.negOriginInvDir.x, ray.negOriginInvDir.y, 0.0f, 0.0f)
     );
-    mipEdgeBias = f32x2u(edgeBias.x, edgeBias.y);
 }
 
 b8 NwbReflectionTestScreenHitCell(
@@ -186,14 +182,14 @@ b8 NwbReflectionTestScreenHitCell(
     in NwbReflectionScreenRay ray,
     in f32 intervalFirst,
     in f32 intervalLast,
-    in f32x2u floatDimensions,
+    in VectorSingle floatDimensions,
     mut f32 outDepth,
     mut VectorSingle outPosition,
     mut VectorSingle outNormal,
     mut f32 outIncidence,
     mut f32 outDistance,
     mut VectorSingle outIntersection,
-    mut f32x2u outUv
+    mut VectorSingle outUv
 ){
     outDepth = 1.0f;
     outPosition = VectorSingle(0.0f);
@@ -201,7 +197,7 @@ b8 NwbReflectionTestScreenHitCell(
     outIncidence = 0.0f;
     outDistance = 0.0f;
     outIntersection = VectorSingle(0.0f);
-    outUv = f32x2u(0.0f);
+    outUv = VectorSingle(0.0f);
 
     const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(settings.deferredResources);
     const NwbMeshViewBuffer view = settings.view.loadUniform();
@@ -260,9 +256,9 @@ b8 NwbReflectionFinalizeScreenHit(
     in f32 incidence,
     in f32 distance,
     in VectorSingle intersection,
-    in f32x2u uv,
-    in f32x2u floatDimensions,
-    in f32x2u invDimensions,
+    in VectorSingle uv,
+    in VectorSingle floatDimensions,
+    in VectorSingle invDimensions,
     mut VectorHalf radiance,
     mut f16 confidence
 ){
@@ -293,7 +289,7 @@ b8 NwbReflectionFinalizeScreenHit(
 
     const VectorSingle positionNdc = positionClip / positionClip.w;
     const VectorSingle ndcError = (clipError + Abs(positionNdc) * clipError.w) / (positionClip.w - clipError.w);
-    const f32x2u positionUv = NwbNdcToUv(positionNdc);
+    const VectorSingle positionUv = NwbNdcToUv(positionNdc);
     const f32 positionUvX = positionUv.x;
     const f32 positionUvY = positionUv.y;
     const f32 sampleUvX = (cast<f32>(candidatePixel.x) + 0.5f) * invDimensions.x;
@@ -377,22 +373,19 @@ b8 NwbReflectionTraceScreen(
         return false;
 
     const u32x2u fullDimensions = u32x2u(settings.width, settings.height);
-    const f32x2u fullFloatDimensions = f32x2u(cast<f32>(fullDimensions.x), cast<f32>(fullDimensions.y));
-    const VectorSingle invFullVec = Rcp(VectorSingle(fullFloatDimensions.x, fullFloatDimensions.y, 1.0f, 1.0f));
-    const f32x2u invFullDimensions = f32x2u(invFullVec.x, invFullVec.y);
+    const VectorSingle fullFloatDimensions = VectorSingle(cast<f32>(fullDimensions.x), cast<f32>(fullDimensions.y), 0.0f, 0.0f);
+    const VectorSingle invFullDimensions = Rcp(VectorSingle(fullFloatDimensions.x, fullFloatDimensions.y, 1.0f, 1.0f));
     const u32 lastMip = Min(settings.depthMipCount, s_ShaderReflectionMaxDepthMips) - 1u;
     const u32 steps = Min(settings.screenMaxSteps, s_ReflectionScreenMaximumSteps);
 
-    f32x2u mipFloatDimensions = fullFloatDimensions;
+    VectorSingle mipFloatDimensions = fullFloatDimensions;
     u32x2u mipMaxCell = u32x2u(fullDimensions.x - 1u, fullDimensions.y - 1u);
-    const VectorSingle initInvStep = invFullVec * VectorSingle(ray.invScreenDirection.x, ray.invScreenDirection.y, 0.0f, 0.0f);
-    f32x2u mipInvDirStep = f32x2u(initInvStep.x, initInvStep.y);
-    const VectorSingle initEdgeBias = Fma(
+    VectorSingle mipInvDirStep = invFullDimensions * VectorSingle(ray.invScreenDirection.x, ray.invScreenDirection.y, 0.0f, 0.0f);
+    VectorSingle mipEdgeBias = Fma(
         VectorSingle(ray.stepEdgeOffset.x, ray.stepEdgeOffset.y, 0.0f, 0.0f),
-        initInvStep,
+        mipInvDirStep,
         VectorSingle(ray.negOriginInvDir.x, ray.negOriginInvDir.y, 0.0f, 0.0f)
     );
-    f32x2u mipEdgeBias = f32x2u(initEdgeBias.x, initEdgeBias.y);
 
     const u32x2u firstCell = u32x2u(
         Min(cast<u32>(Saturate(ray.screenOrigin.x) * fullFloatDimensions.x), mipMaxCell.x),
@@ -409,7 +402,7 @@ b8 NwbReflectionTraceScreen(
     f32 hitIncidence = 0.0f;
     f32 hitDistance = 0.0f;
     VectorSingle hitIntersection = VectorSingle(0.0f);
-    f32x2u hitUv = f32x2u(0.0f);
+    VectorSingle hitUv = VectorSingle(0.0f);
 
     const VectorSingle rayScreenOrigin = VectorSingle(ray.screenOrigin);
     const VectorSingle rayScreenDirection = VectorSingle(ray.screenDirection);

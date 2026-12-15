@@ -81,7 +81,7 @@ f32 NwbMaterialLoadFloatAtBase(in NwbMeshMaterialContext material, in u32 storag
 }
 
 f16x2 NwbMaterialLoadPackedHalf2AtBase(in NwbMeshMaterialContext material, in u32 storageByteOffset, in u32 byteOffset){
-    const f32x2u unpacked = NwbUnpackHalf2x16(NwbMaterialLoadRawUIntAtBase(material, storageByteOffset, byteOffset));
+    const VectorSingle unpacked = NwbUnpackHalf2x16(NwbMaterialLoadRawUIntAtBase(material, storageByteOffset, byteOffset));
     return f16x2(cast<f16>(unpacked.x), cast<f16>(unpacked.y));
 }
 

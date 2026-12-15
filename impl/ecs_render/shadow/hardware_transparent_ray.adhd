@@ -36,7 +36,7 @@ b8 NwbHwShadowBuildRay(in NwbHardwareTransparentShadowParams params, in Deferred
     const VectorSingle worldPosition = NwbGBufferQuantizeSampleXYZ(VectorSingle(deferredResources.gbufferWorldPosition.load(texel)));
     const VectorSingle normal = NwbGBufferDecodeNormalSample(VectorSingle(deferredResources.gbufferNormal.load(texel)));
 
-    const f32x2u jitter = NwbShadowLowDiscrepancy2D(
+    const VectorSingle jitter = NwbShadowLowDiscrepancy2D(
         halfPixel,
         params.frameIndex * s_ShaderSwShadowTransparentSpp
             + params.sampleIndex

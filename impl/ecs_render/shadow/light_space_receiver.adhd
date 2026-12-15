@@ -118,7 +118,7 @@ b8 NwbLightSpaceLoadReceiver<const b8 allowBackground>(
     return receiverValid;
 }
 
-f32x2u NwbLightSpaceSampleJitter(in u32 frameIndex, in u32x2u pixel, in u32 sampleIndex){
+VectorSingle NwbLightSpaceSampleJitter(in u32 frameIndex, in u32x2u pixel, in u32 sampleIndex){
 #if NWB_LIGHT_SPACE_OCCLUDER == 1
     const u32 salt = s_ShaderSwShadowTransparentJitterSalt;
 #else

@@ -90,7 +90,7 @@ VectorSingle NwbRefractionReconstruct(
 ){
     const f32 u = (cast<f32>(pixel.x) + 0.5f) / cast<f32>(width);
     const f32 v = (cast<f32>(pixel.y) + 0.5f) / cast<f32>(height);
-    const f32x2u ndcXY = NwbUvToNdc(u, v);
+    const VectorSingle ndcXY = NwbUvToNdc(VectorSingle(u, v, 0.0f, 0.0f));
     const VectorSingle world = Mul(
         MatrixSingle(view.clipToWorld),
         VectorSingle(ndcXY.x, ndcXY.y, depth, 1.0f)
@@ -115,7 +115,7 @@ b8 NwbRefractionProject(
     if(clip.w <= s_RefractionMinClipW)
         return false;
     const VectorSingle ndc = clip / VectorSingle(clip.w);
-    const f32x2u uv = NwbNdcToUv(ndc);
+    const VectorSingle uv = NwbNdcToUv(ndc);
     const f32 u = uv.x;
     const f32 v = uv.y;
     const f32 d = ndc.z;
@@ -297,7 +297,7 @@ b8 NwbRefractionScreenBackgroundPixel(
         if(clip.w <= s_RefractionMinClipW)
             return false;
         const VectorSingle ndc = clip / VectorSingle(clip.w);
-        const f32x2u uv = NwbNdcToUv(ndc);
+        const VectorSingle uv = NwbNdcToUv(ndc);
         const f32 u = uv.x;
         const f32 v = uv.y;
         const f32 rayDepth = ndc.z;

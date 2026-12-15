@@ -78,7 +78,7 @@ VectorSingle NwbRefractionExitNormal(
     const VectorSingle n1 = NwbRayTraceDecodeVertexNormal(attributeBuffer[triangleBase + 1u].packedNormal);
     const VectorSingle n2 = NwbRayTraceDecodeVertexNormal(attributeBuffer[triangleBase + 2u].packedNormal);
     const VectorSingle weights = VectorSingle(1.0f - barycentrics.x - barycentrics.y, barycentrics.x, barycentrics.y, 0.0f);
-    return NwbRayTraceTransformSurfaceNormal(geometry.worldToObject, n0 * weights.x + n1 * weights.y + n2 * weights.z);
+    return NwbRayTraceTransformSurfaceNormal(MatrixSingle(geometry.worldToObject), n0 * weights.x + n1 * weights.y + n2 * weights.z);
 }
 
 

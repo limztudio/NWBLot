@@ -175,7 +175,7 @@ b8 NwbOpticalQueryCheckBoundary(
             continue;
         }
         const NwbRtInstanceMaterial material = config.instanceMaterials[hit.instance];
-        const VectorSingle normal = NwbRayTraceTriangleGeometricNormal(material, query.CandidatePrimitiveIndex(), query.CandidateWorldToObject3x4());
+        const VectorSingle normal = NwbRayTraceTriangleGeometricNormal(material, query.CandidatePrimitiveIndex(), MatrixSingle(query.CandidateWorldToObject3x4()));
         const f32 facing = Dot(d3.xyz, normal.xyz);
         if(!IsFinite(facing) || Abs(facing) <= s_OpticalFacingEpsilon || facing * Dot(d3.xyz, hitGeomNormal.xyz) <= 0.0f || !NwbRayTraceCoplanarSeam(config.instanceMaterials.slot, hit.instance, hit.primitive, query.CandidatePrimitiveIndex())){
             query.Abort();

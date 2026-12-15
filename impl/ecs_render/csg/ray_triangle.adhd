@@ -64,7 +64,7 @@ u32x3u NwbCsgRayExactProduct(in f32 first, in f32 second){
     return u32x3u(normalizedLow, normalizedHigh, Max(a >> s_FloatMantissaBitCount, 1u) + Max(b >> s_FloatMantissaBitCount, 1u) + leading);
 }
 
-i32 NwbCsgRayEdgeSign(in f32x2u first, in f32x2u second){
+i32 NwbCsgRayEdgeSign(in VectorSingle first, in VectorSingle second){
     const u32x3u a = NwbCsgRayExactProduct(first.x, second.y);
     const u32x3u b = NwbCsgRayExactProduct(first.y, second.x);
     const b8 aNegative = ((AsUInt(first.x) ^ AsUInt(second.y)) >> 31u) != 0u;
@@ -89,9 +89,9 @@ i32 NwbCsgRayEdgeSign(in f32x2u first, in f32x2u second){
     return -1;
 }
 
-b8 NwbCsgRayOwnsEdge(in f32x2u first, in f32x2u second, in i32 orientation){
-    f32x2u a = second;
-    f32x2u b = first;
+b8 NwbCsgRayOwnsEdge(in VectorSingle first, in VectorSingle second, in i32 orientation){
+    VectorSingle a = second;
+    VectorSingle b = first;
     if(orientation > 0){
         a = first;
         b = second;
@@ -112,7 +112,7 @@ u32x2u NwbCsgRayShiftProduct(in u32x3u product, in u32 exponent){
     return u32x2u((low >> shift) | (high << (32u - shift)), high >> shift);
 }
 
-f32x2u NwbCsgRayExactEdgeMagnitude(in f32x2u first, in f32x2u second){
+VectorSingle NwbCsgRayExactEdgeMagnitude(in VectorSingle first, in VectorSingle second){
     const u32x3u a = NwbCsgRayExactProduct(first.x, second.y);
     const u32x3u b = NwbCsgRayExactProduct(first.y, second.x);
     const u32 exponent = Max(a.z, b.z);
@@ -144,7 +144,7 @@ f32x2u NwbCsgRayExactEdgeMagnitude(in f32x2u first, in f32x2u second){
     f32 resultExponent = 0.0f;
     if(value != 0.0f)
         resultExponent = cast<f32>(exponent);
-    return f32x2u(value, resultExponent);
+    return VectorSingle(value, resultExponent, 0.0f, 0.0f);
 }
 
 f32 NwbCsgRayEdgeDistance(in VectorSingle first, in VectorSingle second, in f32 direction){
@@ -207,7 +207,7 @@ NwbCsgRayTriangleIntersection NwbCsgRayTriangleIntersectionWoop(in VectorSingle 
     if(!IsFinite(edges) || Any(Abs(edges).xyz <= uncertainty.xyz)){
         [loop] for(u32 index = 0u; index < 3u; ++index){
             if(!IsFinite(edges[index]) || Abs(edges[index]) <= uncertainty[index])
-                signs[index] = cast<f32>(NwbCsgRayEdgeSign(f32x2u(firstX[index], firstY[index]), f32x2u(secondX[index], secondY[index])));
+                signs[index] = cast<f32>(NwbCsgRayEdgeSign(VectorSingle(firstX[index], firstY[index], 0.0f, 0.0f), VectorSingle(secondX[index], secondY[index], 0.0f, 0.0f)));
         }
     }
     const i32 sign0 = cast<i32>(signs.x);
@@ -222,9 +222,9 @@ NwbCsgRayTriangleIntersection NwbCsgRayTriangleIntersectionWoop(in VectorSingle 
     if(anyPos)
         orientation = 1;
     result.owned = !closed || (
-        (sign0 != 0 || NwbCsgRayOwnsEdge(f32x2u(p1.x, p1.y), f32x2u(p2.x, p2.y), orientation))
-        && (sign1 != 0 || NwbCsgRayOwnsEdge(f32x2u(p2.x, p2.y), f32x2u(p0.x, p0.y), orientation))
-        && (sign2 != 0 || NwbCsgRayOwnsEdge(f32x2u(p0.x, p0.y), f32x2u(p1.x, p1.y), orientation))
+        (sign0 != 0 || NwbCsgRayOwnsEdge(p1, p2, orientation))
+        && (sign1 != 0 || NwbCsgRayOwnsEdge(p2, p0, orientation))
+        && (sign2 != 0 || NwbCsgRayOwnsEdge(p0, p1, orientation))
     );
 
     const VectorSingle projectedMagnitude = Max(Abs(VectorSingle(p0.x, p0.y, 0.0f, 0.0f)), Max(Abs(VectorSingle(p1.x, p1.y, 0.0f, 0.0f)), Abs(VectorSingle(p2.x, p2.y, 0.0f, 0.0f))));
@@ -244,7 +244,7 @@ NwbCsgRayTriangleIntersection NwbCsgRayTriangleIntersectionWoop(in VectorSingle 
         VectorSingle exact = VectorSingle(0.0f);
         VectorSingle powers = VectorSingle(0.0f);
         [loop] for(u32 index = 0u; index < 3u; ++index){
-            const f32x2u edge = NwbCsgRayExactEdgeMagnitude(f32x2u(firstX[index], firstY[index]), f32x2u(secondX[index], secondY[index]));
+            const VectorSingle edge = NwbCsgRayExactEdgeMagnitude(VectorSingle(firstX[index], firstY[index], 0.0f, 0.0f), VectorSingle(secondX[index], secondY[index], 0.0f, 0.0f));
             exact[index] = edge.x;
             powers[index] = edge.y;
         }

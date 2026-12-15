@@ -51,7 +51,7 @@ void NwbSwShadowCoarseTrace<const u32 occluder>(
             worldPosition,
             normal,
             light,
-            f32x2u(0.0f, 0.0f)
+            VectorSingle(0.0f)
         );
         coarse.store(u32x3u(coarsePixel.x, coarsePixel.y, cast<u32>(slot)), f32x4(
             cast<f32>(transmittance.x),

@@ -145,7 +145,7 @@ b8 NwbReflectionLoadSurface(in GpuConstant<ReflectionFrameParameters> frameParam
     const MatrixSingle clipToWorld = MatrixSingle(view.clipToWorld);
     VectorSingle position = VectorSingle(0.0f);
     if(glass){
-        const f32x2u ndcXY = NwbUvToNdc(uvX, uvY);
+        const VectorSingle ndcXY = NwbUvToNdc(VectorSingle(uvX, uvY, 0.0f, 0.0f));
         const VectorSingle world = Mul(clipToWorld, VectorSingle(ndcXY.x, ndcXY.y, depth, 1.0f));
         if(!IsFinite(world) || world.w == 0.0f)
             return false;
@@ -170,7 +170,7 @@ b8 NwbReflectionLoadSurface(in GpuConstant<ReflectionFrameParameters> frameParam
     f32 originUncertainty = Dot((Abs(position) * s_ShaderReflectionPositionRelativeError).xyz, Abs(normal).xyz);
     if(glass){
         const f32 nextDepth = Min(AsFloat(AsUInt(depth) + s_ReflectionGlassDepthUncertaintySteps), 1.0f);
-        const f32x2u nextNdcXY = NwbUvToNdc(uvX, uvY);
+        const VectorSingle nextNdcXY = NwbUvToNdc(VectorSingle(uvX, uvY, 0.0f, 0.0f));
         const VectorSingle nextWorld = Mul(clipToWorld, VectorSingle(nextNdcXY.x, nextNdcXY.y, nextDepth, 1.0f));
         if(!IsFinite(nextWorld) || nextWorld.w == 0.0f)
             return false;
@@ -190,7 +190,7 @@ b8 NwbReflectionLoadSurface(in GpuConstant<ReflectionFrameParameters> frameParam
 
     stableTraceEligible = cast<f32>(roughness) <= params.roughnessCutoff && bias < params.maxRayDistance;
     if(!glass && roughness > 0.0h){
-        const f32x2u randomSample = NwbReflectionSample2D(pixel, u32x2u(params.sampleBaseX, params.sampleBaseY), params.samplingSeed);
+        const VectorSingle randomSample = NwbReflectionSample2D(pixel, u32x2u(params.sampleBaseX, params.sampleBaseY), params.samplingSeed);
         NwbReflectionSampleGgx(normal, VectorSingle((-incident).xyz, 0.0f), f0, roughness, randomSample, direction, weight);
     }
 

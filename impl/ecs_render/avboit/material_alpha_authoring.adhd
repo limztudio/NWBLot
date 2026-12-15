@@ -18,10 +18,10 @@ b8 NwbAvboitLoadAcceptedMaterialAlpha<TProvider : INwbMaterialSurfaceProvider>(i
 
     const DeferredBindlessResourceSlots resources = NwbAvboitDeferredBindlessResources(push);
     const NwbMeshMaterialContext materialContext = NwbAvboitMaterialContext(push);
-    const f32x2u lowFragCoord = f32x2u(input.position.x, input.position.y);
+    const VectorSingle lowFragCoord = VectorSingle(input.position);
 
     if(NwbAvboitRefractionEnabled(push)){
-        const f32x2u fullUv = NwbAvboitFullUvFromLowFragCoord(push, lowFragCoord);
+        const VectorSingle fullUv = NwbAvboitFullUvFromLowFragCoord(push, lowFragCoord);
         const u32 fullWidth = NwbAvboitFullWidth(push);
         const u32 fullHeight = NwbAvboitFullHeight(push);
         const u32 tx = Min(cast<u32>(fullUv.x * cast<f32>(fullWidth)), fullWidth - 1u);

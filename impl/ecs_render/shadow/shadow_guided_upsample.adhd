@@ -157,7 +157,7 @@ void NwbShadowGuidedUpsampleRun(
                 const VectorHalf tapGeom = NwbShadowResolveGeomAtHalf(geometry, tap);
                 f16x4 packedGeom = f16x4(0.0h, 0.0h, 0.0h, -1.0h);
                 if(tapGeom.w > s_ShadowGeometryValidThreshold){
-                    const VectorSingle decoded = NwbOctDecodeNormal(f32x2u(cast<f32>(tapGeom.x), cast<f32>(tapGeom.y)));
+                    const VectorSingle decoded = NwbOctDecodeNormal(VectorSingle(cast<f32>(tapGeom.x), cast<f32>(tapGeom.y), 0.0f, 0.0f));
                     packedGeom = f16x4(cast<f16>(decoded.x), cast<f16>(decoded.y), cast<f16>(decoded.z), tapGeom.z);
                 }
                 g_NwbShadowUpsampleGeom[index] = packedGeom;

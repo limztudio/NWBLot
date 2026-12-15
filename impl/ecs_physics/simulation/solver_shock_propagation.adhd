@@ -31,9 +31,9 @@ void UpdateShockPerPointFrictionMass(
     if(hasB)
         effInvIBMat = Matrix3MaskAngularLocks(Matrix3FromSymMat3(outSc.invIB), flagsB);
     const VectorSingle effIA0 = Matrix3PackM0(effInvIAMat);
-    const f32x2u effIA1 = Matrix3PackM1(effInvIAMat);
+    const VectorSingle effIA1 = Matrix3PackM1(effInvIAMat);
     const VectorSingle effIB0 = Matrix3PackM0(effInvIBMat);
-    const f32x2u effIB1 = Matrix3PackM1(effInvIBMat);
+    const VectorSingle effIB1 = Matrix3PackM1(effInvIBMat);
     for(u32 i = 0u; i < count; ++i){
         mut ManifoldConstraintPoint pt = outSc.points[i];
         mut ContactPointTangentCache ptTan = outCache.pointTangents[i];

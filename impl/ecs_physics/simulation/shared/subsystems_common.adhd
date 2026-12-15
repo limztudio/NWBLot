@@ -273,7 +273,7 @@ b8 NwbPhysicsApplyAngDampingOrDragValues(
     in f32 maxExtent,
     in VectorSingle angVel,
     in VectorSingle invI0,
-    in f32x2u invI1,
+    in VectorSingle invI1,
     in f32 invDt,
     mut VectorSingle inoutTorque
 ){
@@ -315,7 +315,7 @@ b8 NwbPhysicsEvalForceFieldValues(
     in f32 bodyMass,
     in f32 maxExtentOrSoftDragK,
     in VectorSingle invI0,
-    in f32x2u invI1,
+    in VectorSingle invI1,
     in f32 softParticleRadius,
     in b8 isRigidBody,
     in b8 outsideZone,

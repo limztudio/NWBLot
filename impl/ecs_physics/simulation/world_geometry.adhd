@@ -379,8 +379,8 @@ b8 PhysicsWorld::flattenScaledShape(in ScaledShape rawScaled, mut ScaledShape ou
         return false;
     VectorSingle accScale = rawScaled.scaleVec();
     ShapeType curType = rawScaled.childType;
-    f32x4 curG0 = rawScaled.geom0;
-    f32x4 curG1 = rawScaled.geom1;
+    VectorSingle curG0 = VectorSingle(rawScaled.geom0);
+    VectorSingle curG1 = VectorSingle(rawScaled.geom1);
     u32 curIdx = rawScaled.childGeometryIndex;
     for(u32 depth = 0u; depth < 8u && curType == ShapeType::Scaled; ++depth){
         if(curIdx >= this.m_scaledShapes.size())
@@ -390,13 +390,13 @@ b8 PhysicsWorld::flattenScaledShape(in ScaledShape rawScaled, mut ScaledShape ou
             return false;
         accScale = accScale * inner.scaleVec();
         curType = inner.childType;
-        curG0 = inner.geom0;
-        curG1 = inner.geom1;
+        curG0 = VectorSingle(inner.geom0);
+        curG1 = VectorSingle(inner.geom1);
         curIdx = inner.childGeometryIndex;
     }
     if(curType == ShapeType::Scaled)
         return false;
-    const Expected<ScaledShape> built = MakeScaledShape(curType, VectorSingle(curG0), VectorSingle(curG1), curIdx, accScale);
+    const Expected<ScaledShape> built = MakeScaledShape(curType, curG0, curG1, curIdx, accScale);
     if(!built.has_value())
         return false;
     outFlattened = built.value();

@@ -176,12 +176,12 @@ LocalRayHit PhysicsWorld::shapeCastSingleShape(
     mut u32 outTriIdx,
     mut u32 outSubIdx,
     mut u32 outSegIdx,
-    mut f32x2u outBary
+    mut VectorSingle outBary
 )const{
     outTriIdx = s_NullIndex;
     outSubIdx = s_NullIndex;
     outSegIdx = s_NullIndex;
-    outBary = f32x2u(0.0f, 0.0f);
+    outBary = VectorSingle(0.0f);
     VectorSingle effPos(0.0f);
     VectorSingle effRot(0.0f, 0.0f, 0.0f, 1.0f);
     shape.worldTransformValues(bodyPos, bodyRot, effPos, effRot);
@@ -304,7 +304,7 @@ LocalRayHit PhysicsWorld::shapeCastSingleShape(
                     u32 cTri = s_NullIndex;
                     u32 cSub = s_NullIndex;
                     u32 cSeg = s_NullIndex;
-                    f32x2u cBary(0.0f, 0.0f);
+                    VectorSingle cBary(0.0f);
                     const LocalRayHit chHit = this.shapeCastSingleShape(childShape, targetShapeId, effPos, effRot, effectiveView, normOriginPos, normOriginRot, trans, hasRotation, endRot, curMax, queryFilter, useQueryFilter, chIdx, cTri, cSub, cSeg, cBary);
                     if(chHit.hit() && (!best.hit() || chHit.fraction() < best.fraction())){
                         best = chHit;
@@ -385,7 +385,7 @@ LocalRayHit PhysicsWorld::shapeCastSingleShape(
                 u32 cTri = s_NullIndex;
                 u32 cSub = s_NullIndex;
                 u32 cSeg = s_NullIndex;
-                f32x2u cBary(0.0f, 0.0f);
+                VectorSingle cBary(0.0f);
                 const LocalRayHit sub = this.shapeCastSingleShape(
                     childShape,
                     targetShapeId,
@@ -549,7 +549,7 @@ ShapeCastHit PhysicsWorld::testShapeCastShapeAt(
     u32 triIdx = s_NullIndex;
     u32 subIdx = s_NullIndex;
     u32 segIdx = s_NullIndex;
-    f32x2u bary(0.0f, 0.0f);
+    VectorSingle bary(0.0f);
     const ShapeId sId = this.makeShapeId(shapeIdx);
     const LocalRayHit castHit = this.shapeCastSingleShape(
         shape,
@@ -580,7 +580,7 @@ ShapeCastHit PhysicsWorld::testShapeCastShapeAt(
         hit.triangleIndex = triIdx;
         hit.subShapeIndex = subIdx;
         hit.segmentIndex = segIdx;
-        hit.barycentrics = bary;
+        hit.barycentrics = f32x2u(bary.x, bary.y);
     }
     return hit;
 }
@@ -626,7 +626,7 @@ b8 PhysicsWorld::evalShapeCastClosestCandidate(
     u32 triIdx = s_NullIndex;
     u32 subIdx = s_NullIndex;
     u32 segIdx = s_NullIndex;
-    f32x2u bary(0.0f, 0.0f);
+    VectorSingle bary(0.0f);
     const ShapeId sId = this.makeShapeId(shapeIdx);
     const LocalRayHit castHit = this.shapeCastSingleShape(shape, sId, VectorSingle(xfB.position), VectorSingle(xfB.rotation), queryViewRef, normOriginPos, normOriginRot, trans, inputRef.hasRotation, endRot, best.fraction, inputRef.filter, true, s_NullIndex, triIdx, subIdx, segIdx, bary);
     if(castHit.hit() && (!best.hit || castHit.fraction() < best.fraction)){
@@ -638,7 +638,7 @@ b8 PhysicsWorld::evalShapeCastClosestCandidate(
         best.triangleIndex = triIdx;
         best.subShapeIndex = subIdx;
         best.segmentIndex = segIdx;
-        best.barycentrics = bary;
+        best.barycentrics = f32x2u(bary.x, bary.y);
     }
     return best.fraction > 0.0f;
 }
@@ -823,7 +823,7 @@ b8 PhysicsWorld::evalShapeCastAnyCandidate(
     u32 triIdx = s_NullIndex;
     u32 subIdx = s_NullIndex;
     u32 segIdx = s_NullIndex;
-    f32x2u bary(0.0f, 0.0f);
+    VectorSingle bary(0.0f);
     const LocalRayHit castHit = this.shapeCastSingleShape(shape, this.makeShapeId(shapeIdx), VectorSingle(xfB.position), VectorSingle(xfB.rotation), MakeShapeProxyView(queryProxyRef), normOriginPos, normOriginRot, trans, inputRef.hasRotation, endRot, 1.0f, inputRef.filter, true, s_NullIndex, triIdx, subIdx, segIdx, bary);
     if(castHit.hit()){
         anyHit = true;
@@ -921,7 +921,7 @@ b8 PhysicsWorld::evalShapeCastCollectCandidate(
     u32 triIdx = s_NullIndex;
     u32 subIdx = s_NullIndex;
     u32 segIdx = s_NullIndex;
-    f32x2u bary(0.0f, 0.0f);
+    VectorSingle bary(0.0f);
     const LocalRayHit castHit = this.shapeCastSingleShape(shape, this.makeShapeId(shapeIdx), VectorSingle(xfB.position), VectorSingle(xfB.rotation), queryViewRef, normOriginPos, normOriginRot, trans, inputRef.hasRotation, endRot, curMaxFrac, inputRef.filter, true, s_NullIndex, triIdx, subIdx, segIdx, bary);
     if(castHit.hit()){
         ShapeCastHit hit;
@@ -933,7 +933,7 @@ b8 PhysicsWorld::evalShapeCastCollectCandidate(
         hit.triangleIndex = triIdx;
         hit.subShapeIndex = subIdx;
         hit.segmentIndex = segIdx;
-        hit.barycentrics = bary;
+        hit.barycentrics = f32x2u(bary.x, bary.y);
         const f32 nextFrac = collectorRef(hit);
         if(!IsFinite(VectorSingle(nextFrac)) || nextFrac <= 0.0f){
             stopped = true;

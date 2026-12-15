@@ -865,8 +865,8 @@ b8 NwbPhysicsQuerySphereCastHeightfield(
 
     const VectorSingle startPt = localOrig3 + localDir3 * tEnter;
     const VectorSingle endPt = localOrig3 + localDir3 * tExit;
-    const f32x2u sweepMinXZ = f32x2u(Min(startPt.x, endPt.x) - totalR, Min(startPt.z, endPt.z) - totalR);
-    const f32x2u sweepMaxXZ = f32x2u(Max(startPt.x, endPt.x) + totalR, Max(startPt.z, endPt.z) + totalR);
+    const VectorSingle sweepMinXZ = Min(startPt, endPt) - VectorSingle(totalR);
+    const VectorSingle sweepMaxXZ = Max(startPt, endPt) + VectorSingle(totalR);
     u32 cx0U = 0u;
     u32 cx1U = 0u;
     u32 cz0U = 0u;
@@ -1022,7 +1022,7 @@ f32 NwbPhysicsQueryPointHeightfieldDistSq(
     u32 cx1 = 0u;
     u32 cz0 = 0u;
     u32 cz1 = 0u;
-    if(!NwbPhysicsHfComputeCellRange(cols, rows, hfOrigin, sx, sz, f32x2u(localP3.x - pad, localP3.z - pad), f32x2u(localP3.x + pad, localP3.z + pad), cx0, cx1, cz0, cz1))
+    if(!NwbPhysicsHfComputeCellRange(cols, rows, hfOrigin, sx, sz, localP3 - VectorSingle(pad), localP3 + VectorSingle(pad), cx0, cx1, cz0, cz1))
         return 1.0e30f;
     if((cx1 - cx0 + 1u) * (cz1 - cz0 + 1u) > 256u){
         outNeedsFallback = true;
@@ -2063,7 +2063,7 @@ b8 NwbPhysicsQueryHeightfieldVsQueryShape(
     u32 cx1U = 0u;
     u32 cz0U = 0u;
     u32 cz1U = 0u;
-    if(!NwbPhysicsHfComputeCellRange(hf.cols, hf.rows, hfOrigin, hf.scale.x, hf.scale.z, f32x2u(sweepMin.x, sweepMin.z), f32x2u(sweepMax.x, sweepMax.z), cx0U, cx1U, cz0U, cz1U))
+    if(!NwbPhysicsHfComputeCellRange(hf.cols, hf.rows, hfOrigin, hf.scale.x, hf.scale.z, sweepMin, sweepMax, cx0U, cx1U, cz0U, cz1U))
         return false;
     if((cx1U - cx0U + 1u) * (cz1U - cz0U + 1u) > 256u){
         outNeedsFallback = true;

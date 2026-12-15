@@ -341,8 +341,8 @@ void AppendPhysicsDebugMeshLines<TSink : IPhysicsDebugLineSink>(
         PhysicsDebugFrustumPlanesSoa localPlanesSoa;
         Array<f32x4, 6u> localPlanes;
         for(usize pi = 0u; pi < 6u; ++pi){
-            const f32x4 pl = projector.frustumPlane(pi);
-            const VectorSingle nWorld(pl.x, pl.y, pl.z, 0.0f);
+            const VectorSingle pl = projector.frustumPlane(pi);
+            const VectorSingle nWorld(pl.xyz, 0.0f);
             VectorSingle nLocal = nWorld;
             if(hasRot)
                 nLocal = Vector3InverseRotate(nWorld, q);

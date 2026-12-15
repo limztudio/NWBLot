@@ -171,7 +171,7 @@ void SweepContactPairAfterMissCore(
                         }
                         else{
                             u32 triIdx = s_NullIndex;
-                            f32x2u triBary(0.0f, 0.0f);
+                            VectorSingle triBary(0.0f);
                             castHit = ShapeCastMeshViewDetailed(quadView, effPosA, effRotA, VectorSingle(sweptDispA - sweptDispB, 0.0f), meshShapes[sB.geometryIndex], effPosB, effRotB, 1.0f, shapeIdB, leafTriFilter, triIdx, triBary);
                         }
                     }
@@ -187,7 +187,7 @@ void SweepContactPairAfterMissCore(
                         }
                         else{
                             u32 dummyCell = s_NullIndex;
-                            f32x2u dummyBary(0.0f, 0.0f);
+                            VectorSingle dummyBary(0.0f);
                             castHit = ShapeCastHeightfieldViewDetailed(quadView, effPosA, effRotA, VectorSingle(sweptDispA - sweptDispB, 0.0f), heightfieldShapes[sB.geometryIndex], effPosB, effRotB, 1.0f, shapeIdB, leafTriFilter, dummyCell, dummyBary);
                         }
                     }
@@ -207,7 +207,7 @@ void SweepContactPairAfterMissCore(
                         }
                         else{
                             u32 triIdx = s_NullIndex;
-                            f32x2u triBary(0.0f, 0.0f);
+                            VectorSingle triBary(0.0f);
                             castHit = ShapeCastMeshViewDetailed(quadView, effPosB, effRotB, VectorSingle(sweptDispB - sweptDispA, 0.0f), meshShapes[sA.geometryIndex], effPosA, effRotA, 1.0f, shapeIdA, leafTriFilter, triIdx, triBary);
                         }
                     }
@@ -223,7 +223,7 @@ void SweepContactPairAfterMissCore(
                         }
                         else{
                             u32 dummyCell = s_NullIndex;
-                            f32x2u dummyBary(0.0f, 0.0f);
+                            VectorSingle dummyBary(0.0f);
                             castHit = ShapeCastHeightfieldViewDetailed(quadView, effPosB, effRotB, VectorSingle(sweptDispB - sweptDispA, 0.0f), heightfieldShapes[sA.geometryIndex], effPosA, effRotA, 1.0f, shapeIdA, leafTriFilter, dummyCell, dummyBary);
                         }
                     }
@@ -400,7 +400,7 @@ void SweepContactPairAfterMissCore(
             }
             else{
                 u32 hfCell = s_NullIndex;
-                f32x2u hfBary(0.0f, 0.0f);
+                VectorSingle hfBary(0.0f);
                 if(sB.type == ShapeType::Heightfield){
                     if(sB.geometryIndex >= heightfieldShapes.size())
                         return;
@@ -465,12 +465,12 @@ void SweepContactPairAfterMissCore(
             const ShapeProxyView pViewA = MakeShapeProxyViewFromShape(sA, hullShapes, scaledShapes, inlinePtsA);
             if(!hasRotA && !hasRotB){
                 u32 triIdx = s_NullIndex;
-                f32x2u triBary(0.0f, 0.0f);
+                VectorSingle triBary(0.0f);
                 castHit = ShapeCastMeshViewDetailed(pViewA, effPosA, effRotA, VectorSingle(sweptDispA - sweptDispB, 0.0f), meshShapes[sB.geometryIndex], effPosB, effRotB, 1.0f, shapeIdB, leafTriFilter, triIdx, triBary);
             }
             else if(!hasRotB && !sA.hasLocalTransform() && !sB.hasLocalTransform()){
                 u32 triIdx = s_NullIndex;
-                f32x2u triBary(0.0f, 0.0f);
+                VectorSingle triBary(0.0f);
                 castHit = ShapeCastMeshViewRotatedDetailed(pViewA, effPosA, effRotA, VectorSingle(sweptDispA - sweptDispB, 0.0f), effEndRotA, meshShapes[sB.geometryIndex], effPosB, effRotB, 1.0f, shapeIdB, leafTriFilter, triIdx, triBary);
             }
             else{
@@ -487,12 +487,12 @@ void SweepContactPairAfterMissCore(
             const ShapeProxyView pViewB = MakeShapeProxyViewFromShape(sB, hullShapes, scaledShapes, inlinePtsB);
             if(!hasRotA && !hasRotB){
                 u32 triIdx = s_NullIndex;
-                f32x2u triBary(0.0f, 0.0f);
+                VectorSingle triBary(0.0f);
                 castHit = ShapeCastMeshViewDetailed(pViewB, effPosB, effRotB, VectorSingle(sweptDispB - sweptDispA, 0.0f), meshShapes[sA.geometryIndex], effPosA, effRotA, 1.0f, shapeIdA, leafTriFilter, triIdx, triBary);
             }
             else if(!hasRotA && !sA.hasLocalTransform() && !sB.hasLocalTransform()){
                 u32 triIdx = s_NullIndex;
-                f32x2u triBary(0.0f, 0.0f);
+                VectorSingle triBary(0.0f);
                 castHit = ShapeCastMeshViewRotatedDetailed(pViewB, effPosB, effRotB, VectorSingle(sweptDispB - sweptDispA, 0.0f), effEndRotB, meshShapes[sA.geometryIndex], effPosA, effRotA, 1.0f, shapeIdA, leafTriFilter, triIdx, triBary);
             }
             else{

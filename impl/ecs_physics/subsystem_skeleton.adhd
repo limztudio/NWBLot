@@ -23,14 +23,18 @@ Transform3D Transform3DFromSkeletonJointMatrix(in MatrixSingle m){
     return Transform3D(pos, QuatFromBasisCols(c0, c1, c2));
 }
 
-SkeletonJointMatrix SkeletonJointMatrixFromTransform3D(in Transform3D xf){
+SkeletonJointMatrix SkeletonJointMatrixFromPositionRotation(in VectorSingle pos, in VectorSingle rot){
     const MatrixSingle m = MatrixAffineTransformation(
         VectorSingle(1.0f, 1.0f, 1.0f, 0.0f),
         VectorSingle(0.0f),
-        SafeNormalizeQuat(VectorSingle(xf.rotation)),
-        VectorSingle(xf.position)
+        SafeNormalizeQuat(rot),
+        pos
     );
     return SkeletonJointMatrix(m);
+}
+
+SkeletonJointMatrix SkeletonJointMatrixFromTransform3D(in Transform3D xf){
+    return SkeletonJointMatrixFromPositionRotation(VectorSingle(xf.position), VectorSingle(xf.rotation));
 }
 
 Transform3D InterpolateEcsBodyOrFallback(
@@ -279,7 +283,7 @@ SkeletonJointMatrix WorldTransformToSkeletonJointMatrix(
 ){
     const VectorSingle mPos = VectorSetW(InverseTransformPointValues(skelPos, skelRot, VectorSingle(worldXf.position)) * invSkelScale, 0.0f);
     const VectorSingle mRot = SafeNormalizeQuat(QuaternionMultiply(skelInvRot, SafeNormalizeQuat(VectorSingle(worldXf.rotation))));
-    return SkeletonJointMatrixFromTransform3D(Transform3D(mPos, mRot));
+    return SkeletonJointMatrixFromPositionRotation(mPos, mRot);
 }
 
 void WriteWorldJointTransformsToSkeleton(

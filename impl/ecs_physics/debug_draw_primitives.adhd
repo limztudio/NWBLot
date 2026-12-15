@@ -131,8 +131,7 @@ class PhysicsGpuDebugLineSink : IPhysicsDebugLineSink{
             this.m_extraPairs = Clamp(cast<u32>(Floor(VectorSingle((this.m_lineThickness - 1.0f) * 0.5f + 0.5f)).x), 1u, 3u);
         else
             this.m_extraPairs = 0u;
-        const f32x4 viewProjRow2(viewProj[2u]);
-        this.m_camFwd = f32x4(SafeNormalizeVec3(VectorSingle(viewProjRow2.x, viewProjRow2.y, viewProjRow2.z, 0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f)), 0.0f);
+        this.m_camFwd = f32x4(SafeNormalizeVec3(VectorSingle(viewProj[2u].xyz, 0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f)), 0.0f);
         this.m_viewProjRow3 = f32x4(viewProj[3u]);
     }
 

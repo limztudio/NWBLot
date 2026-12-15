@@ -1791,7 +1791,7 @@ class PhysicsWorld{
         mut u32 outTriangleIndex,
         mut u32 outSubShapeIndex,
         mut u32 outSegmentIndex,
-        mut f32x2u outBarycentrics
+        mut VectorSingle outBarycentrics
     )const;
     public RayCastHit rayCastShape(in ShapeId shapeId, in RayCastInput input)const;
     public RayCastHit testRayCastShapeAt(
@@ -1943,7 +1943,7 @@ class PhysicsWorld{
         u32 triIdx = s_NullIndex;
         u32 subIdx = s_NullIndex;
         u32 segIdx = s_NullIndex;
-        f32x2u bary(0.0f, 0.0f);
+        VectorSingle bary(0.0f);
         const LocalRayHit localHit = this.rayCastShapeInternal(shape, this.makeShapeId(shapeIdx), VectorSingle(xf.position), VectorSingle(xf.rotation), origin, translation, 1.0f, inputRef.cullBackFaces, inputRef.filter, true, s_NullIndex, triIdx, subIdx, segIdx, bary);
         if(localHit.hit()){
             RayCastHit hit;
@@ -1955,7 +1955,7 @@ class PhysicsWorld{
             hit.triangleIndex = triIdx;
             hit.subShapeIndex = subIdx;
             hit.segmentIndex = segIdx;
-            hit.barycentrics = bary;
+            hit.barycentrics = f32x2u(bary.x, bary.y);
             outHits.push_back(hit);
         }
     }
@@ -2155,7 +2155,7 @@ class PhysicsWorld{
         mut u32 outTriIdx,
         mut u32 outSubIdx,
         mut u32 outSegIdx,
-        mut f32x2u outBary
+        mut VectorSingle outBary
     )const;
     public ShapeCastHit testSphereCastShapeAt(
         in u32 shapeIdx,

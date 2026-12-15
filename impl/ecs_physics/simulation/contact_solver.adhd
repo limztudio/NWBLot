@@ -458,9 +458,9 @@ void FinalizeContactConstraintFrame(
     f32 lin11 = 0.0f;
     NwbPhysicsComputeTangentLinearMass2x2(flagsA, flagsB, invMassA, invMassB, t1, t2, lin00, lin01, lin11);
     const VectorSingle effIA0 = Matrix3PackM0(effInvIAMat);
-    const f32x2u effIA1 = Matrix3PackM1(effInvIAMat);
+    const VectorSingle effIA1 = Matrix3PackM1(effInvIAMat);
     const VectorSingle effIB0 = Matrix3PackM0(effInvIBMat);
-    const f32x2u effIB1 = Matrix3PackM1(effInvIBMat);
+    const VectorSingle effIB1 = Matrix3PackM1(effInvIBMat);
     NwbPhysicsComputeTangent2x2InverseMass(
         hasA,
         hasB,
@@ -514,7 +514,7 @@ SymMat3 ComputeTangentPlaneRollingMass(
     in VectorSingle t2
 ){
     VectorSingle m0(0.0f);
-    f32x2u m1(0.0f, 0.0f);
+    VectorSingle m1(0.0f);
     NwbPhysicsComputeTangentPlaneRollingMass(
         SymMat3PackM0(invIA),
         SymMat3PackM1(invIA),
@@ -1681,8 +1681,8 @@ void SolveContactConstraintCachedWithKinematics(
                 continue;
             }
             in ContactPointTangentCache ptTan = cache.pointTangents[i];
-            f32x2u pointFric = pt.pointFrictionImpulse;
-            const f32x2u applied = NwbPhysicsStepContactFriction2D(
+            VectorSingle pointFric(pt.pointFrictionImpulse, 0.0f, 0.0f);
+            const VectorSingle applied = NwbPhysicsStepContactFriction2D(
                 hasA,
                 hasB,
                 vA,
@@ -1705,7 +1705,7 @@ void SolveContactConstraintCachedWithKinematics(
                 pt.normalImpulse,
                 pointFric
             );
-            pt.pointFrictionImpulse = pointFric;
+            pt.pointFrictionImpulse = f32x2u(pointFric.x, pointFric.y);
             sumFx += pointFric.x;
             sumFy += pointFric.y;
             if(applied.x != 0.0f || applied.y != 0.0f){
@@ -1739,8 +1739,8 @@ void SolveContactConstraintCachedWithKinematics(
     else if((effFriction > 0.0f && totalNormalImpulse > 0.0f) || c.frictionImpulse.x != 0.0f || c.frictionImpulse.y != 0.0f){
         const VectorSingle centerA = VectorSingle(c.centerATwistMass, 0.0f);
         const VectorSingle centerB = VectorSingle(c.centerBTwistImpulse, 0.0f);
-        f32x2u fricImp = c.frictionImpulse;
-        const f32x2u applied = NwbPhysicsStepContactFriction2D(
+        VectorSingle fricImp(c.frictionImpulse, 0.0f, 0.0f);
+        const VectorSingle applied = NwbPhysicsStepContactFriction2D(
             hasA,
             hasB,
             vA,
@@ -1763,7 +1763,7 @@ void SolveContactConstraintCachedWithKinematics(
             totalNormalImpulse,
             fricImp
         );
-        c.frictionImpulse = fricImp;
+        c.frictionImpulse = f32x2u(fricImp.x, fricImp.y);
 
         if(applied.x != 0.0f || applied.y != 0.0f){
             anyApplied = true;

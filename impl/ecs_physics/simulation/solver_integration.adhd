@@ -18,7 +18,7 @@ NwbPhysicsBodyVelocityStep PrepareBodyVelocityStep(in Span<Body> bodies, in Body
         if(sim.bodyId < bodies.size()){
             in SymMat3 inertiaLocal = bodies[sim.bodyId].inertiaLocal;
             step.inertiaLocal0 = f32x4(SymMat3PackM0(inertiaLocal));
-            step.inertiaLocal1 = SymMat3PackM1(inertiaLocal);
+            step.inertiaLocal1 = f32x2u(inertiaLocal.m12, inertiaLocal.m22);
         }
         else
             NwbPhysicsSetGyroInertiaFromInverse(SymMat3PackM0(sim.invInertiaLocal), SymMat3PackM1(sim.invInertiaLocal), step);

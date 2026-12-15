@@ -566,7 +566,7 @@ void TestHeightfieldCellRay(
     mut f32 curMax,
     mut LocalRayHit outBest,
     mut u32 outCellIndex,
-    mut f32x2u outBarycentrics
+    mut VectorSingle outBarycentrics
 ){
     const u32 cellIdx = cz * (hf.cols - 1u) + cx;
     if(triFilter.has_value() && !triFilter.value()(hfShapeId, cellIdx))
@@ -585,13 +585,12 @@ void TestHeightfieldCellRay(
         VectorSingle tv1(0.0f);
         VectorSingle tv2(0.0f);
         ExtractHeightfieldCellTriangle(flipDiag, ti, v00, v10, v01, v11, tv0, tv1, tv2);
-        f32 hitU = 0.0f;
-        f32 hitV = 0.0f;
-        const LocalRayHit h = RayCastTriangleDetailed(tv0, tv1, tv2, localOrigin, localDir, curMax, cullBackFaces, hitU, hitV);
+        VectorSingle hitUv(0.0f);
+        const LocalRayHit h = RayCastTriangleDetailed(tv0, tv1, tv2, localOrigin, localDir, curMax, cullBackFaces, hitUv);
         if(h.hit() && ((!outBest.hit() && h.fraction() <= curMax) || h.fraction() < curMax)){
             curMax = h.fraction();
             outCellIndex = cellIdx;
-            outBarycentrics = f32x2u(hitU, hitV);
+            outBarycentrics = hitUv;
             outBest.pointFraction = f32x4(h.point(), curMax);
             outBest.normalHit = f32x3_u32(h.normal().x, h.normal().y, h.normal().z, 1u);
         }
@@ -667,7 +666,7 @@ void RayCastHeightfieldHierarchy(
     mut f32 curMax,
     mut LocalRayHit best,
     mut u32 outCellIndex,
-    mut f32x2u outBarycentrics
+    mut VectorSingle outBarycentrics
 ){
     const u32 cellCols = hf.cols - 1u;
     const u32 cellRows = hf.rows - 1u;
@@ -771,11 +770,11 @@ LocalRayHit RayCastHeightfieldDetailed(
     in ShapeId hfShapeId,
     in Optional<TriangleFilterCallback> triFilter,
     mut u32 outCellIndex,
-    mut f32x2u outBarycentrics
+    mut VectorSingle outBarycentrics
 ){
     LocalRayHit best;
     outCellIndex = s_NullIndex;
-    outBarycentrics = f32x2u(0.0f, 0.0f);
+    outBarycentrics = VectorSingle(0.0f);
     if(!hf.isValid() || maxFraction < 0.0f)
         return best;
 
@@ -1110,7 +1109,7 @@ void EvalHeightfieldShapeCastCell(
     mut f32 curMax,
     mut LocalRayHit best,
     mut u32 outCellIndex,
-    mut f32x2u outBarycentrics,
+    mut VectorSingle outBarycentrics,
     mut u32 bestKey
 ){
     const u32 cellIdx = cz * (hf.cols - 1u) + cx;
@@ -1174,7 +1173,7 @@ void EvalHeightfieldShapeCastCell(
                 bestKey = candKey;
                 const VectorSingle localHit = InverseTransformPointValues(posHf, rotHf, triHit.point());
                 const VectorSingle hitBary = NwbPhysicsClosestPointBaryTriangle(localHit, VectorSingle(triPts[0u], 0.0f), VectorSingle(triPts[1u], 0.0f), VectorSingle(triPts[2u], 0.0f));
-                outBarycentrics = f32x2u(hitBary.y, hitBary.z);
+                outBarycentrics = VectorSingle(hitBary.y, hitBary.z, 0.0f, 0.0f);
             }
         }
     }
@@ -1192,11 +1191,11 @@ LocalRayHit ShapeCastHeightfieldViewDetailed(
     in ShapeId hfShapeId,
     in Optional<TriangleFilterCallback> triFilter,
     mut u32 outCellIndex,
-    mut f32x2u outBarycentrics
+    mut VectorSingle outBarycentrics
 ){
     LocalRayHit best;
     outCellIndex = s_NullIndex;
-    outBarycentrics = f32x2u(0.0f, 0.0f);
+    outBarycentrics = VectorSingle(0.0f);
     if(!hf.isValid() || IsProxyViewEmpty(queryProxy) || maxFraction < 0.0f)
         return best;
 
@@ -1547,11 +1546,11 @@ LocalRayHit ShapeCastHeightfieldViewRotatedDetailed(
     in ShapeId hfShapeId,
     in Optional<TriangleFilterCallback> triFilter,
     mut u32 outCellIndex,
-    mut f32x2u outBarycentrics
+    mut VectorSingle outBarycentrics
 ){
     LocalRayHit best;
     outCellIndex = s_NullIndex;
-    outBarycentrics = f32x2u(0.0f, 0.0f);
+    outBarycentrics = VectorSingle(0.0f);
     if(!hf.isValid() || IsProxyViewEmpty(queryProxy) || maxFraction < 0.0f)
         return best;
 
@@ -1670,7 +1669,7 @@ LocalRayHit ShapeCastHeightfieldViewRotatedDetailed(
                     outCellIndex = cellIdx;
                     const VectorSingle localHit = InverseTransformPointValues(posHf, rotHf, toi.point());
                     const VectorSingle hitBary = NwbPhysicsClosestPointBaryTriangle(localHit, VectorSingle(triPts[0u], 0.0f), VectorSingle(triPts[1u], 0.0f), VectorSingle(triPts[2u], 0.0f));
-                    outBarycentrics = f32x2u(hitBary.y, hitBary.z);
+                    outBarycentrics = VectorSingle(hitBary.y, hitBary.z, 0.0f, 0.0f);
                     const VectorSingle n = toi.normal();
                     best.pointFraction = f32x4(toi.point(), curMax);
                     best.normalHit = f32x3_u32(n.x, n.y, n.z, 1u);

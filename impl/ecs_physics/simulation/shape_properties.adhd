@@ -581,45 +581,43 @@ f32 ComputeShapeGeometricVolumeInternal(
         return 0.0f;
 
     f32 vol = 0.0f;
-    const f32x4 g0 = f32x4(curG0);
-    const f32x4 g1 = f32x4(curG1);
     if(curType == ShapeType::Sphere){
-        const f32 r = g0.w;
+        const f32 r = curG0.w;
         if(r > 0.0f)
             vol = (4.0f / 3.0f) * s_Pi * r * r * r;
     }
     else if(curType == ShapeType::Capsule){
-        const f32 r = g0.w;
+        const f32 r = curG0.w;
         if(r > 0.0f){
-            const f32 len = Length(VectorSingle(VectorSingle(g1) - VectorSingle(g0), 0.0f).xyz);
+            const f32 len = Length(VectorSingle(curG1 - curG0, 0.0f).xyz);
             vol = s_Pi * r * r * (len + (4.0f / 3.0f) * r);
         }
     }
     else if(curType == ShapeType::Cylinder){
-        const f32 r = g0.w + g1.y;
-        const f32 h = 2.0f * (g1.x + g1.y);
+        const f32 r = curG0.w + curG1.y;
+        const f32 h = 2.0f * (curG1.x + curG1.y);
         if(r > 0.0f && h > 0.0f)
             vol = s_Pi * r * r * h;
     }
     else if(curType == ShapeType::Cone){
-        const f32 r = g0.w + g1.y;
-        const f32 h = 2.0f * (g1.x + g1.y);
+        const f32 r = curG0.w + curG1.y;
+        const f32 h = 2.0f * (curG1.x + curG1.y);
         if(r > 0.0f && h > 0.0f)
             vol = (s_Pi / 3.0f) * r * r * h;
     }
     else if(curType == ShapeType::TaperedCapsule){
-        const f32 r1 = g0.w;
-        const f32 r2 = g1.w;
+        const f32 r1 = curG0.w;
+        const f32 r2 = curG1.w;
         if(r1 > 0.0f && r2 > 0.0f){
-            const VectorSingle d = VectorSingle(VectorSingle(g1) - VectorSingle(g0), 0.0f);
+            const VectorSingle d = VectorSingle(curG1 - curG0, 0.0f);
             const f32 len = Length(d.xyz);
-            if(len <= Abs(VectorSingle(r1 - r2)).x + 1.0e-5f){
+            if(len <= Abs(r1 - r2) + 1.0e-5f){
                 const f32 mr = Max(r1, r2);
                 vol = (4.0f / 3.0f) * s_Pi * mr * mr * mr;
             }
             else{
                 const f32 sinA = Clamp((r1 - r2) / len, -0.99999f, 0.99999f);
-                const f32 cosA = Sqrt(Max(VectorSingle(0.0f), VectorSingle(1.0f - sinA * sinA))).x;
+                const f32 cosA = Sqrt(Max(0.0f, 1.0f - sinA * sinA));
                 const f32 h1 = r1 * (1.0f + sinA);
                 const f32 h2 = r2 * (1.0f - sinA);
                 const f32 cap1 = (s_Pi / 3.0f) * h1 * h1 * (3.0f * r1 - h1);
@@ -633,12 +631,12 @@ f32 ComputeShapeGeometricVolumeInternal(
         }
     }
     else if(curType == ShapeType::Plane){
-        if(g1.x > 0.0f && g1.z > 0.0f)
-            vol = 4.0f * g1.x * g1.z * 0.02f;
+        if(curG1.x > 0.0f && curG1.z > 0.0f)
+            vol = 4.0f * curG1.x * curG1.z * 0.02f;
     }
     else if(curType == ShapeType::Segment){
-        const f32 len = Length(VectorSingle(VectorSingle(g1) - VectorSingle(g0), 0.0f).xyz);
-        const f32 r = Max(g0.w, 0.01f);
+        const f32 len = Length(VectorSingle(curG1 - curG0, 0.0f).xyz);
+        const f32 r = Max(curG0.w, 0.01f);
         vol = s_Pi * r * r * Max(len, 0.02f);
     }
     else if(curType == ShapeType::Hull && curIdx < hullShapes.size()){

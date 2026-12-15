@@ -42,7 +42,7 @@ void NwbPhysicsResToiEvalBodyHitState(
     mut VectorSingle outQHit,
     mut f32 outInvMass,
     mut VectorSingle outMaskedI0,
-    mut f32x2u outMaskedI1
+    mut VectorSingle outMaskedI1
 ){
     const VectorSingle boAngVelPad = bo.angularVelocityPad;
     const VectorSingle boPosSleep = bo.positionSleepTime;
@@ -61,15 +61,14 @@ void NwbPhysicsResToiEvalBodyHitState(
     outQHit = NwbPhysicsQuatNormalize(Lerp(q0, q1, bestT));
     outInvMass = 0.0f;
     outMaskedI0 = VectorSingle(0.0f);
-    outMaskedI1 = f32x2u(0.0f, 0.0f);
+    outMaskedI1 = VectorSingle(0.0f);
     const b8 isDyn = (outFlags & cast<u32>(BodyFlags::Dynamic)) != 0u;
     if(!dynamicOnlyInertia || isDyn){
         if(isDyn && (outFlags & 0x07u) != 0x07u)
             outInvMass = sim.positionInvMass.w;
         VectorSingle rawI0 = VectorSingle(0.0f);
-        f32x2u rawI1 = f32x2u(0.0f, 0.0f);
-        const VectorSingle simInvILocal1 = sim.invInertiaLocal1;
-        NwbPhysicsRotateSymMat3(outQHit, VectorSingle(sim.invInertiaLocal0), f32x2u(simInvILocal1.x, simInvILocal1.y), rawI0, rawI1);
+        VectorSingle rawI1 = VectorSingle(0.0f);
+        NwbPhysicsRotateSymMat3(outQHit, VectorSingle(sim.invInertiaLocal0), VectorSingle(sim.invInertiaLocal1), rawI0, rawI1);
         NwbPhysicsMaskInvInertia(rawI0, rawI1, outFlags, outMaskedI0, outMaskedI1);
     }
 }
@@ -96,9 +95,8 @@ void NwbPhysicsResToiCommitBodyState(
     outNewCenter = cHit3 + v3 * remDt;
     const VectorSingle qNew = NwbPhysicsIntegrateDeltaQuat(qHit, w3, remDt);
     VectorSingle newWI0 = VectorSingle(0.0f);
-    f32x2u newWI1 = f32x2u(0.0f, 0.0f);
-    const VectorSingle simInvILocal1 = sim.invInertiaLocal1;
-    NwbPhysicsRotateSymMat3(qNew, VectorSingle(sim.invInertiaLocal0), f32x2u(simInvILocal1.x, simInvILocal1.y), newWI0, newWI1);
+    VectorSingle newWI1 = VectorSingle(0.0f);
+    NwbPhysicsRotateSymMat3(qNew, VectorSingle(sim.invInertiaLocal0), VectorSingle(sim.invInertiaLocal1), newWI0, newWI1);
     ioBo.positionSleepTime = VectorSingle(outNewCenter.xyz, 0.0f);
     ioBo.rotation = qNew;
     ioBo.linearVelocity = v3.xyz;
@@ -214,7 +212,7 @@ void NwbPhysicsResApplySingleBulletToi(
     VectorSingle qHitA = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
     f32 invMassA = 0.0f;
     VectorSingle maskedIA0 = VectorSingle(0.0f);
-    f32x2u maskedIA1 = f32x2u(0.0f, 0.0f);
+    VectorSingle maskedIA1 = VectorSingle(0.0f);
     NwbPhysicsResToiEvalBodyHitState(boA, simA, resSlot, prevPoses, bestT, dt, false, flagsA, vA, wA, cHitA, qHitA, invMassA, maskedIA0, maskedIA1);
 
     b8 hasBodyB = false;
@@ -228,7 +226,7 @@ void NwbPhysicsResApplySingleBulletToi(
     VectorSingle qHitB = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
     f32 invMassB = 0.0f;
     VectorSingle maskedIB0 = VectorSingle(0.0f);
-    f32x2u maskedIB1 = f32x2u(0.0f, 0.0f);
+    VectorSingle maskedIB1 = VectorSingle(0.0f);
     if(resSlotB != s_NullIndex && resSlotB < resBodyCountLimit && resSlotB != resSlot){
         hasBodyB = true;
         boB = bodyOuts[resSlotB];
@@ -301,20 +299,20 @@ void NwbPhysicsResApplySingleBulletToi(
                 f32 m01 = 0.0f;
                 f32 m11 = 0.0f;
                 NwbPhysicsInvertSymmetric2(k11, k12, k22, 1.0e-12f, m00, m01, m11);
-                f32x2u newF = f32x2u(m00 * (-vt1) + m01 * (-vt2), m01 * (-vt1) + m11 * (-vt2));
+                VectorSingle newF = VectorSingle(m00 * (-vt1) + m01 * (-vt2), m01 * (-vt1) + m11 * (-vt2), 0.0f, 0.0f);
                 NwbPhysicsClampAnisoFrictionImpulse(auxScale1, auxScale2, friction, staticFriction, jn, newF);
                 if(newF.x != 0.0f || newF.y != 0.0f)
                     NwbPhysicsApplyPointImpulse(t1 * newF.x + t2 * newF.y, rA, rB, invMassA, invMassB, maskedIA0, maskedIA1, maskedIB0, maskedIB1, true, hasDynB, flagsA, flagsB, vA, wA, vB, wB);
             }
             if(rollingResistance > 0.0f){
                 VectorSingle sumI0 = maskedIA0;
-                f32x2u sumI1 = maskedIA1;
+                VectorSingle sumI1 = maskedIA1;
                 if(hasDynB){
                     sumI0 = sumI0 + maskedIB0;
-                    sumI1 = f32x2u(sumI1.x + maskedIB1.x, sumI1.y + maskedIB1.y);
+                    sumI1 = sumI1 + maskedIB1;
                 }
                 VectorSingle rollM0 = VectorSingle(0.0f);
-                f32x2u rollM1 = f32x2u(0.0f, 0.0f);
+                VectorSingle rollM1 = VectorSingle(0.0f);
                 NwbPhysicsInvertSymmetric3(sumI0, sumI1, rollM0, rollM1);
                 VectorSingle wBOrZero = VectorSingle(0.0f);
                 if(hasBodyB)
@@ -405,11 +403,9 @@ void NwbPhysicsFinalizeCommittedResidentBody(
     const b8 rotChanged = Any(boRotCur != simRotCur);
     VectorSingle wI0 = sim.invInertiaWorld0;
     const VectorSingle simInvIWorld1Cur = sim.invInertiaWorld1;
-    f32x2u wI1 = f32x2u(simInvIWorld1Cur.x, simInvIWorld1Cur.y);
-    if(rotChanged){
-        const VectorSingle simInvILocal1Cur = sim.invInertiaLocal1;
-        NwbPhysicsRotateSymMat3(boRotCur, VectorSingle(sim.invInertiaLocal0), f32x2u(simInvILocal1Cur.x, simInvILocal1Cur.y), wI0, wI1);
-    }
+    VectorSingle wI1 = simInvIWorld1Cur;
+    if(rotChanged)
+        NwbPhysicsRotateSymMat3(boRotCur, VectorSingle(sim.invInertiaLocal0), VectorSingle(sim.invInertiaLocal1), wI0, wI1);
 
     const VectorSingle boPosFinal = bo.positionSleepTime;
     const VectorSingle boAngFinal = bo.angularVelocityPad;

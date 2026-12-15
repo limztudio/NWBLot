@@ -156,35 +156,31 @@ f32 NwbPhysicsLinearInvMassDot(in VectorSingle a, in VectorSingle b, in f32 invM
     return invMass * Dot(ma.xyz, VectorSingle(b.xyz, 0.0f).xyz);
 }
 
-VectorSingle NwbPhysicsMulSymmetric3(in VectorSingle m0, in f32x2u m1, in VectorSingle v){
+VectorSingle NwbPhysicsMulSymmetric3(in VectorSingle m0, in VectorSingle m1, in VectorSingle v){
     const VectorSingle c0 = VectorSingle(m0.x, m0.y, m0.z, 0.0f);
     const VectorSingle c1 = VectorSingle(m0.y, m0.w, m1.x, 0.0f);
     const VectorSingle c2 = VectorSingle(m0.z, m1.x, m1.y, 0.0f);
     return VectorSingle((c0 * v.x + c1 * v.y + c2 * v.z).xyz, 0.0f);
 }
 
-VectorSingle NwbPhysicsMulSymmetric3Vec(in VectorSingle m0, in VectorSingle m1, in VectorSingle v){
-    return NwbPhysicsMulSymmetric3(m0, f32x2u(m1.x, m1.y), v);
-}
-
-void NwbPhysicsMaskInvInertia(in VectorSingle inI0, in f32x2u inI1, in u32 flags, mut VectorSingle outI0, mut f32x2u outI1){
+void NwbPhysicsMaskInvInertia(in VectorSingle inI0, in VectorSingle inI1, in u32 flags, mut VectorSingle outI0, mut VectorSingle outI1){
     const u32 maskBits = (flags >> 3u) & 7u;
     if(maskBits == 0u){
         outI0 = inI0;
-        outI1 = inI1;
+        outI1 = VectorSingle(inI1.xy, 0.0f, 0.0f);
         return;
     }
     const VectorSingle m = VectorSingle(s_PhysicsLockAxisMasks[maskBits]);
     const VectorSingle m0 = VectorSingle(m.xxxy) * VectorSingle(m.xyzy);
     const VectorSingle m1 = VectorSingle(m.yzww) * VectorSingle(m.zzww);
     outI0 = inI0 * m0;
-    outI1 = f32x2u(inI1.x * m1.x, inI1.y * m1.y);
+    outI1 = VectorSingle(inI1.x * m1.x, inI1.y * m1.y, 0.0f, 0.0f);
 }
 
-void NwbPhysicsRotateSymMat3(in VectorSingle q, in VectorSingle loc0, in f32x2u loc1, mut VectorSingle outW0, mut f32x2u outW1){
+void NwbPhysicsRotateSymMat3(in VectorSingle q, in VectorSingle loc0, in VectorSingle loc1, mut VectorSingle outW0, mut VectorSingle outW1){
     if(Dot(q.xyz, q.xyz) <= s_NormalizeEpsilonSq){
         outW0 = loc0;
-        outW1 = loc1;
+        outW1 = VectorSingle(loc1.xy, 0.0f, 0.0f);
         return;
     }
     VectorSingle r0 = VectorSingle(0.0f);
@@ -198,7 +194,7 @@ void NwbPhysicsRotateSymMat3(in VectorSingle q, in VectorSingle loc0, in f32x2u 
     if(loc0.y == 0.0f && loc0.z == 0.0f && loc1.x == 0.0f){
         if(loc0.x == loc0.w && loc0.w == loc1.y){
             outW0 = loc0;
-            outW1 = loc1;
+            outW1 = VectorSingle(loc1.xy, 0.0f, 0.0f);
             return;
         }
         const VectorSingle diag = VectorSingle(loc0.x, loc0.w, loc1.y, 0.0f);
@@ -206,7 +202,7 @@ void NwbPhysicsRotateSymMat3(in VectorSingle q, in VectorSingle loc0, in f32x2u 
         const VectorSingle c1 = lx1 * diag;
         const VectorSingle c2 = lx2 * diag;
         outW0 = VectorSingle(Dot(lx0.xyz, c0.xyz), Dot(lx0.xyz, c1.xyz), Dot(lx0.xyz, c2.xyz), Dot(lx1.xyz, c1.xyz));
-        outW1 = f32x2u(Dot(lx1.xyz, c2.xyz), Dot(lx2.xyz, c2.xyz));
+        outW1 = VectorSingle(Dot(lx1.xyz, c2.xyz), Dot(lx2.xyz, c2.xyz), 0.0f, 0.0f);
         return;
     }
 
@@ -215,14 +211,14 @@ void NwbPhysicsRotateSymMat3(in VectorSingle q, in VectorSingle loc0, in f32x2u 
     const VectorSingle c2 = NwbPhysicsMulSymmetric3(loc0, loc1, lx2);
 
     outW0 = VectorSingle(Dot(lx0.xyz, c0.xyz), Dot(lx0.xyz, c1.xyz), Dot(lx0.xyz, c2.xyz), Dot(lx1.xyz, c1.xyz));
-    outW1 = f32x2u(Dot(lx1.xyz, c2.xyz), Dot(lx2.xyz, c2.xyz));
+    outW1 = VectorSingle(Dot(lx1.xyz, c2.xyz), Dot(lx2.xyz, c2.xyz), 0.0f, 0.0f);
 }
 
 void NwbPhysicsInvertSymmetric3(
     in VectorSingle a0,
-    in f32x2u a1,
+    in VectorSingle a1,
     mut VectorSingle inv0,
-    mut f32x2u inv1
+    mut VectorSingle inv1
 ){
     const VectorSingle r0 = VectorSingle(a0.x, a0.y, a0.z, 0.0f);
     const VectorSingle r1 = VectorSingle(a0.y, a0.w, a1.x, 0.0f);
@@ -236,7 +232,7 @@ void NwbPhysicsInvertSymmetric3(
 
     if(!IsFinite(VectorSingle(det, tr, s2, 0.0f))){
         inv0 = VectorSingle(0.0f);
-        inv1 = f32x2u(0.0f, 0.0f);
+        inv1 = VectorSingle(0.0f);
         return;
     }
 
@@ -246,14 +242,14 @@ void NwbPhysicsInvertSymmetric3(
         const f32 invDet = 1.0f / det;
         if(!IsFinite(invDet)){
             inv0 = VectorSingle(0.0f);
-            inv1 = f32x2u(0.0f, 0.0f);
+            inv1 = VectorSingle(0.0f);
             return;
         }
         const VectorSingle sc0 = cof0 * invDet;
         const VectorSingle sc1 = cof1 * invDet;
         const VectorSingle sc2 = cof2 * invDet;
         inv0 = VectorSingle(sc0.xyz, sc1.y);
-        inv1 = f32x2u(sc1.z, sc2.z);
+        inv1 = VectorSingle(sc1.z, sc2.z, 0.0f, 0.0f);
         return;
     }
 
@@ -273,7 +269,7 @@ void NwbPhysicsInvertSymmetric3(
             const f32 invS2 = 1.0f / s2;
             if(IsFinite(invS2)){
                 inv0 = (VectorSingle(tr, 0.0f, 0.0f, tr) - VectorSingle(n.xxxy) * VectorSingle(n.xyzy) * tr - a0) * invS2;
-                inv1 = f32x2u((tr * (-n.y * n.z) - a1.x) * invS2, (tr * (1.0f - n.z * n.z) - a1.y) * invS2);
+                inv1 = VectorSingle((tr * (-n.y * n.z) - a1.x) * invS2, (tr * (1.0f - n.z * n.z) - a1.y) * invS2, 0.0f, 0.0f);
                 return;
             }
         }
@@ -283,13 +279,13 @@ void NwbPhysicsInvertSymmetric3(
         const f32 invTrSq = 1.0f / (tr * tr);
         if(IsFinite(invTrSq)){
             inv0 = a0 * invTrSq;
-            inv1 = f32x2u(a1.x * invTrSq, a1.y * invTrSq);
+            inv1 = VectorSingle(a1.x * invTrSq, a1.y * invTrSq, 0.0f, 0.0f);
             return;
         }
     }
 
     inv0 = VectorSingle(0.0f);
-    inv1 = f32x2u(0.0f, 0.0f);
+    inv1 = VectorSingle(0.0f);
 }
 
 void NwbPhysicsInvertSymmetric2(

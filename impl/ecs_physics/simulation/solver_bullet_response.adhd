@@ -416,9 +416,9 @@ void ApplyBulletContinuousToiResultWithBounce(
     f32 staticFric = hit.bestStaticFriction;
     f32 tangentSpd = hit.bestTangentSpeed;
     f32 rollRes = hit.bestRollingResistance;
-    f32x4 surfVel = hit.bestSurfaceVelocity;
-    f32x4 anisoFric = hit.bestAnisotropicFriction;
-    f32x4 fricDir = hit.bestFrictionDirection;
+    VectorSingle surfVel = VectorSingle(hit.bestSurfaceVelocity, 0.0f);
+    VectorSingle anisoFric = VectorSingle(hit.bestAnisotropicFriction);
+    VectorSingle fricDir = VectorSingle(hit.bestFrictionDirection);
     b8 hasSurfVel = hit.bestHasSurfaceVelocity;
     b8 hasAnisoFric = hit.bestHasAnisotropicFriction;
     if(friction < 0.0f){
@@ -426,9 +426,9 @@ void ApplyBulletContinuousToiResultWithBounce(
         staticFric = fallbackMat.material.staticFriction;
         tangentSpd = fallbackMat.material.tangentSpeed;
         rollRes = fallbackMat.material.rollingResistance;
-        surfVel = fallbackMat.material.surfaceVelocity;
-        anisoFric = fallbackMat.material.anisotropicFriction;
-        fricDir = fallbackMat.material.frictionDirection;
+        surfVel = VectorSingle(fallbackMat.material.surfaceVelocity, 0.0f);
+        anisoFric = VectorSingle(fallbackMat.material.anisotropicFriction);
+        fricDir = VectorSingle(fallbackMat.material.frictionDirection);
         hasSurfVel = (fallbackMat.flags & cast<u32>(ContactFlags::HasSurfaceVelocity)) != 0u;
         hasAnisoFric = (fallbackMat.flags & cast<u32>(ContactFlags::HasAnisotropicFriction)) != 0u;
     }
@@ -437,7 +437,7 @@ void ApplyBulletContinuousToiResultWithBounce(
     VectorSingle baseT2(0.0f);
     f32 anisoScale1 = 1.0f;
     f32 anisoScale2 = 1.0f;
-    ComputeAnisotropicFrictionBasisAndScales(hasAnisoFric, bestNormal, VectorSingle(anisoFric), VectorSingle(fricDir), baseT1, baseT2, anisoScale1, anisoScale2);
+    ComputeAnisotropicFrictionBasisAndScales(hasAnisoFric, bestNormal, anisoFric, fricDir, baseT1, baseT2, anisoScale1, anisoScale2);
 
     f32 totalAppliedNormalImpulse = 0.0f;
     f32 maxApproachSpeed = 0.0f;
@@ -514,8 +514,7 @@ void ApplyBulletContinuousToiResultWithBounce(
         if(friction > 0.0f || staticFric > 0.0f){
             VectorSingle targetTangVel = baseT1 * tangentSpd;
             if(hasSurfVel){
-                const VectorSingle sv(surfVel.x, surfVel.y, surfVel.z, 0.0f);
-                const VectorSingle svTang(sv - bestNormal * Dot(sv.xyz, bestNormal.xyz), 0.0f);
+                const VectorSingle svTang(surfVel - bestNormal * Dot(surfVel.xyz, bestNormal.xyz), 0.0f);
                 targetTangVel = targetTangVel + svTang;
             }
             const VectorSingle postVelA = vA + Cross(wA, rA);

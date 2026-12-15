@@ -25,7 +25,6 @@ GpuPhysicsContactImpulseOut NwbPhysicsBuildContactImpulseOut(
         totalImp = totalImpulses[constraintIdx];
     const VectorSingle rollMeta = cc.rollingImpulsePad;
     const VectorSingle tmf = cc.tangentMassFriction;
-    const f32x2u ft = f32x2u(tmf.z, tmf.w);
     const f32 twist = cc.centerBTwistImpulse.w;
     const b8 anyRestitution = (rollMeta.w != 0.0f);
     VectorSingle roll = VectorSingle(0.0f);
@@ -54,7 +53,7 @@ GpuPhysicsContactImpulseOut NwbPhysicsBuildContactImpulseOut(
         outImp.rollZ = 0.0f;
     }
     else{
-        outImp.frictionTwistRollX = VectorSingle(ft.x, ft.y, twist, roll.x);
+        outImp.frictionTwistRollX = VectorSingle(tmf.z, tmf.w, twist, roll.x);
         outImp.rollY = roll.y;
         outImp.rollZ = roll.z;
     }
@@ -208,9 +207,8 @@ void NwbPhysicsWarmStartContact(
     }
 
     const VectorSingle tmf = cc.tangentMassFriction;
-    const f32x2u ft = f32x2u(tmf.z, tmf.w);
     const f32 twistImpulse = cc.centerBTwistImpulse.w;
-    if(ft.x != 0.0f || ft.y != 0.0f){
+    if(tmf.z != 0.0f || tmf.w != 0.0f){
         const VectorSingle tan1Rest = cc.tangent1Restitution;
         const VectorSingle centerATwist = cc.centerATwistMass;
         const VectorSingle centerBTwist = cc.centerBTwistImpulse;
@@ -218,8 +216,8 @@ void NwbPhysicsWarmStartContact(
         const VectorSingle tangent2 = Cross(normal.xyz, tangent1.xyz);
         const VectorSingle centerA = VectorSingle(centerATwist.xyz, 0.0f);
         const VectorSingle centerB = VectorSingle(centerBTwist.xyz, 0.0f);
-        const VectorSingle fImpulse = ft.x * tangent1 + ft.y * tangent2;
-        NwbPhysicsApplyPointImpulse(fImpulse, centerA, centerB, invMassA, invMassB, invIA0, f32x2u(invIA1.x, invIA1.y), invIB0, f32x2u(invIB1.x, invIB1.y), dynA, dynB, flagsA, flagsB, vA, wA, vB, wB);
+        const VectorSingle fImpulse = tmf.z * tangent1 + tmf.w * tangent2;
+        NwbPhysicsApplyPointImpulse(fImpulse, centerA, centerB, invMassA, invMassB, invIA0, invIA1, invIB0, invIB1, dynA, dynB, flagsA, flagsB, vA, wA, vB, wB);
         anyWarmApplied = true;
     }
 
@@ -229,9 +227,9 @@ void NwbPhysicsWarmStartContact(
         if(maxLeverArm > 0.0f && twistMass > 0.0f){
             const VectorSingle twistAng = twistImpulse * normal;
             if(dynA)
-                wA -= NwbPhysicsMulSymmetric3(invIA0, f32x2u(invIA1.x, invIA1.y), twistAng);
+                wA -= NwbPhysicsMulSymmetric3(invIA0, invIA1, twistAng);
             if(dynB)
-                wB += NwbPhysicsMulSymmetric3(invIB0, f32x2u(invIB1.x, invIB1.y), twistAng);
+                wB += NwbPhysicsMulSymmetric3(invIB0, invIB1, twistAng);
             anyWarmApplied = true;
         }
     }
@@ -243,9 +241,9 @@ void NwbPhysicsWarmStartContact(
             const VectorSingle rollAng = VectorSingle(rollMeta.xyz, 0.0f);
             if(rollAng.x != 0.0f || rollAng.y != 0.0f || rollAng.z != 0.0f){
                 if(dynA)
-                    wA -= NwbPhysicsMulSymmetric3(invIA0, f32x2u(invIA1.x, invIA1.y), rollAng);
+                    wA -= NwbPhysicsMulSymmetric3(invIA0, invIA1, rollAng);
                 if(dynB)
-                    wB += NwbPhysicsMulSymmetric3(invIB0, f32x2u(invIB1.x, invIB1.y), rollAng);
+                    wB += NwbPhysicsMulSymmetric3(invIB0, invIB1, rollAng);
                 anyWarmApplied = true;
             }
         }
@@ -419,10 +417,10 @@ void NwbPhysicsSetupBlockContactPoint(
         outRnB = Cross(rB.xyz, normal.xyz);
     outIRnA = VectorSingle(0.0f);
     if(dynA)
-        outIRnA = NwbPhysicsMulSymmetric3(invIA0, f32x2u(invIA1.x, invIA1.y), outRnA);
+        outIRnA = NwbPhysicsMulSymmetric3(invIA0, invIA1, outRnA);
     outIRnB = VectorSingle(0.0f);
     if(dynB)
-        outIRnB = NwbPhysicsMulSymmetric3(invIB0, f32x2u(invIB1.x, invIB1.y), outRnB);
+        outIRnB = NwbPhysicsMulSymmetric3(invIB0, invIB1, outRnB);
     outVn = vnLin + Dot(wB.xyz, outRnB.xyz) - Dot(wA.xyz, outRnA.xyz);
 }
 
@@ -915,10 +913,9 @@ void NwbPhysicsSolveContactVelocity(
     if(trackTotalImp && useBias && totalImpDirty)
         totalImpulses[constraintIdx] = totalImp;
     const VectorSingle tmf = cc.tangentMassFriction;
-    const f32x2u oldF = f32x2u(tmf.z, tmf.w);
+    const VectorSingle oldF = VectorSingle(tmf.z, tmf.w, 0.0f, 0.0f);
     const b8 needFriction = (((friction > 0.0f) || hasFrictionExt) && totalNormalImpulse > 0.0f) || (oldF.x != 0.0f || oldF.y != 0.0f);
     if(needFriction || maxLeverArm > 0.0f){
-        const f32x2u tm01_11 = f32x2u(tmf.x, tmf.y);
         const VectorSingle centerATwist = cc.centerATwistMass;
         const VectorSingle centerBTwist = cc.centerBTwistImpulse;
         const f32 oldT = centerBTwist.w;
@@ -942,8 +939,8 @@ void NwbPhysicsSolveContactVelocity(
             const VectorSingle centerA = VectorSingle(centerATwist.xyz, 0.0f);
             const VectorSingle centerB = VectorSingle(centerBTwist.xyz, 0.0f);
 
-            f32x2u newF = oldF;
-            const f32x2u appliedF = NwbPhysicsStepContactFriction2D(
+            VectorSingle newF = oldF;
+            const VectorSingle appliedF = NwbPhysicsStepContactFriction2D(
                 hasA,
                 hasB,
                 vA,
@@ -957,8 +954,8 @@ void NwbPhysicsSolveContactVelocity(
                 tangentVelocity1,
                 tangentVelocity2,
                 soft00.w,
-                tm01_11.x,
-                tm01_11.y,
+                tmf.x,
+                tmf.y,
                 friction,
                 staticFric,
                 fricScale1,
@@ -967,10 +964,10 @@ void NwbPhysicsSolveContactVelocity(
                 newF
             );
             if(appliedF.x != 0.0f || appliedF.y != 0.0f){
-                cc.tangentMassFriction = VectorSingle(tm01_11.x, tm01_11.y, newF.x, newF.y);
+                cc.tangentMassFriction = VectorSingle(tmf.x, tmf.y, newF.x, newF.y);
                 ccDirty = true;
                 const VectorSingle pImp = appliedF.x * tangent1 + appliedF.y * tangent2;
-                NwbPhysicsApplyPointImpulse(pImp, centerA, centerB, invMassA, invMassB, invIA0, f32x2u(invIA1.x, invIA1.y), invIB0, f32x2u(invIB1.x, invIB1.y), dynA, dynB, flagsA, flagsB, vA, wA, vB, wB);
+                NwbPhysicsApplyPointImpulse(pImp, centerA, centerB, invMassA, invMassB, invIA0, invIA1, invIB0, invIB1, dynA, dynB, flagsA, flagsB, vA, wA, vB, wB);
                 anyApplied = true;
             }
         }
@@ -985,9 +982,9 @@ void NwbPhysicsSolveContactVelocity(
                 ccDirty = true;
                 const VectorSingle angP = appliedT * normal;
                 if(dynA)
-                    wA -= NwbPhysicsMulSymmetric3(invIA0, f32x2u(invIA1.x, invIA1.y), angP);
+                    wA -= NwbPhysicsMulSymmetric3(invIA0, invIA1, angP);
                 if(dynB)
-                    wB += NwbPhysicsMulSymmetric3(invIB0, f32x2u(invIB1.x, invIB1.y), angP);
+                    wB += NwbPhysicsMulSymmetric3(invIB0, invIB1, angP);
                 anyApplied = true;
             }
         }
@@ -1010,7 +1007,7 @@ void NwbPhysicsSolveContactVelocity(
                 wB,
                 normal,
                 rollingMass0,
-                f32x2u(rollingMass1.x, rollingMass1.y),
+                rollingMass1,
                 rollingResistance,
                 totalNormalImpulse,
                 newR
@@ -1019,9 +1016,9 @@ void NwbPhysicsSolveContactVelocity(
                 cc.rollingImpulsePad = VectorSingle(newR.xyz, oldRRaw.w);
                 ccDirty = true;
                 if(dynA)
-                    wA -= NwbPhysicsMulSymmetric3(invIA0, f32x2u(invIA1.x, invIA1.y), appliedR);
+                    wA -= NwbPhysicsMulSymmetric3(invIA0, invIA1, appliedR);
                 if(dynB)
-                    wB += NwbPhysicsMulSymmetric3(invIB0, f32x2u(invIB1.x, invIB1.y), appliedR);
+                    wB += NwbPhysicsMulSymmetric3(invIB0, invIB1, appliedR);
                 anyApplied = true;
             }
         }

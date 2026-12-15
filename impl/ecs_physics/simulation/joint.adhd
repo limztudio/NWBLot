@@ -171,9 +171,9 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
     }
     const VectorSingle d = jc.baseCenterDelta() + deltaPosB - deltaPosA + rB - rA;
     const VectorSingle invIA0 = SymMat3PackM0(jc.invIA);
-    const f32x2u invIA1 = SymMat3PackM1(jc.invIA);
+    const VectorSingle invIA1 = SymMat3PackM1(jc.invIA);
     const VectorSingle invIB0 = SymMat3PackM0(jc.invIB);
-    const f32x2u invIB1 = SymMat3PackM1(jc.invIB);
+    const VectorSingle invIB1 = SymMat3PackM1(jc.invIB);
     const VectorSingle linSoftVec(jc.linearSoftness.biasRate, jc.linearSoftness.massScale, jc.linearSoftness.impulseScale, 0.0f);
     const VectorSingle limitSoftVec(jc.limitSoftness.biasRate, jc.limitSoftness.massScale, jc.limitSoftness.impulseScale, 0.0f);
 

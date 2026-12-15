@@ -424,8 +424,8 @@ VectorSingle ResolveEntityWorldScaleFast(
     if(hasCache){
         const auto cachedSelf = poseCache.find(entity);
         if(cachedSelf != poseCache.end()){
-            const f32x4 cachedScale = cachedSelf.value().scale;
-            return VectorSingle(cachedScale);
+            const EcsWorldPose cachedPose = cachedSelf.value();
+            return VectorSingle(cachedPose.scale);
         }
     }
     const Optional<mut TransformComponent> selfXfOpt = world.borrowComponent<TransformComponent>(entity);
@@ -455,8 +455,8 @@ VectorSingle ResolveEntityWorldScaleFast(
         if(hasCache){
             const auto cachedParent = poseCache.find(parent);
             if(cachedParent != poseCache.end()){
-                const f32x4 cachedParScale = cachedParent.value().scale;
-                accScale = accScale * VectorSingle(cachedParScale);
+                const EcsWorldPose cachedParentPose = cachedParent.value();
+                accScale = accScale * VectorSingle(cachedParentPose.scale);
                 break;
             }
         }

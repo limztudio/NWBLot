@@ -558,8 +558,7 @@ void AppendEcsPassGpuRenderTransformBindings(
                 exportTarget = exportOpt.value().target;
                 subTargetIndex = exportOpt.value().subTargetIndex;
                 exportFlags = cast<u32>(exportOpt.value().flags);
-                const f32x4 rawLocalScale = exportOpt.value().localScale;
-                localScale = VectorSingle(rawLocalScale);
+                localScale = VectorSingle(exportOpt.value().localScale);
             }
         }
 

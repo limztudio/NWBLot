@@ -368,14 +368,14 @@ class ResidentContactBuildPipeline{
 
             f32 invMassA = 0.0f;
             VectorSingle invIA0 = VectorSingle(0.0f);
-            f32x2u invIA1 = f32x2u(0.0f, 0.0f);
+            VectorSingle invIA1 = VectorSingle(0.0f);
             VectorSingle originToComA = VectorSingle(0.0f);
             VectorSingle rotA = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
             NwbPhysicsLoadContactPrepBodyMass(hasA, dynA, bodySims, slotA, flagsA, invMassA, invIA0, invIA1, originToComA, rotA);
 
             f32 invMassB = 0.0f;
             VectorSingle invIB0 = VectorSingle(0.0f);
-            f32x2u invIB1 = f32x2u(0.0f, 0.0f);
+            VectorSingle invIB1 = VectorSingle(0.0f);
             VectorSingle originToComB = VectorSingle(0.0f);
             VectorSingle rotB = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
             NwbPhysicsLoadContactPrepBodyMass(hasB, dynB, bodySims, slotB, flagsB, invMassB, invIB0, invIB1, originToComB, rotB);
@@ -417,7 +417,7 @@ class ResidentContactBuildPipeline{
 
             u32 auxFlags = 0u;
             VectorSingle auxRollM0 = VectorSingle(0.0f);
-            f32x2u auxRollM1 = f32x2u(0.0f, 0.0f);
+            VectorSingle auxRollM1 = VectorSingle(0.0f);
             if(rollingResistance > 0.0f && rawAux.valid()){
                 NwbPhysicsComputeTangentPlaneRollingMass(invIA0, invIA1, invIB0, invIB1, t1, t2, auxRollM0, auxRollM1);
                 auxFlags |= s_GpuContactAuxHasRolling;
@@ -554,7 +554,7 @@ class ResidentContactBuildPipeline{
                 auxIndexMeta = (rawIdx & s_GpuContactAuxIndexMask) | auxFlags;
                 const u32 auxBase = rawIdx * s_GpuContactAuxStrideFloat4;
                 rawAux[auxBase + 0u] = auxRollM0;
-                rawAux[auxBase + 1u] = VectorSingle(auxRollM1.x, auxRollM1.y, 0.0f, 0.0f);
+                rawAux[auxBase + 1u] = auxRollM1;
                 rawAux[auxBase + 2u] = VectorSingle(auxStatFric, auxScale1, auxScale2, -1.0f);
                 rawAux[auxBase + 3u] = VectorSingle(1.0f, 1.0f, 1.0f, 1.0f);
             }

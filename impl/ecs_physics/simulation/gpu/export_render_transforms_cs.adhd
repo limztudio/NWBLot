@@ -38,8 +38,7 @@ void NwbPhysicsExportResolveResidentPose(
             bodyRot = NwbPhysicsQuatNormalize(Lerp(prevRot, alignedCurrRot, alpha));
         }
     }
-    const f32x3u boVel = bo.linearVelocity;
-    VectorSingle resolvedVel = VectorSingle(boVel.x, boVel.y, boVel.z, 0.0f);
+    VectorSingle resolvedVel = VectorSingle(bo.linearVelocity, 0.0f);
     if(localOffsetPosFlag.w > 0.5f){
         const VectorSingle relPos = VectorSingle(localOffsetPosFlag.xyz, 0.0f);
         const VectorSingle relRot = NwbPhysicsQuatNormalize(localOffsetRot);

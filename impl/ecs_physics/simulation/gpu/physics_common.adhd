@@ -473,8 +473,8 @@ b8 NwbPhysicsHfComputeCellRange(
     in VectorSingle hfOrigin,
     in f32 sx,
     in f32 sz,
-    in f32x2u minXZ,
-    in f32x2u maxXZ,
+    in VectorSingle boundsMinXZ,
+    in VectorSingle boundsMaxXZ,
     mut u32 outCx0,
     mut u32 outCx1,
     mut u32 outCz0,
@@ -486,7 +486,7 @@ b8 NwbPhysicsHfComputeCellRange(
     outCz1 = 0u;
     const i32 maxCellX = cast<i32>(cols - 2u);
     const i32 maxCellZ = cast<i32>(rows - 2u);
-    const VectorSingle boundsXZ(minXZ.x, maxXZ.x, minXZ.y, maxXZ.y);
+    const VectorSingle boundsXZ(boundsMinXZ.x, boundsMaxXZ.x, boundsMinXZ.z, boundsMaxXZ.z);
     const VectorSingle rawGrid = Floor((boundsXZ - VectorSingle(hfOrigin.x, hfOrigin.x, hfOrigin.z, hfOrigin.z)) / VectorSingle(sx, sx, sz, sz));
     const i32 rawCx0 = cast<i32>(rawGrid.x);
     const i32 rawCx1 = cast<i32>(rawGrid.y);
@@ -885,7 +885,7 @@ b8 NwbPhysicsSdfLoadHeader(in GpuRawBuffer data, in u32 sdfBase, mut NwbPhysicsS
         && outSdf.margin >= 0.0f;
 }
 
-f32x2u NwbPhysicsSdfReadGridPairX(
+VectorSingle NwbPhysicsSdfReadGridPairX(
     in GpuRawBuffer data,
     in u32 sdfBase,
     in u32 dimX,
@@ -895,7 +895,8 @@ f32x2u NwbPhysicsSdfReadGridPairX(
     in u32 z
 ){
     const u32 idx0 = (z * dimY + y) * dimX + x0;
-    return data.load<f32x2u>(sdfBase + cast<u32>(size_of<GpuPhysicsSdfHeader>()) + idx0 * 4u);
+    const f32x2u pair = data.load<f32x2u>(sdfBase + cast<u32>(size_of<GpuPhysicsSdfHeader>()) + idx0 * 4u);
+    return VectorSingle(pair.x, pair.y, 0.0f, 0.0f);
 }
 
 void NwbPhysicsSdfSampleTrilinear(
@@ -930,10 +931,10 @@ void NwbPhysicsSdfSampleTrilinear(
         tz
     );
 
-    const f32x2u pair00 = NwbPhysicsSdfReadGridPairX(data, sdfBase, sdf.dimX, sdf.dimY, x0, y0, z0);
-    const f32x2u pair10 = NwbPhysicsSdfReadGridPairX(data, sdfBase, sdf.dimX, sdf.dimY, x0, y0 + 1u, z0);
-    const f32x2u pair01 = NwbPhysicsSdfReadGridPairX(data, sdfBase, sdf.dimX, sdf.dimY, x0, y0, z0 + 1u);
-    const f32x2u pair11 = NwbPhysicsSdfReadGridPairX(data, sdfBase, sdf.dimX, sdf.dimY, x0, y0 + 1u, z0 + 1u);
+    const VectorSingle pair00 = NwbPhysicsSdfReadGridPairX(data, sdfBase, sdf.dimX, sdf.dimY, x0, y0, z0);
+    const VectorSingle pair10 = NwbPhysicsSdfReadGridPairX(data, sdfBase, sdf.dimX, sdf.dimY, x0, y0 + 1u, z0);
+    const VectorSingle pair01 = NwbPhysicsSdfReadGridPairX(data, sdfBase, sdf.dimX, sdf.dimY, x0, y0, z0 + 1u);
+    const VectorSingle pair11 = NwbPhysicsSdfReadGridPairX(data, sdfBase, sdf.dimX, sdf.dimY, x0, y0 + 1u, z0 + 1u);
 
     const VectorSingle c0Vec = VectorSingle(pair00.x, pair10.x, pair01.x, pair11.x);
     const VectorSingle c1Vec = VectorSingle(pair00.y, pair10.y, pair01.y, pair11.y);

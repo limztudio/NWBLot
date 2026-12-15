@@ -15,9 +15,9 @@ void NwbPhysicsApplyPointImpulse(
     in f32 invMassA,
     in f32 invMassB,
     in VectorSingle invIA0,
-    in f32x2u invIA1,
+    in VectorSingle invIA1,
     in VectorSingle invIB0,
-    in f32x2u invIB1,
+    in VectorSingle invIB1,
     in b8 dynA,
     in b8 dynB,
     in u32 flagsA,
@@ -44,9 +44,9 @@ void NwbPhysicsApplyPointImpulse(
 
 void NwbPhysicsApplyAngularImpulsePair(
     in VectorSingle invIA0,
-    in f32x2u invIA1,
+    in VectorSingle invIA1,
     in VectorSingle invIB0,
-    in f32x2u invIB1,
+    in VectorSingle invIB1,
     in VectorSingle impulse,
     mut VectorSingle wA,
     mut VectorSingle wB
@@ -58,7 +58,7 @@ void NwbPhysicsApplyAngularImpulsePair(
 void NwbPhysicsApplyGyroscopicStepFromInertia(
     in VectorSingle q,
     in VectorSingle inertiaLocal0,
-    in f32x2u inertiaLocal1,
+    in VectorSingle inertiaLocal1,
     in f32 h,
     mut VectorSingle w
 ){
@@ -154,7 +154,7 @@ NwbPhysicsBodyVelocityStep NwbPhysicsPrepareBodyVelocityStep(
     in f32 gravityScale,
     in VectorSingle gravity,
     in VectorSingle invInertiaWorld0,
-    in f32x2u invInertiaWorld1,
+    in VectorSingle invInertiaWorld1,
     in f32 h,
     in u32 flags
 ){
@@ -175,12 +175,14 @@ NwbPhysicsBodyVelocityStep NwbPhysicsPrepareBodyVelocityStep(
 
 void NwbPhysicsSetGyroInertiaFromInverse(
     in VectorSingle invInertiaLocal0,
-    in f32x2u invInertiaLocal1,
+    in VectorSingle invInertiaLocal1,
     mut NwbPhysicsBodyVelocityStep step
 ){
     VectorSingle inertia0 = VectorSingle(0.0f);
-    NwbPhysicsInvertSymmetric3(invInertiaLocal0, invInertiaLocal1, inertia0, step.inertiaLocal1);
+    VectorSingle inertia1 = VectorSingle(0.0f);
+    NwbPhysicsInvertSymmetric3(invInertiaLocal0, invInertiaLocal1, inertia0, inertia1);
     step.inertiaLocal0 = f32x4(inertia0);
+    step.inertiaLocal1 = f32x2u(inertia1.x, inertia1.y);
 }
 
 void NwbPhysicsApplyBodyVelocityStep(
@@ -188,7 +190,7 @@ void NwbPhysicsApplyBodyVelocityStep(
     in VectorSingle baseRot,
     in VectorSingle deltaRot,
     in VectorSingle invInertiaLocal0,
-    in f32x2u invInertiaLocal1,
+    in VectorSingle invInertiaLocal1,
     in f32 h,
     in f32 maxLinearVelocity,
     in f32 maxAngSpeed,
@@ -205,7 +207,7 @@ void NwbPhysicsApplyBodyVelocityStep(
         if(step.hasTorque){
             if(hasDeltaRot){
                 VectorSingle curI0 = VectorSingle(0.0f);
-                f32x2u curI1 = f32x2u(0.0f, 0.0f);
+                VectorSingle curI1 = VectorSingle(0.0f);
                 NwbPhysicsRotateSymMat3(curRot, invInertiaLocal0, invInertiaLocal1, curI0, curI1);
                 w += h * NwbPhysicsMulSymmetric3(curI0, curI1, VectorSingle(step.torque));
             }
@@ -213,7 +215,7 @@ void NwbPhysicsApplyBodyVelocityStep(
                 w += VectorSingle(step.angularDelta);
         }
         if(step.hasGyro)
-            NwbPhysicsApplyGyroscopicStepFromInertia(curRot, VectorSingle(step.inertiaLocal0), step.inertiaLocal1, h, w);
+            NwbPhysicsApplyGyroscopicStepFromInertia(curRot, VectorSingle(step.inertiaLocal0), VectorSingle(step.inertiaLocal1, 0.0f, 0.0f), h, w);
     }
     w *= step.angularScale;
     NwbPhysicsFinalizeIntegratedBodyVelocity(maxLinearVelocity, maxAngSpeed, v, w, flags);
@@ -243,7 +245,7 @@ void NwbPhysicsIntegrateFreeBodySteps(
     in b8 isDynamic,
     in VectorSingle baseRot,
     in VectorSingle invInertiaLocal0,
-    in f32x2u invInertiaLocal1,
+    in VectorSingle invInertiaLocal1,
     in u32 subStepCount,
     in f32 h,
     in f32 maxLinearVelocity,

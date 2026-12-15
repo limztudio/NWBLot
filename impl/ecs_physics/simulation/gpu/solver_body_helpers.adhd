@@ -115,11 +115,7 @@ void NwbPhysicsLoadBodyInvInertia(
         outInvMass = rawInvMass;
     const VectorSingle rawI0 = sim.invInertiaWorld0;
     const VectorSingle rawI1Vec = sim.invInertiaWorld1;
-    VectorSingle maskedI0 = VectorSingle(0.0f);
-    f32x2u maskedI1 = f32x2u(0.0f);
-    NwbPhysicsMaskInvInertia(rawI0, f32x2u(rawI1Vec.x, rawI1Vec.y), bodyFlags, maskedI0, maskedI1);
-    outInvI0 = maskedI0;
-    outInvI1 = VectorSingle(maskedI1.x, maskedI1.y, 0.0f, 0.0f);
+    NwbPhysicsMaskInvInertia(rawI0, rawI1Vec, bodyFlags, outInvI0, outInvI1);
 }
 
 void NwbPhysicsLoadBodyInvInertiaOnly(
@@ -204,21 +200,19 @@ void NwbPhysicsResolveContactFrictionBasisAndSurfaceVel(
     const b8 hasAnisoB = (matFB & s_GpuMatFlagHasAnisoFriction) != 0u;
     if(hasAnisoA || hasAnisoB){
         VectorSingle dirA4 = VectorSingle(1.0f, 0.0f, 0.0f, 1.0f);
-        f32x2u anisoA2 = f32x2u(1.0f, 1.0f);
+        VectorSingle anisoA4 = VectorSingle(1.0f);
         if(hasAnisoA){
             dirA4 = matA.fricDirAniso0;
-            const VectorSingle anisoA4 = matA.aniso1RestPad;
-            anisoA2 = f32x2u(anisoA4.x, anisoA4.y);
+            anisoA4 = matA.aniso1RestPad;
         }
         VectorSingle dirB4 = VectorSingle(1.0f, 0.0f, 0.0f, 1.0f);
-        f32x2u anisoB2 = f32x2u(1.0f, 1.0f);
+        VectorSingle anisoB4 = VectorSingle(1.0f);
         if(hasAnisoB){
             dirB4 = matB.fricDirAniso0;
-            const VectorSingle anisoB4 = matB.aniso1RestPad;
-            anisoB2 = f32x2u(anisoB4.x, anisoB4.y);
+            anisoB4 = matB.aniso1RestPad;
         }
-        const VectorSingle afA = Max(VectorSingle(dirA4.w, anisoA2.x, anisoA2.y, 0.0f), VectorSingle(0.0f));
-        const VectorSingle afB = Max(VectorSingle(dirB4.w, anisoB2.x, anisoB2.y, 0.0f), VectorSingle(0.0f));
+        const VectorSingle afA = Max(VectorSingle(dirA4.w, anisoA4.x, anisoA4.y, 0.0f), VectorSingle(0.0f));
+        const VectorSingle afB = Max(VectorSingle(dirB4.w, anisoB4.x, anisoB4.y, 0.0f), VectorSingle(0.0f));
         const f32 ax = NwbPhysicsCombineMaterialVal(afA.x, afB.x, fricMode);
         const f32 ay = NwbPhysicsCombineMaterialVal(afA.y, afB.y, fricMode);
         const f32 az = NwbPhysicsCombineMaterialVal(afA.z, afB.z, fricMode);

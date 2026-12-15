@@ -61,11 +61,11 @@ LocalRayHit ShapeCastMeshViewRotatedDetailed(
     in ShapeId shapeId,
     in Optional<TriangleFilterCallback> triFilter,
     mut u32 outTriangleIndex,
-    mut f32x2u outBarycentrics
+    mut VectorSingle outBarycentrics
 ){
     LocalRayHit best;
     outTriangleIndex = s_NullIndex;
-    outBarycentrics = f32x2u(0.0f, 0.0f);
+    outBarycentrics = VectorSingle(0.0f);
     if(mesh.nodes.empty() || mesh.triangles.empty() || IsProxyViewEmpty(queryProxy) || maxFraction < 0.0f)
         return best;
 
@@ -108,11 +108,11 @@ LocalRayHit ShapeCastMeshViewRotatedDetailed(
                 in MeshTriangle closeTriData = mesh.triangles[closeTri];
                 const VectorSingle closeBary = NwbPhysicsClosestPointBaryTriangle(
                     closePt,
-                    VectorSingle(closeTriData.v0.x, closeTriData.v0.y, closeTriData.v0.z, 0.0f),
-                    VectorSingle(closeTriData.v1.x, closeTriData.v1.y, closeTriData.v1.z, 0.0f),
-                    VectorSingle(closeTriData.v2.x, closeTriData.v2.y, closeTriData.v2.z, 0.0f)
+                    VectorSingle(closeTriData.v0, 0.0f),
+                    VectorSingle(closeTriData.v1, 0.0f),
+                    VectorSingle(closeTriData.v2, 0.0f)
                 );
-                outBarycentrics = f32x2u(closeBary.y, closeBary.z);
+                outBarycentrics = VectorSingle(closeBary.y, closeBary.z, 0.0f, 0.0f);
                 return best;
             }
         }
@@ -177,7 +177,7 @@ LocalRayHit ShapeCastMeshViewRotatedDetailed(
                     outTriangleIndex = ti;
                     const VectorSingle localHit = InverseTransformPointValues(meshPos, meshRot, toi.point());
                     const VectorSingle hitBary = NwbPhysicsClosestPointBaryTriangle(localHit, tv0, tv1, tv2);
-                    outBarycentrics = f32x2u(hitBary.y, hitBary.z);
+                    outBarycentrics = VectorSingle(hitBary.y, hitBary.z, 0.0f, 0.0f);
                     best.pointFraction = f32x4(toi.point(), curMax);
                     best.normalHit = f32x3_u32(n.x, n.y, n.z, 1u);
                     if(toi.initialOverlap() || curMax <= 0.0f)

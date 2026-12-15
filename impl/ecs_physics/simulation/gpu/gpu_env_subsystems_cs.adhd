@@ -204,7 +204,7 @@ void EnvApplyFluidBuoyancyKernel(
             const f32 wSp = wSq * invW;
             const VectorSingle wDir = bodyAngVel * invW;
             const f32 rawT = fl.angularDrag * subFrac * Max(0.1f, maxExt) * wSp;
-            const f32 kInvI = Dot(wDir.xyz, NwbPhysicsMulSymmetric3Vec(VectorSingle(sim.invInertiaWorld0), simInvIWorld1, wDir).xyz);
+            const f32 kInvI = Dot(wDir.xyz, NwbPhysicsMulSymmetric3(VectorSingle(sim.invInertiaWorld0), simInvIWorld1, wDir).xyz);
             f32 maxT = rawT;
             if(kInvI > 1.0e-10f)
                 maxT = (1.0f / kInvI) * wSp * invDt * 0.9f;
@@ -305,7 +305,7 @@ void EnvApplyExplosionKernel(
 
     const VectorSingle deltaV = NwbPhysicsApplyLinearLocks(impulseVec * simPosInvMass.w, bFlags);
     const VectorSingle rCom = contactPt - bodyPos;
-    const VectorSingle deltaW = NwbPhysicsApplyAngularLocks(NwbPhysicsMulSymmetric3Vec(simInvIWorld0, simInvIWorld1, VectorSingle(Cross(rCom.xyz, impulseVec.xyz).xyz, 0.0f)), bFlags);
+    const VectorSingle deltaW = NwbPhysicsApplyAngularLocks(NwbPhysicsMulSymmetric3(simInvIWorld0, simInvIWorld1, VectorSingle(Cross(rCom.xyz, impulseVec.xyz).xyz, 0.0f)), bFlags);
     const VectorSingle newVel = VectorSingle(st.linearVelocity, 0.0f) + deltaV;
     const VectorSingle newAngVel = VectorSingle(stAngVelPad.xyz, 0.0f) + deltaW;
     bFlags &= ~cast<u32>(BodyFlags::GpuSleeping);

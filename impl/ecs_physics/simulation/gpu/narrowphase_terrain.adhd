@@ -385,7 +385,7 @@ void NwbPhysicsCollideHeightfieldPair(
     u32 cx1 = 0u;
     u32 cz0 = 0u;
     u32 cz1 = 0u;
-    if(!NwbPhysicsHfComputeCellRange(cols, rows, hfLocalOrigin, sx, sz, f32x2u(qMin.x, qMin.z), f32x2u(qMax.x, qMax.z), cx0, cx1, cz0, cz1))
+    if(!NwbPhysicsHfComputeCellRange(cols, rows, hfLocalOrigin, sx, sz, qMin, qMax, cx0, cx1, cz0, cz1))
         return;
     const u32 cellSpanCount = (cx1 - cx0 + 1u) * (cz1 - cz0 + 1u);
     if(cellSpanCount > 256u){
@@ -722,7 +722,7 @@ void NwbPhysicsCollideSdfPair(
             NwbPhysicsSdfEvalSample(geomArena, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, VectorSingle(cc.xyz, 0.0f), otherR, false, maxDist, NwbPhysicsMakeFeatureId(13u, 0u, 4u, ci), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
         }
         for(u32 oi = 0u; oi < 8u; ++oi){
-            const f32x2u cs = NwbPhysicsOctagonCosSin(oi);
+            const VectorSingle cs = NwbPhysicsOctagonCosSin(oi);
             const VectorSingle radial = ax * (cs.x * rCyl) + az * (cs.y * rCyl);
             NwbPhysicsSdfEvalSample(geomArena, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, cCyl + ay * hhCyl + radial, otherR, false, maxDist, NwbPhysicsMakeFeatureId(13u, 1u, 4u, oi), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
             NwbPhysicsSdfEvalSample(geomArena, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, cCyl - ay * hhCyl + radial, otherR, false, maxDist, NwbPhysicsMakeFeatureId(13u, 2u, 4u, oi), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
@@ -743,7 +743,7 @@ void NwbPhysicsCollideSdfPair(
         NwbPhysicsSdfEvalSample(geomArena, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, apex, otherR, false, maxDist, NwbPhysicsMakeFeatureId(13u, 0u, 5u, 0u), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
         NwbPhysicsSdfEvalSample(geomArena, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, baseC, otherR, false, maxDist, NwbPhysicsMakeFeatureId(13u, 0u, 5u, 1u), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
         for(u32 oi = 0u; oi < 8u; ++oi){
-            const f32x2u cs = NwbPhysicsOctagonCosSin(oi);
+            const VectorSingle cs = NwbPhysicsOctagonCosSin(oi);
             const VectorSingle basePt = baseC + ax * (cs.x * rCone) + az * (cs.y * rCone);
             NwbPhysicsSdfEvalSample(geomArena, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, basePt, otherR, false, maxDist, NwbPhysicsMakeFeatureId(13u, 1u, 5u, oi), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
             if((oi & 1u) == 0u){

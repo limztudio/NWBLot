@@ -193,7 +193,7 @@ void VerifyPhysicsEdgeCases_AuditFixesAndParityEdgeCases(){
         EXPECT_GE(innerOuterM.pointCount(), 1u);
 
         u32 rayTriIdx = s_NullIndex;
-        f32x2u rayBary(0.0f, 0.0f);
+        VectorSingle rayBary(0.0f);
         const LocalRayHit rayIn = RayCastMeshDetailed(outerMesh, zeroPos, identRot, VectorSingle(0.0f), VectorSingle(20.0f, 0.0f, 0.0f, 0.0f), 1.0f, false, ShapeId(), noTriFilter, rayTriIdx, rayBary);
         EXPECT_TRUE(rayIn.hit());
         EXPECT_NEAR(rayIn.fraction(), 0.0f, 1.0e-5f);
@@ -202,7 +202,7 @@ void VerifyPhysicsEdgeCases_AuditFixesAndParityEdgeCases(){
         querySphere.points.push_back(f32x3u(0.0f, 0.0f, 0.0f));
         querySphere.radius = 0.25f;
         u32 castTriIdx = s_NullIndex;
-        f32x2u castBary(0.0f, 0.0f);
+        VectorSingle castBary(0.0f);
         const LocalRayHit castIn = ShapeCastMeshViewDetailed(MakeShapeProxyView(querySphere), zeroPos, identRot, VectorSingle(20.0f, 0.0f, 0.0f, 0.0f), outerMesh, zeroPos, identRot, 1.0f, ShapeId(), noTriFilter, castTriIdx, castBary);
         EXPECT_TRUE(castIn.hit());
         EXPECT_NEAR(castIn.fraction(), 0.0f, 1.0e-5f);

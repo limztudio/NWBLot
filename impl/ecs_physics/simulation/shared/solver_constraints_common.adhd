@@ -14,19 +14,21 @@ void NwbPhysicsClampAnisoFrictionImpulse(
     in f32 friction,
     in f32 staticFriction,
     in f32 normalImpulse,
-    mut f32x2u inoutNewF
+    mut VectorSingle inoutNewF
 ){
     const f32 posNormal = Max(normalImpulse, 0.0f);
     if(auxScale1 == 1.0f && auxScale2 == 1.0f && staticFriction <= friction){
         const f32 maxF = Max(friction, 0.0f) * posNormal;
         const f32 fLenSq = inoutNewF.x * inoutNewF.x + inoutNewF.y * inoutNewF.y;
         if(maxF <= 0.0f){
-            inoutNewF = f32x2u(0.0f, 0.0f);
+            inoutNewF = VectorSingle(0.0f);
         }
         else if(fLenSq > maxF * maxF && fLenSq > 1.0e-18f){
             const f32 invLen = maxF * Rsqrt(fLenSq);
-            inoutNewF.x *= invLen;
-            inoutNewF.y *= invLen;
+            inoutNewF = VectorSingle(inoutNewF.x * invLen, inoutNewF.y * invLen, 0.0f, 0.0f);
+        }
+        else{
+            inoutNewF = VectorSingle(inoutNewF.xy, 0.0f, 0.0f);
         }
         return;
     }
@@ -34,14 +36,16 @@ void NwbPhysicsClampAnisoFrictionImpulse(
     const f32 sy = Max(auxScale2, 0.0f);
     f32 nx = 0.0f;
     f32 ny = 0.0f;
+    f32 outFx = inoutNewF.x;
+    f32 outFy = inoutNewF.y;
     if(sx > 1.0e-6f)
-        nx = inoutNewF.x / sx;
+        nx = outFx / sx;
     else
-        inoutNewF.x = 0.0f;
+        outFx = 0.0f;
     if(sy > 1.0e-6f)
-        ny = inoutNewF.y / sy;
+        ny = outFy / sy;
     else
-        inoutNewF.y = 0.0f;
+        outFy = 0.0f;
     const f32 normSq = nx * nx + ny * ny;
     const f32 dynF = Max(friction, 0.0f);
     const f32 maxDyn = dynF * posNormal;
@@ -50,13 +54,15 @@ void NwbPhysicsClampAnisoFrictionImpulse(
         statF = staticFriction;
     const f32 maxStat = statF * posNormal;
     if(maxStat <= 0.0f){
-        inoutNewF = f32x2u(0.0f, 0.0f);
+        inoutNewF = VectorSingle(0.0f);
+        return;
     }
-    else if(normSq > maxStat * maxStat && normSq > 1.0e-18f){
+    if(normSq > maxStat * maxStat && normSq > 1.0e-18f){
         const f32 invLen = maxDyn * Rsqrt(normSq);
-        inoutNewF.x = nx * invLen * sx;
-        inoutNewF.y = ny * invLen * sy;
+        outFx = nx * invLen * sx;
+        outFy = ny * invLen * sy;
     }
+    inoutNewF = VectorSingle(outFx, outFy, 0.0f, 0.0f);
 }
 
 void NwbPhysicsApplyContactVelocityDelta(
@@ -111,10 +117,10 @@ void NwbPhysicsApplyContactNormalImpulse(
 ){
     VectorSingle angDeltaA = VectorSingle(0.0f);
     if(dynA)
-        angDeltaA = NwbPhysicsMulSymmetric3(invIA0, f32x2u(invIA1.x, invIA1.y), angAxisA);
+        angDeltaA = NwbPhysicsMulSymmetric3(invIA0, invIA1, angAxisA);
     VectorSingle angDeltaB = VectorSingle(0.0f);
     if(dynB)
-        angDeltaB = NwbPhysicsMulSymmetric3(invIB0, f32x2u(invIB1.x, invIB1.y), angAxisB);
+        angDeltaB = NwbPhysicsMulSymmetric3(invIB0, invIB1, angAxisB);
     NwbPhysicsApplyContactVelocityDelta(dynA, dynB, invMassA, invMassB, flagsA, flagsB, normal, normalImpulse, angDeltaA, angDeltaB, vA, wA, vB, wB);
 }
 
@@ -434,15 +440,15 @@ void NwbPhysicsComputePointEffectiveMass(
     in f32 invMassA,
     in f32 invMassB,
     in VectorSingle invIA0,
-    in f32x2u invIA1,
+    in VectorSingle invIA1,
     in VectorSingle invIB0,
-    in f32x2u invIB1,
+    in VectorSingle invIB1,
     in VectorSingle rA,
     in VectorSingle rB,
     in u32 flagsA,
     in u32 flagsB,
     mut VectorSingle kInv0,
-    mut f32x2u kInv1
+    mut VectorSingle kInv1
 ){
     VectorSingle mAVec = VectorSingle(invMassA, invMassA, invMassA, 0.0f);
     if((flagsA & 0x07u) != 0u)
@@ -467,16 +473,16 @@ void NwbPhysicsComputePointEffectiveMass(
     const f32 s12 = (rA.x * aZ.z - rA.z * aZ.x) + (rB.x * bZ.z - rB.z * bZ.x);
     const f32 s22 = sumM.z + (rA.y * aZ.x - rA.x * aZ.y) + (rB.y * bZ.x - rB.x * bZ.y);
 
-    NwbPhysicsInvertSymmetric3(VectorSingle(s00, s01, s02, s11), f32x2u(s12, s22), kInv0, kInv1);
+    NwbPhysicsInvertSymmetric3(VectorSingle(s00, s01, s02, s11), VectorSingle(s12, s22, 0.0f, 0.0f), kInv0, kInv1);
 }
 
 void NwbPhysicsSolve3DPointRow(
     in f32 invMassA,
     in f32 invMassB,
     in VectorSingle invIA0,
-    in f32x2u invIA1,
+    in VectorSingle invIA1,
     in VectorSingle invIB0,
-    in f32x2u invIB1,
+    in VectorSingle invIB1,
     in VectorSingle rA,
     in VectorSingle rB,
     in VectorSingle bias,
@@ -492,7 +498,7 @@ void NwbPhysicsSolve3DPointRow(
     mut VectorSingle wB
 ){
     VectorSingle kInv0 = VectorSingle(0.0f);
-    f32x2u kInv1 = f32x2u(0.0f, 0.0f);
+    VectorSingle kInv1 = VectorSingle(0.0f);
     NwbPhysicsComputePointEffectiveMass(invMassA, invMassB, invIA0, invIA1, invIB0, invIB1, rA, rB, flagsA, flagsB, kInv0, kInv1);
     const VectorSingle dv = (vB + Cross(wB.xyz, rB.xyz)) - (vA + Cross(wA.xyz, rA.xyz));
     const VectorSingle oldP = VectorSingle(inOutImpulse.xyz, 0.0f);
@@ -511,9 +517,9 @@ void NwbPhysicsSolve2DLinearPlaneRows(
     in f32 invMassA,
     in f32 invMassB,
     in VectorSingle invIA0,
-    in f32x2u invIA1,
+    in VectorSingle invIA1,
     in VectorSingle invIB0,
-    in f32x2u invIB1,
+    in VectorSingle invIB1,
     in VectorSingle rA,
     in VectorSingle rB,
     in VectorSingle u1,
@@ -592,9 +598,9 @@ VectorSingle NwbPhysicsComputeJointRelQuatError(in VectorSingle qA, in VectorSin
 
 void NwbPhysicsSolve3DAngularLockRow(
     in VectorSingle invIA0,
-    in f32x2u invIA1,
+    in VectorSingle invIA1,
     in VectorSingle invIB0,
-    in f32x2u invIB1,
+    in VectorSingle invIB1,
     in VectorSingle qA,
     in VectorSingle qB,
     in VectorSingle refQ,
@@ -617,8 +623,8 @@ void NwbPhysicsSolve3DAngularLockRow(
         bias = NwbPhysicsClampVecLen(bias, s_MaxJointBiasSpeed);
 
     VectorSingle kAngInv0 = VectorSingle(0.0f);
-    f32x2u kAngInv1 = f32x2u(0.0f, 0.0f);
-    NwbPhysicsInvertSymmetric3(invIA0 + invIB0, f32x2u(invIA1.x + invIB1.x, invIA1.y + invIB1.y), kAngInv0, kAngInv1);
+    VectorSingle kAngInv1 = VectorSingle(0.0f);
+    NwbPhysicsInvertSymmetric3(invIA0 + invIB0, invIA1 + invIB1, kAngInv0, kAngInv1);
 
     const VectorSingle oldL = VectorSingle(inOutImpulse.xyz, 0.0f);
     const VectorSingle relW = VectorSingle(wB.xyz, 0.0f) - VectorSingle(wA.xyz, 0.0f);
@@ -635,9 +641,9 @@ void NwbPhysicsSolve3DAngularLockRow(
 
 void NwbPhysicsSolve2DAngularPerpRowsFromBasis(
     in VectorSingle invIA0,
-    in f32x2u invIA1,
+    in VectorSingle invIA1,
     in VectorSingle invIB0,
-    in f32x2u invIB1,
+    in VectorSingle invIB1,
     in VectorSingle crossErr,
     in VectorSingle u1,
     in VectorSingle u2,
@@ -690,9 +696,9 @@ void NwbPhysicsSolve2DAngularPerpRowsFromBasis(
 
 void NwbPhysicsSolve2DAngularPerpRows(
     in VectorSingle invIA0,
-    in f32x2u invIA1,
+    in VectorSingle invIA1,
     in VectorSingle invIB0,
-    in f32x2u invIB1,
+    in VectorSingle invIB1,
     in VectorSingle axisA,
     in VectorSingle axisB,
     in VectorSingle angSoft,
@@ -1139,9 +1145,9 @@ void NwbPhysicsSolveSixDofAxisConstraint(
 
 void NwbPhysicsSolveSlerpAngularDrive(
     in VectorSingle invIA0,
-    in f32x2u invIA1,
+    in VectorSingle invIA1,
     in VectorSingle invIB0,
-    in f32x2u invIB1,
+    in VectorSingle invIB1,
     in VectorSingle qA,
     in VectorSingle qB,
     in VectorSingle refQ,

@@ -14,11 +14,11 @@ VectorSingle SymMat3PackM0(in SymMat3 m){
     return VectorSingle(m.m00, m.m01, m.m02, m.m11);
 }
 
-f32x2u SymMat3PackM1(in SymMat3 m){
-    return f32x2u(m.m12, m.m22);
+VectorSingle SymMat3PackM1(in SymMat3 m){
+    return VectorSingle(m.m12, m.m22, 0.0f, 0.0f);
 }
 
-SymMat3 SymMat3FromPacked(in VectorSingle m0, in f32x2u m1){
+SymMat3 SymMat3FromPacked(in VectorSingle m0, in VectorSingle m1){
     return SymMat3(m0.x, m0.y, m0.z, m0.w, m1.x, m1.y);
 }
 
@@ -26,11 +26,11 @@ VectorSingle Matrix3PackM0(in MatrixSingle m){
     return VectorSingle(m[0u].x, m[0u].y, m[0u].z, m[1u].y);
 }
 
-f32x2u Matrix3PackM1(in MatrixSingle m){
-    return f32x2u(m[1u].z, m[2u].z);
+VectorSingle Matrix3PackM1(in MatrixSingle m){
+    return VectorSingle(m[1u].z, m[2u].z, 0.0f, 0.0f);
 }
 
-MatrixSingle Matrix3FromPackedSym(in VectorSingle m0, in f32x2u m1){
+MatrixSingle Matrix3FromPackedSym(in VectorSingle m0, in VectorSingle m1){
     return Matrix3FromSymMat3(SymMat3FromPacked(m0, m1));
 }
 
@@ -203,14 +203,14 @@ void AddParallelAxisInertiaShift(
 
 MatrixSingle Matrix3InvertSymmetric(in MatrixSingle a){
     VectorSingle inv0 = VectorSingle(0.0f);
-    f32x2u inv1 = f32x2u(0.0f, 0.0f);
+    VectorSingle inv1 = VectorSingle(0.0f);
     NwbPhysicsInvertSymmetric3(Matrix3PackM0(a), Matrix3PackM1(a), inv0, inv1);
     return Matrix3FromPackedSym(inv0, inv1);
 }
 
 MatrixSingle RotateSymMatrix3(in VectorSingle q, in MatrixSingle localMat){
     VectorSingle out0 = VectorSingle(0.0f);
-    f32x2u out1 = f32x2u(0.0f, 0.0f);
+    VectorSingle out1 = VectorSingle(0.0f);
     NwbPhysicsRotateSymMat3(q, Matrix3PackM0(localMat), Matrix3PackM1(localMat), out0, out1);
     return Matrix3FromPackedSym(out0, out1);
 }
@@ -219,7 +219,7 @@ MatrixSingle Matrix3MaskAngularLocks(in MatrixSingle m, in u32 bodyFlags){
     if((bodyFlags & 0x38u) == 0u)
         return m;
     VectorSingle out0 = VectorSingle(0.0f);
-    f32x2u out1 = f32x2u(0.0f, 0.0f);
+    VectorSingle out1 = VectorSingle(0.0f);
     NwbPhysicsMaskInvInertia(Matrix3PackM0(m), Matrix3PackM1(m), bodyFlags, out0, out1);
     return Matrix3FromPackedSym(out0, out1);
 }

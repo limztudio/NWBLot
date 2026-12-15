@@ -303,7 +303,7 @@ u32 NwbPhysicsClipPolygonPlane(
     return outCount;
 }
 
-f32x2u NwbPhysicsOctagonCosSin(in u32 idx){
+VectorSingle NwbPhysicsOctagonCosSin(in u32 idx){
     const Array<f32x2u, 8u> kOctagonCosSin(
         f32x2u(1.0f, 0.0f),
         f32x2u(0.7071067811865475f, 0.7071067811865475f),
@@ -314,7 +314,8 @@ f32x2u NwbPhysicsOctagonCosSin(in u32 idx){
         f32x2u(0.0f, -1.0f),
         f32x2u(0.7071067811865475f, -0.7071067811865475f)
     );
-    return kOctagonCosSin[idx & 7u];
+    const f32x2u cs = kOctagonCosSin[idx & 7u];
+    return VectorSingle(cs.x, cs.y, 0.0f, 0.0f);
 }
 
 void NwbPhysicsBuildOctagonCapPatch(
@@ -329,7 +330,7 @@ void NwbPhysicsBuildOctagonCapPatch(
     VectorSingle b2 = VectorSingle(0.0f);
     NwbPhysicsComputeTangentBasis(normal, b1, b2);
     for(u32 k = 0u; k < 8u; ++k){
-        const f32x2u cs = NwbPhysicsOctagonCosSin(k);
+        const VectorSingle cs = NwbPhysicsOctagonCosSin(k);
         const VectorSingle pt = center3 + (b1 * cs.x + b2 * cs.y) * radius;
         outVerts[k] = VectorSingle(pt.xyz, 0.0f);
         outFeats[k] = k;

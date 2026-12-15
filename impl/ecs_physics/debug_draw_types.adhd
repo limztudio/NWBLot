@@ -151,12 +151,12 @@ PhysicsDebugFrustumPlanesSoa BuildDebugFrustumPlanesSoa(in Array<f32x4, 6u> plan
     return soa;
 }
 
-f32x4 NormalizeDebugFrustumPlane(in VectorSingle rawNormal, in f32 rawDist){
+VectorSingle NormalizeDebugFrustumPlane(in VectorSingle rawNormal, in f32 rawDist){
     const VectorSingle lenSq = VectorSingle(LengthSq(VectorSingle(rawNormal, 0.0f).xyz));
     if(!IsFinite(lenSq) || lenSq.x <= s_NormalizeEpsilonSq)
-        return f32x4(0.0f, 0.0f, 0.0f, 1.0f);
+        return VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
     const VectorSingle invLen = Rsqrt(lenSq);
-    return f32x4(VectorSingle(VectorSingle(rawNormal, rawDist) * invLen));
+    return VectorSingle(rawNormal, rawDist) * invLen;
 }
 
 b8 TestAabbAgainstFrustumPlanesSoa(in PhysicsDebugFrustumPlanesSoa frustum, in Aabb3D aabb){
@@ -231,8 +231,8 @@ class PhysicsDebugScreenProjector{
         return this.m_valid;
     }
 
-    public f32x4 frustumPlane(in usize idx)const{
-        return this.m_planes[idx];
+    public VectorSingle frustumPlane(in usize idx)const{
+        return VectorSingle(this.m_planes[idx]);
     }
 
     public void init(
@@ -276,10 +276,10 @@ class PhysicsDebugScreenProjector{
         this.m_screenBias = f32x4(halfVp);
 
         this.m_planes[0u] = f32x4(forward, negDotForward - this.m_zMin);
-        this.m_planes[1u] = NormalizeDebugFrustumPlane(rScaled + forward * 1.5f, negDotRight + 1.5f * negDotForward);
-        this.m_planes[2u] = NormalizeDebugFrustumPlane(forward * 1.5f - rScaled, 1.5f * negDotForward - negDotRight);
-        this.m_planes[3u] = NormalizeDebugFrustumPlane(uScaled + forward * 1.5f, negDotUp + 1.5f * negDotForward);
-        this.m_planes[4u] = NormalizeDebugFrustumPlane(forward * 1.5f - uScaled, 1.5f * negDotForward - negDotUp);
+        this.m_planes[1u] = f32x4(NormalizeDebugFrustumPlane(rScaled + forward * 1.5f, negDotRight + 1.5f * negDotForward));
+        this.m_planes[2u] = f32x4(NormalizeDebugFrustumPlane(forward * 1.5f - rScaled, 1.5f * negDotForward - negDotRight));
+        this.m_planes[3u] = f32x4(NormalizeDebugFrustumPlane(uScaled + forward * 1.5f, negDotUp + 1.5f * negDotForward));
+        this.m_planes[4u] = f32x4(NormalizeDebugFrustumPlane(forward * 1.5f - uScaled, 1.5f * negDotForward - negDotUp));
         if(this.m_hasFarPlane)
             this.m_planes[5u] = f32x4(-forward.x, -forward.y, -forward.z, -negDotForward + this.m_zMax);
         else
@@ -311,12 +311,12 @@ class PhysicsDebugScreenProjector{
         )
             return;
 
-        this.m_planes[0u] = NormalizeDebugFrustumPlane(VectorSingle(rawNear, 0.0f), rawNear.w);
-        this.m_planes[1u] = NormalizeDebugFrustumPlane(VectorSingle(rawLeft, 0.0f), rawLeft.w);
-        this.m_planes[2u] = NormalizeDebugFrustumPlane(VectorSingle(rawRight, 0.0f), rawRight.w);
-        this.m_planes[3u] = NormalizeDebugFrustumPlane(VectorSingle(rawBottom, 0.0f), rawBottom.w);
-        this.m_planes[4u] = NormalizeDebugFrustumPlane(VectorSingle(rawTop, 0.0f), rawTop.w);
-        this.m_planes[5u] = NormalizeDebugFrustumPlane(VectorSingle(rawFar, 0.0f), rawFar.w);
+        this.m_planes[0u] = f32x4(NormalizeDebugFrustumPlane(VectorSingle(rawNear, 0.0f), rawNear.w));
+        this.m_planes[1u] = f32x4(NormalizeDebugFrustumPlane(VectorSingle(rawLeft, 0.0f), rawLeft.w));
+        this.m_planes[2u] = f32x4(NormalizeDebugFrustumPlane(VectorSingle(rawRight, 0.0f), rawRight.w));
+        this.m_planes[3u] = f32x4(NormalizeDebugFrustumPlane(VectorSingle(rawBottom, 0.0f), rawBottom.w));
+        this.m_planes[4u] = f32x4(NormalizeDebugFrustumPlane(VectorSingle(rawTop, 0.0f), rawTop.w));
+        this.m_planes[5u] = f32x4(NormalizeDebugFrustumPlane(VectorSingle(rawFar, 0.0f), rawFar.w));
         this.m_planesSoa = BuildDebugFrustumPlanesSoa(this.m_planes);
         this.m_valid = true;
     }

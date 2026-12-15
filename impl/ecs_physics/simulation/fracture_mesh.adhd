@@ -421,7 +421,7 @@ b8 IsPointInPoly2D(in Span<f32x2u> poly, in f32x2u pt){
         const b8 straddle = ((a.y > pt.y) != (b.y > pt.y));
         if(straddle){
             const f32 denom = b.y - a.y;
-            if(Abs(VectorSingle(denom)).x > 1.0e-12f){
+            if(Abs(denom) > 1.0e-12f){
                 const f32 xCross = (b.x - a.x) * (pt.y - a.y) / denom + a.x;
                 if(pt.x < xCross)
                     inside = !inside;

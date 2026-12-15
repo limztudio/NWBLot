@@ -251,7 +251,7 @@ b8 NwbPhysicsSubsysCollideParticleShape(
         u32 maxCxU = 0u;
         u32 minCzU = 0u;
         u32 maxCzU = 0u;
-        if(!NwbPhysicsHfComputeCellRange(cols, rows, hfOrg, sx, sz, f32x2u(lp.x - pRadius, lp.z - pRadius), f32x2u(lp.x + pRadius, lp.z + pRadius), minCxU, maxCxU, minCzU, maxCzU))
+        if(!NwbPhysicsHfComputeCellRange(cols, rows, hfOrg, sx, sz, lp - VectorSingle(pRadius), lp + VectorSingle(pRadius), minCxU, maxCxU, minCzU, maxCzU))
             return false;
         const i32 minCx = cast<i32>(minCxU);
         const i32 maxCx = cast<i32>(maxCxU);

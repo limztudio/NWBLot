@@ -256,7 +256,7 @@ VectorSingle NwbPhysicsSubsysEvalForceField(
         bodyMass,
         maxExtent,
         invI0,
-        f32x2u(invI1.x, invI1.y),
+        invI1,
         softParticleRadius,
         hasInertia,
         outsideZone,

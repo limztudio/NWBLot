@@ -379,9 +379,9 @@ void NwbPhysicsWarmStartSingleJoint(
 
     const VectorSingle inertiaSwingRatio = jc.inertiaScaleSwingRatio;
     const VectorSingle invIA0 = rawIA0 * inertiaSwingRatio.x;
-    const f32x2u invIA1 = f32x2u(rawIA1.x * inertiaSwingRatio.x, rawIA1.y * inertiaSwingRatio.x);
+    const VectorSingle invIA1 = rawIA1 * inertiaSwingRatio.x;
     const VectorSingle invIB0 = rawIB0 * inertiaSwingRatio.y;
-    const f32x2u invIB1 = f32x2u(rawIB1.x * inertiaSwingRatio.y, rawIB1.y * inertiaSwingRatio.y);
+    const VectorSingle invIB1 = rawIB1 * inertiaSwingRatio.y;
 
     const VectorSingle rA0InvMassA = jc.rA0InvMassA;
     const VectorSingle rB0InvMassB = jc.rB0InvMassB;
@@ -723,9 +723,9 @@ void NwbPhysicsSolveSingleJoint(
     const VectorSingle inertiaSwingRatio = jc.inertiaScaleSwingRatio;
     const VectorSingle limitSoftRest = jc.limitSoftnessRestitution;
     const VectorSingle invIA0 = rawIA0 * inertiaSwingRatio.x;
-    const f32x2u invIA1 = f32x2u(rawIA1.x * inertiaSwingRatio.x, rawIA1.y * inertiaSwingRatio.x);
+    const VectorSingle invIA1 = rawIA1 * inertiaSwingRatio.x;
     const VectorSingle invIB0 = rawIB0 * inertiaSwingRatio.y;
-    const f32x2u invIB1 = f32x2u(rawIB1.x * inertiaSwingRatio.y, rawIB1.y * inertiaSwingRatio.y);
+    const VectorSingle invIB1 = rawIB1 * inertiaSwingRatio.y;
 
     VectorSingle rA0 = VectorSingle(0.0f);
     VectorSingle rB0 = VectorSingle(0.0f);
@@ -1703,11 +1703,11 @@ void NwbPhysicsLoadScaledJointInvInertias(
     in u32 indexB,
     in u32 flagsA,
     in u32 flagsB,
-    in f32x2u inertiaScaleAB,
+    in VectorSingle inertiaScaleAB,
     mut VectorSingle outInvIA0,
-    mut f32x2u outInvIA1,
+    mut VectorSingle outInvIA1,
     mut VectorSingle outInvIB0,
-    mut f32x2u outInvIB1
+    mut VectorSingle outInvIB1
 ){
     VectorSingle rawIA0 = VectorSingle(0.0f);
     VectorSingle rawIA1 = VectorSingle(0.0f);
@@ -1716,9 +1716,9 @@ void NwbPhysicsLoadScaledJointInvInertias(
     VectorSingle rawIB1 = VectorSingle(0.0f);
     NwbPhysicsLoadBodyInvInertiaOnly(bodySims, indexB, flagsB, rawIB0, rawIB1);
     outInvIA0 = rawIA0 * inertiaScaleAB.x;
-    outInvIA1 = f32x2u(rawIA1.x * inertiaScaleAB.x, rawIA1.y * inertiaScaleAB.x);
+    outInvIA1 = rawIA1 * inertiaScaleAB.x;
     outInvIB0 = rawIB0 * inertiaScaleAB.y;
-    outInvIB1 = f32x2u(rawIB1.x * inertiaScaleAB.y, rawIB1.y * inertiaScaleAB.y);
+    outInvIB1 = rawIB1 * inertiaScaleAB.y;
 }
 
 b8 NwbPhysicsProjectSingleJoint(
@@ -1949,10 +1949,10 @@ b8 NwbPhysicsProjectSingleJoint(
         b8 appliedGear = false;
         if(Abs(cErr) > projAngTol){
             VectorSingle invIA0 = VectorSingle(0.0f);
-            f32x2u invIA1 = f32x2u(0.0f);
+            VectorSingle invIA1 = VectorSingle(0.0f);
             VectorSingle invIB0 = VectorSingle(0.0f);
-            f32x2u invIB1 = f32x2u(0.0f);
-            NwbPhysicsLoadScaledJointInvInertias(bodySims, indexA, indexB, flagsA, flagsB, f32x2u(inertiaSwingRatio.x, inertiaSwingRatio.y), invIA0, invIA1, invIB0, invIB1);
+            VectorSingle invIB1 = VectorSingle(0.0f);
+            NwbPhysicsLoadScaledJointInvInertias(bodySims, indexA, indexB, flagsA, flagsB, inertiaSwingRatio, invIA0, invIA1, invIB0, invIB1);
             const VectorSingle iaAx = NwbPhysicsMulSymmetric3(invIA0, invIA1, axisA);
             const VectorSingle ibAx = NwbPhysicsMulSymmetric3(invIB0, invIB1, axisB);
             const f32 kGear = Dot(axisA.xyz, iaAx.xyz) + ratio * ratio * Dot(axisB.xyz, ibAx.xyz);
@@ -1992,10 +1992,10 @@ b8 NwbPhysicsProjectSingleJoint(
         b8 appliedRp = false;
         if(Abs(cErr) > projLinTol){
             VectorSingle invIA0 = VectorSingle(0.0f);
-            f32x2u invIA1 = f32x2u(0.0f);
+            VectorSingle invIA1 = VectorSingle(0.0f);
             VectorSingle invIB0 = VectorSingle(0.0f);
-            f32x2u invIB1 = f32x2u(0.0f);
-            NwbPhysicsLoadScaledJointInvInertias(bodySims, indexA, indexB, flagsA, flagsB, f32x2u(inertiaSwingRatio.x, inertiaSwingRatio.y), invIA0, invIA1, invIB0, invIB1);
+            VectorSingle invIB1 = VectorSingle(0.0f);
+            NwbPhysicsLoadScaledJointInvInertias(bodySims, indexA, indexB, flagsA, flagsB, inertiaSwingRatio, invIA0, invIA1, invIB0, invIB1);
             const VectorSingle jWA = Cross(rA.xyz, axisA.xyz) - axisB * ratio;
             const VectorSingle jWB = -Cross(rB.xyz, axisA.xyz) + axisB * ratio;
             const VectorSingle iJwA = NwbPhysicsMulSymmetric3(invIA0, invIA1, jWA);
@@ -2159,10 +2159,10 @@ b8 NwbPhysicsProjectSingleJoint(
         const f32 angMag = Length(angErr.xyz);
         if(angMag > projAngTol){
             VectorSingle invIA0 = VectorSingle(0.0f);
-            f32x2u invIA1 = f32x2u(0.0f);
+            VectorSingle invIA1 = VectorSingle(0.0f);
             VectorSingle invIB0 = VectorSingle(0.0f);
-            f32x2u invIB1 = f32x2u(0.0f);
-            NwbPhysicsLoadScaledJointInvInertias(bodySims, indexA, indexB, flagsA, flagsB, f32x2u(inertiaSwingRatio.x, inertiaSwingRatio.y), invIA0, invIA1, invIB0, invIB1);
+            VectorSingle invIB1 = VectorSingle(0.0f);
+            NwbPhysicsLoadScaledJointInvInertias(bodySims, indexA, indexB, flagsA, flagsB, inertiaSwingRatio, invIA0, invIA1, invIB0, invIB1);
             const VectorSingle angDir = angErr * (1.0f / angMag);
             const VectorSingle iaAx = NwbPhysicsMulSymmetric3(invIA0, invIA1, angDir);
             const VectorSingle ibAx = NwbPhysicsMulSymmetric3(invIB0, invIB1, angDir);

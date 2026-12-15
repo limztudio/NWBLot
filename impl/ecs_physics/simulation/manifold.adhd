@@ -84,7 +84,7 @@ void BuildProxyPlanarPatchWorld(
             if(localN.y >= 0.0f)
                 capY = hh;
             for(u32 k = 0u; k < 8u; ++k){
-                const f32x2u cs = NwbPhysicsOctagonCosSin(k);
+                const VectorSingle cs = NwbPhysicsOctagonCosSin(k);
                 const VectorSingle lp = (c + VectorSingle(r * cs.x, capY, r * cs.y, 0.0f) + localN * margin) * s;
                 ClipVertex cv;
                 cv.position = f32x3u(TransformPointValues(xfPos, xfRot, lp));
@@ -120,7 +120,7 @@ void BuildProxyPlanarPatchWorld(
         const f32 hh = proxy.param1.x;
         if(localN.y < -0.96f){
             for(u32 k = 0u; k < 8u; ++k){
-                const f32x2u cs = NwbPhysicsOctagonCosSin(k);
+                const VectorSingle cs = NwbPhysicsOctagonCosSin(k);
                 const VectorSingle lp = (c + VectorSingle(r * cs.x, -hh, r * cs.y, 0.0f) + localN * margin) * s;
                 ClipVertex cv;
                 cv.position = f32x3u(TransformPointValues(xfPos, xfRot, lp));

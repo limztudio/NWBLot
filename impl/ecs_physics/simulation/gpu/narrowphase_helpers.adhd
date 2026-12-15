@@ -441,7 +441,7 @@ void NwbPhysicsSolveBulletToi(
         u32 cx1 = 0u;
         u32 cz0 = 0u;
         u32 cz1 = 0u;
-        if(!NwbPhysicsHfComputeCellRange(cols, rows, hfLocalOrigin, sx, sz, f32x2u(queryMin.x, queryMin.z), f32x2u(queryMax.x, queryMax.z), cx0, cx1, cz0, cz1)){
+        if(!NwbPhysicsHfComputeCellRange(cols, rows, hfLocalOrigin, sx, sz, queryMin, queryMax, cx0, cx1, cz0, cz1)){
             NwbPhysicsWriteBulletToiManifoldResult(manifolds, pairIdx, result);
             return;
         }

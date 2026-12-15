@@ -932,7 +932,7 @@ void ApplySoftBodyForceFieldParticle(
         mass,
         windK,
         VectorSingle(0.0f),
-        f32x2u(0.0f, 0.0f),
+        VectorSingle(0.0f),
         particleRadius,
         false,
         outsideZone,

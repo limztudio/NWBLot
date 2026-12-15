@@ -39,13 +39,13 @@ void NwbPhysicsLoadContactPrepBodyMass(
     in u32 flags,
     mut f32 outInvMass,
     mut VectorSingle outInvI0,
-    mut f32x2u outInvI1,
+    mut VectorSingle outInvI1,
     mut VectorSingle outOriginToCom,
     mut VectorSingle outRot
 ){
     outInvMass = 0.0f;
     outInvI0 = VectorSingle(0.0f);
-    outInvI1 = f32x2u(0.0f, 0.0f);
+    outInvI1 = VectorSingle(0.0f);
     outOriginToCom = VectorSingle(0.0f);
     outRot = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
     if(hasBody){
@@ -56,12 +56,7 @@ void NwbPhysicsLoadContactPrepBodyMass(
         if(isDyn){
             if((flags & 0x07u) != 0x07u)
                 outInvMass = s.positionInvMass.w;
-            VectorSingle maskedI0 = VectorSingle(0.0f);
-            f32x2u maskedI1 = f32x2u(0.0f, 0.0f);
-            const VectorSingle sInvI1 = s.invInertiaWorld1;
-            NwbPhysicsMaskInvInertia(VectorSingle(s.invInertiaWorld0), f32x2u(sInvI1.x, sInvI1.y), flags, maskedI0, maskedI1);
-            outInvI0 = maskedI0;
-            outInvI1 = maskedI1;
+            NwbPhysicsMaskInvInertia(VectorSingle(s.invInertiaWorld0), VectorSingle(s.invInertiaWorld1), flags, outInvI0, outInvI1);
         }
     }
 }

@@ -32,9 +32,9 @@ void NwbPhysicsComputeContactPointNormalMassAndRelVel(
     in b8 hasA,
     in b8 hasB,
     in VectorSingle invIA0,
-    in f32x2u invIA1,
+    in VectorSingle invIA1,
     in VectorSingle invIB0,
-    in f32x2u invIB1,
+    in VectorSingle invIB1,
     in VectorSingle n,
     in VectorSingle rA,
     in VectorSingle rB,
@@ -100,9 +100,9 @@ void NwbPhysicsComputeTangent2x2InverseMass(
     in f32 lin01,
     in f32 lin11,
     in VectorSingle invIA0,
-    in f32x2u invIA1,
+    in VectorSingle invIA1,
     in VectorSingle invIB0,
-    in f32x2u invIB1,
+    in VectorSingle invIB1,
     in VectorSingle t1,
     in VectorSingle t2,
     in VectorSingle rA,
@@ -141,13 +141,13 @@ void NwbPhysicsComputeTangent2x2InverseMass(
 
 void NwbPhysicsComputeTangentPlaneRollingMass(
     in VectorSingle invIA0,
-    in f32x2u invIA1,
+    in VectorSingle invIA1,
     in VectorSingle invIB0,
-    in f32x2u invIB1,
+    in VectorSingle invIB1,
     in VectorSingle t1,
     in VectorSingle t2,
     mut VectorSingle outM0,
-    mut f32x2u outM1
+    mut VectorSingle outM1
 ){
     const VectorSingle i1 = NwbPhysicsMulSymmetric3(invIA0, invIA1, t1) + NwbPhysicsMulSymmetric3(invIB0, invIB1, t1);
     const VectorSingle i2 = NwbPhysicsMulSymmetric3(invIA0, invIA1, t2) + NwbPhysicsMulSymmetric3(invIB0, invIB1, t2);
@@ -178,7 +178,7 @@ void NwbPhysicsComputeTangentPlaneRollingMass(
     const f32 c02 = m00 * t1.x * t1.z + m01 * (t1.x * t2.z + t1.z * t2.x) + m11 * t2.x * t2.z;
     const f32 c12 = m00 * t1.y * t1.z + m01 * (t1.y * t2.z + t1.z * t2.y) + m11 * t2.y * t2.z;
     outM0 = VectorSingle(diag.x, c01, c02, diag.y);
-    outM1 = f32x2u(c12, diag.z);
+    outM1 = VectorSingle(c12, diag.z, 0.0f, 0.0f);
 }
 
 void NwbPhysicsComputeTwistEffectiveMass(
@@ -187,9 +187,9 @@ void NwbPhysicsComputeTwistEffectiveMass(
     in b8 needInvINormals,
     in f32 maxLeverArm,
     in VectorSingle invIA0,
-    in f32x2u invIA1,
+    in VectorSingle invIA1,
     in VectorSingle invIB0,
-    in f32x2u invIB1,
+    in VectorSingle invIB1,
     in VectorSingle n,
     mut VectorSingle outInvIAn,
     mut VectorSingle outInvIBn,
@@ -369,7 +369,7 @@ f32 NwbPhysicsStepContactNormalPoint(
     return newImpulse - oldImpulse;
 }
 
-f32x2u NwbPhysicsStepContactFriction2D(
+VectorSingle NwbPhysicsStepContactFriction2D(
     in b8 hasA,
     in b8 hasB,
     in VectorSingle vA,
@@ -390,7 +390,7 @@ f32x2u NwbPhysicsStepContactFriction2D(
     in f32 frictionScale1,
     in f32 frictionScale2,
     in f32 normalImpulse,
-    mut f32x2u ioFrictionImpulse
+    mut VectorSingle ioFrictionImpulse
 ){
     VectorSingle velA = VectorSingle(0.0f);
     if(hasA)
@@ -404,10 +404,10 @@ f32x2u NwbPhysicsStepContactFriction2D(
 
     const f32 deltaFx = -(m00 * vt1 + m01 * vt2);
     const f32 deltaFy = -(m01 * vt1 + m11 * vt2);
-    f32x2u newF(ioFrictionImpulse.x + deltaFx, ioFrictionImpulse.y + deltaFy);
+    VectorSingle newF = VectorSingle(ioFrictionImpulse.x + deltaFx, ioFrictionImpulse.y + deltaFy, 0.0f, 0.0f);
     NwbPhysicsClampAnisoFrictionImpulse(frictionScale1, frictionScale2, friction, staticFriction, normalImpulse, newF);
 
-    const f32x2u applied(newF.x - ioFrictionImpulse.x, newF.y - ioFrictionImpulse.y);
+    const VectorSingle applied = newF - ioFrictionImpulse;
     ioFrictionImpulse = newF;
     return applied;
 }
@@ -445,7 +445,7 @@ VectorSingle NwbPhysicsStepContactRolling(
     in VectorSingle wB,
     in VectorSingle n,
     in VectorSingle rollingMass0,
-    in f32x2u rollingMass1,
+    in VectorSingle rollingMass1,
     in f32 rollingResistance,
     in f32 totalNormalImpulse,
     mut VectorSingle ioRollingImpulse

@@ -24,7 +24,7 @@ A primary press over a target starts logical capture and assigns focus when the 
 
 Hover is an explicit provider capability and defaults to disabled. Touch positions hit-test controls directly without becoming cursor hover or changing tooltip anchor position. A hover-capable cursor keeps its own observation independently of the active contact. Controls consume resolved commands, copied activation intentions and pointer gestures rather than physical keys, mouse buttons or touch backend events.
 
-The current interaction policy admits one active spatial source. Its primary and context-menu roles share that source. Competing contacts retain their initial scene/UI ownership but stay inert until their own release; they cannot move, release or acquire the active capture after its owner ends. This policy preserves the current single-drag and editor-selection models. A future multi-contact policy can extend source capture records without changing provider input or control commands.
+The current interaction policy admits one active spatial source. Its primary and context-menu roles share that source. Competing contacts retain their initial scene/UI ownership but stay inert until their own release; they cannot move, release or acquire the active capture after its owner ends. This policy preserves the current single-drag and editor-selection models.
 
 A Release must match an admitted press. Logical `Cancel` disarms submissions while retaining consumed ownership until Release. `PointerPhase::Cancel` terminates only the identified provider source when its release may never arrive; `InputRouter::cancelDeviceInput(device)` terminates all pointer and command sequences from the explicitly named device. An editor bridge forwards a spatial event only when `pointerRouted` is true, so an inert foreign contact cannot alter selection or click tracking.
 
@@ -39,15 +39,15 @@ The default profile retains Tab/Shift+Tab traversal, Enter acceptance, Ctrl+Ente
 ```adhd
 Vector<InputKeyBinding> profile;
 InputKeyBinding up();
-up.key = keyCodeW;
+up.key = cast<i32>(Key::W);
 up.command = InputCommand::Up;
 profile.push_back(up);
 InputKeyBinding down();
-down.key = keyCodeS;
+down.key = cast<i32>(Key::S);
 down.command = InputCommand::Down;
 profile.push_back(down);
 InputKeyBinding next();
-next.key = keyCodeF8;
+next.key = cast<i32>(Key::F8);
 next.command = InputCommand::FocusNext;
 profile.push_back(next);
 const b8 accepted = uiLayer.setInputBindings(profile);
@@ -134,4 +134,3 @@ The top accepted scope owns blocking pointer routing and focus traversal when `P
 `popupCount()`, `topPopupToken()` and `popupScope(token)` are read-only observations of accepted copied scopes. A closing scope remains observable until replacement publication or retirement. `findTarget(...)` and `popupScope(token)` return `Optional<in HitTarget>` and `Optional<in PopupScope>` borrowed references that remain valid only until publication, reset, or declaration retirement.
 
 Event admission and consumption return their fixed event values in `Expected`. A failed result means rejection or no matching pending event; callers check it before accessing the event. `queue(event)` returns the normalized intent admitted into the queue. Consuming an active gesture retains its baseline, and consuming a completed gesture removes that record. No event value borrows storage from a removed queue entry.
-

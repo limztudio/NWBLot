@@ -18,7 +18,7 @@ Common tools:
 - CMake 3.25 or newer
 - Ninja
 - LLVM/Clang, including the LLVM linker and archive tools, with a C++23-or-newer standard library providing `std::expected`
-- Python 3.8 or newer for the launcher and string-literal compiler pipeline; the asset pipeline launcher requires Python 3.10 or newer when `--input` is supplied
+- Python 3.8 or newer for the repository and asset pipeline launchers
 - The host LLVM development headers and CMake package matching the C and C++ Clang version exactly for the default string obfuscation pass
 - Slang shader compilation support for the asset pipeline, which is enabled by default and provided by vendored `nwb::slangc` under `3rd_parties/slang/`
 - A Vulkan loader and a compatible Vulkan driver for rendering
@@ -79,7 +79,7 @@ python -m launcher smoke --profiles
 python -m launcher profiles
 ```
 
-The root launcher discovers the `pipeline` command from `pipeline/launch.py`, using the same `launch.py` entry-point convention as projects and utilities. The pipeline launcher accepts build and asset options together, builds the `nwb_pipeline` target (which builds `adhd_compiler`, `dependency_computer`, `asset_builder`, and `asset_gatherer`), and runs `dependency_computer`, `asset_builder`, and `asset_gatherer` in order. Use `--skip-build` with existing tools or `--dry-run` to preview the workflow; `--help` lists all options without building. The tools build with `NWB_BUILD_PIPELINE=ON` (the default). See [the pipeline guide](pipeline/readme.md) for direct stage commands and [the filesystem guide](docs/filesystem.md) for project filesystem customization.
+The root launcher discovers the `pipeline` command from `pipeline/launch.py`, using the same `launch.py` entry-point convention as projects and utilities. The pipeline launcher accepts build and asset options together, builds the `nwb_pipeline` target (which builds `adhd_compiler`, `dependency_computer`, `asset_builder`, and `asset_gatherer`, plus `slangc` via `nwb_vendor_slangc` when defined), and runs `dependency_computer`, `asset_builder`, and `asset_gatherer` in order. Use `--skip-build` with existing tools or `--dry-run` to preview the workflow; `--help` lists all options without building. The tools build with `NWB_BUILD_PIPELINE=ON` (the default). See [the pipeline guide](pipeline/readme.md) for direct stage commands and [the filesystem guide](docs/filesystem.md) for project filesystem customization.
 
 The `ui-skin` utility owns `utilities/ui_skin/launch.py` and generates artwork and atlas metadata through the same root entry point. See [its guide](utilities/ui_skin/README.md) for regeneration and texture conversion.
 
@@ -96,7 +96,7 @@ Use `--with-profile` to start the log server with a launched application. Use `-
 
 CMake defines the corresponding `NWB_*` and `FOUNDATION_*` configuration macros directly. Use `defined(NWB_DEBUG)`, `defined(NWB_OPTIMIZE)`, or `defined(NWB_FINAL)` for engine configuration-specific code (`FOUNDATION_*` for neutral `global/` code). First-party headers do not infer NWB modes from `DEBUG`, `_DEBUG`, `NDEBUG`, or `_NDEBUG`; external compiler/runtime uses of those spellings remain separate.
 
-In `dbg`, `opt`, and `fin`, pipeline tools and utilities always build and execute as `fin`. The `tooldbg` variant compiles everything (including pipeline tools, utilities, and vendored dependencies) with `dbg` options and is strictly executed for debugging pipeline or utility tools; never use `tooldbg` otherwise.
+With the checked-in `Ninja Multi-Config` presets and repository launcher, pipeline tools and utilities build and execute as `fin` in `dbg`, `opt`, and `fin`. The `tooldbg` variant compiles everything (including pipeline tools, utilities, and vendored dependencies) with `dbg` options and is strictly executed for debugging pipeline or utility tools; never use `tooldbg` otherwise.
 
 Use the exact lowercase configuration names `dbg`, `opt`, `fin`, and `tooldbg`. A single-config build tree defaults an omitted or empty `CMAKE_BUILD_TYPE` to `dbg` and rejects every other nonempty name, including `Debug`, `Release`, `OFF`, `0`, and case variants. Multi-config presets expose the same canonical names. Imported third-party libraries may map those names to their vendor `Debug`/`Release` artifacts; the project configuration names remain unchanged.
 

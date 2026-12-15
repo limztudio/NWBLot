@@ -188,6 +188,9 @@ This example assumes the matching font/skin assets and typed identities are alre
 loaded:
 
 ```cpp
+using namespace NWB;
+using namespace NWB::Impl;
+
 Core::Alloc::GlobalArena uiArena(Name("runtime/ui"));
 Ui::TextService text(uiArena);
 const Ui::FontSource fonts[]{
@@ -197,7 +200,8 @@ const Ui::FontSource fonts[]{
 if(!text.setFonts(fonts))
     return false;
 
-Ui::ShapeRequest request{ "Hello, custom UI" };
+Ui::ShapeRequest request;
+request.text = "Hello, custom UI";
 auto label = text.layout(request);
 if(!label)
     return false;
@@ -216,7 +220,7 @@ Ui::DrawSnapshot snapshot = paint.freeze();
 The [offline font-atlas contract](../../../../docs/font_atlas_plan.md) and
 [font atlas asset guide](../../../assets_font_atlas/README.md) describe generation,
 lossless payloads, positioning-table export, qualified scale, and GPU ownership.
-`UiLayerSystem` resolves the `basic_fonts` `FontAtlas` stack from `UiSubsystem` and
+`UiLayerSystem` resolves the `UiSubsystem::basicFonts` (`asset.basic_fonts` in `.nwb`) `FontAtlas` stack from `UiSubsystem` and
 loads each paired `Font` from `FontAtlasPayload::font`;
 the text service itself consumes already loaded CPU assets and owns no loader,
 clipboard, or IME service.

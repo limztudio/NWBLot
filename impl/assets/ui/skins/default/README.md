@@ -40,7 +40,7 @@ The generator reproduces aliases from named source regions, including when the a
 
 The single-line edit box uses the nine-slice `edit.normal`, `edit.focused` and `edit.disabled` regions, plus
 the optional `focus.overlay`. A replacement skin can add `edit.hover`; an absent hover region falls back
-to `edit.normal`. Padding and minimum size use the maximum across normal, hover, focused and disabled regions,
+to `edit.normal` for paint and padding, and to `editStyle.fallback` (`button.normal`, matching `edit.normal` metrics in the default skin) for minimum size. Padding and minimum size use the maximum across normal, hover, focused and disabled regions,
 combined with `Builder::editStyle()` padding, so state changes do not move the text or alter layout. The default atlas supplies eight logical units of padding on
 each edge; a 40-unit field fits the default 16-unit font, while content sizing includes the full line and padding.
 

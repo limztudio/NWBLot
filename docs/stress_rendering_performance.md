@@ -16,7 +16,7 @@ The harness excludes a five-second warmup and measures approximately thirty seco
 
 The renderer reduces repeated high-detail geometry and optical work across rays and views while retaining GI and explicit fallback paths for unsupported or unresolved cases.
 
-Eligible engine-owned shared mesh programs cache decoded object-space geometry and use an internal indexed vertex stage. Accepted source revisions and resource identities govern reuse; world transforms and projection remain current during rasterization. Current material selection requires a compatible indexed archive stage and either no CSG or the shared engine mesh program. Other supported geometry paths use compute emulation. Native mesh shaders are not enabled globally. Current GPU mesh roots also drive software scene-BVH leaf refit and internal-bound unions, preserving posed geometry coverage.
+Eligible engine-owned shared mesh programs cache decoded object-space geometry and use an internal indexed vertex stage. Accepted source revisions and resource identities govern reuse; world transforms and projection remain current during rasterization. Current indexed-vertex material selection requires the shared engine mesh program (`SharedMeshPipeline` on the default variant) and a compatible `MeshObjectVertexPipeline` vertex archive stage; CSG is supported on this path, whereas shared compute emulation excludes CSG. Other supported geometry paths use compute emulation. Native mesh shaders default to disabled on Windows ARM64 (and under WOW64 on ARM64, as well as on CPU Vulkan devices) while remaining enabled by default on other platforms. Current GPU mesh roots also drive software scene-BVH leaf refit and internal-bound unions, preserving posed geometry coverage.
 
 On the software route, eligible directional lights use one light-space view and point lights use six. Indexed rasterization captures opaque D32 depth and transparent crossings; compute shades and sorts transparent records once, then resolves receivers. Crossings retain instance and primitive identity, and per-instance integration preserves thickness and overlapping optical boundaries. The budget is sixteen events per texel, twenty bytes per event. Receiver-plane correction handles discrete map self-shadowing.
 
@@ -28,9 +28,9 @@ The shadow feature owns pending and accepted capture tickets and pins their geom
 
 One- or two-frame capture reuse can delay moving shadows. Finite map resolution, fitted coverage, and reduced-tap blocker estimation (`CompactCross5` or `Center1`) can alter contact detail, penumbrae and edge leakage. Temporal-one transparent sampling uses one sample only after accepted filtered history; bootstrap/reset uses three. These are explicit quality estimates, not image-equivalence claims.
 
-Caustics keep their hardware/software producers and temporal phases. Photon-grid divisor 2 reduces grid area to one quarter; divisor 4 to one sixteenth, preserving energy normalization while changing noise/detail/convergence. All five wavelet dilations remain; large dilations avoid unused shared-memory allocation. Surfel GI retains its shared cache/resolve and backend choice. RT-disabled camera reflection/refraction use screen-space paths and existing miss handling, so arbitrary off-screen transport is unavailable. SSR remains at 96 steps in the performance profile.
+Caustics use their hardware/software producers and temporal phases. Photon-grid divisor 2 reduces grid area to one quarter; divisor 4 to one sixteenth, preserving energy normalization while changing noise/detail/convergence. Five wavelet dilations execute, with large dilations avoiding unused shared-memory allocation. Surfel GI uses its shared cache/resolve and backend choice. RT-disabled camera reflection/refraction use screen-space paths and existing miss handling, so arbitrary off-screen transport is unavailable. SSR defaults to 96 steps in the performance profile.
 
-Header-first light-view lookup and shared FP32 shadow-resolve coefficients remain.
+Sequential light-view lookup in the views buffer and shared FP32 shadow-resolve coefficients apply across views.
 
 ## Defaults and explicit profiles
 
@@ -114,53 +114,16 @@ python -B tests/smoke/stress_timing_smoke.py @stressArgs @stressReference $stres
 
 Hardware CSG traversal uses the triangle facing reported by the inline query for winding. It reconstructs the normal for the selected boundary. A full positive ray interval conservatively encloses every crossing of one receiver. The resolver clips that interval to the requested search window when testing whether a cutter removes the receiver. When the enclosure is uncertain the query keeps the full positive half-line. A retained pose uses the original unbounded query in the transformed space.
 
-The software BVH walk evaluates the root with conservative slab tests. For normal, finite reciprocals and safe distance ranges, it pads child intersections once per ray using the maximum absolute coordinates of the root. For each axis, the original slab error uses eight times the floating-point epsilon for the position term and another eight for the distance term. The padding uses 32 times epsilon to cover both terms and rounding in the reciprocal and fused multiply-add, plus an allowance for underflow. Parallel rays, invalid roots and unsafe ranges keep the original slab test. Projected triangle edges use SIMD, with an exact mantissa comparison for uncertain signs.
+The software BVH walk evaluates the root with conservative slab tests. For normal, finite reciprocals and safe distance ranges, it pads child intersections once per ray using the maximum absolute coordinates of the root AABB plus the absolute ray origin coordinates. For each axis, the scalar slab error bound uses eight times the floating-point epsilon for the position term and another eight for the distance term. The padding uses 32 times epsilon to cover both terms and rounding in the reciprocal and fused multiply-add, plus an allowance for underflow. Parallel rays, invalid roots and unsafe ranges use the unpadded slab test. Projected triangle edges use SIMD, with an exact mantissa comparison for uncertain signs.
 
-Closed crossings can serve successive optical probes even when the lower bound changes. Open surfaces require another traversal. A signed-distance-field cutter needs a new sampling grid when the search window changes, so only analytic intervals can serve the narrower optical boundary check. The refraction loop shares one traversal for entry, internal reflections, exit and background layers. Optical query and layer limits are unchanged.
-
-### Results after sharing ray traversal
-
-These measurements used the Windows ARM64 `fin` build on the Adreno X2-90 at 1280 × 900. Each run loaded the Vulkan driver with validation off. The harness verified the active hardware or software route, motion, 20 CSG receivers, lights, materials and effect settings against the previous measurements below. All four runs missed the 120 FPS target of 8.33 ms per frame.
-
-| Profile | Backend | Photons per frame | Accepted presentations | Seconds | FPS | Mean frame time | Speedup over previous |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Direct Stress | Hardware | 32,768 | 65 | 30.027 | 2.165 | 461.95 ms | 1.80× |
-| Direct Stress | Software | 8,192 | 305 | 30.055 | 10.148 | 98.54 ms | 2.40× |
-| Renderer reference | Hardware | 131,072 | 45 | 30.199 | 1.490 | 671.10 ms | 1.99× |
-| Renderer reference | Software | 131,072 | 60 | 30.220 | 1.985 | 503.66 ms | 3.51× |
-
-The direct hardware run averaged 309 ms for reflection, 55 ms for refraction and 40 ms for caustics. The direct software run averaged 45 ms for surfel tracing, 19 ms for opaque shadow fallback and 19 ms for caustics. At reference quality, caustic tracing alone averaged 171 ms on hardware and 302 ms on software. GPU windows can overlap and include warmup. The table uses accepted presentations and elapsed time.
-
-A separate capture of the moving scene showed dark speckling in the glass on hardware, also visible in the preceding hardware build. The isolated reflection, refraction, GI, shadow and caustic comparisons passed. Those checks do not establish full-frame image equivalence between hardware transport and the software backend's screen-space optics.
-
-### Previous hardware and software measurements with the address table
-
-On the Adreno X2-90, the Windows ARM64 `fin` build completed all four 1280 × 900 runs below with Vulkan validation off. Workload verification passed in each case. All four failed the 120 FPS threshold. The camera, body count, lights and moving cuts were held constant. The direct profiles use the application's existing backend-specific photon grids. The reference profiles use the same photon count and quality settings across backends. Software traversal uses screen-space reflection and refraction.
-
-| Profile | Backend | Photons per frame | Accepted presentations | Seconds | FPS | Mean frame time |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Direct Stress | Hardware | 32,768 | 37 | 30.681 | 1.206 | 829.22 ms |
-| Direct Stress | Software | 8,192 | 128 | 30.211 | 4.237 | 236.02 ms |
-| Renderer reference | Hardware | 131,072 | 23 | 30.670 | 0.750 | 1,333.48 ms |
-| Renderer reference | Software | 131,072 | 18 | 31.815 | 0.566 | 1,767.50 ms |
-
-For the direct hardware run, the GPU averaged 522 ms in reflection, 152 ms in refraction and 102 ms in caustics. The direct software run averaged 96 ms in opaque shadow fallback, 80 ms in surfel tracing and 43 ms in caustics. GPU timing windows include warmup and may overlap.
+Closed crossings can serve successive optical probes even when the lower bound changes. Open surfaces require another traversal. A signed-distance-field cutter needs a new sampling grid when the search window changes, so only analytic intervals can serve the narrower optical boundary check. The refraction loop shares one bounded query loop and the `NwbRayTraceClosestGeometryHit` traversal helper across entry, internal reflections, exit and background layers (issuing up to seven closest-hit queries, without reusing one crossing array across bounces; reflection allows up to 16 optical queries).
 
 The hardware crossing query clips the ray to the conservatively expanded bounds of its receiver. The winding calculation still needs crossings behind the closest hit, so the closest-hit distance cannot serve as the upper bound. If the enclosure cannot be certified, the query uses the full positive half-line. Caustic source tests share one traversal implementation for the forward tolerance interval and the reverse medium reconstruction ray.
 
-For a diagnostic control with no cutters, switch to `--csg-profile none` and use `--software-shadow-capture-cadence every_frame` on hardware because the hardware shadow path does not use the CSG light-space cache. Before the final crossing and caustic changes these controls measured 66.40 FPS on hardware and 53.24 FPS on software. They do not qualify the CSG workload.
+### Diagnostic controls and counter collection
 
-### Earlier software measurements
+For a diagnostic control with no cutters, switch to `--csg-profile none` and use `--software-shadow-capture-cadence every_frame` on hardware because the hardware shadow path does not use the CSG light-space cache. These controls do not qualify the CSG workload.
 
-One Windows ARM64 `fin` run on the Qualcomm Adreno X2-90 at 1280 × 900 produced the following accepted presentation counts after warmup. The Vulkan device used software traversal with screen-space reflection and refraction. Both acquisitions passed workload validation and missed the 120 FPS target.
+In `NWB_GPU_TIMING_FILE`, compute each pass mean by dividing its summed `total_ms` by its summed `published_windows`. Because GPU timing windows include warmup and overlapping queue work, presentation counts and elapsed steady-clock seconds measure end-to-end frame rate.
 
-| Profile | Photons per frame | Presentations | Seconds | FPS | Mean frame time |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Direct Stress base | 8,192 | 103 | 30.062 | 3.426 | 291.86 ms |
-| Renderer reference | 131,072 | 14 | 32.065 | 0.437 | 2,290.35 ms |
-
-The two largest GPU costs at reference settings were opaque shadow fallback (1,463 ms) and caustic photons (1,077 ms). At the direct Stress settings these averaged 135 ms and 60 ms. Compute each pass mean by dividing its summed `total_ms` by its summed `published_windows` across the GPU timing file. The GPU profiler includes warmup data and work on overlapping queues. Use the presentation counts above for end-to-end performance.
-
-For reflection hit counts, use an `opt` build with the matching `opt` cooked assets and replace `--minimum-fps 120` with `--reflection-diagnostics` in a separate run. The `fin` build disables these debug counters.
-
-A separate reference acquisition recorded 713,093 screen-space reflection attempts, 557,316 returned samples and 531,216 hits meeting the confidence threshold. Screen-space samples can contribute at lower confidence too. The hardware optical query count stays at zero on this software route. A pass label alone cannot confirm that glass pixels actually traced rays.
+For reflection hit counts, use an `opt` build with the matching `opt` cooked assets and replace `--minimum-fps 120` with `--reflection-diagnostics` in a separate run; `fin` builds disable these debug counters. Screen-space samples can contribute below the confidence threshold, and a pass label alone does not prove optical rays traced on glass pixels.

@@ -32,10 +32,9 @@ front boundary, the resolve reconstructs the exact camera entry position from
 captured depth and starts exit traversal directly without an entry ray query.
 Uncertified, back-facing, or CSG-clipped entries issue a nearest-hit entry query
 that rejects opaque instances from material flags before fetching intersection
-attributes, validates the optical entry surface (`refractionIor`, entity identity,
-and world position), and retains the primary vertex-attribute slot; exit
-candidates then load `attributeBuffer[triangleBase].packedNormal` from typed structured `GpuBuffer<NwbRayTracePackedVertexAttrib>` (decoded via
-`NwbRayTraceDecodeVertexNormal`) or CSG cutter geometric normal to evaluate the
+attributes, validates the optical entry surface (within the entry ray-distance window, front-facing boundary, non-opaque flags, entity identity, and `refractionIor`), and retains the primary vertex-attribute slot; exit
+candidates then load `attributeBuffer[triangleBase + 0..2].packedNormal` from typed structured `GpuBuffer<NwbRayTracePackedVertexAttrib>` (decoded via
+`NwbRayTraceDecodeVertexNormal` and barycentrically interpolated) or CSG cutter geometric normal to evaluate the
 world-space exit position and surface normal without reloading instance material
 records, UV attributes, or material surface dispatch. The usual path issues two nearest-hit queries for a
 certified single refractor or three when entry tracing is required; the bounded

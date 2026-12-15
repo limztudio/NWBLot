@@ -32,7 +32,7 @@ With `--with-profile`, a build-only project invocation also prepares the profili
 
 Common build controls:
 
-- `--config dbg`, `opt`, `fin`, or `tooldbg` selects the build configuration. Pipeline and utility tools always build and run as `fin` under `dbg`, `opt`, and `fin`. `tooldbg` compiles everything with `dbg` options strictly for debugging pipeline/utility tools and should not be used otherwise.
+- `--config dbg`, `opt`, `fin`, or `tooldbg` selects the build configuration. With the checked-in `Ninja Multi-Config` presets and launcher, pipeline and utility tools build and run as `fin` under `dbg`, `opt`, and `fin`. `tooldbg` compiles everything with `dbg` options strictly for debugging pipeline/utility tools and should not be used otherwise.
 - `--arch arm64` or `x64` selects the target architecture; Windows defaults to the native host architecture.
 - `--platform windows` or `linux` selects the build platform; the default is the host platform.
 - `--domain engine`, `testbed`, `full`, or `namesym` selects a build variant; `full` is the default. The `namesym` variant enables the name-symbol build mode.
@@ -70,7 +70,7 @@ Pass application arguments after `--` when running:
 python -m launcher testbed --config opt -- --gpudbg
 ```
 
-`--gpudbg` enables graphics validation in `dbg` and `opt` applications. `fin` applications omit this option and reject
+`--gpudbg` enables graphics validation in `dbg`, `opt`, and `tooldbg` applications (`tooldbg` is strictly for debugging pipeline and utility tools). `fin` applications omit this option and reject
 explicit requests during command-line parsing. Python capture harnesses also expose `--gpu-validation` / `--no-gpu-validation`;
 use `--no-gpu-validation` with a `fin` executable. The root smoke launcher can pass the native request after `--`, as shown
 above.
@@ -86,7 +86,6 @@ A custom `--profile-logserver-executable` must accept `--readiness-token <token>
 the application. This check identifies the startup listener; it does not authenticate later connections.
 
 Specialized workflows such as `pipeline`, `smoke`, and the A/B runners have their own options; use their `--help` output.
-The asset `pipeline` launcher requires Python 3.10 or newer when `--input` is supplied.
 To build their CMake targets without running the workflow, use the generic `build` command. The Python `ui-skin` generator
 also owns a `launch.py` entry point and is available as `python -m launcher ui-skin`; see [its guide](../utilities/ui_skin/README.md).
 

@@ -19,7 +19,7 @@ The runtime case verifies eight resolved runtime renderers and eight owners. It 
 python -m launcher build nwb_renderer_gather_benchmark --configure-preset windows-clang-arm64 --config opt -D NWB_BUILD_RENDERER_GATHER_BENCHMARK=ON
 ```
 
-Use `--config dbg` for a debug launcher build. The fixture is opt-in and no acquisition is registered in the default CTest run. The generator mirrors ordinary project assets into a private combined project root, then adds the benchmark identities and project-owned surface. It validates templates and the exact generated file set, rejecting stale files before writing. A separate short cache root and runtime keep its generated material dispatch separate from ordinary smoke assets.
+Use `--config dbg` for a debug launcher build. The fixture is opt-in and no acquisition is registered in the default CTest run. The generator mirrors `tests/smoke/assets/` into `Testing/gather_benchmark_generated/<config>`, then adds the benchmark identities and project-owned surface (cooked alongside `impl/assets`). It validates templates and the exact generated file set, rejecting stale files before writing. `Testing/gather_benchmark_runtime/<config>` holds its separate cooked `res/` runtime (via shared `__asset_cache/`), keeping its generated material dispatch separate from ordinary smoke runtimes.
 
 For this preset, the executable is `__exec/windows/arm64/full/opt/renderer_gather_benchmark.exe`; the private runtime is `__cmake/build/windows-clang-arm64/Testing/gather_benchmark_runtime/opt`. Generated input identity is recorded in the adjacent `gather_benchmark_generated/opt/generation_identity.json`.
 

@@ -98,11 +98,11 @@ The `transparent-avboit` profile is frame-locked at 96 `onUpdate` world-update c
 test-only `NWB_RENDERER_BASELINE_CAPTURE_FREEZE_FRAME` control, suspends further submission, logs the ready marker,
 then allows a fixed 0.75-second present settle while the native event loop remains alive before it captures the
 pinned temporal phase. `transparent-avboit` and `skinned-csg` also set the test-only
-`NWB_RENDERER_BASELINE_FIXED_DELTA_SECONDS=1/60`, so a fixed 96-frame capture advances time-scaled animation by the
+`NWB_RENDERER_BASELINE_FIXED_DELTA_SECONDS=0.0166666667`, so a fixed 96-frame capture advances time-scaled animation by the
 same amount on every run. The caustic profile uses the same control with a fixed 360-frame warm-up. Surfel GI also
-uses the fixed 360-frame/`1/60` boundary. Other profiles use their documented fixed settle duration. The soft-shadow
-profile uses the same 360-frame/`1/60` test-only boundary for its temporal shadow history, as does the skinned
-stress profile at the 96-frame/`1/60` capture point. The stress control is separate from its existing
+uses the fixed 360-frame/`0.0166666667` boundary (1/60 s). Other profiles use their documented fixed settle duration. The soft-shadow
+profile uses the same 360-frame/`0.0166666667` test-only boundary for its temporal shadow history, as does the skinned
+stress profile at the 96-frame/`0.0166666667` capture point. The stress control is separate from its existing
 M4 async-lighting capture contract.
 
 Available profiles cover opaque sampled images, transparent AVBOIT, static/skinned CSG, soft shadows, caustics,

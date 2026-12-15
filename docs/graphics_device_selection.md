@@ -16,7 +16,7 @@ Resource and sampler descriptor buffers start with bounded working-size reservat
 
 The acceleration-structure set contains one read-only storage buffer. Each live handle indexes a pair of 32-bit words that hold the device address of its top-level acceleration structure. The GPU converts those words directly into a ray-query operand. This supports multiple scene handles in one shader without dynamically indexing an array of acceleration-structure descriptors. The heap keeps each address stable until all uses of that slot retire.
 
-Rebuild the graphics volume with the matching compiler and asset tools when updating an installation. The loader checks the shader archive identifier `NWBSDX2` before pipeline creation. Older volumes use a descriptor array at the same binding and cannot be used with this layout.
+Rebuild the graphics volume with the matching compiler and asset tools when updating an installation. The loader checks the shader archive identifier `NWBSDX2` before pipeline creation and rejects incompatible volumes.
 
 Reservations obey checked 32-bit offsets, per-type descriptor ranges and address spaces, and the combined descriptor address-space limit. Growth is allowed only before either segment has published an allocation in the current manager generation. Subsequent allocations retain stable buffer addresses; freeing blocks does not permit relocation. A failed startup replacement invalidates the manager rather than exposing partially initialized storage.
 

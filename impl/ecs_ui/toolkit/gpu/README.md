@@ -42,7 +42,7 @@ a transparent target clear, and `ui.raster` (`GpuGraphGraphicsPass` + `GpuGraphi
 an explicit color resource version. It has no scene dependency, so the graph can
 schedule it alongside scene work. The final output consumer depends on `readyTask`,
 reads `colorVersion`, and samples `sampledImage` before output transfer encoding.
-An empty scene-UI snapshot (`vertices().empty()`, `indices().empty()`, `commands().empty()`, `!snapshot.hasEffects()`, and `effectLayers().empty()`) declares no UI graph work or color resource; it returns
+An empty scene-UI snapshot (`vertices().empty()`, `indices().empty()`, `commands().empty()`, `glyphPages().empty()`, `sdfPages().empty()`, `textureImages().empty()`, `!snapshot.hasEffects()`, and `effectLayers().empty()`) declares no UI graph work or color resource; it returns
 only `frameGeneration` so the accepted final consumer still retires that exact
 snapshot. A rejected graph leaves the generation pending for retry. Only accepted
 final consumption calls `acceptTaskGraphOutputLayer(frameGeneration, token)`.

@@ -417,7 +417,7 @@ background continuation, cache and fallback work. Counters are 32-bit, and any
 nonzero `overflowFlags` invalidates that sample. Ordinary logical stage queries
 each issue one physical inline query; certified single-refractor front boundaries
 associate directly from the capture without an entry query (`entryQueries = 0`,
-`entryHits = activePixels`), while CSG may perform additional physical work, so
+`associatedEntries = hardwarePixels`), while CSG may perform additional physical work, so
 `physicalQueries` and `queryBudgetUnits` remain separate. Counter shares do not
 establish GPU-time shares. Background hits on opaque instances consult the
 screen-space lighting cache directly from hit distance and instance flags before

@@ -3,7 +3,7 @@
 `core/filesystem/filesystem.h` defines `NWB::Core::Filesystem::IFilesystem`. Its implementation file contains
 only backend-independent cursor helpers. The separate `core/filesystem/factory.h` and `core/filesystem/factory.cpp` composition module owns
 `FilesystemFactory` and `CreateFilesystem`, including selection of the default backend. The interface never
-includes or constructs a concrete filesystem. The default implementation is `VolumeFileSystem`, which reads and writes the engine's existing segmented volume format. Asset loading, shader
+includes or constructs a concrete filesystem. The default implementation is `VolumeFileSystem`, which reads and writes the engine's segmented volume format. Asset loading, shader
 archive loading, pipeline cache persistence, and asset gathering use the interface.
 
 ## Project selection
@@ -94,7 +94,7 @@ custom implementation and may be a no-op.
 
 ## Reading and seeking
 
-`readFile(path, offset, buffer, capacity)` returns `Expected<usize>` with the copied byte count and does not modify shared cursor state. A successful read can be shorter than the requested capacity at EOF. Reading at EOF succeeds with zero bytes; reading beyond EOF returns an unexpected failure. Check admission before reading the count; zero is a successful value. A nonzero capacity requires a valid buffer.
+`readFile(path, offset, capacity, buffer)` returns `Expected<usize>` with the copied byte count and does not modify shared cursor state. A successful read can be shorter than the requested capacity at EOF. Reading at EOF succeeds with zero bytes; reading beyond EOF returns an unexpected failure. Check admission before reading the count; zero is a successful value. A nonzero capacity requires a valid buffer.
 
 `readFile(path, byteContainer)` clears and sizes the caller's container through the virtual
 `readWholeFile` operation, then checks that the returned byte count matches. It clears the container on
@@ -126,8 +126,7 @@ Custom backends must synchronize their mutable state and support concurrent read
 Their destructors must release backend resources safely, including after a failed mount or an early runtime
 exit. The loader explicitly unmounts after normal project shutdown; pipeline cache operations explicitly
 unmount before reporting success.
-Remote operations are synchronous at this boundary: they return complete requested data or a failure, while
-projects can schedule asset work through the existing asynchronous asset executor.
+Remote operations are synchronous at this boundary (`AssetManager::loadSync` loads synchronously on demand); projects can schedule background asset preparation work onto `Core::CpuTaskScheduler` explicitly.
 
 Host source-file discovery and compiler/cache scratch files continue to use the platform-independent helpers
 under `global/filesystem`; they are not virtual runtime asset namespaces.

@@ -1,6 +1,6 @@
 # MetaScript
 
-MetaScript parses metadata into arena-backed values and declarations. It supports declarations, nested field assignments, literal arithmetic, symbolic references, lists, dictionaries, and the struct/attribute syntax for typed schema declarations.
+MetaScript parses metadata into arena-backed values and declarations. It supports declarations, nested field assignments, literal arithmetic, symbolic references, lists, and dictionaries.
 
 The public API lives in `NWB::Core::Metascript`. Include [parser.h](parser.h) for `Document`, [value.h](value.h) for values, or [lexer.h](lexer.h) for token-level tools. Link the `nwb_metascript` static library:
 
@@ -166,7 +166,7 @@ MetaScript handles syntax and generic value operations. File access, UTF-8 BOM r
 | `adhd/ast/operator_semantics.h` | Operator tokens, precedence, overload rules, and symbol mappings used by the compiler. |
 | `adhd/ast/builtin_type_semantics.h` | Builtin scalar properties, type names, and scalar limit rules. |
 | `adhd/ast/keyword_semantics.h` | Keyword classification and parsing rules. |
-| `adhd/clang/` | Vendored static `libclang` C++ header importer (`cpp_header_importer.*`, `_internal.h`, `_formatter.cpp`, `_record_builder.cpp`, `_type_mapper.cpp`, `cpp_extern_trait_resolver.*`) and `CppImporterSemantics` rules/filters in `cpp_header_importer_internal.h`. |
+| `adhd/clang/` | Vendored static `libclang` C++ header importer (`cpp_header_importer.*`, `cpp_header_importer_internal.h`, `cpp_header_importer_formatter.cpp`, `cpp_header_importer_record_builder.cpp`, `cpp_header_importer_type_mapper.cpp`, `cpp_extern_trait_resolver.*`) and `CppImporterSemantics` rules/filters in `cpp_header_importer_internal.h`. |
 | `adhd/slang/` | Vendored static `nwb::slang` Slang header importer & extern resolver (`slang_runtime.*`, `slang_header_importer.*`, `slang_extern_resolver.*`, `slang_type_mapper.*`) supporting `extern "*.slang"` / `*.slangi` and `--emit-slang-externs`. |
 | `adhd/codegen/cpp/` | C++ codegen backend (`cpp_backend.*`, `cpp_portability_checker.*`, `codegen_symbols.h`, `header_emitter*`, `source_emitter*`, SIMD/reflection/serialization emitters). Works with `GpuPartitionAnalyzer` to emit `.adhd.h`/`.adhd.cpp` (including `<Kernel>GpuKernel` / `<Pipeline>` dispatch wrappers and `gpu_for` lowering) while rejecting shader-only constructs leaked into CPU paths. |
 | `adhd/codegen/slang/` | GPU shader & portable Slang backend (`slang_backend.*`, `slang_semantics.h`, `slang_portability_checker.*`, `slang_type_emitter.*`, `slang_expr_emitter.*`, `slang_stmt_emitter.*`, `slang_decl_emitter.*`). Automatically emits self-contained `.adhd.slangi` modules from GPU-reachable declarations (`[gpu_kernel]`, `gpu_for`, pipeline classes) while rejecting CPU-only constructs in GPU paths. |

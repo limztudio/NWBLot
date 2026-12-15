@@ -1,6 +1,6 @@
 # Produced values and expected failures
 
-First-party C++ uses `Expected<T, E>`, `Unexpected<E>` and `MakeUnexpected(error)` from `global/expected.h`. The aliases wrap the C++23 standard-library types at global scope. `Expected<T>` defaults its error type to empty `Failure`; use that default only when the contract has no richer failure detail. Preserve existing domain error enums, `ErrorCode`, diagnostic aggregates and safely borrowed static error text.
+First-party C++ uses `Expected<T, E>`, `Unexpected<E>` and `MakeUnexpected(error)` from `global/expected.h`. The aliases wrap the C++23 standard-library types at global scope. `Expected<T>` defaults its error type to empty `Failure`; use that default only when the contract has no richer failure detail. Domain error enums, `ErrorCode`, diagnostic aggregates and safely borrowed static error text remain preserved on their typed error contracts.
 
 Configuration compiles a real `std::expected` success/error probe and requires `__cpp_lib_expected >= 202202L`. GNU-style Clang/AppleClang selects a supported C++23-or-newer mode; clang-cl uses its matching frontend mode and target standard library. A compiler accepting a language flag without the required library support is insufficient. The header enforces the same availability requirement.
 
@@ -25,7 +25,7 @@ Expected<u64> ParsePositiveCount(const AStringView text)noexcept{
 }
 ```
 
-Use `.error()` only after a failure. Log diagnostics at the failure boundary. Forwarding a result should not duplicate logs or allocate a string just to pass on a reason. Expected failures do not catch unexpected exceptions. Those continue unwinding to the application-entry boundary under existing RAII cleanup and terminal worker rules.
+Use `.error()` only after a failure. Log diagnostics at the failure boundary. Forwarding a result should not duplicate logs or allocate a string just to pass on a reason. Expected failures do not catch unexpected exceptions. Those continue unwinding to the application-entry boundary under RAII cleanup and terminal worker rules.
 
 ## Current contracts
 
@@ -47,10 +47,10 @@ Host filesystem operations belong to `global/filesystem`; mounted runtime storag
 
 Retain genuine in/out state and reusable caller-owned buffers when an operation intentionally appends, refills retained capacity, updates an existing resource lifecycle or obeys an external SDK/callback signature. A fallible mutator can return `Expected<void, E>`. An independently produced count, offset, handle, lookup answer or report still belongs in the expected value.
 
-Examples include `IAssetBinarySource::readAssetBinary(path, bytes)` retaining the caller's asset arena and buffer capacity, telemetry encoding into reused byte vectors, graph callback state updated during later recording, and native SDK write buffers. A fresh candidate that replaces an output object is a producer; return that candidate with its existing owning arena.
+Examples include `IAssetBinarySource::readAssetBinary(path, bytes)` retaining the caller's asset arena and buffer capacity, telemetry encoding into reused byte vectors, graph callback state updated during later recording, and native SDK write buffers. A fresh candidate that replaces an output object is a producer; return that candidate with its owning arena.
 
 Expected ownership does not extend a borrowed view's lifetime. Returned text and byte views must borrow static or otherwise guaranteed storage through their complete use. Arena-owned returned containers keep their original arena; move them into persistent state only after checking success. Preserve publication order, failure-atomic state changes, partial-progress diagnostics and the complete conditional `noexcept` contract.
 
 Repeated replacements in a scratch or stack arena must respect reclamation order. When the prior value is no longer needed, destroy its owned result before producing the next one. `clear()` retains a container's storage; moving a fresh allocation over that live buffer can leave non-LIFO storage retained until an arena reset. Preserve explicit reusable-buffer state for production operations that need capacity reuse.
 
-Keep producers, callers, and contracts on the single expected-result surface without status-plus-out-parameter overloads, forwarding adapters, compatibility aliases, or noncurrent input fallbacks. Infallible producers return their value or aggregate directly. Feature support is the direct `queryFeatureSupport(feature) -> b8` predicate, and `getWaveLaneCounts() -> WaveLaneCountRange` is an infallible capability snapshot.
+Producers, callers, and contracts use this single expected-result surface without status-plus-out-parameter overloads, forwarding adapters, compatibility aliases, or noncurrent input fallbacks. Infallible producers return their value or aggregate directly. Feature support is the direct `queryFeatureSupport(feature) -> b8` predicate, and `getWaveLaneCounts() -> WaveLaneCountRange` is an infallible capability snapshot.

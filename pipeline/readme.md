@@ -2,10 +2,10 @@
 
 The `pipeline/` tree contains four executables and one Python orchestrator. Build
 the `nwb_pipeline` CMake target to produce `adhd_compiler`, `dependency_computer`,
-`asset_builder`, and `asset_gatherer` (with `.exe` on Windows); `pipeline/launch.py`
+`asset_builder`, and `asset_gatherer`, plus `slangc` (`nwb_vendor_slangc` when defined) (with `.exe` on Windows); `pipeline/launch.py`
 runs the three asset-cooking stages (`dependency_computer`, `asset_builder`, and
 `asset_gatherer`), while `adhd_compiler` compiles `.adhd` sources during the CMake build.
-The launcher requires Python 3.10 or newer when `--input` is supplied.
+The launcher requires Python 3.8 or newer (for `argparse` `action="extend"` on `--asset-root`, `--input`, and `--shader-list`).
 `NWB_BUILD_PIPELINE` controls these targets and the asset build libraries.
 
 Run the complete pipeline through the repository launcher:
@@ -32,12 +32,12 @@ failures retain their nonzero exit status at the root launcher.
 `dependency_computer` computes transitive `.nwb` asset dependencies. When no explicit
 `--input` or `--input-list` is provided, it automatically discovers `project.nwb` in
 non-engine `--asset-root` directories and expands the dependency graph from the project's
-`start_scene` through scene subsystems, auto-activated feature subsystems, and reachable
-assets via `CookDependencyRegistry`. When explicit `--input` or `--input-list` values are provided, it preserves those
+`start_scene` through scene-declared `subsystems` (and their parent `subsystems`), `entities`, and
+reachable assets via `CookDependencyRegistry`. When explicit `--input` or `--input-list` values are provided, it preserves those
 seed inputs and expands their transitive dependencies across `--asset-root` providers.
 That resolution accepts `--repo-root` (default: the working directory) and repeated
 `--asset-root` values. Its provider catalog resolves metadata identities without reading
-unrelated asset documents, and provider ownership follows asset-root order. Unresolved,
+unrelated asset documents, and multiple matching providers for the same virtual path and expected asset type fail (`RecordDependencyProviderMatch`) rather than silently selecting one asset root. Unresolved,
 wrong-type, or ambiguous asset references fail before the output list is written.
 Paired encoded texture payloads stay with the texture cooker and are not added as
 separate inputs. Its `--output` is a UTF-8 file containing one input path per line. Explicit seed paths
@@ -87,7 +87,7 @@ python -m launcher run nwb_asset_gatherer --config dbg --working-directory . -- 
 using the same convention as the repository's other runnable directories. It validates
 asset roots and optional input overrides, configures and
 builds `nwb_pipeline`, calls `dependency_computer`, passes that result plus `--shader-list` (defaulting to `<build_dir>/adhd_shaders.list` when present) to
-`asset_builder`, then passes the builder manifest to `asset_gatherer`. Discovery
+`asset_builder`, then passes the builder manifest (and any emitted `--shader-composition-manifest <built>/shader_composition.manifest`) to `asset_gatherer`, optionally writing a Makefile depfile via `--depfile` and `--depfile-target`. Discovery
 errors and failed stages stop the pipeline. A failed publication follows the recovery behavior described above.
 
 ```console
@@ -127,8 +127,8 @@ root discovery with an explicit seed list while still expanding transitive depen
 they use an ephemeral workspace cleaned up after gathering while standalone cooked `.nwba` assets remain shared in `__asset_cache/`.
 
 The standalone asset cache keys cooked entries by their lowercase canonical absolute path (`__asset_cache/<sha1(lower(absolute path))>.nwba`), authored inputs, the
-running producer executable's SHA-256, and all registered paired sidecars present
-beside the metadata. Rebuilding the producer or changing a sidecar therefore
+running producer executable's SHA-256, all registered paired sidecars present
+beside the metadata, and external source files collected by registered `CookExternalSourceCollector` hooks. Rebuilding the producer or changing a sidecar or external source therefore
 invalidates entries made by older inputs. When the executable cannot be
 read, the builder reports the problem and cooks without reading or writing that
 cache. Shader compilation also fingerprints its configured compiler and options.

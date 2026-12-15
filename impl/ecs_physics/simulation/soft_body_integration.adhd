@@ -360,7 +360,7 @@ void SoftBody::commitWorldCollisionImpulses(mut PhysicsWorld world, in Span<Soft
             world.applyLinearImpulseAtPoint(bId, VectorSingle(imp.impulse), VectorSingle(imp.point), true);
         const f32 impSq = LengthSq(VectorSingle(imp.impulse, 0.0f).xyz);
         if(impSq > 1.0e-10f){
-            const f32 impMag = Sqrt(impSq);
+            const f32 impMag = Sqrt(VectorSingle(impSq)).x;
             if(impMag >= minImpThr){
                 const u64 impactKey = (cast<u64>(imp.shapeIndex) << 32u) | cast<u64>(imp.particleIndex);
                 const auto exIt = this.m_impactEventMapScratch.find(impactKey);

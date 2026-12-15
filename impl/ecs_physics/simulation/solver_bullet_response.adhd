@@ -37,7 +37,7 @@ void EmitPostSolveContextForManifold(in PhysicsWorld world, in Contact c, in Man
             break;
         }
     }
-    const f32 totalTangMag = Sqrt(VectorSingle(m.frictionImpulse.x * m.frictionImpulse.x + m.frictionImpulse.y * m.frictionImpulse.y)).x;
+    const f32 totalTangMag = Length(VectorSingle(m.frictionImpulse).xy);
     for(u32 p = 0u; p < pCount; ++p){
         const f32 pn = Max(0.0f, m.points[p].totalNormalImpulse());
         ctx.points[p] = m.points[p].pointSeparation;
@@ -525,16 +525,13 @@ void ApplyBulletContinuousToiResultWithBounce(
             const f32 tangLenSq = LengthSq(tangVel.xyz);
             if(tangLenSq > 1.0e-12f){
                 const VectorSingle tDir = tangVel * Rsqrt(VectorSingle(tangLenSq));
-                const f32 vt = Sqrt(tangLenSq);
+                const f32 vt = Sqrt(VectorSingle(tangLenSq)).x;
                 f32 effFric = friction;
                 if(staticFric > friction && vt <= s_LinearSlop)
                     effFric = staticFric;
                 if(hasAnisoFric){
-                    const f32 c1 = Dot(tDir.xyz, baseT1.xyz);
-                    const f32 c2 = Dot(tDir.xyz, baseT2.xyz);
-                    const f32 sx = anisoScale1 * c1;
-                    const f32 sy = anisoScale2 * c2;
-                    effFric = effFric * Sqrt(sx * sx + sy * sy);
+                    const VectorSingle sVec = VectorSingle(anisoScale1, anisoScale2, 0.0f, 0.0f) * VectorSingle(Dot(tDir.xyz, baseT1.xyz), Dot(tDir.xyz, baseT2.xyz), 0.0f, 0.0f);
+                    effFric = effFric * Length(sVec.xy);
                 }
                 const VectorSingle rtA = Cross(rA, tDir);
                 const VectorSingle rtB = Cross(rB, tDir);

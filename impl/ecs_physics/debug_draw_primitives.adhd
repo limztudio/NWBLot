@@ -128,7 +128,7 @@ class PhysicsGpuDebugLineSink : IPhysicsDebugLineSink{
         else
             this.m_lineThickness = 1.5f;
         if(this.m_lineThickness > 1.75f)
-            this.m_extraPairs = Clamp(cast<u32>(Floor((this.m_lineThickness - 1.0f) * 0.5f + 0.5f)), 1u, 3u);
+            this.m_extraPairs = Clamp(cast<u32>(Floor(VectorSingle((this.m_lineThickness - 1.0f) * 0.5f + 0.5f)).x), 1u, 3u);
         else
             this.m_extraPairs = 0u;
         const f32x4 viewProjRow2(viewProj[2u]);
@@ -181,7 +181,7 @@ class PhysicsGpuDebugLineSink : IPhysicsDebugLineSink{
         const f32 rawPerpSq = LengthSq(rawPerp.xyz);
         VectorSingle perpDir(0.0f);
         if(rawPerpSq > 1.0e-8f){
-            perpDir = rawPerp * (1.0f / Sqrt(VectorSingle(rawPerpSq)).x);
+            perpDir = rawPerp * Rsqrt(VectorSingle(rawPerpSq));
         }
         else{
             VectorSingle fallbackUp(0.0f, 1.0f, 0.0f, 0.0f);

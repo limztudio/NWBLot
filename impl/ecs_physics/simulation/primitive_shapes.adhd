@@ -800,7 +800,7 @@ MassData ComputeTaperedCapsuleMass(in TaperedCapsuleShape tc, in f32 density){
     const VectorSingle u = d * (1.0f / len);
     const VectorSingle mid = (p1 + p2) * 0.5f;
     const f32 sinA = Clamp((r1 - r2) / len, -0.99999f, 0.99999f);
-    const f32 cosA = Sqrt(Max(0.0f, 1.0f - sinA * sinA));
+    const f32 cosA = Sqrt(Max(VectorSingle(0.0f), VectorSingle(1.0f - sinA * sinA))).x;
     const f32 c1y = -0.5f * len;
     const f32 c2y = 0.5f * len;
     const f32 y1 = c1y + r1 * sinA;

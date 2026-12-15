@@ -950,15 +950,17 @@ void NwbPhysicsResolveVectorFieldCoords(
     outSpan = Max(outGridMax - outGridMin, VectorSingle(1.0e-4f, 1.0e-4f, 1.0e-4f, 0.0f));
     const VectorSingle safeSpan = VectorSingle(outSpan.xyz, 1.0f);
     const VectorSingle uvw = Clamp(VectorSingle(((outLocalPos - outGridMin) / safeSpan).xyz, 0.0f), VectorSingle(0.0f), VectorSingle(1.0f, 1.0f, 1.0f, 0.0f));
-    const f32 fx = uvw.x * cast<f32>(nx - 1u);
-    const f32 fy = uvw.y * cast<f32>(ny - 1u);
-    const f32 fz = uvw.z * cast<f32>(nz - 1u);
-    outX0 = Min(nx - 2u, cast<u32>(Floor(fx)));
-    outY0 = Min(ny - 2u, cast<u32>(Floor(fy)));
-    outZ0 = Min(nz - 2u, cast<u32>(Floor(fz)));
-    outTx = fx - cast<f32>(outX0);
-    outTy = fy - cast<f32>(outY0);
-    outTz = fz - cast<f32>(outZ0);
+    const VectorSingle gridF(cast<f32>(nx - 1u), cast<f32>(ny - 1u), cast<f32>(nz - 1u), 0.0f);
+    const VectorSingle maxCellF(cast<f32>(nx - 2u), cast<f32>(ny - 2u), cast<f32>(nz - 2u), 0.0f);
+    const VectorSingle fVec = uvw * gridF;
+    const VectorSingle idxF = Min(maxCellF, Floor(fVec));
+    const VectorSingle frac = fVec - idxF;
+    outX0 = cast<u32>(idxF.x);
+    outY0 = cast<u32>(idxF.y);
+    outZ0 = cast<u32>(idxF.z);
+    outTx = frac.x;
+    outTy = frac.y;
+    outTz = frac.z;
 }
 
 void NwbPhysicsEvalVectorFieldTrilinearAndCurl(

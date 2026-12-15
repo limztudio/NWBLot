@@ -652,7 +652,8 @@ b8 PhysicsGpuDispatcherState::stepSoftBodyGpu(
         f32 broadphaseDt = dt;
         if(!needUploadParticles)
             broadphaseDt = dt * Min<f32>(cast<f32>(Max<u64>(1u, inst.stepCounter - inst.lastStatsStepStamp + 1u)), 8.0f);
-        const f32 queryPad = Max(softBody.particleRadius, 0.0f) + Sqrt(maxVelSq) * broadphaseDt + (gravMag + Sqrt(maxExtAccSq) + maxFieldAcc) * broadphaseDt * broadphaseDt + 0.5f;
+        const VectorSingle padRoots = Sqrt(Max(VectorSingle(maxVelSq, maxExtAccSq, 0.0f, 0.0f), VectorSingle(0.0f)));
+        const f32 queryPad = Max(softBody.particleRadius, 0.0f) + padRoots.x * broadphaseDt + (gravMag + padRoots.y + maxFieldAcc) * broadphaseDt * broadphaseDt + 0.5f;
         const VectorSingle queryPadVec(queryPad, queryPad, queryPad, 0.0f);
         const VectorSingle sbQueryMin = sbMin - queryPadVec;
         const VectorSingle sbQueryMax = sbMax + queryPadVec;

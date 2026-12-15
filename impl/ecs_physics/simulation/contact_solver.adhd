@@ -449,7 +449,7 @@ void FinalizeContactConstraintFrame(
             const VectorSingle dA = VectorSingle(outConstraint.points[i].rABaseSep, 0.0f) - centerA;
             maxLeverArmSq = Max(maxLeverArmSq, LengthSq(VectorSingle(dA, 0.0f).xyz));
         }
-        maxLeverArm = Sqrt(maxLeverArmSq);
+        maxLeverArm = Sqrt(VectorSingle(maxLeverArmSq)).x;
     }
     outConstraint.maxLeverArm = maxLeverArm;
 
@@ -2187,14 +2187,11 @@ void StoreContactConstraintImpulsesToManifold(in ContactConstraint c, mut Manifo
     }
 
     if(c.usePerPointFriction){
-        for(u32 i = 0u; i < count; ++i){
-            const f32 fx = c.points[i].pointFrictionImpulse.x;
-            const f32 fy = c.points[i].pointFrictionImpulse.y;
-            manifold.postSolveTangentImpulses[i] = Sqrt(fx * fx + fy * fy);
-        }
+        for(u32 i = 0u; i < count; ++i)
+            manifold.postSolveTangentImpulses[i] = Length(VectorSingle(c.points[i].pointFrictionImpulse).xy);
     }
     else{
-        const f32 patchTan = Sqrt(c.frictionImpulse.x * c.frictionImpulse.x + c.frictionImpulse.y * c.frictionImpulse.y);
+        const f32 patchTan = Length(VectorSingle(c.frictionImpulse).xy);
         const f32 invCount = 1.0f / cast<f32>(count);
         for(u32 i = 0u; i < count; ++i){
             f32 w = invCount;

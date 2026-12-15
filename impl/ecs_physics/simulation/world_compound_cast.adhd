@@ -146,8 +146,8 @@ LocalRayHit PhysicsWorld::sweepNonConvexQueryShapeAgainstTarget(
     const f32 travelLen = Length(VectorSingle(trans, 0.0f).xyz) * maxFrac;
     f32 rotTravel = 0.0f;
     if(hasRotation){
-        const f32 qDot = Abs(Dot(startRot, qEnd));
-        rotTravel = Sqrt(Max(0.0f, 1.0f - qDot)) * maxDimQ * maxFrac;
+        const f32 qDot = Abs(VectorSingle(Dot(startRot, qEnd))).x;
+        rotTravel = Sqrt(Max(VectorSingle(0.0f), VectorSingle(1.0f - qDot))).x * maxDimQ * maxFrac;
     }
     const f32 estSteps = ((travelLen + rotTravel) / (0.5f * minDim)) + 8.0f;
     const u32 stepCount = Clamp(cast<u32>(estSteps + 0.5f), 16u, 128u);

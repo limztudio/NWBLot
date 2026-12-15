@@ -990,7 +990,7 @@ Expected<SdfShape> MakeSdfShapeFromMesh(
                 u32 closeTri = 0u;
                 f32 dist = s_MaxF32;
                 if(FindClosestPointOnClosedMesh(mesh, pt, closePt, closeN, closeTri)){
-                    dist = Sqrt(LengthSq(VectorSingle(pt - closePt, 0.0f).xyz));
+                    dist = Length(VectorSingle(pt - closePt, 0.0f).xyz);
                     if(mesh.isClosed() && IsPointInsideClosedMesh(mesh, pt))
                         dist = -dist;
                 }

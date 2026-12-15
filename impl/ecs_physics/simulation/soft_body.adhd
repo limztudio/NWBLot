@@ -1079,18 +1079,18 @@ SoftBody CreateTetrahedralSoftBodyFromMesh(
     f32 cell = Max(0.02f, requestedCellSize);
     if(maxSpan / cell > maxRes)
         cell = maxSpan / maxRes;
-    const f32 rawNx = Floor(VectorSingle((span.x + cell) / cell)).x + 2.0f;
-    const f32 rawNy = Floor(VectorSingle((span.y + cell) / cell)).x + 2.0f;
-    const f32 rawNz = Floor(VectorSingle((span.z + cell) / cell)).x + 2.0f;
-    if(rawNx * rawNy * rawNz > 262144.0f){
-        const f32 volScale = Pow(VectorSingle((rawNx * rawNy * rawNz) / 262144.0f), VectorSingle(1.0f / 3.0f)).x;
+    VectorSingle pNVec = Floor((span + VectorSingle(cell)) / VectorSingle(cell)) + VectorSingle(2.0f);
+    const f32 totalRawN = pNVec.x * pNVec.y * pNVec.z;
+    if(totalRawN > 262144.0f){
+        const f32 volScale = Pow(VectorSingle(totalRawN / 262144.0f), VectorSingle(1.0f / 3.0f)).x;
         cell *= Max(1.01f, volScale);
+        pNVec = Floor((span + VectorSingle(cell)) / VectorSingle(cell)) + VectorSingle(2.0f);
     }
 
     const VectorSingle gridOrigin = bMin - VectorSingle(cell * 0.5f, cell * 0.5f, cell * 0.5f, 0.0f);
-    const u32 pNx = cast<u32>(Floor(VectorSingle((span.x + cell) / cell)).x) + 2u;
-    const u32 pNy = cast<u32>(Floor(VectorSingle((span.y + cell) / cell)).x) + 2u;
-    const u32 pNz = cast<u32>(Floor(VectorSingle((span.z + cell) / cell)).x) + 2u;
+    const u32 pNx = cast<u32>(pNVec.x);
+    const u32 pNy = cast<u32>(pNVec.y);
+    const u32 pNz = cast<u32>(pNVec.z);
     const u32 dNx = pNx + 1u;
     const u32 dNy = pNy + 1u;
     const u32 dNz = pNz + 1u;

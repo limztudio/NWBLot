@@ -1847,11 +1847,11 @@ b8 ComputeFluidBodyWrenchWithSubmersion(
     VectorSingle totalTorque = Cross(relCob, forceAtCob);
     const f32 addedMass = Max(0.0f, fluid.addedMassCoeff) * displacedMass;
     if(addedMass > 1.0e-7f){
-        const f32 rSq = Max(Pow(Max(sub.submergedVolume * 0.2387324f, 1.0e-6f), 2.0f / 3.0f), 1.0e-4f);
+        const f32 rSq = Max(Pow(Max(VectorSingle(sub.submergedVolume * 0.2387324f), VectorSingle(1.0e-6f)), VectorSingle(2.0f / 3.0f)).x, 1.0e-4f);
         const f32 addedInertia = addedMass * 0.4f * rSq;
         const f32 tLenSq = LengthSq(totalTorque.xyz);
         if(tLenSq > 1.0e-12f){
-            const VectorSingle tAxis = totalTorque * Rsqrt(VectorSingle(tLenSq)).x;
+            const VectorSingle tAxis = totalTorque * Rsqrt(VectorSingle(tLenSq));
             const f32 axisInvI = Dot(tAxis.xyz, Matrix3MulVec(Matrix3FromSymMat3(sim.invInertiaWorld), tAxis).xyz);
             if(axisInvI > 1.0e-10f){
                 const f32 bodyAxisI = 1.0f / axisInvI;

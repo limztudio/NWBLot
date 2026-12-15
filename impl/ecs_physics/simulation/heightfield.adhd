@@ -2079,14 +2079,12 @@ void CollideConvexProxyHeightfieldCell(
             if(distSq > sphereLimSq)
                 continue;
             VectorSingle localOut = triN;
-            if(distSq > 1.0e-12f){
-                const f32 invDist = Rsqrt(VectorSingle(distSq)).x;
-                localOut = delta * invDist;
-            }
+            if(distSq > 1.0e-12f)
+                localOut = delta * Rsqrt(VectorSingle(distSq));
             if(Dot(localOut.xyz, triN.xyz) <= 0.0f)
                 continue;
             const u8 edgeFlags = CachedHeightfieldTriangleEdgeFlags(hfB, cx, cz, ti, v00, v10, v01, v11, triN);
-            f32 sep = Sqrt(distSq) - totalR;
+            f32 sep = Sqrt(VectorSingle(distSq)).x - totalR;
             VectorSingle smoothedOut = localOut;
             if(SmoothMeshContactNormal(tv0, tv1, tv2, triN, edgeFlags, qLocal, localOut, smoothedOut)){
                 const f32 signedPlane = Dot(triN.xyz, VectorSingle(sphereCenterB - tv0, 0.0f).xyz);

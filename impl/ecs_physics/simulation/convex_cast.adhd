@@ -247,7 +247,7 @@ f32 ComputeProxyViewBoundingRadius(in ShapeProxyView proxy, in VectorSingle loca
         const f32 r = proxy.param0.w;
         const f32 hh = proxy.param1.x;
         const VectorSingle delta = VectorSingle(c - localCenter, 0.0f);
-        const f32 radial = Sqrt(r * r + hh * hh);
+        const f32 radial = Length(VectorSingle(r, hh, 0.0f, 0.0f).xy);
         return Length(delta.xyz) + radial + proxy.radius;
     }
     if(proxy.kind == ProxyKind::TaperedCapsule){
@@ -266,7 +266,7 @@ f32 ComputeProxyViewBoundingRadius(in ShapeProxyView proxy, in VectorSingle loca
         if(dSq > maxSq)
             maxSq = dSq;
     }
-    return Sqrt(maxSq) + proxy.radius;
+    return Sqrt(VectorSingle(maxSq)).x + proxy.radius;
 }
 
 Sweep3D ComposeSweepWithLocalTransform(in Sweep3D bodySweep, in VectorSingle localPos, in VectorSingle localRot){

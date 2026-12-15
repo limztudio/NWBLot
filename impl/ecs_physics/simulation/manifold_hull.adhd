@@ -1584,7 +1584,7 @@ void CollideMeshesMulti(
                     const VectorSingle nAtoB = -worldOut;
                     const VectorSingle wProbe = TransformPointValues(posB, rotB, probeB);
                     const VectorSingle wSurf = TransformPointValues(posB, rotB, closePt);
-                    const f32 dist = Sqrt(LengthSq(VectorSingle(closePt - probeB, 0.0f).xyz));
+                    const f32 dist = Length(VectorSingle(closePt - probeB, 0.0f).xyz);
                     const f32 sep = -(dist + totalR);
                     const VectorSingle wA = wProbe + nAtoB * rA;
                     const VectorSingle wB = wSurf - nAtoB * rB;
@@ -1614,7 +1614,7 @@ void CollideMeshesMulti(
                     const VectorSingle nAtoB = SafeNormalizeVec3(Vector3Rotate(closeN, rotA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
                     const VectorSingle wProbe = TransformPointValues(posA, rotA, probeA);
                     const VectorSingle wSurf = TransformPointValues(posA, rotA, closePt);
-                    const f32 dist = Sqrt(LengthSq(VectorSingle(closePt - probeA, 0.0f).xyz));
+                    const f32 dist = Length(VectorSingle(closePt - probeA, 0.0f).xyz);
                     const f32 sep = -(dist + totalR);
                     const VectorSingle wA = wSurf + nAtoB * rA;
                     const VectorSingle wB = wProbe - nAtoB * rB;

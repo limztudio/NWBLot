@@ -1120,12 +1120,12 @@ void StoreJointConstraintImpulsesWithExtraCached(
     if(jc.breakForce > 0.0f){
         const f32 prevLin = jc.maxLinearImpulseMag();
         if(cache.maxLinImpSq > prevLin * prevLin)
-            jc.setMaxLinearImpulseMag(Sqrt(cache.maxLinImpSq));
+            jc.setMaxLinearImpulseMag(Sqrt(VectorSingle(cache.maxLinImpSq)).x);
     }
     if(jc.breakTorque > 0.0f){
         const f32 prevAng = jc.maxAngularImpulseMag();
         if(cache.maxAngImpSq > prevAng * prevAng)
-            jc.setMaxAngularImpulseMag(Sqrt(cache.maxAngImpSq));
+            jc.setMaxAngularImpulseMag(Sqrt(VectorSingle(cache.maxAngImpSq)).x);
     }
     joint.setLinearImpulse(jc.linearImpulse());
     joint.setAngularImpulse(jc.angularImpulse());

@@ -146,15 +146,15 @@ void MjcfComputeGeomMassAndDiagInertia(
 
     f32 vol = 0.0f;
     if(g.geomType == ArticulationGeomType::Box){
-        const f32 hx = Max(1.0e-3f, g.size.x);
-        const f32 hy = Max(1.0e-3f, g.size.y);
-        const f32 hz = Max(1.0e-3f, g.size.z);
-        vol = 8.0f * hx * hy * hz;
+        const VectorSingle h = Max(VectorSingle(g.size, 0.0f), VectorSingle(1.0e-3f));
+        vol = 8.0f * h.x * h.y * h.z;
         f32 m = density * vol;
         if(explicitMass > 0.0f)
             m = explicitMass;
         outMass = m;
-        outDiagI = SymMat3((m / 3.0f) * (hy * hy + hz * hz), 0.0f, 0.0f, (m / 3.0f) * (hx * hx + hz * hz), 0.0f, (m / 3.0f) * (hx * hx + hy * hy));
+        const VectorSingle h2 = h * h;
+        const VectorSingle diag = VectorSingle(h2.y + h2.z, h2.x + h2.z, h2.x + h2.y, 0.0f) * (m / 3.0f);
+        outDiagI = SymMat3(diag.x, 0.0f, 0.0f, diag.y, 0.0f, diag.z);
         return;
     }
     if(g.geomType == ArticulationGeomType::Sphere){
@@ -169,15 +169,15 @@ void MjcfComputeGeomMassAndDiagInertia(
         return;
     }
     if(g.geomType == ArticulationGeomType::Ellipsoid){
-        const f32 rx = Max(1.0e-3f, g.size.x);
-        const f32 ry = Max(1.0e-3f, g.size.y);
-        const f32 rz = Max(1.0e-3f, g.size.z);
-        vol = (4.0f / 3.0f) * s_Pi * rx * ry * rz;
+        const VectorSingle r = Max(VectorSingle(g.size, 0.0f), VectorSingle(1.0e-3f));
+        vol = (4.0f / 3.0f) * s_Pi * r.x * r.y * r.z;
         f32 m = density * vol;
         if(explicitMass > 0.0f)
             m = explicitMass;
         outMass = m;
-        outDiagI = SymMat3(0.2f * m * (ry * ry + rz * rz), 0.0f, 0.0f, 0.2f * m * (rx * rx + rz * rz), 0.0f, 0.2f * m * (rx * rx + ry * ry));
+        const VectorSingle r2 = r * r;
+        const VectorSingle diag = VectorSingle(r2.y + r2.z, r2.x + r2.z, r2.x + r2.y, 0.0f) * (0.2f * m);
+        outDiagI = SymMat3(diag.x, 0.0f, 0.0f, diag.y, 0.0f, diag.z);
         return;
     }
     if(g.geomType == ArticulationGeomType::Cylinder){
@@ -211,15 +211,15 @@ void MjcfComputeGeomMassAndDiagInertia(
         outDiagI = SymMat3(iLat, 0.0f, 0.0f, iLat, 0.0f, iAx);
         return;
     }
-    const f32 sx = Max(0.05f, g.size.x);
-    const f32 sy = Max(0.05f, g.size.y);
-    const f32 sz = Max(0.05f, g.size.z);
-    vol = 8.0f * sx * sy * sz;
+    const VectorSingle s = Max(VectorSingle(g.size, 0.0f), VectorSingle(0.05f));
+    vol = 8.0f * s.x * s.y * s.z;
     f32 m = density * vol;
     if(explicitMass > 0.0f)
         m = explicitMass;
     outMass = m;
-    outDiagI = SymMat3((m / 3.0f) * (sy * sy + sz * sz), 0.0f, 0.0f, (m / 3.0f) * (sx * sx + sz * sz), 0.0f, (m / 3.0f) * (sx * sx + sy * sy));
+    const VectorSingle s2 = s * s;
+    const VectorSingle diag = VectorSingle(s2.y + s2.z, s2.x + s2.z, s2.x + s2.y, 0.0f) * (m / 3.0f);
+    outDiagI = SymMat3(diag.x, 0.0f, 0.0f, diag.y, 0.0f, diag.z);
 }
 
 f32 MjcfParseSolrefCompliance(in StringView tag){

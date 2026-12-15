@@ -604,7 +604,7 @@ f32 PhysicsGpuDispatcherState::computeBodyMaxRadiusForToi(in PhysicsWorld world,
         sId = s.nextShapeId;
     }
     if(maxRadiusSq > 0.0f)
-        maxRadius = Max(maxRadius, Sqrt(maxRadiusSq));
+        maxRadius = Max(maxRadius, Sqrt(VectorSingle(maxRadiusSq)).x);
     return maxRadius;
 }
 

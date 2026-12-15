@@ -130,7 +130,7 @@ void BuildProxyPlanarPatchWorld(
             OrderPlanarVerticesCcw(nOut, outPoly);
             return;
         }
-        const f32 horizSq = localN.x * localN.x + localN.z * localN.z;
+        const f32 horizSq = LengthSq(VectorSingle(localN.x, localN.z, 0.0f, 0.0f).xy);
         if(horizSq > 1.0e-8f){
             const VectorSingle radDir = SafeNormalizeVec3(VectorSingle(localN.x, 0.0f, localN.z, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
             const VectorSingle gen = SafeNormalizeVec3(VectorSingle(-radDir.x * r, 2.0f * hh, -radDir.z * r, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
@@ -608,7 +608,7 @@ Manifold CollideConvexProxyVsPlane(
             const f32 distSq = LengthSq(toCenter.xyz);
             const f32 maxR = proxyA.radius + maxDistance;
             if(distSq <= maxR * maxR){
-                const f32 dist = Sqrt(distSq);
+                const f32 dist = Sqrt(VectorSingle(distSq)).x;
                 const VectorSingle outN = SafeNormalizeVec3(toCenter, effPlaneN);
                 const VectorSingle edgeNAtoB = -outN;
                 const VectorSingle wA = wCenter - outN * proxyA.radius;

@@ -619,7 +619,7 @@ f32 ComputeShapeGeometricVolumeInternal(
             }
             else{
                 const f32 sinA = Clamp((r1 - r2) / len, -0.99999f, 0.99999f);
-                const f32 cosA = Sqrt(Max(0.0f, 1.0f - sinA * sinA));
+                const f32 cosA = Sqrt(Max(VectorSingle(0.0f), VectorSingle(1.0f - sinA * sinA))).x;
                 const f32 h1 = r1 * (1.0f + sinA);
                 const f32 h2 = r2 * (1.0f - sinA);
                 const f32 cap1 = (s_Pi / 3.0f) * h1 * h1 * (3.0f * r1 - h1);

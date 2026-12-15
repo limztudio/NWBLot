@@ -477,12 +477,15 @@ void BuildEcsLinearTransformColumns(
     mut VectorSingle outCol2
 ){
     const MatrixSingle rotMat = MatrixRotationQuaternion(localRot);
-    const VectorSingle r0 = rotMat[0u] * signedScale.x;
-    const VectorSingle r1 = rotMat[1u] * signedScale.y;
-    const VectorSingle r2 = rotMat[2u] * signedScale.z;
-    outCol0 = VectorSingle(r0.x, r1.x, r2.x, 0.0f);
-    outCol1 = VectorSingle(r0.y, r1.y, r2.y, 0.0f);
-    outCol2 = VectorSingle(r0.z, r1.z, r2.z, 0.0f);
+    const MatrixSingle scaledT = Transpose(MatrixSingle(
+        rotMat[0u] * signedScale.x,
+        rotMat[1u] * signedScale.y,
+        rotMat[2u] * signedScale.z,
+        VectorSingle(0.0f)
+    ));
+    outCol0 = scaledT[0u];
+    outCol1 = scaledT[1u];
+    outCol2 = scaledT[2u];
 }
 
 VectorSingle TransformEcsLinearColumns(

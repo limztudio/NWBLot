@@ -486,10 +486,12 @@ b8 NwbPhysicsHfComputeCellRange(
     outCz1 = 0u;
     const i32 maxCellX = cast<i32>(cols - 2u);
     const i32 maxCellZ = cast<i32>(rows - 2u);
-    const i32 rawCx0 = cast<i32>(Floor((minXZ.x - hfOrigin.x) / sx));
-    const i32 rawCx1 = cast<i32>(Floor((maxXZ.x - hfOrigin.x) / sx));
-    const i32 rawCz0 = cast<i32>(Floor((minXZ.y - hfOrigin.z) / sz));
-    const i32 rawCz1 = cast<i32>(Floor((maxXZ.y - hfOrigin.z) / sz));
+    const VectorSingle boundsXZ(minXZ.x, maxXZ.x, minXZ.y, maxXZ.y);
+    const VectorSingle rawGrid = Floor((boundsXZ - VectorSingle(hfOrigin.x, hfOrigin.x, hfOrigin.z, hfOrigin.z)) / VectorSingle(sx, sx, sz, sz));
+    const i32 rawCx0 = cast<i32>(rawGrid.x);
+    const i32 rawCx1 = cast<i32>(rawGrid.y);
+    const i32 rawCz0 = cast<i32>(rawGrid.z);
+    const i32 rawCz1 = cast<i32>(rawGrid.w);
     if(rawCx1 < 0 || rawCx0 > maxCellX || rawCz1 < 0 || rawCz0 > maxCellZ)
         return false;
     outCx0 = cast<u32>(Max(rawCx0, 0));

@@ -553,7 +553,7 @@ void AppendPhysicsDebugSpringCoil<TSink : IPhysicsDebugLineSink>(
     const VectorSingle lenSq = VectorSingle(LengthSq(diff.xyz));
     if(!IsFinite(lenSq) || lenSq.x <= 1.0e-6f)
         return;
-    const VectorSingle dir = diff * Rsqrt(lenSq).x;
+    const VectorSingle dir = diff * Rsqrt(lenSq);
     VectorSingle u(0.0f);
     VectorSingle v(0.0f);
     ComputePhysicsDebugBasisFromUnitAxis(dir, u, v);

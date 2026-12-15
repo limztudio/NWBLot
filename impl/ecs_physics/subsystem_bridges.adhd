@@ -1583,10 +1583,11 @@ b8 StepEcsPhysicsSubsystemBridges(
                             }
                         }
                         else{
+                            const VectorSingle ext = Max(VectorSingle(fc.boxHalfExtents, 0.0f) * absScale, VectorSingle(1.0e-3f));
                             const Expected<HullShape> boxHullRes = MakeBoxHull(
-                                Max(1.0e-3f, fc.boxHalfExtents.x * absScale.x),
-                                Max(1.0e-3f, fc.boxHalfExtents.y * absScale.y),
-                                Max(1.0e-3f, fc.boxHalfExtents.z * absScale.z),
+                                ext.x,
+                                ext.y,
+                                ext.z,
                                 Max(0.0f, fc.convexRadius)
                             );
                             if(boxHullRes.has_value()){
@@ -1661,12 +1662,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                                             Vector<u32> flatIdx;
                                             Vector<f32x2u> flatUv;
                                             Vector<f32x3u> flatNorm;
-                                            const VectorSingle invAbsScale(
-                                                1.0f / Max(absScale.x, 1.0e-4f),
-                                                1.0f / Max(absScale.y, 1.0e-4f),
-                                                1.0f / Max(absScale.z, 1.0e-4f),
-                                                0.0f
-                                            );
+                                            const VectorSingle invAbsScale = VectorSingle(VectorSingle(1.0f) / Max(absScale, VectorSingle(1.0e-4f)), 0.0f);
                                             const usize estCorners = loadedMesh.meshletPrimitiveIndices().size();
                                             flatPos.reserve(estCorners);
                                             flatIdx.reserve(estCorners);

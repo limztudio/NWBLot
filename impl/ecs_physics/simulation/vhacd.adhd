@@ -533,17 +533,20 @@ class VhacdVoxelGrid{
         const VectorSingle span = Max(rootMax - rootMin, VectorSingle(1.0e-4f));
         const f32 maxSpan = Max(span.x, Max(span.y, span.z));
         f32 h = Max(maxSpan / cast<f32>(res), 1.0e-4f);
-        u32 innerX = Clamp(cast<u32>(Ceil(VectorSingle(span.x / h)).x), 1u, res);
-        u32 innerY = Clamp(cast<u32>(Ceil(VectorSingle(span.y / h)).x), 1u, res);
-        u32 innerZ = Clamp(cast<u32>(Ceil(VectorSingle(span.z / h)).x), 1u, res);
+        const VectorSingle maxResVec(cast<f32>(res));
+        VectorSingle innerVec = Clamp(Ceil(span / VectorSingle(h)), VectorSingle(1.0f), maxResVec);
+        u32 innerX = cast<u32>(innerVec.x);
+        u32 innerY = cast<u32>(innerVec.y);
+        u32 innerZ = cast<u32>(innerVec.z);
         const usize maxTotalVoxels = 2400000u;
         while(cast<usize>(innerX + 2u) * cast<usize>(innerY + 2u) * cast<usize>(innerZ + 2u) > maxTotalVoxels){
             const usize curTotal = cast<usize>(innerX + 2u) * cast<usize>(innerY + 2u) * cast<usize>(innerZ + 2u);
-            const f32 scaleUp = Max(Pow(cast<f32>(curTotal) / cast<f32>(maxTotalVoxels), 1.0f / 3.0f) * 1.02f, 1.02f);
+            const f32 scaleUp = Max(Pow(VectorSingle(cast<f32>(curTotal) / cast<f32>(maxTotalVoxels)), VectorSingle(1.0f / 3.0f)).x * 1.02f, 1.02f);
             h *= scaleUp;
-            innerX = Clamp(cast<u32>(Ceil(VectorSingle(span.x / h)).x), 1u, res);
-            innerY = Clamp(cast<u32>(Ceil(VectorSingle(span.y / h)).x), 1u, res);
-            innerZ = Clamp(cast<u32>(Ceil(VectorSingle(span.z / h)).x), 1u, res);
+            innerVec = Clamp(Ceil(span / VectorSingle(h)), VectorSingle(1.0f), maxResVec);
+            innerX = cast<u32>(innerVec.x);
+            innerY = cast<u32>(innerVec.y);
+            innerZ = cast<u32>(innerVec.z);
         }
         const f32 invH = 1.0f / h;
         this.dimX = innerX + 2u;
@@ -882,12 +885,12 @@ void ComputeSymmetric3x3JacobiEigen(
             const f32 app = mat[p * 3u + p];
             const f32 aqq = mat[q * 3u + q];
             const f32 tau = (aqq - app) / (2.0f * apq);
-            f32 t = 0.0f;
-            if(tau >= 0.0f)
-                t = 1.0f / (tau + Sqrt(1.0f + tau * tau));
-            else
-                t = -1.0f / (-tau + Sqrt(1.0f + tau * tau));
-            const f32 c = 1.0f / Sqrt(1.0f + t * t);
+            const VectorSingle tauVec(tau);
+            const f32 denom = (Abs(tauVec) + Sqrt(VectorSingle(1.0f) + tauVec * tauVec)).x;
+            f32 t = 1.0f / denom;
+            if(tau < 0.0f)
+                t = -t;
+            const f32 c = Rsqrt(VectorSingle(1.0f + t * t)).x;
             const f32 s = t * c;
             mat[p * 3u + p] = app - t * apq;
             mat[q * 3u + q] = aqq + t * apq;

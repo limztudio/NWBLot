@@ -32,7 +32,7 @@ b8 TryAnalyticalSweptSpheres(
     const f32 distSq0 = LengthSq(m.xyz);
     const VectorSingle fallbackN = SafeNormalizeVec3(-m, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
     if(distSq0 <= stopThresh * stopThresh){
-        const f32 dist0 = Sqrt(distSq0);
+        const f32 dist0 = Sqrt(VectorSingle(distSq0)).x;
         if(dist0 < totalR - tolerance || (totalR <= tolerance && dist0 <= tolerance))
             outInitialOverlap = true;
         outFrac = 0.0f;
@@ -54,14 +54,14 @@ b8 TryAnalyticalSweptSpheres(
     const f32 discr = b * b - a * c;
     f32 t = 0.0f;
     if(discr >= 0.0f){
-        t = (-b - Sqrt(discr)) / a;
+        t = (-b - Sqrt(VectorSingle(discr)).x) / a;
     }
     else{
         const f32 cStop = distSq0 - stopThresh * stopThresh;
         const f32 discrStop = b * b - a * cStop;
         if(discrStop < 0.0f)
             return false;
-        t = (-b - Sqrt(discrStop)) / a;
+        t = (-b - Sqrt(VectorSingle(discrStop)).x) / a;
     }
     if(t < 0.0f || t > tMax)
         return false;
@@ -149,7 +149,7 @@ b8 TryAnalyticalSweptSphereBox(
             break;
         }
 
-        const f32 dist = Sqrt(distSq);
+        const f32 dist = Sqrt(VectorSingle(distSq)).x;
         const f32 invDist = 1.0f / dist;
         const VectorSingle dirToB = toSphere * (-invDist);
         const f32 approach = Dot(dirToB.xyz, dLocal.xyz);
@@ -230,7 +230,7 @@ b8 TryAnalyticalSweptSphereBox(
     const VectorSingle clamped = Clamp(pos, -hBox, hBox);
     const VectorSingle toSphere = VectorSingle(pos - clamped, 0.0f);
     const f32 distSq = LengthSq(toSphere.xyz);
-    const f32 dist = Sqrt(distSq);
+    const f32 dist = Sqrt(VectorSingle(distSq)).x;
     if(hitT == 0.0f && (dist < totalR - tolerance || (totalR <= tolerance && dist <= tolerance)))
         outInitialOverlap = true;
     VectorSingle localN(0.0f, 1.0f, 0.0f, 0.0f);
@@ -1045,9 +1045,14 @@ b8 TrySweepExtendedShapePairDetailed(
     const f32 minDim = Min(minDimA, minDimB);
     const f32 maxDim = Max(Max(extA.x, Max(extA.y, extA.z)), Max(extB.x, Max(extB.y, extB.z)));
     const f32 relTravel = Length(VectorSingle(sweptDispB - sweptDispA, 0.0f).xyz) * maxFrac;
-    const f32 qDotA = Abs(Dot(VectorSingle(bodySweepA.q0), VectorSingle(bodySweepA.q1)));
-    const f32 qDotB = Abs(Dot(VectorSingle(bodySweepB.q0), VectorSingle(bodySweepB.q1)));
-    const f32 rotTravel = Sqrt(Max(0.0f, 1.0f - Min(qDotA, qDotB))) * maxDim * maxFrac;
+    const VectorSingle qDots = Abs(VectorSingle(
+        Dot(VectorSingle(bodySweepA.q0), VectorSingle(bodySweepA.q1)),
+        Dot(VectorSingle(bodySweepB.q0), VectorSingle(bodySweepB.q1)),
+        0.0f,
+        0.0f
+    ));
+    const f32 minQDot = Min(qDots.xxxx, qDots.yyyy).x;
+    const f32 rotTravel = Sqrt(Max(VectorSingle(0.0f), VectorSingle(1.0f - minQDot))).x * maxDim * maxFrac;
     const f32 estSteps = ((relTravel + rotTravel) / (0.5f * minDim)) + 8.0f;
     const u32 stepCount = Clamp(cast<u32>(estSteps + 0.5f), 16u, 128u);
     const f32 sweepAabbPad = Max(maxDist, 0.0f) + s_LinearSlop;

@@ -23,8 +23,8 @@ void BuildDirtyAwakeBulletShapeEntries(in PhysicsWorld world, mut Vector<AwakeBr
         const VectorSingle disp = sim.center() - sim.center0();
         const VectorSingle expNeg = Min(disp, VectorSingle(0.0f));
         const VectorSingle expPos = Max(disp, VectorSingle(0.0f));
-        const f32 qDot = Abs(Dot(VectorSingle(sim.transform.rotation), VectorSingle(sim.rotation0)));
-        const f32 sinHalf = Sqrt(Max(0.0f, 1.0f - qDot * qDot));
+        const f32 qDot = Abs(VectorSingle(Dot(VectorSingle(sim.transform.rotation), VectorSingle(sim.rotation0)))).x;
+        const f32 sinHalf = Sqrt(Max(VectorSingle(0.0f), VectorSingle(1.0f - qDot * qDot))).x;
         const f32 rotPad = 2.0f * sim.maxExtent() * sinHalf;
 
         u32 sIdx = body.headShapeId;

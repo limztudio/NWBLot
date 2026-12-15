@@ -1563,7 +1563,7 @@ class PhysicsGpuDispatcherState{
                     if(rHit.shapeId.index < world.m_shapes.size())
                         hBodyId = world.m_shapes[rHit.shapeId.index].bodyId;
                     const VectorSingle hPt(rHit.point);
-                    const f32 hDist = Sqrt(LengthSq(VectorSingle(hPt - orig, 0.0f).xyz));
+                    const f32 hDist = Length(VectorSingle(hPt - orig, 0.0f).xyz);
                     GpuPhysicsSpatialQueryResult mh;
                     mh.hitPointFraction = f32x4(rHit.point.x, rHit.point.y, rHit.point.z, rHit.fraction * maxFrac);
                     mh.hitNormalDist = f32x4(rHit.normal.x, rHit.normal.y, rHit.normal.z, hDist);
@@ -1623,7 +1623,7 @@ class PhysicsGpuDispatcherState{
                         const RayCastHit rHit = worldRef.testRayCastShapeAt(entry.shapeId, livePos, liveRot, orig, rayTrans, testMaxFrac, cullBackFaces);
                         if(rHit.hit){
                             const VectorSingle hPt(rHit.point);
-                            const f32 hDist = Sqrt(LengthSq(VectorSingle(hPt - orig, 0.0f).xyz));
+                            const f32 hDist = Length(VectorSingle(hPt - orig, 0.0f).xyz);
                             GpuPhysicsSpatialQueryResult mh;
                             mh.hitPointFraction = f32x4(rHit.point.x, rHit.point.y, rHit.point.z, rHit.fraction * maxFrac);
                             mh.hitNormalDist = f32x4(rHit.normal.x, rHit.normal.y, rHit.normal.z, hDist);
@@ -1649,7 +1649,7 @@ class PhysicsGpuDispatcherState{
             }
 
             if(hasBest){
-                const f32 bestDist = Sqrt(LengthSq(VectorSingle(bestPt - orig, 0.0f).xyz));
+                const f32 bestDist = Length(VectorSingle(bestPt - orig, 0.0f).xyz);
                 cpuRes.hitPointFraction = f32x4(bestPt.x, bestPt.y, bestPt.z, bestFrac * maxFrac);
                 cpuRes.hitNormalDist = f32x4(bestN.x, bestN.y, bestN.z, bestDist);
                 u32 outCount = 1u;
@@ -1685,7 +1685,7 @@ class PhysicsGpuDispatcherState{
                 const VectorSingle nOut = SafeNormalizeVec3(diff, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
                 GpuPhysicsSpatialQueryResult mh;
                 mh.hitPointFraction = f32x4(shCenter.x, shCenter.y, shCenter.z, 0.0f);
-                mh.hitNormalDist = f32x4(nOut.x, nOut.y, nOut.z, Sqrt(dSq));
+                mh.hitNormalDist = f32x4(nOut.x, nOut.y, nOut.z, Sqrt(VectorSingle(dSq)).x);
                 mh.hitIds = u32x4(sIdx, sh.bodyId, 1u, 1u);
                 AppendSpatialQueryFallbackMultiHit(mh, queryIndex, maxHitsPerQuery, isMultiHit, writtenMultiHits, outMultiHits);
                 ++totalHits;
@@ -1715,7 +1715,7 @@ class PhysicsGpuDispatcherState{
                         const VectorSingle nOut = SafeNormalizeVec3(diff, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
                         GpuPhysicsSpatialQueryResult mh;
                         mh.hitPointFraction = f32x4(shCenter.x, shCenter.y, shCenter.z, 0.0f);
-                        mh.hitNormalDist = f32x4(nOut.x, nOut.y, nOut.z, Sqrt(dSq));
+                        mh.hitNormalDist = f32x4(nOut.x, nOut.y, nOut.z, Sqrt(VectorSingle(dSq)).x);
                         mh.hitIds = u32x4(entry.shapeId, entry.bodyId, 1u, 1u);
                         AppendSpatialQueryFallbackMultiHit(mh, queryIndex, maxHitsPerQuery, isMultiHit, writtenMultiHits, outMultiHits);
                         ++totalHits;
@@ -1736,7 +1736,7 @@ class PhysicsGpuDispatcherState{
             if(foundBest){
                 const VectorSingle nOut = SafeNormalizeVec3(bestDiff, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
                 cpuRes.hitPointFraction = f32x4(bestCenter.x, bestCenter.y, bestCenter.z, 0.0f);
-                cpuRes.hitNormalDist = f32x4(nOut.x, nOut.y, nOut.z, Sqrt(bestDistSq));
+                cpuRes.hitNormalDist = f32x4(nOut.x, nOut.y, nOut.z, Sqrt(VectorSingle(bestDistSq)).x);
                 cpuRes.hitIds = u32x4(bestShapeIdx, bestBodyId, totalHits, 1u);
             }
         }
@@ -1763,7 +1763,7 @@ class PhysicsGpuDispatcherState{
                 const f32 dSq = LengthSq(VectorSingle(VectorSingle(ov.pointB, 0.0f) - spCenter, 0.0f).xyz);
                 GpuPhysicsSpatialQueryResult mh;
                 mh.hitPointFraction = f32x4(ov.pointB.x, ov.pointB.y, ov.pointB.z, 0.0f);
-                mh.hitNormalDist = f32x4(ov.normal.x, ov.normal.y, ov.normal.z, Sqrt(dSq));
+                mh.hitNormalDist = f32x4(ov.normal.x, ov.normal.y, ov.normal.z, Sqrt(VectorSingle(dSq)).x);
                 mh.hitIds = u32x4(ov.shapeId.index, hBodyId, 1u, 1u);
                 AppendSpatialQueryFallbackMultiHit(mh, queryIndex, maxHitsPerQuery, isMultiHit, writtenMultiHits, outMultiHits);
                 ++totalHits;
@@ -1809,7 +1809,7 @@ class PhysicsGpuDispatcherState{
                             const f32 dSq = LengthSq(VectorSingle(VectorSingle(ov.pointB, 0.0f) - spCenter, 0.0f).xyz);
                             GpuPhysicsSpatialQueryResult mh;
                             mh.hitPointFraction = f32x4(ov.pointB.x, ov.pointB.y, ov.pointB.z, 0.0f);
-                            mh.hitNormalDist = f32x4(ov.normal.x, ov.normal.y, ov.normal.z, Sqrt(dSq));
+                            mh.hitNormalDist = f32x4(ov.normal.x, ov.normal.y, ov.normal.z, Sqrt(VectorSingle(dSq)).x);
                             mh.hitIds = u32x4(entry.shapeId, entry.bodyId, 1u, 1u);
                             AppendSpatialQueryFallbackMultiHit(mh, queryIndex, maxHitsPerQuery, isMultiHit, writtenMultiHits, outMultiHits);
                             ++totalHits;
@@ -1830,7 +1830,7 @@ class PhysicsGpuDispatcherState{
 
             if(foundBest){
                 cpuRes.hitPointFraction = f32x4(bestPoint.x, bestPoint.y, bestPoint.z, 0.0f);
-                cpuRes.hitNormalDist = f32x4(bestNormal.x, bestNormal.y, bestNormal.z, Sqrt(bestDistSq));
+                cpuRes.hitNormalDist = f32x4(bestNormal.x, bestNormal.y, bestNormal.z, Sqrt(VectorSingle(bestDistSq)).x);
                 cpuRes.hitIds = u32x4(bestShapeIdx, bestBodyId, totalHits, 1u);
             }
         }
@@ -2057,7 +2057,7 @@ class PhysicsGpuDispatcherState{
             const VectorSingle orig(q.originMin.x, q.originMin.y, q.originMin.z, 0.0f);
             const f32 castRadius = Max(q.originMin.w, 0.0f);
             const VectorSingle rayDir(q.dirMax.x, q.dirMax.y, q.dirMax.z, 0.0f);
-            const f32 dirLen = Sqrt(LengthSq(rayDir.xyz));
+            const f32 dirLen = Length(rayDir.xyz);
             const f32 maxFrac = Max(q.dirMax.w, 0.0f);
             const VectorSingle rayTrans = rayDir * maxFrac;
             const b8 isGenericShape = (qType == s_GpuQueryTypeShapeCast);
@@ -2296,7 +2296,7 @@ class PhysicsGpuDispatcherState{
                 const f32 dSq = LengthSq(VectorSingle(VectorSingle(ov.pointB, 0.0f) - qPos, 0.0f).xyz);
                 GpuPhysicsSpatialQueryResult mh;
                 mh.hitPointFraction = f32x4(ov.pointB.x, ov.pointB.y, ov.pointB.z, 0.0f);
-                mh.hitNormalDist = f32x4(ov.normal.x, ov.normal.y, ov.normal.z, Sqrt(dSq));
+                mh.hitNormalDist = f32x4(ov.normal.x, ov.normal.y, ov.normal.z, Sqrt(VectorSingle(dSq)).x);
                 mh.hitIds = u32x4(ov.shapeId.index, hBodyId, 1u, 1u);
                 SetQueryHitTriBary(mh, ov.triangleIndex, f32x2u(0.0f, 0.0f));
                 AppendSpatialQueryFallbackMultiHit(mh, queryIndex, maxHitsPerQuery, isMultiHit, writtenMultiHits, outMultiHits);
@@ -2342,7 +2342,7 @@ class PhysicsGpuDispatcherState{
                             const u32 triIdx = ovM.materialTriangleB;
                             GpuPhysicsSpatialQueryResult mh;
                             mh.hitPointFraction = f32x4(ptB.x, ptB.y, ptB.z, 0.0f);
-                            mh.hitNormalDist = f32x4(nOut.x, nOut.y, nOut.z, Sqrt(dSq));
+                            mh.hitNormalDist = f32x4(nOut.x, nOut.y, nOut.z, Sqrt(VectorSingle(dSq)).x);
                             mh.hitIds = u32x4(entry.shapeId, entry.bodyId, 1u, 1u);
                             SetQueryHitTriBary(mh, triIdx, f32x2u(0.0f, 0.0f));
                             AppendSpatialQueryFallbackMultiHit(mh, queryIndex, maxHitsPerQuery, isMultiHit, writtenMultiHits, outMultiHits);
@@ -2365,7 +2365,7 @@ class PhysicsGpuDispatcherState{
 
             if(foundBest){
                 cpuRes.hitPointFraction = f32x4(bestPoint.x, bestPoint.y, bestPoint.z, 0.0f);
-                cpuRes.hitNormalDist = f32x4(bestNormal.x, bestNormal.y, bestNormal.z, Sqrt(bestDistSq));
+                cpuRes.hitNormalDist = f32x4(bestNormal.x, bestNormal.y, bestNormal.z, Sqrt(VectorSingle(bestDistSq)).x);
                 cpuRes.hitIds = u32x4(bestShapeIdx, bestBodyId, totalHits, 1u);
                 SetQueryHitTriBary(cpuRes, bestTriIdx, f32x2u(0.0f, 0.0f));
             }

@@ -128,7 +128,7 @@ void PhysicsWorld::evalCompoundSubShapeClosest(
     u32 chSeg = s_NullIndex;
     f32 childMaxDist = s_MaxF32;
     if(bestDSq < 1.0e36f)
-        childMaxDist = Sqrt(Max(0.0f, bestDSq));
+        childMaxDist = Sqrt(Max(VectorSingle(0.0f), VectorSingle(bestDSq))).x;
     if(this.closestPointLocalForShape(chShape, shapeId, ptInCh, queryFilter, useQueryFilter, chIdx, childMaxDist, bestDSq, chClosest, chNormal, chTri, chSub, chSeg)){
         const VectorSingle candClosest = TransformPointValues(chPos, chRot, chClosest);
         const f32 dSq = LengthSq(VectorSingle(localPt - candClosest, 0.0f).xyz);
@@ -278,11 +278,7 @@ b8 PhysicsWorld::closestPointLocalForShape(
         const VectorSingle absS = Abs(totalScale);
         const f32 maxS = Max(absS.x, Max(absS.y, absS.z));
         const f32 uniTol = 1.0e-4f * maxS;
-        const b8 isUniformScale =
-            Abs(VectorSingle(absS.x - maxS)).x <= uniTol
-            && Abs(VectorSingle(absS.y - maxS)).x <= uniTol
-            && Abs(VectorSingle(absS.z - maxS)).x <= uniTol
-        ;
+        const b8 isUniformScale = Vector3LessOrEqual(Abs(absS - VectorSingle(maxS)), VectorSingle(uniTol));
         if(!isUniformScale){
             const VectorSingle up(0.0f, 1.0f, 0.0f, 0.0f);
             if(IsConvexShapeForProxy(shape, this.m_scaledShapes)){
@@ -525,7 +521,7 @@ ClosestPointHit PhysicsWorld::testClosestPointShapeAtFiltered(
     if(!this.closestPointLocalForShape(shape, shapeId, localPt, queryFilter, useQueryFilter, s_NullIndex, maxDistance, maxDistSq, localClosest, localNormal, triIdx, subIdx, segIdx))
         return hit;
     const VectorSingle worldClosest = TransformPointValues(xfPos, xfRot, localClosest);
-    const f32 dist = Sqrt(LengthSq(VectorSingle(worldPoint - worldClosest, 0.0f).xyz));
+    const f32 dist = Length(VectorSingle(worldPoint - worldClosest, 0.0f).xyz);
     if(dist <= maxDistance){
         hit.hit = true;
         hit.distance = dist;
@@ -818,12 +814,12 @@ b8 PhysicsWorld::testLocalPointInShapeInternal(in Shape shape, in ShapeId shapeI
         const f32 rCore = cyl.radius();
         const f32 hhCore = cyl.halfHeight();
         const f32 lim = cyl.convexRadius() + 1.0e-5f;
-        const f32 radialSq = d.x * d.x + d.z * d.z;
+        const f32 radialSq = LengthSq(VectorSingle(d.x, d.z, 0.0f, 0.0f).xy);
         const f32 dy = Max(Abs(VectorSingle(d.y)).x - hhCore, 0.0f);
         if(radialSq <= rCore * rCore)
             return dy <= lim;
-        const f32 dr = Sqrt(radialSq) - rCore;
-        return (dr * dr + dy * dy) <= lim * lim;
+        const f32 dr = Sqrt(VectorSingle(radialSq)).x - rCore;
+        return LengthSq(VectorSingle(dr, dy, 0.0f, 0.0f).xy) <= lim * lim;
     }
     else if(shape.type == ShapeType::Cone){
         const ConeShape cone = shape.coneShape();
@@ -831,7 +827,7 @@ b8 PhysicsWorld::testLocalPointInShapeInternal(in Shape shape, in ShapeId shapeI
         const f32 r = cone.radius();
         const f32 hh = cone.halfHeight();
         const f32 lim = cone.convexRadius() + 1.0e-5f;
-        const f32 radialSq = d.x * d.x + d.z * d.z;
+        const f32 radialSq = LengthSq(VectorSingle(d.x, d.z, 0.0f, 0.0f).xy);
         if(Abs(VectorSingle(d.y)).x > hh + lim || radialSq > (r + lim) * (r + lim))
             return false;
         const f32 tApex = Clamp((hh - d.y) / Max(2.0f * hh, 1.0e-6f), 0.0f, 1.0f);

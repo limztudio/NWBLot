@@ -114,9 +114,10 @@ void SoftBody::buildShapeMatchClusters(in u32 targetClusterCount){
 
     const f32 maxS = Vector3MaxComponent(span).x;
     const f32 baseK = Pow(VectorSingle(cast<f32>(target)), VectorSingle(1.0f / 3.0f)).x;
-    u32 gx = Max(1u, cast<u32>(Round(VectorSingle(baseK * (span.x / maxS))).x));
-    u32 gy = Max(1u, cast<u32>(Round(VectorSingle(baseK * (span.y / maxS))).x));
-    u32 gz = Max(1u, cast<u32>(Round(VectorSingle(baseK * (span.z / maxS))).x));
+    const VectorSingle gVec = Max(VectorSingle(1.0f), Round(span * (baseK / maxS)));
+    u32 gx = cast<u32>(gVec.x);
+    u32 gy = cast<u32>(gVec.y);
+    u32 gz = cast<u32>(gVec.z);
     while(gx * gy * gz < target){
         if(span.x / cast<f32>(gx) >= span.y / cast<f32>(gy) && span.x / cast<f32>(gx) >= span.z / cast<f32>(gz))
             ++gx;
@@ -128,11 +129,14 @@ void SoftBody::buildShapeMatchClusters(in u32 targetClusterCount){
     const usize binCount = cast<usize>(gx * gy * gz);
     Vector<Vector<u32>> bins;
     bins.resize(binCount);
+    const VectorSingle gridF(cast<f32>(gx), cast<f32>(gy), cast<f32>(gz), 1.0f);
+    const VectorSingle maxIdxF = gridF - VectorSingle(1.0f);
     for(usize pi = 0u; pi < pCount; ++pi){
         const VectorSingle rel = (VectorSingle(this.restLocalPositions[pi]) - bMin) / span;
-        const u32 ix = Min(gx - 1u, cast<u32>(Max(0.0f, Floor(VectorSingle(rel.x * cast<f32>(gx))).x)));
-        const u32 iy = Min(gy - 1u, cast<u32>(Max(0.0f, Floor(VectorSingle(rel.y * cast<f32>(gy))).x)));
-        const u32 iz = Min(gz - 1u, cast<u32>(Max(0.0f, Floor(VectorSingle(rel.z * cast<f32>(gz))).x)));
+        const VectorSingle idxF = Clamp(Floor(rel * gridF), VectorSingle(0.0f), maxIdxF);
+        const u32 ix = cast<u32>(idxF.x);
+        const u32 iy = cast<u32>(idxF.y);
+        const u32 iz = cast<u32>(idxF.z);
         const usize bi = (cast<usize>(iz) * cast<usize>(gy) + cast<usize>(iy)) * cast<usize>(gx) + cast<usize>(ix);
         bins[bi].push_back(cast<u32>(pi));
     }

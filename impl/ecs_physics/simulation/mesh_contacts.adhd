@@ -93,7 +93,7 @@ void CollideSphereAndMeshCore(
                 if(cullBackFaces && signedPlane < -s_LinearSlop){
                     if(closedMesh && -signedPlane < minBackfaceDist && -signedPlane <= bestSurfaceDist){
                         const VectorSingle backQ = ClosestPointOnTriangleLocal(lcA, tv0, tv1, tv2);
-                        const f32 backDist = Sqrt(LengthSq(VectorSingle(backQ - lcA, 0.0f).xyz));
+                        const f32 backDist = Length(VectorSingle(backQ - lcA, 0.0f).xyz);
                         if(backDist < minBackfaceDist)
                             minBackfaceDist = backDist;
                     }
@@ -107,7 +107,7 @@ void CollideSphereAndMeshCore(
                 if(distSq > queryRSq)
                     continue;
 
-                const f32 dist = Sqrt(distSq);
+                const f32 dist = Sqrt(VectorSingle(distSq)).x;
                 f32 sep = dist - totalR;
                 VectorSingle nLocal = -triN;
                 if(dist > 1.0e-5f){
@@ -190,7 +190,7 @@ void CollideSphereAndMeshCore(
             const VectorSingle worldOut = SafeNormalizeVec3(Vector3Rotate(closeN, rotB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
             const VectorSingle worldN = -worldOut;
             const VectorSingle worldQ = TransformPointValues(posB, rotB, closePt);
-            const f32 interiorDist = Sqrt(LengthSq(VectorSingle(closePt - lcA, 0.0f).xyz));
+            const f32 interiorDist = Length(VectorSingle(closePt - lcA, 0.0f).xyz);
             const f32 interiorSep = -(interiorDist + totalR);
             if(interiorSep <= maxDistance){
                 const VectorSingle candWorldA = wcA + worldN * sphereR;
@@ -352,7 +352,7 @@ void CollideCapsuleAndMeshCore(
     const b8 hasValidSeg = segLenSq > s_MinCapsuleLength * s_MinCapsuleLength;
     VectorSingle segDir(0.0f, 1.0f, 0.0f, 0.0f);
     if(hasValidSeg)
-        segDir = seg / Sqrt(segLenSq);
+        segDir = seg * Rsqrt(VectorSingle(segLenSq));
 
     FixedVector<MeshContactCandidate, s_MaxClipPoints> candidates;
     VectorSingle chosenNormal = fallbackDown;
@@ -588,7 +588,7 @@ void CollideCapsuleAndMeshCore(
                 }
             }
             if(foundInt){
-                const f32 interiorSep = -(Sqrt(bestIntDistSq) + totalR);
+                const f32 interiorSep = -(Sqrt(VectorSingle(bestIntDistSq)).x + totalR);
                 if(interiorSep <= maxDistance){
                     const VectorSingle worldOut = SafeNormalizeVec3(Vector3Rotate(bestIntN, rotB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
                     const VectorSingle worldN = -worldOut;

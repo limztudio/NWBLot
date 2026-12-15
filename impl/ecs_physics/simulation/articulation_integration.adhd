@@ -747,12 +747,10 @@ void Articulation::step(mut PhysicsWorld world, in f32 dt){
                                         md.inertia.row2 = f32x4(dk.inertiaTensor.m02, dk.inertiaTensor.m12, dk.inertiaTensor.m22, 0.0f);
                                     }
                                     else{
-                                        const f32 ix = Max(1.0e-4f, dk.inertiaDiag.x);
-                                        const f32 iy = Max(1.0e-4f, dk.inertiaDiag.y);
-                                        const f32 iz = Max(1.0e-4f, dk.inertiaDiag.z);
-                                        md.inertia.row0 = f32x4(ix, 0.0f, 0.0f, 0.0f);
-                                        md.inertia.row1 = f32x4(0.0f, iy, 0.0f, 0.0f);
-                                        md.inertia.row2 = f32x4(0.0f, 0.0f, iz, 0.0f);
+                                        const VectorSingle inertia = Max(VectorSingle(dk.inertiaDiag, 0.0f), VectorSingle(1.0e-4f));
+                                        md.inertia.row0 = f32x4(inertia.x, 0.0f, 0.0f, 0.0f);
+                                        md.inertia.row1 = f32x4(0.0f, inertia.y, 0.0f, 0.0f);
+                                        md.inertia.row2 = f32x4(0.0f, 0.0f, inertia.z, 0.0f);
                                     }
                                     world.setBodyMassData(dk.proxyBodyId, md);
                                 }

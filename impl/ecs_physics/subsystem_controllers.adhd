@@ -318,7 +318,7 @@ void TransformSoftBodyPairRestLength(
             VectorSingle mapped = d * signedScale;
             if(!toWorld)
                 mapped = Vector3InverseRotate(d, rot) / signedScale;
-            inOutRestLength *= Sqrt(LengthSq(mapped.xyz) / oldLenSq);
+            inOutRestLength *= Sqrt(VectorSingle(LengthSq(mapped.xyz) / oldLenSq)).x;
             return;
         }
     }

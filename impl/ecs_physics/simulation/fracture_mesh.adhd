@@ -543,13 +543,12 @@ void BridgeHoleIntoOuterCapLoop(
             if(!insideTri)
                 continue;
 
-            const f32 dx = curr.x - mPt.x;
-            const f32 dy = curr.y - mPt.y;
-            const f32 dSq = dx * dx + dy * dy;
+            const VectorSingle delta = VectorSingle(curr.x, curr.y, 0.0f, 0.0f) - VectorSingle(mPt.x, mPt.y, 0.0f, 0.0f);
+            const f32 dSq = LengthSq(delta.xy);
             if(dSq <= 1.0e-12f)
                 continue;
-            f32 cosSq = (dx * dx) / dSq;
-            if(dx < 0.0f)
+            f32 cosSq = (delta.x * delta.x) / dSq;
+            if(delta.x < 0.0f)
                 cosSq = -cosSq;
             if(!foundReflex || cosSq > bestCosSq + 1.0e-6f || (Abs(VectorSingle(cosSq - bestCosSq)).x <= 1.0e-6f && dSq < bestDistSq)){
                 foundReflex = true;
@@ -563,9 +562,8 @@ void BridgeHoleIntoOuterCapLoop(
     else{
         f32 bestDistSq = s_MaxF32;
         for(usize k = 0u; k < outerN; ++k){
-            const f32 dx = ioOuter2D[k].x - mPt.x;
-            const f32 dy = ioOuter2D[k].y - mPt.y;
-            const f32 dSq = dx * dx + dy * dy;
+            const VectorSingle delta = VectorSingle(ioOuter2D[k].x, ioOuter2D[k].y, 0.0f, 0.0f) - VectorSingle(mPt.x, mPt.y, 0.0f, 0.0f);
+            const f32 dSq = LengthSq(delta.xy);
             if(dSq < bestDistSq){
                 bestDistSq = dSq;
                 bridgeOuterIdx = k;

@@ -237,11 +237,9 @@ b8 ResolveCompoundSubShape(
     const VectorSingle up(0.0f, 1.0f, 0.0f, 0.0f);
     const f32 rotMagSq = LengthSq(lRot.xyz);
     const b8 isNearIdentRot = (rotMagSq <= 1.0e-8f);
-    const b8 isSignedUniformP = (
-        Max(
-            Abs(VectorSingle(parentScale.x - parentScale.y)).x,
-            Abs(VectorSingle(parentScale.x - parentScale.z)).x
-        ) <= 1.0e-4f
+    const b8 isSignedUniformP = Vector3LessOrEqual(
+        Abs(VectorSingle(parentScale.xyz, 0.0f) - VectorSingle(parentScale.x, parentScale.x, parentScale.x, 0.0f)),
+        VectorSingle(1.0e-4f)
     );
 
     if(outLeafType == ShapeType::Plane){
@@ -1338,8 +1336,9 @@ void CombineResolvedSurfaceMaterialsCore(
             VectorSingle dirB = SafeNormalizeVec3(Vector3Rotate(VectorSingle(matB.frictionDirection, 0.0f), rotB), dir);
             if(Dot(dirA.xyz, dirB.xyz) < 0.0f)
                 dirB = -dirB;
-            f32 wA = Abs(VectorSingle(afA.x - afA.y)).x + Abs(VectorSingle(afA.x - afA.z)).x;
-            f32 wB = Abs(VectorSingle(afB.x - afB.y)).x + Abs(VectorSingle(afB.x - afB.z)).x;
+            const VectorSingle wDiff = Abs(VectorSingle(afA.x, afA.x, afB.x, afB.x) - VectorSingle(afA.y, afA.z, afB.y, afB.z));
+            f32 wA = wDiff.x + wDiff.y;
+            f32 wB = wDiff.z + wDiff.w;
             if(wA + wB <= 1.0e-6f){
                 wA = 0.5f;
                 wB = 0.5f;

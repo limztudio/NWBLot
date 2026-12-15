@@ -443,7 +443,7 @@ void PackGpuAwakeBodyPoseAndFlags(
             if(isBullet)
                 maxDist = s_MaxBulletSweepDistance;
             if(dispLenSq > maxDist * maxDist && dispLenSq > s_NormalizeEpsilonSq)
-                disp = disp * (maxDist / Sqrt(dispLenSq));
+                disp = disp * (VectorSingle(maxDist) * Rsqrt(VectorSingle(dispLenSq)));
             poseFlags |= s_GpuShapeFlagEnlargeAabb;
         }
         sweepDisp = disp;

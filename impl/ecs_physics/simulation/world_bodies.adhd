@@ -1581,7 +1581,7 @@ void PhysicsWorld::explode(in ExplosionDef def){
                 const f32 dSq = LengthSq(d.xyz);
                 const f32 r = sp.radius();
                 if(dSq > r * r){
-                    const f32 dist = Sqrt(dSq);
+                    const f32 dist = Sqrt(VectorSingle(dSq)).x;
                     surfDist = dist - r;
                     if(surfDist >= maxR)
                         return true;
@@ -1603,7 +1603,7 @@ void PhysicsWorld::explode(in ExplosionDef def){
                 const f32 dSq = LengthSq(d.xyz);
                 const f32 r = cap.radius();
                 if(dSq > r * r){
-                    const f32 dist = Sqrt(dSq);
+                    const f32 dist = Sqrt(VectorSingle(dSq)).x;
                     surfDist = dist - r;
                     if(surfDist >= maxR)
                         return true;
@@ -1624,7 +1624,7 @@ void PhysicsWorld::explode(in ExplosionDef def){
                 const f32 dSq = LengthSq(diff.xyz);
                 const f32 r = hull.radius();
                 if(dSq > r * r){
-                    const f32 dist = Sqrt(dSq);
+                    const f32 dist = Sqrt(VectorSingle(dSq)).x;
                     surfDist = dist - r;
                     if(surfDist >= maxR)
                         return true;
@@ -1647,7 +1647,7 @@ void PhysicsWorld::explode(in ExplosionDef def){
                 const VectorSingle closestLocal = centerLocal + t1 * u + t2 * v;
                 const f32 dSq = LengthSq(VectorSingle(localPt - closestLocal, 0.0f).xyz);
                 if(dSq > 0.0f){
-                    surfDist = Sqrt(dSq);
+                    surfDist = Sqrt(VectorSingle(dSq)).x;
                     if(surfDist >= maxR)
                         return true;
                     contactPt = TransformPointValues(posB, rotB, closestLocal);

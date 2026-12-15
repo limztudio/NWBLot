@@ -854,7 +854,6 @@ def run_shader_list_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> Non
         if result.returncode == 0 or "[variant BROKEN=1]" not in result.stdout + result.stderr:
             raise AssertionError("included stage macro bypassed variant validation")
 
-    # Verify unchanged mtime preservation on repeated --emit-shader-list run
     old_ns = list_out.stat().st_mtime_ns - 5_000_000_000
     os.utime(list_out, ns=(old_ns, old_ns))
     recorded_mtime = list_out.stat().st_mtime_ns
@@ -864,12 +863,10 @@ def run_shader_list_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> Non
     if list_out.stat().st_mtime_ns != recorded_mtime:
         raise AssertionError("identical --emit-shader-list output modified existing file mtime")
 
-    # Verify retired --emit-shader-ids flag is rejected
     retired_res = run_adhd_compiler(compiler, ['--input', str(cs_file), '--emit-shader-ids', str(gen_root / 'retired.adhd'), '-I', str(src_root)], cwd=root)
     if retired_res.returncode == 0:
         raise AssertionError("retired --emit-shader-ids flag was unexpectedly accepted")
 
-    # Verify mixed pure-CPU + [gpu_pipeline] + [gpu_kernel] inputs auto-filter cleanly via --emit-shader-list
     non_shader = src_root / "helper.adhd"
     non_shader.write_text("const u32 kHelper = 1u;\r\n", encoding="utf-8")
     mixed_list_out = gen_root / "impl" / "ecs_render" / "mixed_shaders.list"
@@ -883,7 +880,6 @@ def run_shader_list_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> Non
     if mixed_list_lines != expected_mixed_paths:
         raise AssertionError(f"unexpected --emit-shader-list output: {mixed_list_lines!r} != {expected_mixed_paths!r}")
 
-    # Verify --emit-shader-list --depfile tracks transitive #include dependencies and --no-emit-slang skips .adhd.slangi
     leaf_inc = src_root / "leaf_inc.adhd"
     leaf_inc.write_text("const u32 s_LeafBias = 3u;\r\n", encoding="utf-8")
     mid_inc = src_root / "mid_inc.adhd"
@@ -946,7 +942,6 @@ def run_shader_list_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> Non
     if res_bad_gen_inc.returncode == 0:
         raise AssertionError("regular #include referencing missing generated/ path was unexpectedly skipped")
 
-    # Verify failure on prohibited shader cook attributes
     bad_shader = src_root / "bad_cook.adhd"
     for bad_text, expected_diag in (
         ("[shader(\"compute\"), numthreads(1, 1, 1)]\r\nvoid main(){}\r\n", "'[shader(...)]' is retired"),
@@ -960,7 +955,6 @@ def run_shader_list_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> Non
         if res_bad.returncode == 0 or expected_diag not in res_bad.stdout + res_bad.stderr:
             raise AssertionError(f"retired shader attr was unexpectedly accepted by --emit-shader-list: {res_bad.stdout}\n{res_bad.stderr}")
 
-    # Verify same-TU [reflect] propagation & automatic private [owner_result] deduction
     auto_src = root / "auto_deduce.adhd"
     auto_out = root / "auto_deduce_out"
     auto_src.write_text(
@@ -2269,7 +2263,6 @@ def run_seamless_gpu_end_to_end_cli_tests(compiler: pathlib.Path, root: pathlib.
             "    void drawIndexed(u32, u32, u32, i32, u32){ indexedDrawCount += 1u; }\n"
             "};\n\n"
             "int main(){\n"
-            "    // 1. Verify RunCpu / GpuRunCpu execution & early return + atomics\n"
             "    std::vector<f32> grid(12u, 0.0f);\n"
             "    NWB::Impl::Demo::RunHostAndDispatch(::Span<f32>(grid.data(), grid.size()), 4u, 3u, 0.5f);\n"
             "    assert(grid[0] == -1.0f);\n"
@@ -2281,7 +2274,6 @@ def run_seamless_gpu_end_to_end_cli_tests(compiler: pathlib.Path, root: pathlib.
             "    NWB::Impl::Demo::RunCpuAtomicTest(::Span<u32>(words.data(), words.size()), ::Span<i32>(signedWords.data(), signedWords.size()), 7u);\n"
             "    assert(words[0] == 17u && words[1] == 27u && words[2] == 37u);\n"
             "    assert(signedWords[0] == 20 && signedWords[1] == 30 && signedWords[2] == 100);\n\n"
-            "    // 2. Verify Dispatch -> bindKernel(::Name, variant) + CollectResources + spill\n"
             "    MockDispatcher ctx1;\n"
             "    ::GpuRWTexture2D<Float4> rwTex(7u);\n"
             "    NWB::Impl::Demo::TypedResourcesCsGpuKernel::Dispatch(\n"
@@ -2302,7 +2294,6 @@ def run_seamless_gpu_end_to_end_cli_tests(compiler: pathlib.Path, root: pathlib.
             "    assert(ctx1.resources[1].slot == 4u && ctx1.resources[1].kind == ::GpuResourceKind::ConstantBuffer && ctx1.resources[1].access == ::GpuResourceAccess::Read);\n"
             "    assert(ctx1.resources[4].slot == 7u && ctx1.resources[4].kind == ::GpuResourceKind::RWTexture2D && ctx1.resources[4].access == ::GpuResourceAccess::ReadWrite);\n"
             "    assert(!ctx1.spilled && ctx1.gx == 1u);\n\n"
-            "    // 3. Verify nested handle struct + new handles + typed variant + DispatchIndirect + [gpu_pipeline] Draw/DrawIndexed\n"
             "    NWB::Impl::Demo::MaterialHandles mat;\n"
             "    mat.arrayTex = ::GpuTexture2DArray<Float4>(10u);\n"
             "    mat.cubeTex = ::GpuTextureCube<Float4>(11u);\n"
@@ -2342,7 +2333,6 @@ def run_seamless_gpu_end_to_end_cli_tests(compiler: pathlib.Path, root: pathlib.
             "        ctx2, 65u, spilledOut, ::MatrixIdentity(), ::MatrixIdentity(), 3.0f\n"
             "    );\n"
             "    assert(ctx2.spilled && ctx2.spillSlot == 42u && ctx2.spillOffset == 256u && ctx2.gx == 2u);\n\n"
-            "    // 4. Verify typed shader variant selector on [gpu_pipeline]\n"
             "    const ::AStringView variantSig = NWB::Impl::Demo::VariantPipe::VariantName(\n"
             "        NWB::Impl::Demo::VariantPipe::Mode::V1,\n"
             "        NWB::Impl::Demo::VariantPipe::Quality::High\n"
@@ -2544,7 +2534,6 @@ def run_seamless_wave4_end_to_end_cli_tests(compiler: pathlib.Path, root: pathli
             "    void dispatchMesh(u32 x, u32 y, u32 z){ ++meshCount; gx = x; gy = y; gz = z; }\n"
             "};\n\n"
             "int main(){\n"
-            "    // 1. Verify named const workgroup size + DispatchGroups + typed Variant + DispatchIndirect + RWTexture2DArray\n"
             "    static_assert(NWB::Impl::Wave4::TiledGsCsGpuKernel::s_ThreadGroupSizeX == 4u);\n"
             "    static_assert(NWB::Impl::Wave4::TiledGsCsGpuKernel::s_ThreadGroupSizeY == 2u);\n"
             "    MockCmd cmd;\n"
@@ -2567,7 +2556,6 @@ def run_seamless_wave4_end_to_end_cli_tests(compiler: pathlib.Path, root: pathli
             "        ::GpuRawBuffer(88u), 12u, tex, smp, rwArr, rawIn, rawOut\n"
             "    );\n"
             "    assert(cmd.variant == \"PASS=fast\" && cmd.indirectBuf == 88u && cmd.indirectOff == 12u);\n\n"
-            "    // 2. Verify typed pipeline Draw, DrawIndexed, DispatchMesh + vertex attribute metadata\n"
             "    NWB::Impl::Wave4::Wave4GfxPipe::Draw(cmd, NWB::Impl::Wave4::Wave4GfxPipe::Mode::Wire, 3u, 1u, 0u, 0u, 1.0f, tex, smp, 0.5f);\n"
             "    NWB::Impl::Wave4::Wave4GfxPipe::DrawIndexed(cmd, NWB::Impl::Wave4::Wave4GfxPipe::Mode::Opaque, 6u, 1u, 0u, 0, 0u, 1.0f, tex, smp, 0.5f);\n"
             "    assert(cmd.vsId == ::Name(\"impl/wave4/wave4_fx/Wave4GfxPipe_vertex\") && cmd.fsId == ::Name(\"impl/wave4/wave4_fx/Wave4GfxPipe_fragment\"));\n"
@@ -2580,7 +2568,6 @@ def run_seamless_wave4_end_to_end_cli_tests(compiler: pathlib.Path, root: pathli
             "    assert(attrs[0].fmt == MockFmt::RGB32_FLOAT && attrs[0].offset == 0u && attrs[0].stride == 36u && attrs[0].bufIdx == 2u && !attrs[0].isInstanced);\n"
             "    assert(attrs[1].fmt == MockFmt::RG32_FLOAT && attrs[1].offset == 12u);\n"
             "    assert(attrs[2].fmt == MockFmt::RGBA32_FLOAT && attrs[2].offset == 20u);\n\n"
-            "    // 3. Verify richer GpuRunCpu (GpuConstant<T> + GpuRawBuffer/GpuRWRawBuffer)\n"
             "    NWB::Impl::Wave4::Wave4Ubo ubo;\n"
             "    ubo.offset = 10u;\n"
             "    ubo.mul = 3u;\n"
@@ -3198,7 +3185,6 @@ def run_seamless_wave1_extensions_e2e_cli_tests(compiler: pathlib.Path, root: pa
             "#include <cmath>\n"
             "#include <vector>\n\n"
             "int main(){\n"
-            "    // 1. [groupshared] + GroupMemoryBarrierWithGroupSync tree reduction (RunCpu & RunCpuWith)\n"
             "    static_assert(NWB::Impl::Wave1E2E::ReduceGroupSumGpuKernel::s_SupportsCpuRun);\n"
             "    std::vector<u32> redIn(16u);\n"
             "    for(u32 i = 0u; i < 16u; ++i){ redIn[i] = i + 1u; }\n"
@@ -3208,7 +3194,6 @@ def run_seamless_wave1_extensions_e2e_cli_tests(compiler: pathlib.Path, root: pa
             "    std::vector<u32> redOutPar(2u, 0u);\n"
             "    NWB::Impl::Wave1E2E::ReduceGroupSumGpuKernel::RunCpuWith([](const u32 count, auto&& fn){ for(u32 i = 0u; i < count; ++i){ fn(i); } }, 16u, ::Span<const u32>(redIn.data(), redIn.size()), ::Span<u32>(redOutPar.data(), redOutPar.size()));\n"
             "    assert(redOutPar[0] == 36u && redOutPar[1] == 100u);\n\n"
-            "    // 2. GpuCpuTexture2D + GpuSampler + atomicAdd via GpuRunCpu\n"
             "    static_assert(NWB::Impl::Wave1E2E::SampleScaleTexGpuKernel::s_SupportsCpuRun);\n"
             "    std::vector<Float4> srcPixels(4u, Float4(0.5f, 1.5f, 2.5f, 1.0f));\n"
             "    std::vector<Float4> dstPixels(4u, Float4(0.0f, 0.0f, 0.0f, 0.0f));\n"
@@ -3223,13 +3208,11 @@ def run_seamless_wave1_extensions_e2e_cli_tests(compiler: pathlib.Path, root: pa
             "        assert(std::fabs(dstPixels[i].z - 5.0f) < 0.001f);\n"
             "    }\n"
             "    assert(hitPixels[0] == 4u);\n\n"
-            "    // 3. Auto-staged Span<u32> and Vector<u32> in GpuDispatch\n"
             "    NWB::Impl::Wave1E2E::MockCmdW1 cmd;\n"
             "    ::GpuSpan<u32> dummyOut(12u, 2u, 0u);\n"
             "    NWB::Impl::Wave1E2E::DispatchStagedSpanReduce(cmd, ::Span<const u32>(redIn.data(), redIn.size()), dummyOut);\n"
             "    assert(cmd.uploadCount == 1u && cmd.lastUploadBytes == 64u && cmd.dispatchCount == 1u && cmd.gx == 2u);\n"
             "    assert(NWB::Impl::Wave1E2E::TestAutoStageArrayDispatch() == 2u);\n\n"
-            "    // 4. gpu_for [cpu_threshold] with this.<method>(), this.<field>, auto-staged Vector<u32>, GpuDualSpan, and GpuDualRawBuffer\n"
             "    std::vector<u32> weights = { 2u, 4u, 6u, 8u };\n"
             "    std::vector<u32> dualWords(4u, 0u);\n"
             "    std::vector<u8> rawBytes(16u, 0u);\n"
@@ -3408,21 +3391,18 @@ def run_seamless_coherence_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.P
         "    hostRoRaw[0u] = 4u;\r\n"
         "    CoherentCfg cfg;\r\n"
         "    MockCmdCoh cmd;\r\n"
-        "    // Dispatch: in->syncs(1), out->skips sync(clears cpuDirty, sets gpuDirty), mut->syncs(2, sets gpuDirty)\r\n"
         "    GpuDispatchGroups(cmd, CoherentComputePipe, 1u, 1u, 1u, ownedIn, hostRoBuf, hostRoRaw, cfg, ownedOut, ownedRaw);\r\n"
         "    if(cmd.dispatchCount != 1u || cmd.syncCount != 2u){ return 2u; }\r\n"
         "    if(cmd.uploadBufCount != 1u || cmd.uploadRawCount != 1u || cmd.uploadConstCount != 1u){ return 3u; }\r\n"
         "    if(ownedIn.isCpuDirty() || ownedIn.isGpuDirty()){ return 4u; }\r\n"
         "    if(ownedOut.isCpuDirty() || !ownedOut.isGpuDirty()){ return 5u; }\r\n"
         "    if(ownedRaw.isCpuDirty() || !ownedRaw.isGpuDirty()){ return 6u; }\r\n"
-        "    // RunCpu: out->clears gpuDirty & sets cpuDirty; mut->sets cpuDirty\r\n"
         "    GpuRunCpu(CoherentComputePipe, 1u, 1u, 1u, ownedIn, hostRoBuf, hostRoRaw, cfg, ownedOut, ownedRaw);\r\n"
         "    if(!ownedOut.isCpuDirty() || ownedOut.isGpuDirty()){ return 7u; }\r\n"
         "    if(!ownedRaw.isCpuDirty() || !ownedRaw.isGpuDirty()){ return 8u; }\r\n"
         "    if(ownedOut.readCpu()[0u] != 19u || ownedOut.readCpu()[1u] != 17u){ return 9u; }\r\n"
         "    const auto res = GpuCollectResources(CoherentComputePipe, ownedIn, GpuBuffer<u32>(1u), GpuRawBuffer(2u), GpuConstant<CoherentCfg>(3u), ownedOut, ownedRaw);\r\n"
         "    if(res.size() != 6u){ return 10u; }\r\n"
-        "    // gpu_for [cpu_threshold] with Array<u32, 4u> & GpuOwnedDualBuffer<u32>\r\n"
         "    Array<u32, 4u> addArr;\r\n"
         "    for(u32 i = 0u; i < 4u; ++i){ addArr[i] = 100u + i; }\r\n"
         "    [numthreads(4, 1, 1), cpu_threshold(8u)]\r\n"
@@ -3430,7 +3410,6 @@ def run_seamless_coherence_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.P
         "        ownedOut[i] = ownedIn[i] + addArr[i];\r\n"
         "    }\r\n"
         "    if(cmd.dispatchCount != 1u || ownedOut.readCpu()[2u] != 105u){ return 11u; }\r\n"
-        "    // Above threshold triggers GPU branch: auto-stages Array<u32, 4u>; unconditional full write infers overwriteAll = true and skips upload sync of dirty ownedOut\r\n"
         "    [numthreads(4, 1, 1), cpu_threshold(4u)]\r\n"
         "    gpu_for(cmd, u32 i = 0u; i < 4u; ++i){\r\n"
         "        ownedOut[i] = ownedIn[i] + addArr[i];\r\n"
@@ -3624,17 +3603,11 @@ def run_language_cpu_ergonomics_e2e_cli_tests(compiler: pathlib.Path, root: path
         "        outSharedTotal[i] = 0u;\r\n"
         "    }\r\n"
         "    GpuRunCpu(MultiWaveErgPipe, 1u, 1u, 1u, outScalar, outVec, outSharedTotal);\r\n"
-        "    // Wave 0 has 32 lanes: sum(1..32) = 528. Wave 1 has 8 lanes (0..7): sum(1..8) = 36. Total shAccum = 564.\r\n"
         "    if(outSharedTotal[0u] != 564u || outSharedTotal[39u] != 564u){ return 1u; }\r\n"
-        "    // Wave 0 lane 2 (divSum=10, activeCnt=16, prefixCnt=1) -> 10 + 16000 + 100000 = 116010\r\n"
         "    if(outScalar[2u] != 116010u){ return 2u; }\r\n"
-        "    // Wave 0 lane 5 (else divSum=100*28=2800, activeCnt=16, prefixCnt=3) -> 2800 + 16000 + 300000 = 318800\r\n"
         "    if(outScalar[5u] != 318800u){ return 3u; }\r\n"
-        "    // Wave 1 lane 1 (widx=1, local=1 < 4u: if divSum=1+2+3+4=10, activeCnt=4, prefixCnt=1) -> 104010\r\n"
-        "    // Wave 1 lane 5 (widx=1, local=5 >= 4u: else divSum=100*4=400, activeCnt=4, prefixCnt=3) -> 304400\r\n"
         "    if(outScalar[33u] != 104010u || outScalar[37u] != 304400u){ return 4u; }\r\n"
         "    if(outVec[0u].x < 31.9f || outVec[0u].x > 32.1f || outVec[39u].x < 7.9f || outVec[39u].x > 8.1f){ return 5u; }\r\n"
-        "    // Test 3D, 2DArray, 2D gather + comparison sampling on CPU\r\n"
         "    Array<f32x4, 8u> tex3dData;\r\n"
         "    for(u32 z = 0u; z < 2u; ++z){\r\n"
         "        for(u32 y = 0u; y < 2u; ++y){\r\n"
@@ -3667,20 +3640,13 @@ def run_language_cpu_ergonomics_e2e_cli_tests(compiler: pathlib.Path, root: path
         "    const GpuSamplerComparison cmpSmp = GpuSamplerComparison();\r\n"
         "    GpuRunCpu(TextureFallbacksKernel, 2u, 2u, t3, ta, t2, smp, cmpSmp, rw3d, rwArr, texOutVec, texOutCmp, texOutDims);\r\n"
         "    if(texOutDims[0u] != 222u || texOutDims[1u] != 222u){ return 6u; }\r\n"
-        "    // Trilinear center of 1..8 is 4.5\r\n"
         "    if(texOutVec[0u].x < 4.49f || texOutVec[0u].x > 4.51f){ return 7u; }\r\n"
-        "    // Slice 1 bilinear center of (1,2,3,4) is 2.5\r\n"
         "    if(texOutVec[1u].x < 2.49f || texOutVec[1u].x > 2.51f){ return 8u; }\r\n"
-        "    // gatherRed at (0.5, 0.5) on 2x2 is (c01, c11, c10, c00) = (3, 4, 2, 1)\r\n"
         "    if(texOutVec[2u].x != 3.0f || texOutVec[2u].y != 4.0f || texOutVec[2u].z != 2.0f || texOutVec[2u].w != 1.0f){ return 9u; }\r\n"
-        "    // gatherGreen on slice 1 is (300, 400, 200, 100)\r\n"
         "    if(texOutVec[3u].x != 300.0f || texOutVec[3u].y != 400.0f || texOutVec[3u].z != 200.0f || texOutVec[3u].w != 100.0f){ return 10u; }\r\n"
-        "    // sampleCmpLevelZero(2.5 <= sample) hits 2/4 taps (3,4 pass; 1,2 fail) -> 0.5\r\n"
         "    if(texOutCmp[0u] < 0.49f || texOutCmp[0u] > 0.51f){ return 11u; }\r\n"
-        "    // sampleCmpLevelZero(1.5 <= sample) hits 3/4 taps (2,3,4 pass; 1 fails) -> 0.75\r\n"
         "    if(texOutCmp[1u] < 0.74f || texOutCmp[1u] > 0.76f){ return 12u; }\r\n"
         "    if(rw3dData[0u] != 12u || rwArrData[4u] != 20u){ return 13u; }\r\n"
-        "    // gpu_for [numthreads(4)] + <= + step + outer continue + inner loop continue\r\n"
         "    Array<u32, 8u> gfArr;\r\n"
         "    for(u32 i = 0u; i < 8u; ++i){ gfArr[i] = 99u; }\r\n"
         "    GpuDualSpan<u32> gfDual(GpuSpan<u32>(0u, 8u), gfArr);\r\n"
@@ -5584,7 +5550,7 @@ def run_wave4_gpu_for_enhancements_e2e_cli_tests(compiler: pathlib.Path, root: p
         "        return ::GpuSpan<T>(401u, static_cast<u32>(values.size()), 0u);\n"
         "    }\n"
         "    template<typename T>\n"
-        "    MockW4WriteBackHandle<T> stageWriteBackSpan(const ::Span<T> dst, const ::b8 /*uploadInitial*/){\n"
+        "    MockW4WriteBackHandle<T> stageWriteBackSpan(const ::Span<T> dst, const ::b8){\n"
         "        ++stagedWriteBacks;\n"
         "        MockW4WriteBackHandle<T> h;\n"
         "        h.span = ::GpuSpan<T>(501u + stagedWriteBacks, static_cast<u32>(dst.size()), 0u);\n"
@@ -6574,7 +6540,6 @@ def run_wave_a_material_host_e2e_cli_tests(compiler: pathlib.Path, root: pathlib
             "    initMat.constant.albedoSampler = ::GpuSampler(19u);\n"
             "    assert(initMat.packConstantBytes(constBytes));\n"
             "    assert(initMat.packMutableBytes(mutBytes));\n"
-            "    // Verify deterministic zeroed padding byte at offset 3 (between biasPair@1+2 and flags@4)\n"
             "    assert(constBytes[0u] == 1u);\n"
             "    assert(constBytes[1u] == static_cast<::u8>(static_cast<::i8>(-2)));\n"
             "    assert(constBytes[2u] == 5u);\n"
@@ -6595,14 +6560,11 @@ def run_wave_a_material_host_e2e_cli_tests(compiler: pathlib.Path, root: pathlib
             "        outKernelResult\n"
             "    );\n"
             "    assert(hostOk);\n"
-            "    // Verify patchMask: only roughness@8+2 and emissiveScale@16+4 set to 0xff; all other mask bytes stay 0\n"
             "    for(::usize i = 0u; i < patchMask.size(); ++i){\n"
             "        const ::b8 expectedSet = (i >= 8u && i < 10u) || (i >= 16u && i < 20u);\n"
             "        assert(patchMask[i] == (expectedSet ? 0xffu : 0x00u));\n"
             "    }\n"
-            "    // Verify GpuRunCpu GpuLoadMaterial output: 0.5 + 0.25 + 0.12 + 3.0 + 1.0 + 2.0 = 6.87\n"
             "    assert(::std::fabs(outKernelResult[0u] - 6.87f) < 0.01f);\n"
-            "    // Verify layout hash is non-zero, deterministic across Material vs MaterialPatch, and matches manual FNV-64 NWB_MATERIAL_TYPED_LAYOUT_V1\n"
             "    static_assert(WaPbrMaterial::s_MaterialTypedLayoutHash != 0ull);\n"
             "    static_assert(WaPbrMaterial::s_MaterialTypedLayoutHash == WaPbrMaterialPatch::s_MaterialTypedLayoutHash);\n"
             "    static_assert(WaPbrMaterial::s_MaterialConstantByteSize == 36u);\n"
@@ -6742,7 +6704,6 @@ def run_wave_c1_interface_dispatch_and_instantiation_e2e_cli_tests(compiler: pat
     for p in (wc1_src, owner_src, consumer_src, out_root):
         p.mkdir(parents=True, exist_ok=True)
 
-    # 1. Multi-module --interface-dispatch -> slangc SPIR-V + depfile
     iface_hdr = wc1_src / "iface_shared.adhd"
     iface_hdr.write_text(
         "interface IWaveC1Op{\r\n"
@@ -6815,7 +6776,6 @@ def run_wave_c1_interface_dispatch_and_instantiation_e2e_cli_tests(compiler: pat
         label="wave_c1 disp_kernel",
     )
 
-    # 2. Programmatic --gpu-instantiate + --emit-only-programmatic-gpu -> slangc SPIR-V
     prog_iface = wc1_src / "prog_iface.adhd"
     prog_iface.write_text(
         "interface ICliColorProvider{\r\n"
@@ -6876,7 +6836,6 @@ def run_wave_c1_interface_dispatch_and_instantiation_e2e_cli_tests(compiler: pat
         spv_path = prog_out / f"{entry}.spv"
         compile_slang_spirv(compiler, prog_slangi, stage, entry, out_path=spv_path, emit_directly=True, profile='spirv_1_5', cwd=prog_out, validate=False)
 
-    # 3. Cross-file gpu_instantiate + CPU dynamic registry + GpuRunCpu -> clang++ execute
     owner_adhd = owner_src / "owner_kernel.adhd"
     owner_adhd.write_text(
         "interface ICpuGpuOp{\r\n"
@@ -6955,7 +6914,6 @@ def run_wave_c1_interface_dispatch_and_instantiation_e2e_cli_tests(compiler: pat
             "#include <cmath>\n"
             "#include <vector>\n"
             "int main(){\n"
-            "    // Static compile-time injected modules on CPU & GpuRunCpu\n"
             "    assert(std::fabs(::NWB::Impl::Wc1::HostDispatchEval(1u, 4.0f) - 9.0f) < 1e-4f);\n"
             "    assert(std::fabs(::NWB::Impl::Wc1::HostDispatchEval(2u, 4.0f) - 23.0f) < 1e-4f);\n"
             "    assert(std::fabs(::NWB::Impl::Wc1::HostDispatchEval(99u, 4.0f) - (-1.0f)) < 1e-4f);\n"
@@ -6967,7 +6925,6 @@ def run_wave_c1_interface_dispatch_and_instantiation_e2e_cli_tests(compiler: pat
             "    ::NWB::Impl::Wc1::RunDispatchCpu(2u, 1.0f, staticCpu);\n"
             "    assert(std::fabs(staticCpu[0u] - 8.0f) < 1e-4f);\n"
             "    assert(std::fabs(staticCpu[3u] - 23.0f) < 1e-4f);\n"
-            "    // Cross-file gpu_instantiate + dense/sparse/unregister/clear dynamic dispatch via GpuRunCpu\n"
             "    std::vector<f32> outCross(4u, 0.0f);\n"
             "    std::vector<f32> outDense(4u, 0.0f);\n"
             "    std::vector<f32> outSparse(4u, 0.0f);\n"
@@ -6992,7 +6949,6 @@ def run_colocation_and_boundary_cli_tests(compiler: pathlib.Path, root: pathlib.
     work = root / "colocation_boundary"
     work.mkdir(parents=True, exist_ok=True)
 
-    # 1. Non-default [shader_define] variant failure caught at build time under --no-emit-slang.
     bad_var_src = work / "bad_variant.adhd"
     bad_var_out = work / "bad_variant_out"
     bad_var_out.mkdir(parents=True, exist_ok=True)
@@ -7018,7 +6974,6 @@ def run_colocation_and_boundary_cli_tests(compiler: pathlib.Path, root: pathlib.
     if bad_var_res.returncode == 0 or "[variant USE_BAD=1]" not in bad_var_diag:
         raise AssertionError(f"Expected [variant USE_BAD=1] failure under --no-emit-slang, got rc={bad_var_res.returncode}:\n{bad_var_diag}")
 
-    # 2. Mesh compute shadow validation failure caught when --mesh-emulation-define is supplied.
     bad_mesh_src = work / "bad_mesh_shadow.adhd"
     bad_mesh_out = work / "bad_mesh_shadow_out"
     bad_mesh_out.mkdir(parents=True, exist_ok=True)
@@ -7055,7 +7010,6 @@ def run_colocation_and_boundary_cli_tests(compiler: pathlib.Path, root: pathlib.
     if bad_mesh_res.returncode == 0 or "[variant NWB_MESH_SHADER_EMULATION_COMPUTE=1]" not in bad_mesh_diag:
         raise AssertionError(f"Expected mesh compute shadow variant failure, got rc={bad_mesh_res.returncode}:\n{bad_mesh_diag}")
 
-    # 3. --depfile includes conditional #include from non-default [shader_define] variant branch.
     alt_inc_dir = work / "var_inc"
     alt_inc_dir.mkdir(parents=True, exist_ok=True)
     alt_only = alt_inc_dir / "alt_only.adhd"
@@ -7095,7 +7049,6 @@ def run_colocation_and_boundary_cli_tests(compiler: pathlib.Path, root: pathlib.
     if "alt_only.adhd" not in depfile_text:
         raise AssertionError(f"Expected alt_only.adhd in depfile:\n{depfile_text}")
 
-    # 4. Standalone GPU helper auto-partitions cleanly and is excluded from --emit-shader-list.
     helper_dir = work / "helper_discover"
     helper_dir.mkdir(parents=True, exist_ok=True)
     gpu_helper = helper_dir / "gpu_helper.adhd"
@@ -7455,12 +7408,10 @@ def run_group2_cpu_gpu_unification_e2e_cli_tests(compiler: pathlib.Path, root: p
         "        mut f32 methAcc,\r\n"
         "        in u64 thr\r\n"
         "    ){\r\n"
-        "        // Range gpu_for on host Vector\r\n"
         "        [numthreads(4, 1, 1), cpu_threshold(thr)]\r\n"
         "        gpu_for(cmd, mut auto elem : rangeMutVec){\r\n"
         "            elem = elem + 10u;\r\n"
         "        }\r\n\r\n"
-        "        // Write-only inference + expanded reductions + this.addToAcc via cpu_threshold on MockG2GraphPass\r\n"
         "        [numthreads(4, 1, 1), cpu_threshold(thr)]\r\n"
         "        gpu_for stepThr(pass, u32 i = 0u; i < 4u; ++i){\r\n"
         "            const u32 v = inVec[i];\r\n"
@@ -7477,7 +7428,6 @@ def run_group2_cpu_gpu_unification_e2e_cli_tests(compiler: pathlib.Path, root: p
         "            allNonZero = allNonZero && (v > 0u);\r\n"
         "            this.addToAcc(v, methAcc);\r\n"
         "        }\r\n\r\n"
-        "        // Indirect gpu_for with GpuOwnedDualRawBuffer adaptation\r\n"
         "        gpu_for(pass, indirect(indDualRaw, 0u), u32 i) : stepThr {\r\n"
         "            condVec[i] = condVec[i] + 5u;\r\n"
         "        }\r\n"
@@ -7583,7 +7533,6 @@ def run_group2_cpu_gpu_unification_e2e_cli_tests(compiler: pathlib.Path, root: p
             "    ::b8 anyBig = false;\n"
             "    ::b8 allNonZero = true;\n"
             "    ::f32 methAcc = 0.0f;\n\n"
-            "    // 1. High threshold with upstreamDeps == false -> runs CPU fallback + submitCpuCompletedBarrier(); indirect gpu_for depends on stepThr\n"
             "    runner.runRangeIndirectAndReductions(\n"
             "        cmd, pass, inVec, uncondVec, condVec, rangeVec, indDual,\n"
             "        prodOut, sumF64, sumF16, sumVecF, sumVecD, redStruct, anyBig, allNonZero, methAcc, 1024ull\n"
@@ -7609,7 +7558,6 @@ def run_group2_cpu_gpu_unification_e2e_cli_tests(compiler: pathlib.Path, root: p
             "    assert(redStruct.total == 10u && std::fabs(redStruct.weight - 16.0f) < 1e-4f);\n"
             "    assert(anyBig && allNonZero);\n"
             "    assert(std::fabs(methAcc - 10.0f) < 1e-4f);\n\n"
-            "    // 2. High threshold with upstreamDeps == true -> forces GPU graph submission instead of CPU barrier!\n"
             "    pass.upstreamDeps = true;\n"
             "    pass.cmd.uploadInitialHistory.clear();\n"
             "    runner.runRangeIndirectAndReductions(\n"
@@ -7621,8 +7569,7 @@ def run_group2_cpu_gpu_unification_e2e_cli_tests(compiler: pathlib.Path, root: p
             "    assert(pass.depCount == 2u);\n"
             "    assert(pass.submits == 1u);\n"
             "    assert(pass.indirectSubmits == 2u);\n"
-            "    assert(!pass.cmd.uploadInitialHistory.empty() && pass.cmd.uploadInitialHistory[0] == false); // uncondVec write-only inference!\n\n"
-            "    // 3. Stage 5 GpuGraphDispatch with Ptr<u32> DeviceAddress + mut/out host Vector auto-staging\n"
+            "    assert(!pass.cmd.uploadInitialHistory.empty() && pass.cmd.uploadInitialHistory[0] == false);\n\n"
             "    ::GpuPtr<::u32> roPtr(0x12340000ull);\n"
             "    ::Vector<::u32, TestArenaG2> mutVec(4u, 7u, arena);\n"
             "    ::Vector<::u32, TestArenaG2> outVec(4u, 9u, arena);\n"
@@ -7967,15 +7914,12 @@ def run_group3_attributes_ergonomics_and_rt_sbt_e2e_cli_tests(compiler: pathlib.
             "    ::Span<::u32> cpuData(arr, 4u);\n\n"
             "    G3HostDriver drv;\n"
             "    assert(drv.launchAll(cmd, roSpan, roFloat, tlas, rtOut, cpuData));\n"
-            "    // SpecConstants custom launch on CPU & GPU pushSpecializations RAII guard\n"
             "    assert(arr[0] == 26u && arr[1] == 31u && arr[2] == 36u && arr[3] == 41u);\n"
             "    assert(cmd.specPushCount == 1u && cmd.specPopCount == 1u);\n"
-            "    // Dispatches: SpecCpuMat(16->1), RowMajorMat(64->2), DefaultCompPipe(130->ceil(130/64)=3), OverflowKernel(32->1)\n"
             "    assert(cmd.dispatchCount == 4u && cmd.dispatchedGroupsX.size() == 4u);\n"
             "    assert(cmd.dispatchedGroupsX[0] == 1u && cmd.dispatchedGroupsX[1] == 2u && cmd.dispatchedGroupsX[2] == 3u && cmd.dispatchedGroupsX[3] == 1u);\n"
             "    assert(cmd.drawCount == 1u);\n"
             "    assert(cmd.rtCount == 1u);\n\n"
-            "    // >1024 variant overflow GpuVariantString VariantName (case-preserving + constexpr)\n"
             "    constexpr ::GpuVariantString overVar = G3OverflowKernelGpuKernel::VariantName(\n"
             "        G3OverflowKernelGpuKernel::Axis00::On,\n"
             "        G3OverflowKernelGpuKernel::Axis01::Off,\n"
@@ -7993,15 +7937,12 @@ def run_group3_attributes_ergonomics_and_rt_sbt_e2e_cli_tests(compiler: pathlib.
             "    assert(overVar.view().find(\"AXIS_10=on\") != AStringView::npos);\n"
             "    const ::AStringView overSv = overVar;\n"
             "    assert(overSv == overVar.view());\n\n"
-            "    // Multi-shader RT + [shader_record] metadata\n"
             "    static_assert(G3MultiRtSbtPipe::s_MissShaderCount == 2u);\n"
             "    static_assert(G3MultiRtSbtPipe::s_HitGroupCount == 2u);\n"
             "    static_assert(sizeof(G3MultiRtSbtPipe::MissSkyRecord) == sizeof(::Float4));\n"
             "    static_assert(sizeof(G3MultiRtSbtPipe::HitMainRecord) == 32u);\n"
             "    assert(G3MultiRtSbtPipe::s_HitGroups[0].closestHitShaderId != G3MultiRtSbtPipe::s_HitGroups[1].closestHitShaderId);\n\n"
-            "    // [use_stage] shares the borrowed vertex shader asset ID\n"
             "    static_assert(G3BorrowedGfxPipe::s_VertexShaderAssetId == ::NWB::Impl::G3SharedVertPipe::s_VertexShaderAssetId);\n\n"
-            "    // b8 launch failure propagation when bindGraphicsPipeline fails\n"
             "    cmd.nextBindOk = false;\n"
             "    assert(!G3BorrowedGfxPipe::Draw(cmd, 3u, 1u, 0u, 0u, 1.0f));\n"
             "    assert(cmd.drawCount == 1u);\n"
@@ -8370,12 +8311,9 @@ def run_group4_parity_runcpu_and_dispatch_auto_e2e_cli_tests(compiler: pathlib.P
             "    assert(!Registry::Acquire(263u).instance());\n"
             "    assert(first.instance()->currentScale() == 7.0f);\n"
             "    assert(drv.runCpuParity(::Span<::f32>(pOutVals, 1u), ::Span<::u32>(pOutWords, 2u), ::Span<::u8>(pState, sizeof(pState)), unpackedScale));\n"
-            "    // fn(5.0) = 5.0 * 2.0 + 4.0 = 14.0; op.apply(14.0): scale becomes 4.0, return 14.0 * 4.0 + 5.0 = 61.0\n"
             "    assert(std::fabs(unpackedScale - 4.0f) < 1e-4f);\n"
             "    assert(std::fabs(pOutVals[0] - 61.0f) < 1e-4f);\n"
-            "    // ma[2] = 10 + 6 + 6 + 16 = 38\n"
             "    assert(pOutWords[0] == 38u && pOutWords[1] == 38u);\n\n"
-            "    // Populate GpuCpuBindlessTable for GpuDispatchAuto CPU fast-path\n"
             "    ::u32 boxItemData[4] = { 5u, 0u, 0u, 0u };\n"
             "    ::u32 vecData[4] = { 7u, 8u, 9u, 10u };\n"
             "    ::u32 rwBufData[4] = {};\n"
@@ -8401,14 +8339,12 @@ def run_group4_parity_runcpu_and_dispatch_auto_e2e_cli_tests(compiler: pathlib.P
             "        ::GpuCpuBindlessScope scope(bindless);\n"
             "        assert(drv.runDispatchAuto(cmd, ::Span<::u32>(autoOut, 16u), tblHost, ::Span<::u8>(reinterpret_cast<::u8*>(vecData), sizeof(vecData)), ::Span<::u8>(reinterpret_cast<::u8*>(&boxSlot), sizeof(boxSlot))));\n"
             "    }\n"
-            "    // v = (7 + 5 + 4 + 3) * 3 = 57; outVals[i] = 57 + i + 10 (after G4AutoPipe)\n"
             "    assert(rwBufData[0] == 57u && rwBufData[3] == 57u);\n"
             "    assert(autoOut[0] == 67u && autoOut[1] == 68u && autoOut[2] == 69u && autoOut[3] == 70u);\n"
             "    assert(std::fabs(texOutData[2].x - 57.0f) < 1e-4f);\n"
             "    ::u32 rawWord0 = 0u;\n"
             "    std::memcpy(&rawWord0, rawOutData, sizeof(rawWord0));\n"
             "    assert(rawWord0 == 58u);\n"
-            "    // Only the count == 16u calls fell back to GPU (2 dispatches total: G4AutoKernel + G4AutoPipe)\n"
             "    assert(cmd.dispatchCount == 2u);\n"
             "    assert(cmd.specPushCount == 1u && cmd.specPopCount == 1u);\n"
             "    assert(cmd.resourceDeclCount == 2u);\n"

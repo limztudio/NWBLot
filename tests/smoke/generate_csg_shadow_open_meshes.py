@@ -46,7 +46,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     for count in SHEET_COUNTS:
         mesh = open_sheets(count)
-        content = serialize(mesh).replace("generate_refraction_gallery_meshes.py", "generate_csg_shadow_open_meshes.py")
+        content = serialize(mesh)
         encoded = content.replace("\n", "\r\n").encode("utf-8")
         path = ROOT / f"csg_shadow_open_{count}.nwb"
         if args.check:

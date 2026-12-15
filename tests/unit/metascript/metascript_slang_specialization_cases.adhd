@@ -452,7 +452,6 @@ void VerifyAdhdCompiler_Group3AttributesAutoDeductionAndNoParamSpill(){
     AdhdTestArena arena = AdhdTestArena();
     HeapStorageVector<GlobalString> emptyDirs(arena.arena);
 
-    // 1. Retired attribute and global rejections
     {
         ExpectSlangDirCompileFailsWithMessage(arena.arena, "class S{ [row_major] public f32x4x4 m; }\r\n", "impl/g3/ret_rm.adhd", emptyDirs, emptyDirs, "'[row_major]' is retired");
         ExpectSlangDirCompileFailsWithMessage(arena.arena, "class V{ [vk_location(0)] public f32x4 p; }\r\n", "impl/g3/ret_loc.adhd", emptyDirs, emptyDirs, "'[vk_location(...)]' is retired");
@@ -463,7 +462,6 @@ void VerifyAdhdCompiler_Group3AttributesAutoDeductionAndNoParamSpill(){
         ExpectSlangDirCompileFailsWithMessage(arena.arena, "UnboundedArray<StructuredBuffer<u32>> gB;\r\n", "impl/g3/ret_uba.adhd", emptyDirs, emptyDirs, "'UnboundedArray' globals are retired");
     }
 
-    // 2. [spec_const], row-major matrix default, auto SV_Target0, compute [gpu_pipeline] defaults + Dispatch, [no_param_spill] pass
     {
         String src;
         src.append("[spec_const] const u32 kScale = 3u;\r\n");
@@ -558,7 +556,6 @@ void VerifyAdhdCompiler_Group3AttributesAutoDeductionAndNoParamSpill(){
         EXPECT_NE(slang.find(") : SV_Target0{"), usize.max);
     }
 
-    // 3. [no_param_spill] rejections (> 128 bytes) across kernel, pipeline, template, and gpu_for
     {
         String badK;
         badK.append("class BigP{ public u32x4 a; public u32x4 b; public u32x4 c; public u32x4 d; public u32x4 e; public u32x4 f; public u32x4 g; public u32x4 h; public u32x4 i; }\r\n");
@@ -639,7 +636,6 @@ void VerifyAdhdCompiler_Group3BoilerplateTemplatesVariantsNamespacesAndMultiRt()
     HeapStorageVector<GlobalString> emptyDirs(arena.arena);
     Group3NsIncludeResolver nsResolver;
 
-    // 1. Relaxed mut handles, b8 launch returns, zero-arg state builders, [use_stage], template deduction + aliases + pipeline state, namespaces, >1024 variant overflow, multi-shader RT + [shader_record]
     {
         String src;
         src.append("#include \"impl/g3/ns_shaders.adhd\"\r\n");
@@ -822,7 +818,6 @@ void VerifyAdhdCompiler_Group3BoilerplateTemplatesVariantsNamespacesAndMultiRt()
         EXPECT_NE(cpp.find("BuildRayTracingStateConfig<"), usize.max);
     }
 
-    // 2. Multi-shader RT / [shader_record] / [use_stage] negative validations
     {
         String badRec;
         badRec.append("class R{ public u32 x; }\r\nclass P{ public void compute([shader_record] in R r){} }\r\n");

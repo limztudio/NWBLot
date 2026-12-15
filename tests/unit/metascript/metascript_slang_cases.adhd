@@ -12,7 +12,6 @@
 void VerifyAdhdCompiler_EnforcesDomainBoundariesAndRemovedCompat(){
     AdhdTestArena arena = AdhdTestArena();
 
-    // CPU using shader-only constructs MUST fail when bound to CPU execution
     const Array<StringView, 10> cpuViolations = Array<StringView, 10>(
         "void BadDiscard(){ Vector<u32> hostOnly; discard; }\r\n",
         "void BadBranch(in b8 c){ Vector<u32> hostOnly; [branch] if(c){} }\r\n",
@@ -28,7 +27,6 @@ void VerifyAdhdCompiler_EnforcesDomainBoundariesAndRemovedCompat(){
     for(in StringView badSrc : cpuViolations)
         ExpectCompilationFails(arena.arena, badSrc, "impl/shaders/cpu_violation.adhd");
 
-    // GPU kernels / shaders / gpu_for using CPU-only constructs MUST fail
     const Array<StringView, 17> gpuViolations = Array<StringView, 17>(
         "[gpu_kernel] void BadVec(){ Vector<f32> v; v.push_back(1.0f); }\r\n",
         "[gpu_kernel] void BadPar(){ parallel_for(u32 i = 0u; i < 4u; ++i){} }\r\n",
@@ -51,7 +49,6 @@ void VerifyAdhdCompiler_EnforcesDomainBoundariesAndRemovedCompat(){
     for(in StringView badSrc : gpuViolations)
         ExpectCompilationFails(arena.arena, badSrc, "impl/shaders/gpu_violation.adhd");
 
-    // CPU calling GPU-only helper must fail
     ExpectCompilationFails(
         arena.arena,
         "[groupshared] Array<u32, 4> g_Sh; u32 OnlyGpu(){ return g_Sh[0]; }\r\nu32 CpuCaller(){ Vector<u32> hostOnly; return OnlyGpu(); }\r\n",
@@ -215,7 +212,6 @@ void VerifyAdhdCompiler_SlangExternManualAndDirectImport(){
     EXPECT_NE(emittedView.find("NativeSample"), usize.max);
     EXPECT_NE(emittedView.find("NativeToneMap"), usize.max);
 
-    // Mismatch & missing-symbol diagnostics
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
         "[slang_header(\"native_manual.slang\"), slang_name(\"NoSuchSlangSymbol\")]\r\nextern f32 BadMissing(in f32 v);\r\n",
@@ -273,7 +269,6 @@ void VerifyAdhdCompiler_DualCpuGpuExternAndDomainSeparation(){
     EXPECT_NE(slang.find("#include \"dual_math.slang\""), usize.max);
     EXPECT_NE(slang.find("DualCompute(b, DualMode::One)"), usize.max);
 
-    // Slang-only extern rejected on CPU
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
         "[slang_header(\"dual_math.slang\"), slang_name(\"DualBox\")]\r\nextern class DualBox{ f32 v; };\r\nf32 BadCpu(in DualBox b){ Vector<u32> hostOnly; return b.v; }\r\n",
@@ -283,7 +278,6 @@ void VerifyAdhdCompiler_DualCpuGpuExternAndDomainSeparation(){
         "Slang-only 'extern'"
     );
 
-    // C++-only extern rejected in Slang shader
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
         "[cpp_header(\"<cpu_only.h>\"), cpp_name(\"::CpuOnlyHelper\")]\r\nextern f32 CpuOnlyHelper(in f32 x);\r\n[gpu_kernel(1, 1, 1)]\r\nvoid main(){ const f32 x = CpuOnlyHelper(1.0f); if(x < 0.0f) return; }\r\n",
@@ -293,7 +287,6 @@ void VerifyAdhdCompiler_DualCpuGpuExternAndDomainSeparation(){
         "without '[slang_header]'"
     );
 
-    // Plain-data C++ extern class emits Slang struct automatically and keeps C++ extern
     {
         CompilerOptions slangStructOpts;
         slangStructOpts.virtualFilePath = "impl/shaders/slang_struct_ok.adhd";
@@ -320,8 +313,6 @@ void VerifyAdhdCompiler_DualCpuGpuExternAndDomainSeparation(){
         EXPECT_NE(sspSlang.find("struct PlainPod{"), usize.max);
     }
 
-    // Built-in prelude auto Slang struct (GpuDebugLineVertex) materializes into Slang without #include <core/...adhd>,
-    // and prelude extern operators (NameHash != NameHash) still work in mixed CPU+GPU units
     {
         CompilerOptions preludeStructOpts;
         preludeStructOpts.virtualFilePath = "impl/shaders/prelude_slang_struct_ok.adhd";
@@ -336,7 +327,6 @@ void VerifyAdhdCompiler_DualCpuGpuExternAndDomainSeparation(){
         EXPECT_NE(psHdr.find("CheckMixedHashDiff("), usize.max);
     }
 
-    // Explicit [slang_struct] is prohibited
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
         "[cpp_header(\"<test/plain_pod.h>\"), cpp_name(\"::Test::PlainPod\"), slang_struct]\r\nextern class BadSlangStructAttr{\r\n    f32x4 pos;\r\n};\r\n",
@@ -355,7 +345,6 @@ void VerifyAdhdCompiler_DualCpuGpuExternAndDomainSeparation(){
         "'[slang_struct]' attribute is prohibited in adhd"
     );
 
-    // Non-plain-data C++ extern class (with methods) used on GPU fails portability without needing [slang_struct]
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
         "[cpp_header(\"<test/bad_pod.h>\"), cpp_name(\"::Test::BadPod\")]\r\nextern class BadPod{\r\n    f32x4 pos;\r\n    void touch();\r\n};\r\n[gpu_kernel(1, 1, 1)]\r\nvoid main(){\r\n    BadPod p;\r\n    p.touch();\r\n}\r\n",
@@ -442,7 +431,6 @@ void VerifyAdhdCompiler_SeamlessCpuGpuEnhancements(){
         EXPECT_EQ(slang.find("nointerpolation float4 position"), usize.max);
     }
 
-    // 1. Typed bindless handles, CollectResources, Slang bindless emission, and RunCpu / GpuRunCpu
     const StringView typedAndCpuRunSource = "[spec_const] const u32 s_SpecFlag = 0u;\r\nclass FrameUniforms{\r\n    public f32x4u bias = f32x4u(0.0f);\r\n    public f32 gain = 2.0f;\r\n}\r\nclass GpuOnlyVecStruct{\r\n    public u32 tag = 0u;\r\n    public f16 scale = 1.0h;\r\n    public f32x4 vec = f32x4(0.0f);\r\n}\r\n[gpu_kernel(64)]\r\nvoid TypedResourcesKernel(in GpuBuffer<f32> inBuf, mut GpuRWTexture2D<f32x4> outTex, in GpuConstant<FrameUniforms> ubo, in GpuTexture2D<f32x4> tex2d, in GpuTexture3D<f32x4> tex3d, mut GpuRWTexture3D<f32x4> rwTex3d, in GpuSampler smp, in f32x2u uv){\r\n    const u32 idx = GpuIndex();\r\n    const u32 rayFlag = s_SpecFlag;\r\n    const FrameUniforms fu = ubo.load();\r\n    const f32x4 s2 = tex2d.sample(smp, uv);\r\n    const f32x4 s2l = tex2d.sampleLevel(smp, uv, 0.0f);\r\n    const f32x4 l2 = tex2d.load(i32x3u(0, 0, 0));\r\n    const f32x4 l3 = tex3d.load(i32x4u(0, 0, 0, 0));\r\n    GpuOnlyVecStruct g;\r\n    const VectorSingle sum = (VectorSingle(s2) + VectorSingle(s2l) + VectorSingle(l2) + VectorSingle(l3)) * (inBuf[idx] * fu.gain + cast<f32>(g.tag + rayFlag));\r\n    outTex.store(u32x2u(idx, 0u), f32x4(sum));\r\n    rwTex3d[u32x3u(idx, 0u, 0u)] = f32x4(sum);\r\n}\r\n[gpu_kernel(64)]\r\nvoid PortableScaleKernel(mut GpuBuffer<f32> values, in f32 scale){\r\n    const u32 idx = GpuIndex();\r\n    if(!values.valid()){\r\n        return;\r\n    }\r\n    if(idx == 0u){\r\n        values[idx] = 99.0f;\r\n        return;\r\n    }\r\n    values[idx] = cast<f32>(idx) * scale;\r\n}\r\nvoid ExecuteCpuKernel(mut Vector<f32> data, in f32 scale){\r\n    GpuRunCpu(PortableScaleKernel, data.size(), data, scale);\r\n}\r\n";
     CompilerOptions typedOpts;
     typedOpts.source = typedAndCpuRunSource;
@@ -480,7 +468,6 @@ void VerifyAdhdCompiler_SeamlessCpuGpuEnhancements(){
     EXPECT_NE(typedSrc.find("void PortableScaleKernelGpuKernel::RunCpu("), usize.max);
     EXPECT_NE(typedSrc.find("PortableScaleKernelGpuKernel::RunCpu("), usize.max);
 
-    // 2. Push-constant overflow spilling (>128B) for [gpu_kernel] & [gpu_pipeline]
     const StringView spillSource = "class SpillVertIn{\r\n    public f32x3u pos = f32x3u(0.0f);\r\n}\r\nclass SpillVertOut{\r\n    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n}\r\n[gpu_kernel(64)]\r\nvoid SpilledKernel(mut GpuBuffer<f32> outBuf, in MatrixSingle m0, in MatrixSingle m1, in f32 extra){\r\n    const u32 i = GpuIndex();\r\n    outBuf[i] = Mul(m0, VectorSingle(1.0f, 0.0f, 0.0f, 1.0f)).x + m1[0].x + extra;\r\n}\r\n[gpu_pipeline]\r\nclass SpilledPipe{\r\n    public SpillVertOut vertex(in SpillVertIn v, in MatrixSingle m0, in MatrixSingle m1, in f32 gain){\r\n        SpillVertOut o;\r\n        o.svPos = f32x4(Mul(m0, VectorSingle(v.pos, 1.0f)) + m1[0] * gain);\r\n        return o;\r\n    }\r\n    public f32x4 fragment(in SpillVertOut p){\r\n        return p.svPos;\r\n    }\r\n}\r\n";
     CompilerOptions spillOpts;
     spillOpts.source = spillSource;
@@ -492,7 +479,6 @@ void VerifyAdhdCompiler_SeamlessCpuGpuEnhancements(){
     EXPECT_NE(GeneratedHeaderView(spillRes).find("s_UsesParamSpill = true;"), usize.max);
     EXPECT_NE(GeneratedHeaderView(spillRes).find("__adhd_cmd.uploadKernelParams(__adhd_params)"), usize.max);
 
-    // 3. GPU ABI layout validation rejections (aligned vector after u32)
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
         "class BadAbi{ public u32 tag = 0u; public f32x4 vec = f32x4(0.0f); }\r\n[gpu_kernel(1, 1, 1)] void main(in GpuConstant<BadAbi> pc){ const u32 x = pc.loadUniform().tag; }\r\n",
@@ -526,7 +512,6 @@ void VerifyAdhdCompiler_SeamlessCpuGpuEnhancements(){
         "GPU parameter handle leaf count exceeds maximum supported limit"
     );
 
-    // 4. Reject CPU use of shader-only handle methods & GpuRunCpu of non-portable kernel
     ExpectCompilationFails(arena.arena, "f32 BadCpu(in GpuBuffer<f32> b){ Vector<u32> hostOnly; return b[0u]; }\r\n", "impl/cpu/bad_buf.adhd");
     ExpectCompilationFails(
         arena.arena,
@@ -534,7 +519,6 @@ void VerifyAdhdCompiler_SeamlessCpuGpuEnhancements(){
         "impl/cpu/bad_run_cpu.adhd"
     );
 
-    // 5. Unified ShaderMetadataExtractor ([gpu_kernel], [gpu_pipeline], gpu_for) + typed variants
     const StringView unifiedMetaSource = "class Worker{\r\n    public void run(in u32 n, mut GpuSpan<f32> buf){\r\n        gpu_for(cmd, u32 i = 0u; i < n; ++i){ buf[i] = 1.0f; }\r\n    }\r\n}\r\n[gpu_kernel] void FastKernel(mut GpuSpan<f32> buf){ buf[GpuIndex()] = 2.0f; }\r\n[gpu_pipeline]\r\nclass MiniPipe{\r\n    private f32 helper(in f32 x)const{ return x; }\r\n    public f32x4 vertex(in f32x3u pos){ return f32x4(pos, 1.0f); }\r\n    public f32x4 fragment(in f32x4 v){ return v; }\r\n}\r\nvoid FreeLaunch(in u32 n, mut GpuSpan<f32> buf){\r\n    gpu_for(cmd, u32 j = 0u; j < n; ++j){ buf[j] = 3.0f; }\r\n}\r\n[gpu_kernel(8, 8, 1), shader_define(\"QUALITY\", \"low\", \"high\"), shader_define(\"ENABLE_SSS\", \"0\", \"1\")]\r\nvoid VariantMain(){}\r\n";
     HeapStorageVector<GlobalString> unifiedSources(arena.arena);
     HeapStorageVector<GlobalString> unifiedPaths(arena.arena);
@@ -569,7 +553,6 @@ void VerifyAdhdCompiler_SeamlessCpuGpuNextGen(){
     const StringView hdr = GeneratedHeaderView(res);
     const StringView src = GeneratedSourceView(res);
 
-    // Slang checks: field lowering with *RW, new descriptor helpers, Interlocked atomics, workgroup semantics
     EXPECT_NE(slang.find("__AdhdGpuRWRawBuffer rwRaw;"), usize.max);
     EXPECT_NE(slang.find("Texture2DArray<"), usize.max);
     EXPECT_NE(slang.find("TextureCube<"), usize.max);
@@ -583,7 +566,6 @@ void VerifyAdhdCompiler_SeamlessCpuGpuNextGen(){
     EXPECT_NE(slang.find("SV_GroupID"), usize.max);
     EXPECT_NE(slang.find("SV_GroupIndex"), usize.max);
 
-    // C++ wrapper checks: recursive CollectResources, ::Name s_ShaderAssetId, typed variants, DispatchIndirect, Draw/DrawIndexed
     EXPECT_NE(hdr.find("static constexpr ::Name s_ShaderAssetId = ::Name(\"impl/fx/nextgen/NextGenKernel\");"), usize.max);
     EXPECT_NE(hdr.find("s_ResourceCount = 8u;"), usize.max);
     EXPECT_NE(hdr.find("::GpuResourceKind::Texture2DArray"), usize.max);
@@ -608,7 +590,6 @@ void VerifyAdhdCompiler_SeamlessCpuGpuNextGen(){
     EXPECT_NE(hdr.find("__adhd_ref += __adhd_av;"), usize.max);
     EXPECT_NE(src.find("AtomicCpuKernelGpuKernel::RunCpu("), usize.max);
 
-    // Metadata extraction checks for cook attributes on [gpu_kernel] & [gpu_pipeline]
     HeapStorageVector<GlobalString> metaSources(arena.arena);
     HeapStorageVector<GlobalString> metaPaths(arena.arena);
     metaSources.push_back(GlobalString(nextGenSource, arena.arena));
@@ -621,7 +602,6 @@ void VerifyAdhdCompiler_SeamlessCpuGpuNextGen(){
     EXPECT_NE(summary.find("impl/fx/nextgen/DualModePipe_vertex|vs|DualModePipe_vertex|maximal|PASS=opaque,alpha\n"), usize.max);
     EXPECT_NE(summary.find("impl/fx/nextgen/DualModePipe_fragment|ps|DualModePipe_fragment|maximal|PASS=opaque,alpha\n"), usize.max);
 
-    // Negative checks: read-only handle struct cannot be passed mut; immutable struct cannot mutate writable field
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
         "class ReadOnlyWrap{ public GpuTexture2D<f32x4> tex; }\r\n[gpu_kernel] void BadMut(mut ReadOnlyWrap w){}\r\n",
@@ -656,7 +636,6 @@ void VerifyAdhdCompiler_SeamlessWave4(){
     const StringView hdr = GeneratedHeaderView(res);
     const StringView src = GeneratedSourceView(res);
 
-    // Workgroup size from named const, RWTexture2DArray, Uniform methods without NonUniformResourceIndex, raw typed load/store, hoisted groupshared
     const usize numThreadsPos = slang.find("[numthreads(");
     EXPECT_NE(numThreadsPos, usize.max);
     EXPECT_NE(slang.find("s_TileW", numThreadsPos), usize.max);
@@ -673,7 +652,6 @@ void VerifyAdhdCompiler_SeamlessWave4(){
     EXPECT_NE(slang.find(".Store<"), usize.max);
     EXPECT_NE(slang.find("__adhd_gpu_ro_buffers[slot].Load<T>(byteOffset)"), usize.max);
 
-    // Header: DispatchGroups*, BuildVertexAttributes, vertex attr metadata, RunCpuImpl/RunCpuWith, RWTexture2DArray, lowered inline HostLaunchAll
     EXPECT_NE(hdr.find("static constexpr ::u32 s_ThreadGroupSizeX = static_cast<::u32>(s_TileW);"), usize.max);
     EXPECT_NE(hdr.find("static constexpr ::u32 s_ThreadGroupSizeY = static_cast<::u32>(s_TileH);"), usize.max);
     EXPECT_NE(hdr.find("static ::b8 DispatchGroupsVariant("), usize.max);
@@ -713,7 +691,6 @@ void VerifyAdhdCompiler_SeamlessWave4(){
     EXPECT_NE(hdr.find("parallelForChecked("), usize.max);
     EXPECT_NE(src.find("void CpuConstRawKernelGpuKernel::RunCpu("), usize.max);
 
-    // Negative tests
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
         "class BadGsPipe{\r\n    public f32x4 vertex([semantic(\"SV_VertexID\")] in u32 vid){ [groupshared] u32 bad; return f32x4(0.0f); }\r\n    public f32x4 fragment(in f32x4 p){ return p; }\r\n}\r\n",
@@ -722,7 +699,6 @@ void VerifyAdhdCompiler_SeamlessWave4(){
         emptyDirs,
         "'[groupshared]' local variable is only allowed inside '[gpu_kernel]', compute, mesh, or amplification shader entrypoints"
     );
-    // [gpu_kernel] with [groupshared] + barrier + workgroup coords now supports CPU execution
     {
         CompilerOptions gsKernelOpts;
         gsKernelOpts.source = "[gpu_kernel] void GsK(mut GpuSpan<u32> outBuf){ [groupshared] u32 sh; if(GpuGroupIndex() == 0u){ sh = 1u; } GroupMemoryBarrierWithGroupSync(); outBuf[GpuIndex()] = sh; }\r\nvoid RunGood(mut Span<u32> buf){ GpuRunCpu(GsK, buf.size(), buf); }\r\n";
@@ -950,7 +926,6 @@ void VerifyAdhdCompiler_HighLeverageGaps(){
     EXPECT_NE(slang.find("[shader(\"closesthit\")]"), usize.max);
     EXPECT_NE(slang.find("BuiltInTriangleIntersectionAttributes"), usize.max);
 
-    // Verify [groupshared] + GroupMemoryBarrierWithGroupSync() IS supported on CPU via C++23 coroutine scheduler
     {
         CompilerOptions gsOpts;
         gsOpts.source = "class GroupSharedCpuPipe{\r\n    [numthreads(8, 1, 1)]\r\n    public void compute(mut GpuSpan<u32> outBuf){\r\n        const u32x3u tid = GpuIndex3();\r\n        [groupshared] u32 sh;\r\n        sh = 1u;\r\n        GroupMemoryBarrierWithGroupSync();\r\n        outBuf[tid.x] = sh;\r\n    }\r\n}\r\nvoid RunGroupShared(mut Span<u32> s){ GpuRunCpu(GroupSharedCpuPipe, 1u, 1u, 1u, s); }\r\n";
@@ -981,7 +956,6 @@ void VerifyAdhdCompiler_HighLeverageGaps(){
         "requires captured GPU resources to use dual handles"
     );
 
-    // [globallycoherent] on mut GpuBuffer<u32> parameter emits globallycoherent RWByteAddressBuffer in Slang
     {
         CompilerOptions cohOpts;
         cohOpts.source = "class CoherentBufferPipe{\r\n    [numthreads(8, 1, 1)]\r\n    public void compute([globallycoherent] mut GpuBuffer<u32> buf, mut GpuRWRawBuffer rawOut, in GpuRWTexture2DArray<u32> rwArr){\r\n        const u32x3u tid = GpuIndex3();\r\n        buf[tid.x] = rawOut.loadU32(0u) + rwArr.load(u32x3u(0u, 0u, 0u));\r\n    }\r\n}\r\n";
@@ -994,7 +968,6 @@ void VerifyAdhdCompiler_HighLeverageGaps(){
         EXPECT_NE(cohSlang.find("[[vk::binding(3, 0)]] globallycoherent RWByteAddressBuffer __adhd_gpu_rw_buffers_coherent[];"), usize.max);
         EXPECT_EQ(cohSlang.find("[[vk::binding(3, 0)]] globallycoherent RWByteAddressBuffer __adhd_gpu_rw_buffers[];"), usize.max);
         EXPECT_NE(cohHdr.find("::GpuResourceAccess::ReadWrite"), usize.max);
-        // Inherently writable kinds (GpuRWRawBuffer, GpuRWTexture2DArray) emit ReadWrite even when passed 'in'
         EXPECT_EQ(cohHdr.find("bindings[1u] = ::GpuResourceBinding{ rawOut.slot, ::GpuResourceKind::RWRawBuffer, ::GpuResourceAccess::Read }"), usize.max);
         EXPECT_NE(cohHdr.find("bindings[1u] = ::GpuResourceBinding{ rawOut.slot, ::GpuResourceKind::RWRawBuffer, ::GpuResourceAccess::ReadWrite }"), usize.max);
         EXPECT_NE(cohHdr.find("bindings[2u] = ::GpuResourceBinding{ rwArr.slot, ::GpuResourceKind::RWTexture2DArray, ::GpuResourceAccess::ReadWrite }"), usize.max);
@@ -1009,7 +982,6 @@ void VerifyAdhdCompiler_HighLeverageGaps(){
         "'[globallycoherent]' requires a writable GPU buffer/RWTexture handle"
     );
 
-    // Imported helpers taking GpuRawBuffer are inlined into __adhd_cpu_helper_* and omit standalone helper .adhd.h includes
     {
         InlinedHelperIncludeResolver helperResolver;
         CompilerOptions inlineOpts;
@@ -1024,7 +996,6 @@ void VerifyAdhdCompiler_HighLeverageGaps(){
         EXPECT_NE(inlineHdr.find("#include \"impl/hl/consts.adhd.h\""), usize.max);
     }
 
-    // Write-only 'out' on writable GPU handles emits GpuResourceAccess::Write in C++ and inout RW handle in Slang
     {
         CompilerOptions writeOutOpts;
         writeOutOpts.source = "class WriteOutPipe{\r\n    [numthreads(8, 1, 1)]\r\n    public void compute(out GpuRWTexture2D<f32x4> dstTex, out GpuBuffer<u32> dstBuf){\r\n        const u32x3u tid = GpuIndex3();\r\n        dstTex.store(u32x2u(tid.x, tid.y), f32x4(1.0f));\r\n        dstBuf[tid.x] = tid.x;\r\n    }\r\n}\r\n";
@@ -1059,7 +1030,6 @@ void VerifyAdhdCompiler_HighLeverageGaps(){
         "GPU value parameters cannot use 'out'"
     );
 
-    // Seamless Data Ownership: GpuOwnedDualBuffer<T>, GpuOwnedDualRawBuffer, and full host auto-staging (Buffer/Raw/Constant + Array in gpu_for)
     {
         CompilerOptions ownedOpts;
         ownedOpts.source = "class CmdStageMock{\r\n    public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){}\r\n    public void declareKernelResources<B>(in B b){}\r\n    public void setPushConstants<P>(in P p){}\r\n    public void dispatch(in u32 x, in u32 y, in u32 z){}\r\n    public GpuSpan<T> uploadReadOnlySpan<T>(in Span<T> s){ return GpuSpan<T>(); }\r\n    public GpuBuffer<T> uploadReadOnlyBuffer<T>(in Span<T> s){ return GpuBuffer<T>(); }\r\n    public GpuRawBuffer uploadReadOnlyRaw(in Span<u8> b){ return GpuRawBuffer(); }\r\n    public GpuConstant<T> uploadConstant<T>(in T v){ return GpuConstant<T>(); }\r\n}\r\nclass GpuOwnedDualBuffer<T>{\r\n    public GpuSpan<T> acquireGpuRead(mut CmdStageMock cmd){ return this.m_gpu; }\r\n    public GpuSpan<T> acquireGpuRead(mut CmdStageMock cmd)const{ return this.m_gpu; }\r\n    public mut GpuSpan<T> acquireGpuWrite(mut CmdStageMock cmd, in b8 overwriteAll){ return this.m_gpu; }\r\n    public Span<T> acquireCpuRead()const{ return Span<T>(); }\r\n    public Span<T> acquireCpuWrite(in b8 overwriteAll){ return Span<T>(); }\r\n    public GpuSpan<T> gpuSpan()const{ return this.m_gpu; }\r\n    private GpuSpan<T> m_gpu;\r\n}\r\nclass GpuOwnedDualRawBuffer{\r\n    public GpuRawBuffer acquireGpuRead(mut CmdStageMock cmd){ return GpuRawBuffer(); }\r\n    public GpuRawBuffer acquireGpuRead(mut CmdStageMock cmd)const{ return GpuRawBuffer(); }\r\n    public mut GpuRWRawBuffer acquireGpuWrite(mut CmdStageMock cmd, in b8 overwriteAll){ return this.m_rw; }\r\n    public Span<u8> acquireCpuRead()const{ return Span<u8>(); }\r\n    public Span<u8> acquireCpuWrite(in b8 overwriteAll){ return Span<u8>(); }\r\n    public GpuRWRawBuffer gpuRaw()const{ return this.m_rw; }\r\n    public GpuRawBuffer readOnlyGpuRaw()const{ return GpuRawBuffer(); }\r\n    private GpuRWRawBuffer m_rw;\r\n}\r\nclass StageCfg{ public u32 bias = 3u; }\r\nclass SeamlessCoherentPipe{\r\n    [numthreads(4, 1, 1)]\r\n    public void compute(in GpuSpan<u32> inVals, in GpuBuffer<u32> roBuf, in GpuRawBuffer roRaw, in GpuConstant<StageCfg> cfg, out GpuSpan<u32> outVals, mut GpuRWRawBuffer outRaw){\r\n        const u32x3u tid = GpuIndex3();\r\n        const StageCfg c = cfg.load();\r\n        outVals[tid.x] = inVals[tid.x] + roBuf[tid.x] + roRaw.loadU32(tid.x * 4u) + c.bias;\r\n        outRaw.storeU32(tid.x * 4u, outVals[tid.x]);\r\n    }\r\n}\r\nvoid LaunchAllCoherent(mut CmdStageMock cmd, in GpuOwnedDualBuffer<u32> ownedIn, in Vector<u32> hostRoBuf, in Array<u8, 16u> hostRoRaw, in StageCfg hostCfg, mut GpuOwnedDualBuffer<u32> ownedOut, mut GpuOwnedDualRawBuffer ownedRaw, in Array<u32, 4u> gfArr, in u64 threshold){\r\n    GpuDispatchGroups(cmd, SeamlessCoherentPipe, 1u, 1u, 1u, ownedIn, hostRoBuf, hostRoRaw, hostCfg, ownedOut, ownedRaw);\r\n    GpuRunCpu(SeamlessCoherentPipe, 1u, 1u, 1u, ownedIn, hostRoBuf, hostRoRaw, hostCfg, ownedOut, ownedRaw);\r\n    const auto res = GpuCollectResources(SeamlessCoherentPipe, ownedIn, GpuBuffer<u32>(1u), GpuRawBuffer(2u), GpuConstant<StageCfg>(3u), ownedOut, ownedRaw);\r\n    [numthreads(4, 1, 1), cpu_threshold(threshold)]\r\n    gpu_for(cmd, u32 i = 0u; i < 4u; ++i){\r\n        ownedOut[i] = ownedIn[i] + gfArr[i];\r\n        ownedRaw.storeU32(i * 4u, ownedOut[i]);\r\n    }\r\n}\r\n";
@@ -1078,7 +1048,6 @@ void VerifyAdhdCompiler_HighLeverageGaps(){
         EXPECT_NE(ownedHdr.find("gpuRaw()"), usize.max);
     }
 
-    // GpuGraphDispatchGroups with GpuOwnedDualBuffer uses prepareGraphRead and prepareGraphWrite
     {
         CompilerOptions graphDualOpts;
         graphDualOpts.virtualFilePath = "impl/hl/graph_dual_coherence.adhd";
@@ -1105,7 +1074,6 @@ void VerifyAdhdCompiler_HighLeverageGaps(){
         "cannot pass read-only 'GpuOwnedDual*' resource to mutable GPU parameter"
     );
 
-    // Seamless Data Ownership: GpuOwnedDualTexture2D<T> in gpu_for [cpu_threshold], GpuDispatchGroups, GpuRunCpu, and GpuCollectResources
     {
         CompilerOptions dualTexOpts;
         dualTexOpts.source = "class CmdTexMock{\r\n    public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){}\r\n    public void declareKernelResources<B>(in B b){}\r\n    public void setPushConstants<P>(in P p){}\r\n    public void dispatch(in u32 x, in u32 y, in u32 z){}\r\n}\r\nclass GpuOwnedDualTexture2D<T>{\r\n    public GpuTexture2D<T> acquireGpuRead(mut CmdTexMock cmd){ return this.m_srv; }\r\n    public GpuTexture2D<T> acquireGpuRead(mut CmdTexMock cmd)const{ return this.m_srv; }\r\n    public GpuRWTexture2D<T> acquireGpuWrite(mut CmdTexMock cmd, in b8 overwriteAll){ return this.m_uav; }\r\n    public GpuCpuTexture2D<T> acquireCpuRead()const{ return GpuCpuTexture2D<T>(); }\r\n    public GpuCpuTexture2D<T> acquireCpuWrite(in b8 overwriteAll){ return GpuCpuTexture2D<T>(); }\r\n    public GpuTexture2D<T> gpuSrv()const{ return this.m_srv; }\r\n    public GpuRWTexture2D<T> gpuUav()const{ return this.m_uav; }\r\n    private GpuTexture2D<T> m_srv;\r\n    private GpuRWTexture2D<T> m_uav;\r\n}\r\nclass SeamlessDualTexPipe{\r\n    [numthreads(8, 8, 1)]\r\n    public void compute(in GpuTexture2D<f32x4> srcTex, mut GpuRWTexture2D<f32x4> dstTex){\r\n        const u32x3u tid = GpuIndex3();\r\n        dstTex[u32x2u(tid.x, tid.y)] = f32x4(VectorSingle(srcTex.load(i32x3u(cast<i32>(tid.x), cast<i32>(tid.y), 0))) * 2.0f);\r\n    }\r\n}\r\nvoid LaunchDualTex(mut CmdTexMock cmd, in GpuOwnedDualTexture2D<f32x4> srcTex, mut GpuOwnedDualTexture2D<f32x4> dstTex, in u64 threshold){\r\n    GpuDispatchGroups(cmd, SeamlessDualTexPipe, 1u, 1u, 1u, srcTex, dstTex);\r\n    GpuRunCpu(SeamlessDualTexPipe, 1u, 1u, 1u, srcTex, dstTex);\r\n    const auto res = GpuCollectResources(SeamlessDualTexPipe, srcTex, dstTex);\r\n    [numthreads(8, 8, 1), cpu_threshold(threshold)]\r\n    gpu_for(cmd, u32 y = 0u; y < 8u; ++y, u32 x = 0u; x < 8u; ++x){\r\n        dstTex[u32x2u(x, y)] = f32x4(VectorSingle(srcTex.load(i32x3u(cast<i32>(x), cast<i32>(y), 0))) + VectorSingle(1.0f));\r\n    }\r\n}\r\n";
@@ -1130,7 +1098,6 @@ void VerifyAdhdCompiler_HighLeverageGaps(){
         "cannot pass read-only 'GpuOwnedDual*' resource to mutable GPU parameter"
     );
 
-    // Language & CPU-Fallback Ergonomics: Wave*, DeviceMemoryBarrierWithGroupSync, Interlocked*, 3D/2DArray/CmpSampler CPU textures, 1/2-arg [numthreads], <= gpu_for, and outer continue
     {
         CompilerOptions ergOpts;
         ergOpts.source = "class CmdMockErg{\r\n    public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){}\r\n    public void declareKernelResources<B>(in B b){}\r\n    public void setPushConstants<P>(in P p){}\r\n    public void dispatch(in u32 x, in u32 y, in u32 z){}\r\n}\r\nclass WaveAndTexCpuPipe{\r\n    [numthreads(32)]\r\n    public void compute(in GpuTexture3D<f32x4> tex3d, in GpuTexture2DArray<f32x4> texArr, in GpuSampler smp, in GpuSamplerComparison cmpSmp, mut GpuSpan<u32> outSums, mut GpuSpan<f32> outSamples){\r\n        const u32x3u tid = GpuIndex3();\r\n        [groupshared] u32 shTotal;\r\n        if(GpuLocalIndex() == 0u){ shTotal = 0u; }\r\n        DeviceMemoryBarrierWithGroupSync();\r\n        const u32 wsum = WaveActiveSum(tid.x);\r\n        if(WaveIsFirstLane()){\r\n            InterlockedAdd(shTotal, wsum);\r\n        }\r\n        GroupMemoryBarrier();\r\n        DeviceMemoryBarrierWithGroupSync();\r\n        outSums[tid.x] = shTotal + WaveGetLaneCount();\r\n        const f32x4 v3 = tex3d.sampleLevel(smp, f32x3u(0.5f), 0.0f);\r\n        const f32x4 gR = texArr.gatherRed(smp, f32x3u(0.5f, 0.5f, 0.0f));\r\n        const f32 cmpV = texArr.sampleCmpLevelZero(cmpSmp, f32x3u(0.5f, 0.5f, 0.0f), 0.5f);\r\n        outSamples[tid.x] = v3.x + gR.x + cmpV;\r\n    }\r\n}\r\nvoid RunErgonomics(mut CmdMockErg cmd, in GpuCpuTexture3D<f32x4> t3, in GpuCpuTexture2DArray<f32x4> ta, in GpuSampler s, in GpuSamplerComparison cs, mut Span<u32> outSums, mut Span<f32> outSamples, mut GpuDualSpan<u32> dst){\r\n    GpuRunCpu(WaveAndTexCpuPipe, 1u, 1u, 1u, t3, ta, s, cs, outSums, outSamples);\r\n    [numthreads(8, 2)]\r\n    gpu_for(cmd, u32 i = 1u; i <= 9u; ++i){\r\n        if(i == 5u){ continue; }\r\n        dst[i] = i;\r\n    }\r\n}\r\n";
@@ -1150,7 +1117,6 @@ void VerifyAdhdCompiler_HighLeverageGaps(){
         EXPECT_NE(ergSlang.find("return;"), usize.max);
     }
 
-    // [globallycoherent] on out GpuBuffer<u32>, integer SIMD All/Any, VectorDouble wave sum, loop wave epoch, negative gpu_for bound
     {
         CompilerOptions cohOutOpts;
         cohOutOpts.source = "class CoherentOutPipe{\r\n    [numthreads(8, 1, 1)]\r\n    public void compute([globallycoherent] out GpuBuffer<u32> outCoh, in GpuRWRawBuffer nonCoh){\r\n        const u32x3u tid = GpuIndex3();\r\n        outCoh[tid.x] = nonCoh.loadU32(0u);\r\n    }\r\n}\r\n";

@@ -294,7 +294,6 @@ void VerifyAdhdCompiler_CapturesLocalMutBorrowByNotNullValueNotStackRef(){
 void VerifyAdhdCompiler_ConstTemplateAstPrecedenceSignedAndStructuredNoexcept(){
     AdhdTestArena arena = AdhdTestArena();
 
-    // 1. Precedence preservation in const-template alias substitution
     const StringView precSource = "type ScaledBuf<const u32 N> = Array<u32, N * 2>;\r\ntype PlusOneScaled<const u32 M> = ScaledBuf<M + 1>;\r\nclass BufHolder{\r\n    public PlusOneScaled<2u> items = PlusOneScaled<2u>();\r\n}\r\n";
     CompileResult precRes = CompileResult(arena.arena);
     ASSERT_TRUE(Compile(precSource, "impl/edge_cases/const_prec.adhd", arena.arena, precRes));
@@ -303,7 +302,6 @@ void VerifyAdhdCompiler_ConstTemplateAstPrecedenceSignedAndStructuredNoexcept(){
     EXPECT_NE(GeneratedHeaderView(precRes).find("using ScaledBuf = Array<u32, N * 2>;"), usize.max);
     EXPECT_NE(GeneratedHeaderView(precRes).find("using PlusOneScaled = ScaledBuf<M + 1>;"), usize.max);
 
-    // 2. Negative signed non-type template arguments
     const StringView signedSource = "class OffsetBox<const i32 Offset>{\r\n    public i32 value = Offset;\r\n}\r\nclass OffsetHolder{\r\n    public OffsetBox<-7> a = OffsetBox<-7>();\r\n    public OffsetBox<-3 + 1> b = OffsetBox<-3 + 1>();\r\n}\r\n";
     CompileResult signedRes = CompileResult(arena.arena);
     ASSERT_TRUE(Compile(signedSource, "impl/edge_cases/signed_const_arg.adhd", arena.arena, signedRes));
@@ -312,13 +310,11 @@ void VerifyAdhdCompiler_ConstTemplateAstPrecedenceSignedAndStructuredNoexcept(){
     EXPECT_TRUE(signedHdr.find("OffsetBox<-2>") != usize.max || signedHdr.find("OffsetBox<-3 + 1>") != usize.max);
     EXPECT_EQ(signedHdr.find("18446744073709551609"), usize.max);
 
-    // 3. Slang compound constant expression array extent
     const StringView slangSource = "const u32 kBase = 2u;\r\nclass CompoundArrayPipeline{\r\n    [numthreads(1, 1, 1)]\r\n    public void compute(mut GpuBuffer<f32> outBuf){\r\n        const u32x3u tid = GpuIndex3();\r\n        Array<f32, (kBase + 1u) * 2u> scratch;\r\n        scratch[0u] = cast<f32>(tid.x);\r\n        outBuf[0u] = scratch[0u];\r\n    }\r\n}\r\n";
     CompileResult slangRes = CompileResult(arena.arena);
     ASSERT_TRUE(Compile(slangSource, "impl/edge_cases/slang_compound_array_cs.adhd", arena.arena, slangRes));
     EXPECT_NE(StringView(slangRes.generatedSlang).find("float[6u]"), usize.max);
 
-    // 4. Structured noexcept ordering with symbol dependencies and identifier/string collisions
     const StringView noexceptSource = "void CollideParam<T>(mut T LocalThing, in T src){\r\n    const StringView marker = \"LocalThing\";\r\n    if(!marker.empty())\r\n        LocalThing = src;\r\n}\r\nclass LocalThing{\r\n    public u32 v = 0u;\r\n    public void accept<U>(mut U dst, in U src)const{ dst = src; }\r\n}\r\nconst LocalThing kDefaultThing = LocalThing();\r\nvoid ApplyWithLocal<T>(mut T dst, in T src){\r\n    kDefaultThing.accept(dst, src);\r\n}\r\n";
     CompileResult noexceptRes = CompileResult(arena.arena);
     ASSERT_TRUE(Compile(noexceptSource, "impl/edge_cases/structured_noexcept_order.adhd", arena.arena, noexceptRes));

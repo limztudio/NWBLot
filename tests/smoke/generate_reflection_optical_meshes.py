@@ -108,7 +108,7 @@ def main():
         ("reflection_group_entry.nwb", grouped_entry_boxes(12e-6), 2, 4, ((-12., -9., -1.), (12., 9., 2e-6))), ("reflection_csg_group_entry.nwb", grouped_entry_boxes(6e-6), 2, 4, ((-12., -9., -1.), (12., 9., 2e-6))),):
         if components is not None:
             validate(mesh, components, euler, bounds)
-        content = serialize(mesh).replace("generate_refraction_gallery_meshes.py", "generate_reflection_optical_meshes.py")
+        content = serialize(mesh)
         encoded = content.replace("\n", "\r\n").encode(LIT_UTF_8)
         path = ROOT / filename
         if args.check:

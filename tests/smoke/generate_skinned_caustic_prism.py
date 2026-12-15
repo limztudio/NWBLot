@@ -21,7 +21,7 @@ def build_prism():
 
 def asset_text():
     mesh = build_prism()
-    content = serialize(mesh).replace("generate_refraction_gallery_meshes.py", "generate_skinned_caustic_prism.py")
+    content = serialize(mesh)
     content = content.replace("mesh asset;", "mesh mesh;").replace("asset.", "mesh.")
     identity = "[\n        [1, 0, 0, 0],\n        [0, 1, 0, 0],\n        [0, 0, 1, 0],\n    ]"
     lines = [content, "skeleton skeleton;", "", "skeleton.joints = [", "    {", '        "name": "root",', '        "local_bind_pose": ' + identity + ",", "    },", "    {", '        "name": "bend",',

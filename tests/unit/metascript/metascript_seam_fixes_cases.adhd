@@ -9,9 +9,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-// Runtime CPU/GPU Seam Test Kernels & Helpers (compiled into nwb_metascript_tests)
-
-
 u32 SeamDirectCoordMix(){
     return GpuIndex() * 100u + GpuLocalIndex() * 10u + GpuGroupIndex();
 }
@@ -124,9 +121,6 @@ class SeamPipelineBarrier{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-// Compiler & Language Seam Tests
-
-
 StringView SeamSlangView(in CompileResult result){
     return StringView(result.generatedSlang);
 }
@@ -142,7 +136,6 @@ void SeamExpectCompileFails(mut HeapStorage arena, in StringView badSource, in S
 void VerifyAdhdCompiler_Phase1TransitiveCoordsRecursionAtomicsAndMultiTlas(){
     AdhdTestArena arena = AdhdTestArena();
 
-    // 1. Real CPU runtime execution for transitive GpuIndex/GpuLocalIndex/GpuGroupId/GpuGroupIndex
     Vector<u32> coordOut(16u, 0u);
     GpuRunCpu(SeamTransitiveCoordKernel, 16u, coordOut);
     for(u32 i = 0u; i < 16u; ++i){
@@ -163,7 +156,6 @@ void VerifyAdhdCompiler_Phase1TransitiveCoordsRecursionAtomicsAndMultiTlas(){
         EXPECT_EQ(pipelineOut[i], 900u + 100u * group + 11u * lane);
     }
 
-    // 2. Slang transitive coordinate threading + SPIR-V capability deduction + multi-TLAS bindless emission
     {
         CompilerOptions opts;
         opts.source = "u32 InnerCoord(){ return GpuLocalIndex() + GpuGroupId() + GpuGroupIndex(); }\r\nu32 OuterCoord(){ return GpuIndex() + InnerCoord(); }\r\n[gpu_kernel(8)]\r\nvoid PlainKernel(mut GpuSpan<u32> outBuf){\r\n    outBuf[GpuIndex()] = OuterCoord();\r\n}\r\n[gpu_kernel(8)]\r\nvoid AtomicCapKernel(mut GpuSpan<u64> u64Buf, mut GpuRWTexture2D<f32> f32Tex, mut GpuRWRawBuffer rawBuf){\r\n    const u32 idx = GpuIndex();\r\n    u64Buf.atomicAdd(idx, 1u);\r\n    f32Tex.atomicAdd(u32x2u(idx, 0u), 1.0f);\r\n    f32Tex.atomicMin(u32x2u(idx, 0u), 0.5f);\r\n    rawBuf.atomicExchange64(0u, 2u);\r\n}\r\n[gpu_kernel(8)]\r\nvoid MultiTlasKernel(in GpuAccelStruct tlasA, in GpuAccelStruct tlasB, mut GpuSpan<u32> outHits){\r\n    RayDesc ray;\r\n    ray.Origin = f32x3u(0.0f);\r\n    ray.TMin = 0.001f;\r\n    ray.Direction = f32x3u(0.0f, 0.0f, 1.0f);\r\n    ray.TMax = 10.0f;\r\n    RayQuery<RAY_FLAG_NONE> qA;\r\n    qA.TraceRayInline(tlasA, RAY_FLAG_NONE, 0xffu, ray);\r\n    RayQuery<RAY_FLAG_NONE> qB;\r\n    qB.TraceRayInline(tlasB, RAY_FLAG_NONE, 0xffu, ray);\r\n    u32 hits = 0u;\r\n    if(qA.Proceed()){ hits = hits + 1u; }\r\n    if(qB.Proceed()){ hits = hits + 2u; }\r\n    outHits[GpuIndex()] = hits;\r\n}\r\n";
@@ -183,7 +175,6 @@ void VerifyAdhdCompiler_Phase1TransitiveCoordsRecursionAtomicsAndMultiTlas(){
         EXPECT_NE(slang.find("uint2 address = __adhd_gpu_accel_struct_addresses[slot];"), usize.max);
         EXPECT_NE(slang.find("OpConvertUToAccelerationStructureKHR $address;"), usize.max);
 
-        // PlainKernel must NOT receive AtomicCapKernel capability bits
         const auto mPlain = BorrowAstNode(res.unit.freeFunctions, 2u);
         ASSERT_TRUE(mPlain.has_value());
         EXPECT_EQ(mPlain.value().deducedShaderCapabilityMask, 0u);
@@ -192,7 +183,6 @@ void VerifyAdhdCompiler_Phase1TransitiveCoordsRecursionAtomicsAndMultiTlas(){
         EXPECT_NE(mAtomic.value().deducedShaderCapabilityMask, 0u);
     }
 
-    // 3. Direct & mutual GPU recursion rejected cleanly
     SeamExpectCompileFails(
         arena.arena,
         "u32 BadDirectRec(in u32 n){ if(n == 0u){ return 0u; } return BadDirectRec(n - 1u); }\r\n[gpu_kernel] void K(mut GpuSpan<u32> outBuf){ outBuf[GpuIndex()] = BadDirectRec(2u); }\r\n",
@@ -209,7 +199,6 @@ void VerifyAdhdCompiler_Phase1TransitiveCoordsRecursionAtomicsAndMultiTlas(){
 void VerifyAdhdCompiler_Phase4SamplersArrayHandlesAndHelperBarriers(){
     AdhdTestArena arena = AdhdTestArena();
 
-    // 1. GpuCpuSampler modes (Linear+Wrap vs Point+Border) & GpuCpuSamplerComparison + GpuCpuTextureCube runtime test
     Vector<f32x4> tex2dPixels(4u, f32x4(0.0f));
     tex2dPixels[0u] = f32x4(1.0f, 0.0f, 0.0f, 1.0f);
     tex2dPixels[1u] = f32x4(3.0f, 0.0f, 0.0f, 1.0f);
@@ -269,17 +258,12 @@ void VerifyAdhdCompiler_Phase4SamplersArrayHandlesAndHelperBarriers(){
         smpOutVecs,
         smpOutCmp
     );
-    // u=1.25 wraps to 0.25 (texel 0 = 1.0), v=0.25 -> texel y=0 => 1.0
     EXPECT_NEAR(smpOutVecs[0u].x, 1.0f, 0.01f);
-    // u=1.5 out of bounds with Border -> borderColor.x == 9.0
     EXPECT_FLOAT_EQ(smpOutVecs[1u].x, 9.0f);
-    // +X face (face 0) has red == 1.0
     EXPECT_FLOAT_EQ(smpOutVecs[2u].x, 1.0f);
-    // 0.6 < 0.25 is false -> 0.0; 0.2 < 0.5 is true -> 1.0
     EXPECT_FLOAT_EQ(smpOutCmp[0u], 0.0f);
     EXPECT_FLOAT_EQ(smpOutCmp[1u], 1.0f);
 
-    // 2. Struct containing Array<GpuSpan<f32>, 2> and GpuSampler via GpuRunCpu
     Vector<f32> pairA(4u, 0.0f);
     Vector<f32> pairB(4u, 0.0f);
     Vector<f32> pairOut(4u, 0.0f);
@@ -299,10 +283,8 @@ void VerifyAdhdCompiler_Phase4SamplersArrayHandlesAndHelperBarriers(){
         EXPECT_NEAR(pairOut[i], expected, 0.01f);
     }
 
-    // 3. Helper coroutine + [groupshared] + barrier + WaveActiveSum/WaveIsFirstLane/WaveGetLaneCount
     Vector<u32> waveOut(8u, 0u);
     GpuRunCpu(SeamHelperCoroutineKernel, 8u, waveOut);
-    // wSum = 1+..+8 = 36; kernelWaveSum = 0+..+7 = 28; shBase = 100; leaderBonus = 7; laneCount = 32
     const u32 expectedWaveVal = 100u + 36u + 7u + 32u + 28u;
     for(u32 i = 0u; i < 8u; ++i){
         EXPECT_EQ(waveOut[i], expectedWaveVal);
@@ -326,7 +308,6 @@ void VerifyAdhdCompiler_Phase4SamplersArrayHandlesAndHelperBarriers(){
         EXPECT_NE(slang.find("__adhd_tid.x >= __adhd_pc_WithoutSync.__adhd_count_x"), usize.max);
     }
 
-    // 4. Verify WaveSize template (default 32u, configurable 64u) and symmetric-transfer coroutine header emission
     CompilerOptions opts;
     opts.source = "u32 HelperBarrier(in u32 x){\r\n    GroupMemoryBarrierWithGroupSync();\r\n    return WaveActiveSum(x);\r\n}\r\n[gpu_kernel(64)]\r\nvoid KernelWave(mut GpuSpan<u32> outBuf){\r\n    [groupshared] u32 shVal;\r\n    if(GpuLocalIndex() == 0u){ shVal = 9u; }\r\n    GroupMemoryBarrierWithGroupSync();\r\n    outBuf[GpuIndex()] = shVal + HelperBarrier(GpuLocalIndex()) + WaveGetLaneCount();\r\n}\r\nvoid Launch(mut Span<u32> outBuf){ GpuRunCpu(KernelWave, 64u, outBuf); }\r\n";
     opts.virtualFilePath = "impl/shaders/phase4_helper_wave.adhd";

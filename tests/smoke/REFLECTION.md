@@ -424,8 +424,7 @@ speed. No complete secondary path tracer or reflected caustic-cache lookup is
 claimed.
 
 `python tests/smoke/generate_reflection_optical_meshes.py --check` compares
-generated optical `.nwb` text byte-for-byte against `tests/smoke/assets/meshes/`
-(`generate_refraction_gallery_meshes.py::serialize()` emits a leading comment header that checked-in `.nwb` files omit, so `--check` currently flags that header difference). The optical
+generated optical `.nwb` text byte-for-byte against `tests/smoke/assets/meshes/`. The optical
 capture command uses the same executable, working-directory and logserver
 arguments as the earlier suites, with `--suite optical`. Its CTest name is
 `nwb_reflection_optical_capture_smoke`. Interactive launch supports

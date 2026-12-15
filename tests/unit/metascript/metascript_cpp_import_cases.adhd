@@ -600,7 +600,6 @@ void RunCoreCppHeaderImportVerification(){
 void VerifyAdhdCompiler_CanonicalLibclangImportAndArenaLikeTraitContract(){
     AdhdTestArena arena = AdhdTestArena();
 
-    // 1. Canonical container mapping & constant expression capacity evaluation (no suffix-aliasing, no '1' fallback)
     CompilerCppHeaderImportOptions importOpts;
     HeapStorageVector<GlobalString> importDefines(arena.arena);
     ConfigureNativeImport(importOpts, importDefines, arena.arena);
@@ -621,7 +620,6 @@ void VerifyAdhdCompiler_CanonicalLibclangImportAndArenaLikeTraitContract(){
     EXPECT_NE(externView.find("FixedVector<u32, 8>"), usize.max);
     EXPECT_EQ(externView.find("Vector<f32>"), usize.max);
 
-    // 2. Non-positive capacity triggers diagnostic failure instead of fabricating '1'
     HeapStorageVector<CompilerImportedCppHeader> badHeaders(arena.arena);
     CompilerImportedCppHeader badHdr;
     badHdr.headerPath = "tests/unit/metascript/cpp_importer_invalid_cap_fixture.h";
@@ -636,7 +634,6 @@ void VerifyAdhdCompiler_CanonicalLibclangImportAndArenaLikeTraitContract(){
     ASSERT_FALSE(badErrors.empty());
     EXPECT_NE(StringView(badErrors[0u].message).find("non-positive compile-time capacity"), usize.max);
 
-    // 3. Explicit ArenaLike concept injects caller arena regardless of template param name; unconstrained FakeArenaT does not
     const StringView arenaContractSource = "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_name(\"::MyExt::ConstrainedArenaProbe\")]\r\nextern b8 ConstrainedArenaProbe(in u32 x);\r\n[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_name(\"::MyExt::UnconstrainedFakeArenaProbe\")]\r\nextern b8 UnconstrainedFakeArenaProbe(in u32 x);\r\nb8 CallArenaProbes(in u32 x){\r\n    return ConstrainedArenaProbe(x) && UnconstrainedFakeArenaProbe(x);\r\n}\r\n";
     CompileResult contractRes = CompileResult(arena.arena);
     ASSERT_TRUE(Compile(arenaContractSource, "impl/edge_cases/arena_like_contract.adhd", arena.arena, contractRes));

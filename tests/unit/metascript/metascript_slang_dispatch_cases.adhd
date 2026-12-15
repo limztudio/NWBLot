@@ -123,7 +123,6 @@ void VerifyAdhdCompiler_Group2CpuGpuDagAndGpuForUnification(){
 
     const StringView scopeMocks = "enum<u32> GpuCpuDependencyStage{ Execute = 0u, }\r\nclass GpuTaskId{ public b8 valid()const{ return true; } }\r\nclass GpuResourceBindings<const usize N>{}\r\nclass GpuTaskGraph{\r\n    public void dummy(){}\r\n}\r\nclass GpuWriteBackSpanHandle<T>{ public GpuSpan<T> span; public b8 valid = false; public u32 entryIndex = 0u; }\r\nclass GpuWriteBackBoolHandle{ public GpuSpan<u32> span; public b8 valid = false; public u32 entryIndex = 0u; }\r\nclass GpuGraphWriteBackBatch{\r\n    public b8 applyEntry(in u32 idx)const{ return true; }\r\n}\r\nclass GpuGraphComputeScope{\r\n    public Expected<GpuTaskId> submit<const usize N, FnT>(in GpuResourceBindings<N> b, in StringView v, in FnT fn){ return MakeUnexpected(Failure()); }\r\n    public Expected<GpuTaskId> submitWithIndirect<const usize N, IndT, FnT>(in GpuResourceBindings<N> b, in IndT ib, in StringView v, in FnT fn){ return MakeUnexpected(Failure()); }\r\n    public void addTaskDependency(in GpuTaskId dep){}\r\n    public b8 addCpuTaskDependency<T>(in T cpuTask, in GpuCpuDependencyStage stage){ return true; }\r\n    public b8 bindTaskCompletion<T, SchedT>(in GpuTaskId t, in T completion, mut SchedT sched){ return true; }\r\n    public GpuGraphWriteBackBatch writeBackBatch()const{ return GpuGraphWriteBackBatch(); }\r\n    public b8 hasUpstreamGraphDependencies<const usize N>(in GpuResourceBindings<N> b)const{ return false; }\r\n    public Expected<GpuTaskId> submitCpuCompletedBarrier(){ return MakeUnexpected(Failure()); }\r\n    public b8 hasUnsubmittedTasks()const{ return false; }\r\n    public b8 flushAsync(){ return true; }\r\n    public GpuSpan<T> uploadReadOnlySpan<T>(in Span<T> s){ return GpuSpan<T>(); }\r\n    public GpuWriteBackSpanHandle<T> stageWriteBackSpan<T>(mut Span<T> d, in b8 uploadInitial){ return GpuWriteBackSpanHandle<T>(); }\r\n    public void commitWriteBackSpan<T>(in GpuWriteBackSpanHandle<T> h){}\r\n    public GpuWriteBackBoolHandle stageWriteBackBool(mut Span<b8> d, in b8 uploadInitial){ return GpuWriteBackBoolHandle(); }\r\n    public GpuWriteBackSpanHandle<f32> stageWriteBackSimdFloat4(mut VectorSingle v, in b8 uploadInitial){ return GpuWriteBackSpanHandle<f32>(); }\r\n    public GpuWriteBackSpanHandle<f64> stageWriteBackSimdDouble4(mut VectorDouble v, in b8 uploadInitial){ return GpuWriteBackSpanHandle<f64>(); }\r\n    public void commitWriteBackBool(in GpuWriteBackBoolHandle h){}\r\n}\r\nclass GpuGraphComputeScopeAutoFlushGuard{\r\n    public GpuGraphComputeScopeAutoFlushGuard(mut GpuGraphComputeScope scope){}\r\n}\r\nclass GpuOwnedDualBuffer<T>{\r\n    public GpuSpan<T> prepareGraphRead(mut GpuGraphComputeScope scope)const{ return this.m_gpu; }\r\n    public mut GpuSpan<T> prepareGraphWrite(mut GpuGraphComputeScope scope, in b8 overwriteAll){ return this.m_gpu; }\r\n    public GpuSpan<T> gpuSpan()const{ return this.m_gpu; }\r\n    public Span<T> acquireCpuRead()const{ return Span<T>(); }\r\n    public Span<T> acquireCpuWrite(in b8 overwriteAll){ return Span<T>(); }\r\n    private GpuSpan<T> m_gpu;\r\n}\r\n";
 
-    // 1. Unified parallel <-> gpu_for DAG + GpuGraphComputeScopeAutoFlushGuard + JoinGuard + async write-back apply
     {
         String dagSrc;
         dagSrc.append(scopeMocks);
@@ -155,7 +154,6 @@ void VerifyAdhdCompiler_Group2CpuGpuDagAndGpuForUnification(){
         EXPECT_NE(slang.find("atomicMul("), usize.max);
     }
 
-    // 2. Line-invariant gpu_for naming across blank/comment insertions, overloads, and out-of-line methods
     {
         const StringView baseNameSrc = "class Cmd{ public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){} public void declareKernelResources<B>(in B b){} public void setPushConstants<P>(in P p){} public void dispatch(in u32 x, in u32 y, in u32 z){} }\r\nvoid FreeOverload(mut Cmd c, mut GpuSpan<u32> b){ gpu_for(c, u32 i = 0u; i < 4u; ++i){ b[i] = i; } }\r\nvoid FreeOverload(mut Cmd c, mut GpuSpan<f32> b){ gpu_for(c, u32 i = 0u; i < 4u; ++i){ b[i] = cast<f32>(i); } }\r\nclass OolWorker{\r\n    public void run(mut Cmd c, mut GpuSpan<u32> b){ gpu_for(c, u32 i = 0u; i < 4u; ++i){ b[i] = i; } }\r\n    public void run(mut Cmd c, mut GpuSpan<f32> b){ gpu_for(c, u32 i = 0u; i < 4u; ++i){ b[i] = cast<f32>(i); } }\r\n    public void oolStep(mut Cmd c, mut GpuSpan<u32> b);\r\n}\r\nvoid OolWorker::oolStep(mut Cmd c, mut GpuSpan<u32> b){\r\n    gpu_for(c, u32 i = 0u; i < 4u; ++i){ b[i] = i + 1u; }\r\n    gpu_for(c, u32 j = 0u; j < 4u; ++j){ b[j] = j + 2u; }\r\n}\r\n";
         const StringView shiftedNameSrc = "// Added header comment 1\r\n// Added header comment 2\r\n\r\n\r\nclass Cmd{ public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){} public void declareKernelResources<B>(in B b){} public void setPushConstants<P>(in P p){} public void dispatch(in u32 x, in u32 y, in u32 z){} }\r\n// Comment between decls\r\n\r\nvoid FreeOverload(mut Cmd c, mut GpuSpan<u32> b){ gpu_for(c, u32 i = 0u; i < 4u; ++i){ b[i] = i; } }\r\nvoid FreeOverload(mut Cmd c, mut GpuSpan<f32> b){ gpu_for(c, u32 i = 0u; i < 4u; ++i){ b[i] = cast<f32>(i); } }\r\nclass OolWorker{\r\n    public void run(mut Cmd c, mut GpuSpan<u32> b){ gpu_for(c, u32 i = 0u; i < 4u; ++i){ b[i] = i; } }\r\n    public void run(mut Cmd c, mut GpuSpan<f32> b){ gpu_for(c, u32 i = 0u; i < 4u; ++i){ b[i] = cast<f32>(i); } }\r\n    public void oolStep(mut Cmd c, mut GpuSpan<u32> b);\r\n}\r\n\r\n\r\nvoid OolWorker::oolStep(mut Cmd c, mut GpuSpan<u32> b){\r\n    gpu_for(c, u32 i = 0u; i < 4u; ++i){ b[i] = i + 1u; }\r\n    gpu_for(c, u32 j = 0u; j < 4u; ++j){ b[j] = j + 2u; }\r\n}\r\n";
@@ -240,7 +238,6 @@ void VerifyAdhdCompiler_Group2ResourceTrackingAndAliasing(){
     ASSERT_TRUE(CompileOptionsResult(opts, arena.arena, res));
     const StringView hdr = GeneratedHeaderView(res);
 
-    // Ptr<T> DeviceAddress + empty GpuSpan sentinel + Read/ReadWrite/Write preservation + Graph mut/out auto-staging + Indirect adaptation
     EXPECT_NE(hdr.find("::GpuResourceKind::DeviceAddress, ::GpuResourceAccess::Read, 0ull, 0ull, roPtr.address"), usize.max);
     EXPECT_NE(hdr.find("::GpuResourceKind::DeviceAddress, ::GpuResourceAccess::ReadWrite, 0ull, 0ull, rwPtr.address"), usize.max);
     EXPECT_NE(hdr.find("(roSpan.count != 0u ? roSpan.slot : ::Limit<::u32>::s_Max), ::GpuResourceKind::Buffer, ::GpuResourceAccess::Read"), usize.max);
@@ -255,7 +252,6 @@ void VerifyAdhdCompiler_Group2ResourceTrackingAndAliasing(){
     EXPECT_NE(hdr.find("__adhd_arg_2).acquireGpuRead(__adhd_cmd)"), usize.max);
     EXPECT_NE(hdr.find("__adhd_arg_2).prepareGraphRead(__adhd_cmd)"), usize.max);
 
-    // Aliased in+in is allowed even without mut/out params
     {
         CompilerOptions roAliasOpts;
         roAliasOpts.virtualFilePath = "impl/g2/ok_ro_alias.adhd";
@@ -264,7 +260,6 @@ void VerifyAdhdCompiler_Group2ResourceTrackingAndAliasing(){
         EXPECT_TRUE(CompileOptionsResult(roAliasOpts, arena.arena, roAliasRes));
     }
 
-    // Same-call GPU aliasing rejections: in+mut, mut+mut, indirect+mut, struct-prefix s + s.buf
     const StringView aliasCmdDecls = "class Cmd{ public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){} public void declareKernelResources<B>(in B b){} public I declareKernelResourcesWithIndirect<B, I>(in B b, in I ib){ return ib; } public void setPushConstants<P>(in P p){} public void dispatch(in u32 x, in u32 y, in u32 z){} public void dispatchIndirect(in GpuSpan<u32> b, in u32 off){} }\r\n";
 
     {
@@ -297,7 +292,6 @@ void VerifyAdhdCompiler_Group4RunCpuPortabilityAndDispatchAuto(){
     AdhdTestArena arena = AdhdTestArena();
     HeapStorageVector<GlobalString> emptyDirs(arena.arena);
 
-    // 1. Positive compilation of RunCpu portability additions, [cpu_threshold] on kernel & compute pipeline, and GpuDispatchAuto/Variant
     {
         String src;
         src.append("[spec_const] const u32 s_G4SpecMul = 3u;\r\n");
@@ -431,7 +425,6 @@ void VerifyAdhdCompiler_Group4RunCpuPortabilityAndDispatchAuto(){
         EXPECT_NE(hdr.find("submitCpuCompletedBarrier()"), usize.max);
     }
 
-    // 2. Explicit CPU execution requires CPU-accessible resources and a CPU-runnable target.
     {
         String badThresholdResource;
         badThresholdResource.append("[gpu_kernel(32), cpu_threshold(8u)]\r\nvoid ThresholdK(mut GpuSpan<u32> b){ b[GpuIndex()] = 1u; }\r\n");
@@ -477,9 +470,6 @@ void VerifyAdhdCompiler_Buckets1To3Regressions(){
     AdhdTestArena arena = AdhdTestArena();
     HeapStorageVector<GlobalString> emptyDirs(arena.arena);
 
-    // 1. Positive Buckets 1-3 regressions: builtins, 16B Std140 handle struct, HandleMethod RunCpu,
-    //    barrier [gpu_kernel] without auto early-return, gpu_for in ctor/lambda/class-field [shader_variant],
-    //    nested gpu_for [wavesize], and [gpu_pipeline] wave sizes / Draw* offsets / pre-bind zero checks.
     {
         String src;
         src.append("flag<u64> RegWideFlags{ None = 0u, LowBit, NextBit }\r\n");
@@ -628,7 +618,6 @@ void VerifyAdhdCompiler_Buckets1To3Regressions(){
         const StringView hdr = GeneratedHeaderView(res);
         const StringView slang = GeneratedSlangView(res);
 
-        // Bucket 1 checks in Slang
         EXPECT_NE(slang.find("uint64_t(1) << 0u"), usize.max);
         EXPECT_NE(slang.find("firstbitlow"), usize.max);
         EXPECT_NE(slang.find("countbits"), usize.max);
@@ -643,7 +632,6 @@ void VerifyAdhdCompiler_Buckets1To3Regressions(){
         EXPECT_NE(slang.find("vector<uint16_t, 4> gatherRed("), usize.max);
         EXPECT_NE(slang.find("vector<int8_t, 4> gatherRed("), usize.max);
 
-        // Bucket 3 checks in Hdr / Cpp / Slang
         EXPECT_NE(hdr.find("static constexpr ::u32 s_VertexWaveSize = 0u;"), usize.max);
         EXPECT_NE(hdr.find("static constexpr ::u32 s_FragmentWaveSize = 32u;"), usize.max);
         EXPECT_NE(hdr.find("const ::u32 __adhd_vertexCount, const ::u32 __adhd_instanceCount, const ::u32 __adhd_startVertex, const ::u32 __adhd_startInstance"), usize.max);
@@ -661,7 +649,6 @@ void VerifyAdhdCompiler_Buckets1To3Regressions(){
         EXPECT_NE(dispBindPos, usize.max);
         EXPECT_LT(zeroDispPos, dispBindPos);
 
-        // Non-gpu_for barrier kernel omits automatic early return before user body in Slang and RunCpu
         const usize barrierKernelPos = slang.find("void RegBarrierKernel");
         ASSERT_NE(barrierKernelPos, usize.max);
         const usize nextEntryPos = slang.find("[shader(", barrierKernelPos + 1u);
@@ -674,7 +661,6 @@ void VerifyAdhdCompiler_Buckets1To3Regressions(){
         EXPECT_NE(hdr.find("readAt("), usize.max);
     }
 
-    // 2. Bucket 1 negative: DivideUp / AlignUp reject non-integer args on GPU
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
         "[gpu_kernel] void K(mut GpuSpan<u32> dst){ dst[0u] = cast<u32>(DivideUp(1.5f, 2.0f)); }\r\n",
@@ -684,7 +670,6 @@ void VerifyAdhdCompiler_Buckets1To3Regressions(){
         "integer"
     );
 
-    // 3. Bucket 2 negative: ABI holes caught
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
         "[gpu_kernel] void K(in GpuSpan<b8> s){}\r\n",
@@ -750,8 +735,6 @@ void VerifyAdhdCompiler_Buckets1To3Regressions(){
         "GPU ABI mismatch on 'SmallStd140Handle.b'"
     );
 
-    // 4. Bucket 3 negative: gpu_for field initializer, non-pure sub-field scalar mutation, barrier in gpu_for,
-    //    and RunCpu rejection when handle-struct method uses GPU-only intrinsics/barriers.
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
         "class BadCmd{ public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){} public void declareKernelResources<B>(in B b){} public void setPushConstants<P>(in P p){} public void dispatch(in u32 x, in u32 y, in u32 z){} }\r\nclass BadInit{\r\n    public u32 x = (lambda[]() -> u32{ BadCmd c; gpu_for(c, u32 i = 0u; i < 4u; ++i){} return 0u; })();\r\n}\r\n",

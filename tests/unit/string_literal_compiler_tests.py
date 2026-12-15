@@ -208,7 +208,6 @@ char* MutableB(){{ return g_MutableB; }}
         for source, output, is_c in zip((source_a, source_b, source_c), objects, (False, False, True)):
             require_success(run(self.compiler_command(source, output, is_c), self.directory), f"Compile {source.name}")
         executable = self.directory / ("lifetime.exe" if self.windows else "lifetime")
-        # Intentionally place runtime_object AFTER user objects so constructor priority guarantees early init regardless of link order.
         if self.clang_cl:
             link_arguments = [*self.target_flags, LIT_DEBUG_CRT_FLAG if self.options.configuration in (LIT_DBG, LIT_TOOLDBG) else LIT_RELEASE_CRT_FLAG, *map(str, objects), str(self.options.runtime_object), "/Fe" + str(executable)]
         else:

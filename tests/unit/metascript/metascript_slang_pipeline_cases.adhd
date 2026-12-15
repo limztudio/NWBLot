@@ -12,10 +12,8 @@
 void VerifyAdhdCompiler_ShaderCookAttributesAndMetadataExtraction(){
     AdhdTestArena arena = AdhdTestArena();
 
-    // 1. Valid compile check with all cook attributes on compute + mesh entrypoints (and automatic RayQuery deduction)
     const StringView validShaderSource = "#include <nonexistent/preproc_header.adhd>\r\n#if 1\r\nconst u32 kConstTag = 1u;\r\n#endif\r\nclass MeshVert{\r\n    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n}\r\n[gpu_kernel(8, 8, 1), shader_opt(\"maximal\"), shader_define(\"MODE\", \"0\", \"1\"), shader_define(\"ENABLE_GI\", \"1\")]\r\nvoid main(in GpuAccelStruct tlas, out GpuSpan<u32> outBuf){\r\n    const u32 tid = GpuIndex();\r\n    RayDesc ray;\r\n    ray.Origin = f32x3u(0.0f, 0.0f, 0.0f);\r\n    ray.TMin = 0.001f;\r\n    ray.Direction = f32x3u(0.0f, 0.0f, 1.0f);\r\n    ray.TMax = 100.0f;\r\n    RayQuery<RAY_FLAG_NONE> q;\r\n    q.TraceRayInline(tlas.get(), RAY_FLAG_NONE, 255u, ray);\r\n    while(q.Proceed()){\r\n    }\r\n    if(q.CommittedStatus() == COMMITTED_TRIANGLE_HIT)\r\n        outBuf[tid] = kConstTag;\r\n}\r\n";
 
-    // Remove the fake #include for full Compiler::Compile check; keep #if to verify preprocessor handling too
     const StringView validCompileSource = "class MeshVert{\r\n    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n}\r\nu32 TraceInlineHelper(in GpuAccelStruct tlas, in RayDesc ray){\r\n    RayQuery<RAY_FLAG_NONE> q;\r\n    q.TraceRayInline(tlas.get(), RAY_FLAG_NONE, 255u, ray);\r\n    while(q.Proceed()){\r\n    }\r\n    if(q.CommittedStatus() == COMMITTED_TRIANGLE_HIT){ return 1u; }\r\n    return 0u;\r\n}\r\n[gpu_kernel(8, 8, 1), shader_opt(\"maximal\"), shader_define(\"MODE\", \"0\", \"1\"), shader_define(\"ENABLE_GI\", \"1\")]\r\nvoid main(in GpuAccelStruct tlas, out GpuSpan<u32> outBuf){\r\n    const u32 tid = GpuIndex();\r\n    RayDesc ray;\r\n    ray.Origin = f32x3u(0.0f, 0.0f, 0.0f);\r\n    ray.TMin = 0.001f;\r\n    ray.Direction = f32x3u(0.0f, 0.0f, 1.0f);\r\n    ray.TMax = 100.0f;\r\n    outBuf[tid] = TraceInlineHelper(tlas, ray);\r\n}\r\n[shader_opt(\"high\")]\r\nclass CookMeshPipe{\r\n    [numthreads(1, 1, 1)]\r\n    public void mesh(out OutputVertices<MeshVert, 3> verts, out OutputIndices<u32x3u, 1> tris){\r\n        SetMeshOutputCounts(3u, 1u);\r\n        MeshVert v;\r\n        verts[0] = v;\r\n        verts[1] = v;\r\n        verts[2] = v;\r\n        tris[0] = u32x3u(0u, 1u, 2u);\r\n    }\r\n}\r\n";
 
     CompilerOptions compileOpts;
@@ -39,12 +37,10 @@ void VerifyAdhdCompiler_ShaderCookAttributesAndMetadataExtraction(){
     EXPECT_TRUE(sawMainRayQuery);
     EXPECT_FALSE(sawMeshMainRayQuery);
 
-    // 2. Metadata extraction + stem disambiguation + multi-entrypoint naming
     HeapStorageVector<GlobalString> extractSources(arena.arena);
     HeapStorageVector<GlobalString> extractPaths(arena.arena);
     extractSources.push_back(GlobalString(validShaderSource, arena.arena));
     extractPaths.push_back(GlobalString("impl/ecs_render/deferred/lighting_cs.adhd", arena.arena));
-    // First test error on prohibited shader attributes during extraction
     HeapStorageVector<GlobalString> badExtractSources(arena.arena);
     HeapStorageVector<GlobalString> badExtractPaths(arena.arena);
     badExtractSources.push_back(GlobalString("[gpu_kernel(1, 1, 1), shader_mesh_compute_shadow(false)]\r\nvoid BadCs(){}\r\n", arena.arena));
@@ -54,7 +50,6 @@ void VerifyAdhdCompiler_ShaderCookAttributesAndMetadataExtraction(){
     EXPECT_FALSE(badMeta.ok);
     EXPECT_NE(StringView(badMeta.firstError).find("prohibited"), usize.max);
 
-    // Multi-file same stem disambiguation + multi-entrypoint in same file
     extractSources.push_back(GlobalString("[shader_opt(\"none\")]\r\nclass AlphaPipe{ public f32x4 fragment(){ return f32x4(1.0f); } }\r\n", arena.arena));
     extractPaths.push_back(GlobalString("impl/ecs_render/alpha/common_ps.adhd", arena.arena));
     extractSources.push_back(GlobalString("class BetaMeshPipe{\r\n    [numthreads(1, 1, 1)] public void mesh(){}\r\n    public f32x4 fragment(){ return f32x4(0.5f); }\r\n}\r\n", arena.arena));
@@ -113,7 +108,6 @@ void VerifyAdhdCompiler_ShaderCookAttributesAndMetadataExtraction(){
         "may only include"
     );
 
-    // 3. Invalid full-compiler cases for shader cook attributes
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
         "[shader_opt(\"maximal\")]\r\nvoid NotAShader(){}\r\n",

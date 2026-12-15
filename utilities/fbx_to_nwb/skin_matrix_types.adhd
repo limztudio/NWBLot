@@ -107,7 +107,7 @@ MatrixDouble LoadUfbxMatrix(in UfbxMatrix matrix){
 }
 
 VectorSingle ConvertFbxJointRowDoubleToSingle(in VectorDouble row){
-    return VectorSingle(cast<f32>(row.x), cast<f32>(row.y), cast<f32>(row.z), cast<f32>(row.w));
+    return ConvertVectorDoubleToSingle(row);
 }
 
 MatrixSingle ConvertJointMatrix(in MatrixDouble matrix){

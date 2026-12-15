@@ -891,8 +891,11 @@ public:
         POINT clientPt = { static_cast<LONG>(x), static_cast<LONG>(y) };
         if(!ScreenToClient(hwnd, &clientPt))
             return S_OK;
-        const f32 logicalX = static_cast<f32>(clientPt.x) / Max(scaleX, 0.01f);
-        const f32 logicalY = static_cast<f32>(clientPt.y) / Max(scaleY, 0.01f);
+        const SIMDVectorSingle clientVec = VectorSet(static_cast<f32>(clientPt.x), static_cast<f32>(clientPt.y), 0.0f, 0.0f);
+        const SIMDVectorSingle scaleVec = VectorMax(VectorSet(scaleX, scaleY, 1.0f, 1.0f), VectorReplicate(0.01f));
+        const SIMDVectorSingle logicalVec = VectorDivide(clientVec, scaleVec);
+        const f32 logicalX = VectorGetX(logicalVec);
+        const f32 logicalY = VectorGetY(logicalVec);
         u64 targetId = 0u;
         {
             const FutexGuard lock = AcquireFutex(m_shared->mutex);

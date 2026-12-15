@@ -208,8 +208,11 @@ b8 BuildPhysicsStressScene(in u32 targetDynamicBodies, in u32 seed, mut PhysicsW
 
     for(u32 bi = 0u; bi < bulletCount; ++bi){
         const f32 angle = (2.0f * s_Pi * cast<f32>(bi)) / cast<f32>(bulletCount);
-        const f32 dirX = Cos(VectorSingle(angle)).x;
-        const f32 dirZ = Sin(VectorSingle(angle)).x;
+        VectorSingle sinAngle(0.0f);
+        VectorSingle cosAngle(0.0f);
+        VectorSinCos(sinAngle, cosAngle, VectorSingle(angle));
+        const f32 dirX = cosAngle.x;
+        const f32 dirZ = sinAngle.x;
         const f32 radius = 19.5f;
         const f32 px = dirX * radius;
         const f32 pz = dirZ * radius;

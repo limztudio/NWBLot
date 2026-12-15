@@ -1857,7 +1857,7 @@ namespace GpuSpanDetail{
         const f32 clampedLod = Min<f32>(lod, static_cast<f32>(maxMip));
         if constexpr(s_IsFloatFilterableTexel<ValueT>){
             if(sampler.mipFilter == GpuCpuFilterMode::Linear){
-                const u32 m0 = static_cast<u32>(Floor(clampedLod));
+                const u32 m0 = static_cast<u32>(VectorGetX(VectorFloor(VectorReplicate(clampedLod))));
                 const u32 m1 = Min<u32>(m0 + 1u, maxMip);
                 const f32 frac = clampedLod - static_cast<f32>(m0);
                 const ValueT v0 = sampleSingleMip(tex.mipView(m0));
@@ -1869,7 +1869,10 @@ namespace GpuSpanDetail{
                 return out;
             }
         }
-        const u32 nearestMip = Min<u32>(static_cast<u32>(Floor(clampedLod + 0.5f)), maxMip);
+        const u32 nearestMip = Min<u32>(
+            static_cast<u32>(VectorGetX(VectorFloor(VectorAdd(VectorReplicate(clampedLod), VectorReplicate(0.5f))))),
+            maxMip
+        );
         return sampleSingleMip(tex.mipView(nearestMip));
     }
 
@@ -2774,8 +2777,9 @@ struct GpuCpuTexture2DArray : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture2
     [[nodiscard]] u32 clampSliceIndex(const f32 z)const noexcept{
         if(arraySize <= 1u || z <= 0.0f)
             return 0u;
-        const f32 maxS = static_cast<f32>(arraySize - 1u);
-        return static_cast<u32>(Floor(Clamp(z + 0.5f, 0.0f, maxS)));
+        const SIMDVectorSingle zVec = VectorAdd(VectorReplicate(z), VectorReplicate(0.5f));
+        const SIMDVectorSingle clampedVec = VectorClamp(zVec, VectorZero(), VectorReplicate(static_cast<f32>(arraySize - 1u)));
+        return static_cast<u32>(VectorGetX(VectorFloor(clampedVec)));
     }
 
     template<typename UvT>
@@ -3652,7 +3656,7 @@ struct GpuCpuTextureCubeArray{
     [[nodiscard]] GpuCpuTextureCube<T> cubeSliceView(const f32 arrayCoord)const noexcept{
         if(!valid())
             return GpuCpuTextureCube<T>{};
-        const f32 rounded = Floor(arrayCoord + 0.5f);
+        const f32 rounded = VectorGetX(VectorFloor(VectorAdd(VectorReplicate(arrayCoord), VectorReplicate(0.5f))));
         const u32 ci = rounded <= 0.0f ? 0u : Min<u32>(static_cast<u32>(rounded), cubeCount - 1u);
         const usize cubeStride = static_cast<usize>(faceStrideTexels) * 6u;
         const usize off = static_cast<usize>(ci) * cubeStride;

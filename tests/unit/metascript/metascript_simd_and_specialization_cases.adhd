@@ -287,7 +287,7 @@ void VerifyAdhdCompiler_OptimizesSimdConstantsMasksSwizzlesReductionsTransformsA
     EXPECT_NE(optView.find("::ConvertVectorDoubleToSingle(d)"), usize.max);
     EXPECT_NE(optView.find("::VectorMultiply(a, ::Vector3Dot(a, b))"), usize.max);
     EXPECT_NE(optView.find("const ::SIMDVectorSingle scaled = ::VectorMultiply(b, ::VectorReplicate(scale));"), usize.max);
-    EXPECT_NE(optView.find("const ::SIMDVectorSingle invLen = ::VectorMultiply(a, ::VectorReplicate(([](const ::f32 __a)noexcept{ return ::VectorGetX(::VectorDivide(::VectorReplicate(static_cast<::f32>(1)), ::VectorReplicate(static_cast<::f32>(::Sqrt(__a))))); }(::VectorGetX(::Vector3LengthSq(a))))));"), usize.max);
+    EXPECT_NE(optView.find("const ::SIMDVectorSingle invLen = ::VectorMultiply(a, ::VectorReplicate(([](const ::f32 __a)noexcept{ return ::VectorGetX(::VectorReciprocalSqrt(::VectorReplicate(static_cast<::f32>(__a)))); }(::VectorGetX(::Vector3LengthSq(a))))));"), usize.max);
     EXPECT_NE(optView.find("const ::SIMDVectorSingle pt = ::Vector4Transform(::VectorPermute<0u, 1u, 2u, 7u>(::LoadFloat(box.minPt), ::s_SIMDIdentityR3), scaledMat);"), usize.max);
     EXPECT_NE(optView.find("const ::SIMDVectorSingle pt2 = ::Vector4Transform(::VectorPermute<0u, 1u, 6u, 7u>(a, ::s_SIMDIdentityR3), projMat);"), usize.max);
     EXPECT_NE(optView.find("const ::SIMDVectorSingle nrm = ::VectorAdd(::Vector4Transform(::VectorAndInt(b, ::s_SIMDMask3), m), unitMul);"), usize.max);

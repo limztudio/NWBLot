@@ -106,10 +106,8 @@ b8 SourceEmitter::tryEmitScalarFloatCall(MString& out, const Expr& expr)const{
         append(prefix);
         out.append("GetX(");
         append(prefix);
-        out.append("Divide(");
-        replicate(CodegenSymbols::s_ScalarUnitOne);
-        out.append(", ");
-        replicate("::Sqrt(__a)");
+        out.append("ReciprocalSqrt(");
+        replicate("__a");
         out.append(")); }(");
     }
     for(usize i = 0u; i < count; ++i){

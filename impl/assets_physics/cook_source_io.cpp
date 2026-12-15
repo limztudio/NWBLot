@@ -409,16 +409,8 @@ inline constexpr Base64DecodeLut s_Base64DecodeLut = MakeBase64DecodeLut();
     return true;
 }
 
-struct EarClipPoint2D{
-    f32 x = 0.0f;
-    f32 y = 0.0f;
-};
-
-[[nodiscard]] f32 EarClipCross2D(const EarClipPoint2D& a, const EarClipPoint2D& b, const EarClipPoint2D& c)noexcept{
-    const SIMDVectorSingle va = VectorSet(a.x, a.y, 0.0f, 0.0f);
-    const SIMDVectorSingle ab = VectorSubtract(VectorSet(b.x, b.y, 0.0f, 0.0f), va);
-    const SIMDVectorSingle ac = VectorSubtract(VectorSet(c.x, c.y, 0.0f, 0.0f), va);
-    return VectorGetX(Vector2Cross(ab, ac));
+[[nodiscard]] SIMDVectorSingle EarClipCross2D(const SIMDVectorSingle va, const SIMDVectorSingle vb, const SIMDVectorSingle vc)noexcept{
+    return Vector2Cross(VectorSubtract(vb, va), VectorSubtract(vc, va));
 }
 
 [[nodiscard]] b8 TriangulatePolygonEarClip(
@@ -439,10 +431,8 @@ struct EarClipPoint2D{
 
     SIMDVectorSingle nVec = VectorZero();
     for(usize i = 0u; i < n; ++i){
-        const Float4& p0 = verts[polyIndices[i]];
-        const Float4& p1 = verts[polyIndices[(i + 1u) % n]];
-        const SIMDVectorSingle v0 = VectorSet(p0.x, p0.y, p0.z, 0.0f);
-        const SIMDVectorSingle v1 = VectorSet(p1.x, p1.y, p1.z, 0.0f);
+        const SIMDVectorSingle v0 = VectorSetW(LoadFloat(verts[polyIndices[i]]), 0.0f);
+        const SIMDVectorSingle v1 = VectorSetW(LoadFloat(verts[polyIndices[(i + 1u) % n]]), 0.0f);
         const SIMDVectorSingle diff = VectorSubtract(v0, v1);
         const SIMDVectorSingle sum = VectorAdd(v0, v1);
         nVec = VectorMultiplyAdd(VectorSwizzle<1u, 2u, 0u, 3u>(diff), VectorSwizzle<2u, 0u, 1u, 3u>(sum), nVec);
@@ -463,27 +453,19 @@ struct EarClipPoint2D{
     const SIMDVectorSingle uAxis = Vector3Normalize(Vector3Cross(refAxis, normal));
     const SIMDVectorSingle vAxis = Vector3Cross(normal, uAxis);
 
-    Vector<EarClipPoint2D, Core::Alloc::ScratchArena> pts(scratch);
+    Vector<Float2U, Core::Alloc::ScratchArena> pts(scratch);
     pts.resize(n);
     Vector<usize, Core::Alloc::ScratchArena> rem(scratch);
     rem.resize(n);
     for(usize i = 0u; i < n; ++i){
-        const Float4& fp = verts[polyIndices[i]];
-        const SIMDVectorSingle pVec = VectorSet(fp.x, fp.y, fp.z, 0.0f);
-        pts[i].x = VectorGetX(Vector3Dot(pVec, uAxis));
-        pts[i].y = VectorGetX(Vector3Dot(pVec, vAxis));
+        const SIMDVectorSingle pVec = VectorSetW(LoadFloat(verts[polyIndices[i]]), 0.0f);
+        pts[i] = Float2U(VectorGetX(Vector3Dot(pVec, uAxis)), VectorGetX(Vector3Dot(pVec, vAxis)));
         rem[i] = i;
     }
 
     SIMDVectorSingle area2Vec = VectorZero();
-    for(usize i = 0u; i < n; ++i){
-        const EarClipPoint2D& a = pts[i];
-        const EarClipPoint2D& b = pts[(i + 1u) % n];
-        area2Vec = VectorAdd(
-            area2Vec,
-            Vector2Cross(VectorSet(a.x, a.y, 0.0f, 0.0f), VectorSet(b.x, b.y, 0.0f, 0.0f))
-        );
-    }
+    for(usize i = 0u; i < n; ++i)
+        area2Vec = VectorAdd(area2Vec, Vector2Cross(LoadFloat(pts[i]), LoadFloat(pts[(i + 1u) % n])));
     const f32 area2 = VectorGetX(area2Vec);
     const f32 orient = (area2 >= 0.0f) ? 1.0f : -1.0f;
 
@@ -494,10 +476,10 @@ struct EarClipPoint2D{
             const usize iPrev = rem[(i + m - 1u) % m];
             const usize iCurr = rem[i];
             const usize iNext = rem[(i + 1u) % m];
-            const EarClipPoint2D& a = pts[iPrev];
-            const EarClipPoint2D& b = pts[iCurr];
-            const EarClipPoint2D& c = pts[iNext];
-            if(EarClipCross2D(a, b, c) * orient <= 1.0e-12f)
+            const SIMDVectorSingle va = LoadFloat(pts[iPrev]);
+            const SIMDVectorSingle vb = LoadFloat(pts[iCurr]);
+            const SIMDVectorSingle vc = LoadFloat(pts[iNext]);
+            if(VectorGetX(EarClipCross2D(va, vb, vc)) * orient <= 1.0e-12f)
                 continue;
 
             b8 anyInside = false;
@@ -505,10 +487,10 @@ struct EarClipPoint2D{
                 const usize iTest = rem[j];
                 if(iTest == iPrev || iTest == iCurr || iTest == iNext)
                     continue;
-                const EarClipPoint2D& q = pts[iTest];
-                const f32 s0 = EarClipCross2D(a, b, q) * orient;
-                const f32 s1 = EarClipCross2D(b, c, q) * orient;
-                const f32 s2 = EarClipCross2D(c, a, q) * orient;
+                const SIMDVectorSingle vq = LoadFloat(pts[iTest]);
+                const f32 s0 = VectorGetX(EarClipCross2D(va, vb, vq)) * orient;
+                const f32 s1 = VectorGetX(EarClipCross2D(vb, vc, vq)) * orient;
+                const f32 s2 = VectorGetX(EarClipCross2D(vc, va, vq)) * orient;
                 if(s0 >= -1.0e-9f && s1 >= -1.0e-9f && s2 >= -1.0e-9f){
                     anyInside = true;
                     break;
@@ -525,7 +507,7 @@ struct EarClipPoint2D{
                 const usize iPrev = rem[(i + m - 1u) % m];
                 const usize iCurr = rem[i];
                 const usize iNext = rem[(i + 1u) % m];
-                if(EarClipCross2D(pts[iPrev], pts[iCurr], pts[iNext]) * orient >= -1.0e-12f){
+                if(VectorGetX(EarClipCross2D(LoadFloat(pts[iPrev]), LoadFloat(pts[iCurr]), LoadFloat(pts[iNext]))) * orient >= -1.0e-12f){
                     earPos = i;
                     break;
                 }
@@ -2120,12 +2102,10 @@ struct StlVertexKeyHash{
                     return false;
                 const SIMDVectorSingle wVec = VectorReplicate(weight);
                 for(usize vi = 0u; vi < posCount; ++vi){
-                    const Float4& lp = localPositions[vi];
-                    const Float4& dp = morphDeltas[vi];
-                    const SIMDVectorSingle sum = VectorMultiplyAdd(VectorSet(dp.x, dp.y, dp.z, 0.0f), wVec, VectorSet(lp.x, lp.y, lp.z, 0.0f));
-                    Float4 outF4;
-                    StoreFloat(sum, outF4);
-                    localPositions[vi] = Float4(outF4.x, outF4.y, outF4.z, 0.0f);
+                    const SIMDVectorSingle lp = VectorSetW(LoadFloat(localPositions[vi]), 0.0f);
+                    const SIMDVectorSingle dp = VectorSetW(LoadFloat(morphDeltas[vi]), 0.0f);
+                    const SIMDVectorSingle sum = VectorMultiplyAdd(dp, wVec, lp);
+                    StoreFloat(sum, localPositions[vi]);
                 }
             }
         }
@@ -2145,11 +2125,10 @@ struct StlVertexKeyHash{
         const usize oldVertSize = outVerts.size();
         outVerts.resize(oldVertSize + posCount, Float4(0.0f, 0.0f, 0.0f, 0.0f));
         for(usize vi = 0u; vi < posCount; ++vi){
-            const Float4& lp = localPositions[vi];
-            const SIMDVectorSingle worldPt = Vector3Transform(VectorSet(lp.x, lp.y, lp.z, 1.0f), worldMatrix);
+            const SIMDVectorSingle worldPt = Vector3Transform(VectorSetW(LoadFloat(localPositions[vi]), 1.0f), worldMatrix);
             if(!Vector3IsFinite(worldPt))
                 return false;
-            outVerts[oldVertSize + vi] = Float4(VectorGetX(worldPt), VectorGetY(worldPt), VectorGetZ(worldPt), 0.0f);
+            StoreFloat(VectorSetW(worldPt, 0.0f), outVerts[oldVertSize + vi]);
         }
 
         if(prim.contains("indices")){
@@ -4624,30 +4603,30 @@ template<typename T>
 }
 
 b8 TransformPhysicsSourceVerticesRaw(
-    const Float4& scaleF4,
-    const Float4& rotationF4,
-    const Float4& offsetF4,
+    const SIMDVectorSingle scale,
+    const SIMDVectorSingle rotation,
+    const SIMDVectorSingle offset,
     const Span<Float4> verts,
     b8& outInvertedOrientation
 )noexcept{
     outInvertedOrientation = false;
     const SIMDVectorSingle eps = VectorReplicate(1.0e-6f);
-    const SIMDVectorSingle scaleVec = VectorSet(scaleF4.x, scaleF4.y, scaleF4.z, 0.0f);
-    const SIMDVectorSingle rawRotVec = VectorSet(rotationF4.x, rotationF4.y, rotationF4.z, rotationF4.w);
-    const SIMDVectorSingle offsetVec = VectorSet(offsetF4.x, offsetF4.y, offsetF4.z, 0.0f);
+    const SIMDVectorSingle scaleVec = VectorSetW(scale, 0.0f);
+    const SIMDVectorSingle offsetVec = VectorSetW(offset, 0.0f);
     if(!Vector3IsFinite(scaleVec) || !Vector3Greater(VectorAbs(scaleVec), eps))
         return false;
-    if(!VectorIsFinite(rawRotVec, VectorComponentMask::s_XYZW))
+    if(!VectorIsFinite(rotation, VectorComponentMask::s_XYZW))
         return false;
     if(!Vector3IsFinite(offsetVec))
         return false;
 
-    const f32 rotLenSq = VectorGetX(Vector4LengthSq(rawRotVec));
+    const f32 rotLenSq = VectorGetX(Vector4LengthSq(rotation));
     SIMDVectorSingle rotVec = VectorSet(0.0f, 0.0f, 0.0f, 1.0f);
     if(rotLenSq > 1.0e-8f)
-        rotVec = QuaternionNormalize(rawRotVec);
+        rotVec = QuaternionNormalize(rotation);
 
-    outInvertedOrientation = (scaleF4.x * scaleF4.y * scaleF4.z) < 0.0f;
+    const SIMDVectorSingle scaleProd = VectorMultiply(VectorMultiply(scaleVec, VectorSplatY(scaleVec)), VectorSplatZ(scaleVec));
+    outInvertedOrientation = VectorGetX(scaleProd) < 0.0f;
     const b8 hasScale = !Vector3LessOrEqual(VectorAbs(VectorSubtract(scaleVec, VectorReplicate(1.0f))), eps);
     const b8 hasRot = rotLenSq > 1.0e-8f && !Vector3LessOrEqual(VectorAbs(rotVec), eps);
     const b8 hasOffset = !Vector3LessOrEqual(VectorAbs(offsetVec), eps);
@@ -4655,13 +4634,12 @@ b8 TransformPhysicsSourceVerticesRaw(
         return true;
 
     for(usize i = 0u; i < verts.size(); ++i){
-        const Float4& src = verts[i];
-        SIMDVectorSingle p = VectorMultiply(VectorSet(src.x, src.y, src.z, 0.0f), scaleVec);
+        SIMDVectorSingle p = VectorMultiply(VectorSetW(LoadFloat(verts[i]), 0.0f), scaleVec);
         p = Vector3Rotate(p, rotVec);
         p = VectorAdd(p, offsetVec);
         if(!VectorIsFinite(p, VectorComponentMask::s_XYZW))
             return false;
-        verts[i] = Float4(VectorGetX(p), VectorGetY(p), VectorGetZ(p), 0.0f);
+        StoreFloat(VectorSetW(p, 0.0f), verts[i]);
     }
     return true;
 }
@@ -4678,9 +4656,9 @@ void ReverseTetrahedronWindingRaw(const Span<u32> tetIndices)noexcept{
 
 b8 LoadExternalMeshFileRaw(
     const AStringView filePathUtf8,
-    const Float4& scale,
-    const Float4& rotation,
-    const Float4& offset,
+    const SIMDVectorSingle scale,
+    const SIMDVectorSingle rotation,
+    const SIMDVectorSingle offset,
     const AStringView submeshName,
     const b8 normalizeUnitsAndAxes,
     void* const user,

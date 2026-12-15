@@ -84,8 +84,8 @@ class FractureRuntimeMeshCpuState{
             this.buffers.normals[vi] = MakeHalf4U(n.x, n.y, n.z, 0.0f);
 
             if(hasTan){
-                const f32x4 t = chunkMesh.tangents[vi];
-                const VectorSingle tU = SafeNormalizeVec3(VectorSingle(t.x, t.y, t.z, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+                const VectorSingle t(chunkMesh.tangents[vi]);
+                const VectorSingle tU = SafeNormalizeVec3(VectorSingle(t.xyz, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
                 this.buffers.tangents[vi] = MakeHalf4U(tU.x, tU.y, tU.z, t.w);
             }
             else{

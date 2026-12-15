@@ -295,7 +295,7 @@ class UiPaintPipeline{
     }
 
     private VectorSingle evaluateBlur(
-        in f32x2u uv,
+        in VectorSingle uv,
         in GpuTexture2D<f32x4> texture,
         in GpuSampler sampler,
         in GpuBuffer<UiBlurRecord> blurs,
@@ -304,19 +304,19 @@ class UiPaintPipeline{
         if(effectIndex == s_ShaderUiInvalidEffectIndex)
             return VectorSingle(0.0f);
         const UiBlurRecord blur = blurs.loadUniform(effectIndex);
-        const f32x2u texelStep = blur.texelStep;
+        const VectorSingle texelStep = VectorSingle(blur.texelStep, 0.0f, 0.0f);
         const f32 centerWeight = blur.centerWeight;
         const u32 pairCount = Min(blur.pairCount, s_ShaderUiMaxBlurTapPairs);
         const f32x4 uvClamp = blur.uvClamp;
 
-        const VectorSingle uvVec = VectorSingle(uv.x, uv.y, 0.0f, 0.0f);
+        const VectorSingle uvVec = VectorSingle(uv.xy, 0.0f, 0.0f);
         const VectorSingle uvMin = VectorSingle(uvClamp.x, uvClamp.y, 0.0f, 0.0f);
         const VectorSingle uvMax = VectorSingle(uvClamp.z, uvClamp.w, 0.0f, 0.0f);
         const VectorSingle centerUv = Clamp(uvVec, uvMin, uvMax);
         VectorSingle accum = VectorSingle(texture.sampleLevelUniform(sampler, f32x2u(centerUv.x, centerUv.y), 0.0f)) * centerWeight;
         for(u32 p = 0u; p < pairCount; p += 2u){
             const f32x4 packed = blur.tapPairs[p >> 1u];
-            const VectorSingle delta0 = VectorSingle(texelStep.x * packed.x, texelStep.y * packed.x, 0.0f, 0.0f);
+            const VectorSingle delta0 = texelStep * packed.x;
             const VectorSingle uv0Pos = Clamp(uvVec + delta0, uvMin, uvMax);
             const VectorSingle uv0Neg = Clamp(uvVec - delta0, uvMin, uvMax);
             accum = accum + (
@@ -324,7 +324,7 @@ class UiPaintPipeline{
                 + VectorSingle(texture.sampleLevelUniform(sampler, f32x2u(uv0Neg.x, uv0Neg.y), 0.0f))
             ) * packed.y;
             if(p + 1u < pairCount){
-                const VectorSingle delta1 = VectorSingle(texelStep.x * packed.z, texelStep.y * packed.z, 0.0f, 0.0f);
+                const VectorSingle delta1 = texelStep * packed.z;
                 const VectorSingle uv1Pos = Clamp(uvVec + delta1, uvMin, uvMax);
                 const VectorSingle uv1Neg = Clamp(uvVec - delta1, uvMin, uvMax);
                 accum = accum + (
@@ -380,15 +380,15 @@ class UiPaintPipeline{
         else if(material == s_ShaderUiMaterialDropShadow)
             resolvedColor = this.evaluateDropShadow(logicalPos, effects.dropShadows, effectIndex, inputColor);
         else if(material == s_ShaderUiMaterialBlur)
-            resolvedColor = this.evaluateBlur(input.uv, texture, sampler, effects.blurs, effectIndex);
+            resolvedColor = this.evaluateBlur(VectorSingle(input.uv, 0.0f, 0.0f), texture, sampler, effects.blurs, effectIndex);
         else{
             const VectorSingle sampled = VectorSingle(texture.sampleLevelUniform(sampler, input.uv, 0.0f));
             if(material == s_ShaderUiMaterialGlyph)
-                resolvedColor = VectorSingle(NwbUiGlyphCoverageColor(inputColor, sampled.x));
+                resolvedColor = NwbUiGlyphCoverageColor(inputColor, sampled.x);
             else if(material == s_ShaderUiMaterialSdfGlyph){
                 const f32 encoded = NwbUiSdfChannel(sampled, sdfChannel);
                 const f32 distance = NwbUiSdfDistance(encoded, sdfSpreadPixels);
-                resolvedColor = VectorSingle(NwbUiGlyphCoverageColor(inputColor, NwbUiSdfCoverage(distance, FWidth(distance))));
+                resolvedColor = NwbUiGlyphCoverageColor(inputColor, NwbUiSdfCoverage(distance, FWidth(distance)));
             }
             else if(material == s_ShaderUiMaterialColorGlyph){
                 const f32 alpha = sampled.w * inputColor.w;

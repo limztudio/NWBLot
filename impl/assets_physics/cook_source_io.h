@@ -24,9 +24,9 @@ namespace PhysicsCookIO{
 
 
 [[nodiscard]] b8 TransformPhysicsSourceVerticesRaw(
-    const Float4& scale,
-    const Float4& rotation,
-    const Float4& offset,
+    const SIMDVectorSingle scale,
+    const SIMDVectorSingle rotation,
+    const SIMDVectorSingle offset,
     Span<Float4> verts,
     b8& outInvertedOrientation
 )noexcept;
@@ -36,9 +36,9 @@ void ReverseTetrahedronWindingRaw(Span<u32> tetIndices)noexcept;
 
 [[nodiscard]] b8 LoadExternalMeshFileRaw(
     AStringView filePathUtf8,
-    const Float4& scale,
-    const Float4& rotation,
-    const Float4& offset,
+    const SIMDVectorSingle scale,
+    const SIMDVectorSingle rotation,
+    const SIMDVectorSingle offset,
     AStringView submeshName,
     b8 normalizeUnitsAndAxes,
     void* user,
@@ -160,13 +160,7 @@ template<typename VertArenaT>
     Vector<Float4, VertArenaT>& vertices,
     b8& outInvertedOrientation
 )noexcept{
-    Float4 scaleF4;
-    Float4 rotF4;
-    Float4 offsetF4;
-    StoreFloat(scale, scaleF4);
-    StoreFloat(rotation, rotF4);
-    StoreFloat(offset, offsetF4);
-    return TransformPhysicsSourceVerticesRaw(scaleF4, rotF4, offsetF4, Span<Float4>(vertices.data(), vertices.size()), outInvertedOrientation);
+    return TransformPhysicsSourceVerticesRaw(scale, rotation, offset, Span<Float4>(vertices.data(), vertices.size()), outInvertedOrientation);
 }
 
 template<typename IdxArenaT>
@@ -190,19 +184,13 @@ template<typename PathArenaT, typename VertArenaT>
     Vector<Float4, VertArenaT>& outVertices
 )noexcept{
     outVertices.clear();
-    Float4 scaleF4;
-    Float4 rotF4;
-    Float4 offsetF4;
-    StoreFloat(scale, scaleF4);
-    StoreFloat(rotation, rotF4);
-    StoreFloat(offset, offsetF4);
     Core::Alloc::ScratchArena scratch(Name("physics_cook/mesh_verts_path"));
     AString<Core::Alloc::ScratchArena> pathText(scratch);
     const b8 ok = LoadExternalMeshFileRaw(
         GenericNativeTextView(filePath.native(), pathText),
-        scaleF4,
-        rotF4,
-        offsetF4,
+        scale,
+        rotation,
+        offset,
         submeshName,
         normalizeUnitsAndAxes,
         &outVertices,
@@ -233,12 +221,6 @@ template<typename PathArenaT, typename VertArenaT, typename IdxArenaT>
 )noexcept{
     outVertices.clear();
     outIndices.clear();
-    Float4 scaleF4;
-    Float4 rotF4;
-    Float4 offsetF4;
-    StoreFloat(scale, scaleF4);
-    StoreFloat(rotation, rotF4);
-    StoreFloat(offset, offsetF4);
     struct MeshTriContext{
         Vector<Float4, VertArenaT>* verts;
         Vector<u32, IdxArenaT>* indices;
@@ -248,9 +230,9 @@ template<typename PathArenaT, typename VertArenaT, typename IdxArenaT>
     AString<Core::Alloc::ScratchArena> pathText(scratch);
     const b8 ok = LoadExternalMeshFileRaw(
         GenericNativeTextView(filePath.native(), pathText),
-        scaleF4,
-        rotF4,
-        offsetF4,
+        scale,
+        rotation,
+        offset,
         submeshName,
         normalizeUnitsAndAxes,
         &ctx,
@@ -284,12 +266,6 @@ template<typename PathArenaT, typename VertArenaT, typename IdxArenaT, typename 
     outVertices.clear();
     outIndices.clear();
     outTriangleMaterialIndices.clear();
-    Float4 scaleF4;
-    Float4 rotF4;
-    Float4 offsetF4;
-    StoreFloat(scale, scaleF4);
-    StoreFloat(rotation, rotF4);
-    StoreFloat(offset, offsetF4);
     struct MeshOutContext{
         Vector<Float4, VertArenaT>* verts;
         Vector<u32, IdxArenaT>* indices;
@@ -300,9 +276,9 @@ template<typename PathArenaT, typename VertArenaT, typename IdxArenaT, typename 
     AString<Core::Alloc::ScratchArena> pathText(scratch);
     const b8 ok = LoadExternalMeshFileRaw(
         GenericNativeTextView(filePath.native(), pathText),
-        scaleF4,
-        rotF4,
-        offsetF4,
+        scale,
+        rotation,
+        offset,
         submeshName,
         normalizeUnitsAndAxes,
         &ctx,

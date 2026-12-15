@@ -2397,9 +2397,10 @@ struct GpuCpuTexture2D : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture2D<T>,
             fetchScalar(x0 + 1, y0 + 1)
         );
         const SIMDVectorSingle passBits = GpuSpanDetail::ApplyCompareOp4(sampler.compareOp, VectorReplicate(cmpValue), samples);
-        Float4U taps{};
-        StoreFloat(passBits, taps);
-        return GpuSpanDetail::BilinearFilter(taps.x, taps.y, taps.z, taps.w, tx, ty);
+        const SIMDVectorSingle col0 = VectorSwizzle<0u, 2u, 0u, 2u>(passBits);
+        const SIMDVectorSingle col1 = VectorSwizzle<1u, 3u, 1u, 3u>(passBits);
+        const SIMDVectorSingle rows = VectorLerp(col0, col1, tx);
+        return VectorGetX(VectorLerp(rows, VectorSplatY(rows), ty));
     }
 
     template<typename UvT>

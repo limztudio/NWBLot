@@ -2,8 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-f32x4 NwbUiGlyphCoverageColor(in VectorSingle premultipliedColor, in f32 coverage){
-    return f32x4(premultipliedColor * coverage);
+VectorSingle NwbUiGlyphCoverageColor(in VectorSingle premultipliedColor, in f32 coverage){
+    return premultipliedColor * coverage;
 }
 
 

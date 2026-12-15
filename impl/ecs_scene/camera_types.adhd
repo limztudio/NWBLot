@@ -147,7 +147,7 @@ b8 IsValidCameraTransformVectors(in VectorSingle position, in VectorSingle rotat
         return false;
 
     const f32 rotationLengthSquared = LengthSq(rotation);
-    return IsFinite(VectorSingle(rotationLengthSquared)) && Abs(VectorSingle(rotationLengthSquared - 1.0f)).x <= s_CameraRotationUnitLengthSquaredTolerance;
+    return IsFinite(rotationLengthSquared) && Abs(rotationLengthSquared - 1.0f) <= s_CameraRotationUnitLengthSquaredTolerance;
 }
 
 b8 IsValidSceneCameraViewProjection(

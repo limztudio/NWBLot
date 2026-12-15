@@ -139,7 +139,7 @@ MeshletBounds BuildMeshletBoundsWithAabbCachedNormals(
     Array<f32x4, s_MeshMaxMeshletTriangles> unitNormals;
     u32 validFaceNormalCount = 0u;
     for(u32 primitiveIndex = 0u; primitiveIndex < primitiveCount; ++primitiveIndex){
-        const f32x4 rawFaceN = cachedFaceNormals[cast<usize>(baseTri + primitiveIndex)];
+        const VectorSingle rawFaceN(cachedFaceNormals[cast<usize>(baseTri + primitiveIndex)]);
         const VectorSingle faceNormal(rawFaceN.x, rawFaceN.y, rawFaceN.z, 0.0f);
         if(rawFaceN.w > 0.0f){
             areaWeightedNormal = areaWeightedNormal + faceNormal;

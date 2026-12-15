@@ -44,9 +44,8 @@ u32 PackPaintGradientRecord(
     }
     f32 invLenSq = 0.0f;
     if(gradient.kind == PaintGradientKind::Linear){
-        const f32 dx = p1.x - p0.x;
-        const f32 dy = p1.y - p0.y;
-        const f32 lenSq = dx * dx + dy * dy;
+        const VectorSingle dVec = VectorSingle(p1.x, p1.y, 0.0f, 0.0f) - VectorSingle(p0.x, p0.y, 0.0f, 0.0f);
+        const f32 lenSq = LengthSq(dVec.xy);
         invLenSq = 1.0f / Max(lenSq, 1.0e-12f);
     }
 
@@ -375,22 +374,24 @@ void EmitPaintTriangulatedMesh(
                 const u32 core1 = coreBase + cast<u32>(sub.pointBegin + nextI);
                 in Point p0 = triVerts[sub.pointBegin + i];
                 in Point p1 = triVerts[sub.pointBegin + nextI];
-                const f32 dx = p1.x - p0.x;
-                const f32 dy = p1.y - p0.y;
-                const f32 lenSq = dx * dx + dy * dy;
-                f32 nx = 0.0f;
-                f32 ny = 0.0f;
+                const VectorSingle p0Vec(p0.x, p0.y, 0.0f, 0.0f);
+                const VectorSingle p1Vec(p1.x, p1.y, 0.0f, 0.0f);
+                const VectorSingle dVec = p1Vec - p0Vec;
+                const f32 lenSq = LengthSq(dVec.xy);
+                VectorSingle nVec(0.0f);
                 b8 edgeValid = false;
                 if(lenSq > 1.0e-8f){
-                    const f32 invLen = Rsqrt(VectorSingle(lenSq)).x * halfAa;
-                    nx = dy * invLen;
-                    ny = -dx * invLen;
+                    nVec = VectorSingle(dVec.y, -dVec.x, 0.0f, 0.0f) * (Rsqrt(VectorSingle(lenSq)) * VectorSingle(halfAa));
                     edgeValid = true;
                 }
+                const f32 nx = nVec.x;
+                const f32 ny = nVec.y;
+                const VectorSingle o0Vec = p0Vec + nVec;
+                const VectorSingle o1Vec = p1Vec + nVec;
                 const u32 out0 = cast<u32>(vertices.size());
                 const u32 out1 = out0 + 1u;
-                vertices.push_back(Vertex(Point(p0.x + nx, p0.y + ny), zeroUv, transparent));
-                vertices.push_back(Vertex(Point(p1.x + nx, p1.y + ny), zeroUv, transparent));
+                vertices.push_back(Vertex(Point(o0Vec.x, o0Vec.y), zeroUv, transparent));
+                vertices.push_back(Vertex(Point(o1Vec.x, o1Vec.y), zeroUv, transparent));
                 if(edgeValid){
                     indices.push_back(core0);
                     indices.push_back(out0);

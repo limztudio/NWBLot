@@ -169,7 +169,7 @@ b8 Builder::beginDockSpace(in StringView stableKey, in DockSpaceOptions options,
                         break;
                     in PointerGesture gesture = g.value();
                     const VectorSingle d = VectorSingle(gesture.position.x, gesture.position.y, 0.0f, 0.0f) - VectorSingle(gesture.origin.x, gesture.origin.y, 0.0f, 0.0f);
-                    const b8 exceeded = (d.x * d.x + d.y * d.y) >= (s_DockDefaultDragThreshold * s_DockDefaultDragThreshold);
+                    const b8 exceeded = LengthSq(d.xy) >= (s_DockDefaultDragThreshold * s_DockDefaultDragThreshold);
                     const b8 wasDragging = state.m_dragActive && state.m_draggingPanelKey == pk;
                     if(gesture.state == PointerGestureState::Active){
                         if(wasDragging || exceeded){

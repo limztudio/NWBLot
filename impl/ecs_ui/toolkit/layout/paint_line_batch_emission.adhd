@@ -117,16 +117,15 @@ b8 EmitPaintSingleLineNoTransform(
     if(endMax.x < minX || endMin.x > maxX || endMax.y < minY || endMin.y > maxY)
         return true;
 
-    const f32 dx = p1.x - p0.x;
-    const f32 dy = p1.y - p0.y;
-    const VectorSingle lenSqVec(dx * dx + dy * dy);
+    const VectorSingle dVec = p1V - p0V;
+    const VectorSingle lenSqVec(LengthSq(dVec.xy));
     if(!IsFinite(lenSqVec) || lenSqVec.x <= 1.0e-8f)
         return true;
 
-    const f32 invLen = Rsqrt(lenSqVec).x;
+    const VectorSingle dirVec = dVec * Rsqrt(lenSqVec);
     return EmitPaintStrokeSegmentPreNormalized(
         clipEntry, minX, maxX, minY, maxY,
-        p0, p1, dx * invLen, dy * invLen, halfW, cachedPremul, false, false, false, 1.0f,
+        p0, p1, dirVec.x, dirVec.y, halfW, cachedPremul, false, false, false, 1.0f,
         vertices, indices, inOutEmittedIndices
     );
 }
@@ -363,9 +362,8 @@ void EmitPaintLineBatchCore(
             f32 minY = defaultMinY;
             f32 maxY = defaultMaxY;
 
-            const f32 ldx = seg.end.x - seg.start.x;
-            const f32 ldy = seg.end.y - seg.start.y;
-            const VectorSingle lLenSqVec(ldx * ldx + ldy * ldy);
+            const VectorSingle lDVec = VectorSingle(seg.end.x, seg.end.y, 0.0f, 0.0f) - VectorSingle(seg.start.x, seg.start.y, 0.0f, 0.0f);
+            const VectorSingle lLenSqVec(LengthSq(lDVec.xy));
             if(!IsFinite(lLenSqVec) || lLenSqVec.x <= 1.0e-8f)
                 continue;
             p0 = ApplyPaintTransform(xf, p0);
@@ -386,8 +384,8 @@ void EmitPaintLineBatchCore(
                 f32 rawThickness = thickness;
                 if(useSegThickness)
                     rawThickness = seg.thickness;
-                const f32 invLLen = Rsqrt(lLenSqVec).x;
-                const f32 perpScale = ComputePaintTransformedPerpScale(xf, ldx * invLLen, ldy * invLLen);
+                const VectorSingle lDir = lDVec * Rsqrt(lLenSqVec);
+                const f32 perpScale = ComputePaintTransformedPerpScale(xf, lDir.x, lDir.y);
                 const f32 resolvedThickness = rawThickness * perpScale;
                 if(!IsFinite(VectorSingle(resolvedThickness)) || !(resolvedThickness > 0.0f))
                     continue;
@@ -406,16 +404,15 @@ void EmitPaintLineBatchCore(
             if(endMax.x < minX || endMin.x > maxX || endMax.y < minY || endMin.y > maxY)
                 continue;
 
-            const f32 dx = p1.x - p0.x;
-            const f32 dy = p1.y - p0.y;
-            const VectorSingle lenSqVec(dx * dx + dy * dy);
+            const VectorSingle dVec = p1V - p0V;
+            const VectorSingle lenSqVec(LengthSq(dVec.xy));
             if(!IsFinite(lenSqVec) || lenSqVec.x <= 1.0e-8f)
                 continue;
 
-            const f32 invLen = Rsqrt(lenSqVec).x;
+            const VectorSingle dirVec = dVec * Rsqrt(lenSqVec);
             if(!EmitPaintStrokeSegmentPreNormalized(
                 clipEntry, minX, maxX, minY, maxY,
-                p0, p1, dx * invLen, dy * invLen, halfW, cachedPremul, false, false, false, 1.0f,
+                p0, p1, dirVec.x, dirVec.y, halfW, cachedPremul, false, false, false, 1.0f,
                 vertices, indices, emittedIndices
             ))
                 break;

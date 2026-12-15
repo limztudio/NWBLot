@@ -566,11 +566,18 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         mut UiPaintContext context
     )const{
         const usize n = cast<usize>(this.m_historyCount);
+        const VectorSingle boxOrigin(box.x + 6.0f, box.y + box.height - 6.0f, 0.0f, 0.0f);
+        const VectorSingle boxSpan(box.width - 12.0f, -(box.height - 12.0f), 0.0f, 0.0f);
+        const f32 invCountMinusOne = 1.0f / cast<f32>(n - 1u);
         for(usize i = 0u; i < n; ++i){
             const usize ringIdx = this.hudHistoryIndex(i);
-            const f32 fracX = cast<f32>(i) / cast<f32>(n - 1u);
-            const f32 fracY = Clamp(history[ringIdx] / maxVal, 0.0f, 1.0f);
-            pts[i] = Point(box.x + 6.0f + fracX * (box.width - 12.0f), box.y + box.height - 6.0f - fracY * (box.height - 12.0f));
+            const VectorSingle frac = Clamp(
+                VectorSingle(cast<f32>(i) * invCountMinusOne, history[ringIdx] / maxVal, 0.0f, 0.0f),
+                VectorSingle(0.0f),
+                VectorSingle(1.0f)
+            );
+            const VectorSingle pt = boxOrigin + frac * boxSpan;
+            pts[i] = Point(pt.x, pt.y);
         }
         context.paint.drawPolyline(Span<Point>(pts.data(), n), false, lineStyle, color);
     }

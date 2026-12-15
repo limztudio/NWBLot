@@ -131,11 +131,12 @@ b8 PushSolidTriToBuffers(
 }
 
 Point NormalizePaintVec2(in Point v, in Point fallback){
-    const VectorSingle lenSqVec(v.x * v.x + v.y * v.y);
+    const VectorSingle vVec(v.x, v.y, 0.0f, 0.0f);
+    const VectorSingle lenSqVec(LengthSq(vVec.xy));
     if(!IsFinite(lenSqVec) || lenSqVec.x <= 1.0e-12f)
         return fallback;
-    const f32 invLen = Rsqrt(lenSqVec).x;
-    return Point(v.x * invLen, v.y * invLen);
+    const VectorSingle unit = vVec * Rsqrt(lenSqVec);
+    return Point(unit.x, unit.y);
 }
 
 
@@ -317,16 +318,15 @@ b8 EmitPaintClippedStrokeSegment(
     )
         return true;
 
-    const f32 dx = inEnd.x - inStart.x;
-    const f32 dy = inEnd.y - inStart.y;
-    const VectorSingle lenSqVec(dx * dx + dy * dy);
+    const VectorSingle dVec = eVec - sVec;
+    const VectorSingle lenSqVec(LengthSq(dVec.xy));
     if(!IsFinite(lenSqVec) || lenSqVec.x <= 1.0e-8f)
         return true;
 
-    const f32 invLen = Rsqrt(lenSqVec).x;
+    const VectorSingle dirVec = dVec * Rsqrt(lenSqVec);
     return EmitPaintStrokeSegmentPreNormalized(
         clipEntry, minX, maxX, minY, maxY,
-        inStart, inEnd, dx * invLen, dy * invLen, halfW, premultiplied, antiAlias, false, false, 1.0f,
+        inStart, inEnd, dirVec.x, dirVec.y, halfW, premultiplied, antiAlias, false, false, 1.0f,
         vertices, indices, inOutEmittedIndices
     );
 }
@@ -683,15 +683,14 @@ b8 EmitPaintStrokeWithCaps(
     mut Vector<u32> indices,
     mut u32 inOutEmittedIndices
 ){
-    const f32 dx = end.x - start.x;
-    const f32 dy = end.y - start.y;
-    const VectorSingle lenSqVec(dx * dx + dy * dy);
+    const VectorSingle dVec = VectorSingle(end.x, end.y, 0.0f, 0.0f) - VectorSingle(start.x, start.y, 0.0f, 0.0f);
+    const VectorSingle lenSqVec(LengthSq(dVec.xy));
     if(!IsFinite(lenSqVec) || lenSqVec.x <= 1.0e-8f)
         return true;
 
-    const f32 invLen = Rsqrt(lenSqVec).x;
+    const VectorSingle dirVec = dVec * Rsqrt(lenSqVec);
     return EmitPaintStrokeWithCapsPreNormalized(
-        clipEntry, start, end, dx * invLen, dy * invLen, style, capHalfLen, aaWidth, capStart, capEnd, premultiplied,
+        clipEntry, start, end, dirVec.x, dirVec.y, style, capHalfLen, aaWidth, capStart, capEnd, premultiplied,
         vertices, indices, inOutEmittedIndices
     );
 }
@@ -822,21 +821,19 @@ b8 EmitPaintDashedSegment(
     mut Vector<u32> indices,
     mut u32 inOutEmittedIndices
 ){
-    const f32 dx = end.x - start.x;
-    const f32 dy = end.y - start.y;
-    const VectorSingle segLenVec = Sqrt(VectorSingle(dx * dx + dy * dy));
-    const f32 segLen = segLenVec.x;
-    if(!IsFinite(segLenVec) || segLen <= 1.0e-5f)
+    const VectorSingle dVec = VectorSingle(end.x, end.y, 0.0f, 0.0f) - VectorSingle(start.x, start.y, 0.0f, 0.0f);
+    const f32 segLen = Length(dVec.xy);
+    if(!IsFinite(VectorSingle(segLen)) || segLen <= 1.0e-5f)
         return true;
 
     const f32 cycle = style.dashLength + style.gapLength;
     if(!(cycle > 1.0e-5f))
         return true;
-    const f32 invLen = 1.0f / segLen;
+    const VectorSingle dirVec = dVec / VectorSingle(segLen);
     const f32 origPhase = inOutPhase;
     inOutPhase = WrapPaintDashPhase(origPhase + segLen, cycle);
     return EmitPaintDashedSegmentPreNormalized(
-        clipEntry, start, end, segLen, dx * invLen, dy * invLen, style, capHalfLen, aaWidth, suppressStartCap, suppressEndCap, premultiplied, origPhase,
+        clipEntry, start, end, segLen, dirVec.x, dirVec.y, style, capHalfLen, aaWidth, suppressStartCap, suppressEndCap, premultiplied, origPhase,
         vertices, indices, inOutEmittedIndices
     );
 }
@@ -884,13 +881,14 @@ void EmitPaintLine(
 }
 
 f32 ComputePaintTransformedPerpScale(in PaintTransform2D xf, in f32 lx, in f32 ly){
-    const f32 ax = xf.m00 * lx + xf.m01 * ly;
-    const f32 ay = xf.m10 * lx + xf.m11 * ly;
-    const VectorSingle aLenSq(ax * ax + ay * ay);
+    const VectorSingle col0(xf.m00, xf.m10, 0.0f, 0.0f);
+    const VectorSingle col1(xf.m01, xf.m11, 0.0f, 0.0f);
+    const VectorSingle a = col0 * VectorSingle(lx) + col1 * VectorSingle(ly);
+    const VectorSingle aLenSq(LengthSq(a.xy));
     if(!IsFinite(aLenSq) || aLenSq.x <= 1.0e-12f)
         return 0.0f;
-    const f32 absDet = Abs(VectorSingle(xf.m00 * xf.m11 - xf.m01 * xf.m10)).x;
-    return absDet * Rsqrt(aLenSq).x;
+    const f32 det = Cross(col0.xy, col1.xy);
+    return (Abs(VectorSingle(det)) * Rsqrt(aLenSq)).x;
 }
 
 void ComputePaintTransformedSegmentScales(
@@ -900,17 +898,19 @@ void ComputePaintTransformedSegmentScales(
     mut f32 outPerpScale,
     mut f32 outAlongScale
 ){
-    const f32 ax = xf.m00 * lx + xf.m01 * ly;
-    const f32 ay = xf.m10 * lx + xf.m11 * ly;
-    const VectorSingle aLenSq(ax * ax + ay * ay);
+    const VectorSingle col0(xf.m00, xf.m10, 0.0f, 0.0f);
+    const VectorSingle col1(xf.m01, xf.m11, 0.0f, 0.0f);
+    const VectorSingle a = col0 * VectorSingle(lx) + col1 * VectorSingle(ly);
+    const VectorSingle aLenSq(LengthSq(a.xy));
     if(!IsFinite(aLenSq) || aLenSq.x <= 1.0e-12f){
         outAlongScale = 0.0f;
         outPerpScale = 0.0f;
         return;
     }
-    const f32 invALen = Rsqrt(aLenSq).x;
-    outAlongScale = aLenSq.x * invALen;
-    outPerpScale = Abs(VectorSingle(xf.m00 * xf.m11 - xf.m01 * xf.m10)).x * invALen;
+    const VectorSingle invALen = Rsqrt(aLenSq);
+    const f32 det = Cross(col0.xy, col1.xy);
+    outAlongScale = (aLenSq * invALen).x;
+    outPerpScale = (Abs(VectorSingle(det)) * invALen).x;
 }
 
 void EmitPaintLineStyledCore(

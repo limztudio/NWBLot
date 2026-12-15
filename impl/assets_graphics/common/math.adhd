@@ -373,11 +373,13 @@ VectorSingle NwbGBufferDecodeNormal(in VectorSingle packed){
 }
 
 f32x2u NwbNdcToUv(in VectorSingle ndc){
-    return f32x2u(ndc.x * 0.5f + 0.5f, 0.5f - ndc.y * 0.5f);
+    const VectorSingle uv = ndc * VectorSingle(0.5f, -0.5f, 0.0f, 0.0f) + VectorSingle(0.5f, 0.5f, 0.0f, 0.0f);
+    return f32x2u(uv.x, uv.y);
 }
 
 f32x2u NwbUvToNdc(in f32 u, in f32 v){
-    return f32x2u(u * 2.0f - 1.0f, 1.0f - v * 2.0f);
+    const VectorSingle ndc = VectorSingle(u, v, 0.0f, 0.0f) * VectorSingle(2.0f, -2.0f, 0.0f, 0.0f) + VectorSingle(-1.0f, 1.0f, 0.0f, 0.0f);
+    return f32x2u(ndc.x, ndc.y);
 }
 
 f32x2u NwbUvToNdc(in f32x2u uv){

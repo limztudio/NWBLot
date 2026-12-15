@@ -178,23 +178,21 @@ void ResolvePolylineValidEndpoints(
     for(usize pi = 0u; pi < segCount; ++pi){
         in Point pa = points[pi];
         in Point pb = points[pi + 1u];
-        const f32 ldx = pb.x - pa.x;
-        const f32 ldy = pb.y - pa.y;
-        const VectorSingle lLenSqVec(ldx * ldx + ldy * ldy);
+        const VectorSingle lDVec = VectorSingle(pb.x, pb.y, 0.0f, 0.0f) - VectorSingle(pa.x, pa.y, 0.0f, 0.0f);
+        const VectorSingle lLenSqVec(LengthSq(lDVec.xy));
         if(IsFinite(lLenSqVec) && lLenSqVec.x > 1.0e-8f){
             b8 segDrawable = true;
             if(hasTransform){
                 in Point ta = transformedPoints[pi];
                 in Point tb = transformedPoints[pi + 1u];
-                const f32 tdx = tb.x - ta.x;
-                const f32 tdy = tb.y - ta.y;
-                const VectorSingle tLenSqVec(tdx * tdx + tdy * tdy);
+                const VectorSingle tDVec = VectorSingle(tb.x, tb.y, 0.0f, 0.0f) - VectorSingle(ta.x, ta.y, 0.0f, 0.0f);
+                const VectorSingle tLenSqVec(LengthSq(tDVec.xy));
                 if(uniformScale){
                     segDrawable = uniformThicknessValid && IsFinite(tLenSqVec) && tLenSqVec.x > 1.0e-8f;
                 }
                 else{
-                    const f32 invLLen = Rsqrt(lLenSqVec).x;
-                    const f32 perpScale = ComputePaintTransformedPerpScale(xf, ldx * invLLen, ldy * invLLen);
+                    const VectorSingle lDir = lDVec * Rsqrt(lLenSqVec);
+                    const f32 perpScale = ComputePaintTransformedPerpScale(xf, lDir.x, lDir.y);
                     segDrawable = IsFinite(VectorSingle(tLenSqVec.x, styleThickness * perpScale, 0.0f, 0.0f).xy) && tLenSqVec.x > 1.0e-8f && perpScale > 0.0f;
                 }
             }
@@ -212,23 +210,21 @@ void ResolvePolylineValidEndpoints(
         --rev;
         in Point pa = points[rev];
         in Point pb = points[rev + 1u];
-        const f32 ldx = pb.x - pa.x;
-        const f32 ldy = pb.y - pa.y;
-        const VectorSingle lLenSqVec(ldx * ldx + ldy * ldy);
+        const VectorSingle lDVec = VectorSingle(pb.x, pb.y, 0.0f, 0.0f) - VectorSingle(pa.x, pa.y, 0.0f, 0.0f);
+        const VectorSingle lLenSqVec(LengthSq(lDVec.xy));
         if(IsFinite(lLenSqVec) && lLenSqVec.x > 1.0e-8f){
             b8 segDrawable = true;
             if(hasTransform){
                 in Point ta = transformedPoints[rev];
                 in Point tb = transformedPoints[rev + 1u];
-                const f32 tdx = tb.x - ta.x;
-                const f32 tdy = tb.y - ta.y;
-                const VectorSingle tLenSqVec(tdx * tdx + tdy * tdy);
+                const VectorSingle tDVec = VectorSingle(tb.x, tb.y, 0.0f, 0.0f) - VectorSingle(ta.x, ta.y, 0.0f, 0.0f);
+                const VectorSingle tLenSqVec(LengthSq(tDVec.xy));
                 if(uniformScale){
                     segDrawable = uniformThicknessValid && IsFinite(tLenSqVec) && tLenSqVec.x > 1.0e-8f;
                 }
                 else{
-                    const f32 invLLen = Rsqrt(lLenSqVec).x;
-                    const f32 perpScale = ComputePaintTransformedPerpScale(xf, ldx * invLLen, ldy * invLLen);
+                    const VectorSingle lDir = lDVec * Rsqrt(lLenSqVec);
+                    const f32 perpScale = ComputePaintTransformedPerpScale(xf, lDir.x, lDir.y);
                     segDrawable = IsFinite(VectorSingle(tLenSqVec.x, styleThickness * perpScale, 0.0f, 0.0f).xy) && tLenSqVec.x > 1.0e-8f && perpScale > 0.0f;
                 }
             }
@@ -382,9 +378,8 @@ void EmitPaintPolylineCore(
         for(usize si = 0u; si < segCount; ++si){
             in Point la = points[si];
             in Point lb = points[nextIdx];
-            const f32 ldx = lb.x - la.x;
-            const f32 ldy = lb.y - la.y;
-            const VectorSingle lLenSqVec(ldx * ldx + ldy * ldy);
+            const VectorSingle lDVec = VectorSingle(lb.x, lb.y, 0.0f, 0.0f) - VectorSingle(la.x, la.y, 0.0f, 0.0f);
+            const VectorSingle lLenSqVec(LengthSq(lDVec.xy));
             if(IsFinite(lLenSqVec) && lLenSqVec.x > 1.0e-8f){
                 Point a = la;
                 Point b = lb;
@@ -392,14 +387,14 @@ void EmitPaintPolylineCore(
                     a = transformedPointsScratch[si];
                     b = transformedPointsScratch[nextIdx];
                 }
-                const f32 dx = b.x - a.x;
-                const f32 dy = b.y - a.y;
-                const VectorSingle lenSqVec(dx * dx + dy * dy);
+                const VectorSingle dVec = VectorSingle(b.x, b.y, 0.0f, 0.0f) - VectorSingle(a.x, a.y, 0.0f, 0.0f);
+                const VectorSingle lenSqVec(LengthSq(dVec.xy));
                 if(IsFinite(lenSqVec) && lenSqVec.x > 1.0e-8f){
-                    const f32 invLen = Rsqrt(lenSqVec).x;
-                    const f32 segLen = lenSqVec.x * invLen;
-                    const f32 ux = dx * invLen;
-                    const f32 uy = dy * invLen;
+                    const VectorSingle invLen = Rsqrt(lenSqVec);
+                    const f32 segLen = (lenSqVec * invLen).x;
+                    const VectorSingle dirVec = dVec * invLen;
+                    const f32 ux = dirVec.x;
+                    const f32 uy = dirVec.y;
                     if(isUniformTransformed){
                         if(uniformThicknessValid){
                             const b8 curStartsInDash = prevValid && prevEndedInDash && phase > 1.0e-5f && phase < uniformStyle.dashLength - 1.0e-5f;
@@ -442,10 +437,10 @@ void EmitPaintPolylineCore(
                     }
                     else if(hasTransform){
                         PaintLineStyle segStyle = style;
-                        const f32 invLLen = Rsqrt(lLenSqVec).x;
+                        const VectorSingle lDir = lDVec * Rsqrt(lLenSqVec);
                         f32 perpScale = 1.0f;
                         f32 alongScale = 1.0f;
-                        ComputePaintTransformedSegmentScales(xf, ldx * invLLen, ldy * invLLen, perpScale, alongScale);
+                        ComputePaintTransformedSegmentScales(xf, lDir.x, lDir.y, perpScale, alongScale);
                         segStyle.thickness = style.thickness * perpScale;
                         if(alongScale > 1.0e-5f && baseCycle > 1.0e-5f){
                             const f32 phaseFrac = phase / baseCycle;
@@ -602,9 +597,8 @@ void EmitPaintPolylineCore(
         for(usize si = 0u; si < segCount; ++si){
             in Point la = points[si];
             in Point lb = points[nextIdx];
-            const f32 ldx = lb.x - la.x;
-            const f32 ldy = lb.y - la.y;
-            const VectorSingle lLenSqVec(ldx * ldx + ldy * ldy);
+            const VectorSingle lDVec = VectorSingle(lb.x, lb.y, 0.0f, 0.0f) - VectorSingle(la.x, la.y, 0.0f, 0.0f);
+            const VectorSingle lLenSqVec(LengthSq(lDVec.xy));
             if(IsFinite(lLenSqVec) && lLenSqVec.x > 1.0e-8f){
                 Point a = la;
                 Point b = lb;
@@ -619,22 +613,21 @@ void EmitPaintPolylineCore(
                     capHalfLen = 0.5f * uniformScaledThickness;
                 }
                 else if(hasTransform){
-                    const f32 invLLen = Rsqrt(lLenSqVec).x;
+                    const VectorSingle lDir = lDVec * Rsqrt(lLenSqVec);
                     f32 perpScale = 1.0f;
                     f32 alongScale = 1.0f;
-                    ComputePaintTransformedSegmentScales(xf, ldx * invLLen, ldy * invLLen, perpScale, alongScale);
+                    ComputePaintTransformedSegmentScales(xf, lDir.x, lDir.y, perpScale, alongScale);
                     segStyle.thickness = style.thickness * perpScale;
                     capHalfLen = 0.5f * style.thickness * alongScale;
                 }
-                const f32 dx = b.x - a.x;
-                const f32 dy = b.y - a.y;
-                const VectorSingle lenSqVec(dx * dx + dy * dy);
+                const VectorSingle dVec = VectorSingle(b.x, b.y, 0.0f, 0.0f) - VectorSingle(a.x, a.y, 0.0f, 0.0f);
+                const VectorSingle lenSqVec(LengthSq(dVec.xy));
                 if(IsFinite(VectorSingle(lenSqVec.x, segStyle.thickness, 0.0f, 0.0f).xy) && lenSqVec.x > 1.0e-8f && segStyle.thickness > 0.0f){
                     const b8 capStart = !isLoop && si == firstValidSeg;
                     const b8 capEnd = !isLoop && si == lastValidSeg;
-                    const f32 invLen = Rsqrt(lenSqVec).x;
-                    const f32 ux = dx * invLen;
-                    const f32 uy = dy * invLen;
+                    const VectorSingle dirVec = dVec * Rsqrt(lenSqVec);
+                    const f32 ux = dirVec.x;
+                    const f32 uy = dirVec.y;
                     if(!EmitPaintStrokeWithCapsPreNormalized(clipEntry, a, b, ux, uy, segStyle, capHalfLen, aaWidth, capStart, capEnd, premultiplied, vertices, indices, emittedIndices)){
                         brokeEarly = true;
                         break;

@@ -55,8 +55,11 @@ Expected<f32> TryComputeCameraTanHalfVerticalFov(in f32 verticalFovRadians){
         return MakeUnexpected(Failure());
 
     const VectorDouble halfFovVec(cast<f64>(verticalFovRadians) * cast<f64>(s_HalfFovWeight));
-    const f32 sinHalfFov = cast<f32>(Sin(halfFovVec).x);
-    const f32 cosHalfFov = cast<f32>(Cos(halfFovVec).x);
+    VectorDouble sinHalfFovVec(0.0);
+    VectorDouble cosHalfFovVec(0.0);
+    SinCos(halfFovVec, sinHalfFovVec, cosHalfFovVec);
+    const f32 sinHalfFov = cast<f32>(sinHalfFovVec.x);
+    const f32 cosHalfFov = cast<f32>(cosHalfFovVec.x);
     if(!IsFinite(VectorSingle(sinHalfFov, cosHalfFov, 0.0f, 0.0f)) || !(Abs(VectorSingle(cosHalfFov)).x >= s_CameraFovCosEpsilon))
         return MakeUnexpected(Failure());
 

@@ -144,9 +144,8 @@ class PaintPath{
         if(forceMoveTo || !this.m_hasCurrent)
             this.moveTo(startPt);
         else{
-            const f32 dx = startPt.x - this.m_current.x;
-            const f32 dy = startPt.y - this.m_current.y;
-            if(dx * dx + dy * dy > s_PaintPathCoincidentEpsilonSq)
+            const VectorSingle dVec = VectorSingle(startPt.x, startPt.y, 0.0f, 0.0f) - VectorSingle(this.m_current.x, this.m_current.y, 0.0f, 0.0f);
+            if(LengthSq(dVec.xy) > s_PaintPathCoincidentEpsilonSq)
                 this.lineTo(startPt);
         }
 
@@ -266,9 +265,8 @@ class PaintTriangulationScratch{
 void PushFlatPathUniquePoint(in Point pt, in usize subpathBegin, mut Vector<Point> outPoints){
     if(outPoints.size() > subpathBegin){
         in Point prev = outPoints[outPoints.size() - 1u];
-        const f32 dx = pt.x - prev.x;
-        const f32 dy = pt.y - prev.y;
-        if(dx * dx + dy * dy <= s_PaintPathCoincidentEpsilonSq)
+        const VectorSingle dVec = VectorSingle(pt.x, pt.y, 0.0f, 0.0f) - VectorSingle(prev.x, prev.y, 0.0f, 0.0f);
+        if(LengthSq(dVec.xy) <= s_PaintPathCoincidentEpsilonSq)
             return;
     }
     outPoints.push_back(pt);
@@ -286,9 +284,8 @@ void FinalizeFlatPathSubpath(
     if(closed && outPoints.size() > subpathBegin + 1u){
         in Point first = outPoints[subpathBegin];
         in Point last = outPoints[outPoints.size() - 1u];
-        const f32 dx = last.x - first.x;
-        const f32 dy = last.y - first.y;
-        if(dx * dx + dy * dy <= s_PaintPathCoincidentEpsilonSq)
+        const VectorSingle dVec = VectorSingle(last.x, last.y, 0.0f, 0.0f) - VectorSingle(first.x, first.y, 0.0f, 0.0f);
+        if(LengthSq(dVec.xy) <= s_PaintPathCoincidentEpsilonSq)
             outPoints.pop_back();
     }
     const usize count = outPoints.size() - subpathBegin;
@@ -319,11 +316,12 @@ void SamplePaintQuadraticBezier(
     in usize subpathBegin,
     mut Vector<Point> outPoints
 ){
-    const f32 devX = p1.x - 0.5f * (p0.x + p2.x);
-    const f32 devY = p1.y - 0.5f * (p0.y + p2.y);
-    const f32 chordX = p2.x - p0.x;
-    const f32 chordY = p2.y - p0.y;
-    const VectorSingle lens = Sqrt(VectorSingle(devX * devX + devY * devY, chordX * chordX + chordY * chordY, 0.0f, 0.0f));
+    const VectorSingle p0v(p0.x, p0.y, p0.x, p0.y);
+    const VectorSingle p2v(p2.x, p2.y, p2.x, p2.y);
+    const VectorSingle mid = (p0v + p2v) * 0.5f;
+    const VectorSingle vecs = VectorSingle(p1.x, p1.y, p2.x, p2.y) - VectorSingle(mid.x, mid.y, p0.x, p0.y);
+    const VectorSingle sq = vecs * vecs;
+    const VectorSingle lens = Sqrt(VectorSingle(sq.x + sq.y, sq.z + sq.w, 0.0f, 0.0f));
     const usize steps = cast<usize>(Clamp((lens.x * 2.0f + lens.y * 0.25f) * transformScale / 4.0f + 4.0f, 4.0f, 32.0f));
     if(!deduplicate){
         outPoints.reserve(outPoints.size() + steps + 1u);
@@ -376,13 +374,13 @@ void SamplePaintCubicBezier(
     in usize subpathBegin,
     mut Vector<Point> outPoints
 ){
-    const f32 d1x = p1.x - (p0.x + (p3.x - p0.x) * (1.0f / 3.0f));
-    const f32 d1y = p1.y - (p0.y + (p3.y - p0.y) * (1.0f / 3.0f));
-    const f32 d2x = p2.x - (p0.x + (p3.x - p0.x) * (2.0f / 3.0f));
-    const f32 d2y = p2.y - (p0.y + (p3.y - p0.y) * (2.0f / 3.0f));
-    const f32 chordX = p3.x - p0.x;
-    const f32 chordY = p3.y - p0.y;
-    const VectorSingle lens = Sqrt(VectorSingle(d1x * d1x + d1y * d1y, d2x * d2x + d2y * d2y, chordX * chordX + chordY * chordY, 0.0f));
+    const VectorSingle p0v(p0.x, p0.y, p0.x, p0.y);
+    const VectorSingle chordVec = VectorSingle(p3.x, p3.y, 0.0f, 0.0f) - VectorSingle(p0.x, p0.y, 0.0f, 0.0f);
+    const VectorSingle chordXY(chordVec.x, chordVec.y, chordVec.x, chordVec.y);
+    const VectorSingle dVecs = VectorSingle(p1.x, p1.y, p2.x, p2.y) - (p0v + chordXY * VectorSingle(1.0f / 3.0f, 1.0f / 3.0f, 2.0f / 3.0f, 2.0f / 3.0f));
+    const VectorSingle sqD = dVecs * dVecs;
+    const VectorSingle sqC = chordVec * chordVec;
+    const VectorSingle lens = Sqrt(VectorSingle(sqD.x + sqD.y, sqD.z + sqD.w, sqC.x + sqC.y, 0.0f));
     const f32 dev = lens.x + lens.y;
     const usize steps = cast<usize>(Clamp((dev * 1.5f + lens.z * 0.25f) * transformScale / 4.0f + 4.0f, 4.0f, 48.0f));
     if(!deduplicate){
@@ -724,12 +722,11 @@ usize BridgeHoleIntoRing(
             continue;
         if(!IsPointInsideRayBridgeTriangle(r, m, intersectPt, initialP))
             continue;
-        const f32 dx = r.x - m.x;
-        const f32 dy = r.y - m.y;
-        const f32 distSq = dx * dx + dy * dy;
+        const VectorSingle delta = VectorSingle(r.x, r.y, 0.0f, 0.0f) - VectorSingle(m.x, m.y, 0.0f, 0.0f);
+        const f32 distSq = LengthSq(delta.xy);
         f32 cosAngle = 1.0f;
         if(distSq > 1.0e-8f)
-            cosAngle = dx * Rsqrt(VectorSingle(distSq)).x;
+            cosAngle = delta.x * Rsqrt(VectorSingle(distSq)).x;
         if(bestReflexNode == usize.max || cosAngle > bestScore + 1.0e-6f || (Abs(VectorSingle(cosAngle - bestScore)).x <= 1.0e-6f && distSq < bestDistSq)){
             bestScore = cosAngle;
             bestDistSq = distSq;

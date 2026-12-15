@@ -1454,22 +1454,18 @@ class PhysicsAssetBinaryCodec{
             return false;
         if(sdf.cachedBuoyancyVolume < 0.0f && sdf.cachedBuoyancyVolume != -1.0f)
             return false;
-        const VectorSingle spanVec = bMax - bMin;
-        const VectorSingle expectedCell(
-            spanVec.x / cast<f32>(sdf.dimX - 1u),
-            spanVec.y / cast<f32>(sdf.dimY - 1u),
-            spanVec.z / cast<f32>(sdf.dimZ - 1u),
-            0.0f
+        const VectorSingle spanVec = VectorSingle((bMax - bMin).xyz, 0.0f);
+        const VectorSingle dimExtent(
+            cast<f32>(sdf.dimX - 1u),
+            cast<f32>(sdf.dimY - 1u),
+            cast<f32>(sdf.dimZ - 1u),
+            1.0f
         );
+        const VectorSingle expectedCell = spanVec / dimExtent;
         const VectorSingle cellTol = Max(expectedCell * 1.0e-3f, VectorSingle(1.0e-4f));
         if(!Vector3LessOrEqual(Abs(cell - expectedCell), cellTol))
             return false;
-        const VectorSingle expectedInvCell(
-            1.0f / Max(cell.x, 1.0e-6f),
-            1.0f / Max(cell.y, 1.0e-6f),
-            1.0f / Max(cell.z, 1.0e-6f),
-            0.0f
-        );
+        const VectorSingle expectedInvCell = VectorSingle(VectorSingle(1.0f) / Max(cell, VectorSingle(1.0e-6f)), 0.0f);
         const VectorSingle invTol = Max(expectedInvCell * 1.0e-2f, VectorSingle(1.0e-4f));
         if(!Vector3LessOrEqual(Abs(invCell - expectedInvCell), invTol))
             return false;

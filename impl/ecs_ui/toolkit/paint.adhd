@@ -603,13 +603,12 @@ class PaintBuilder : NoCopy{
                 perpScale = this.activeTransformScale();
             }
             else{
-                const f32 ldx = end.x - start.x;
-                const f32 ldy = end.y - start.y;
-                const f32 lLenSq = ldx * ldx + ldy * ldy;
+                const VectorSingle dVec = VectorSingle(end.x, end.y, 0.0f, 0.0f) - VectorSingle(start.x, start.y, 0.0f, 0.0f);
+                const f32 lLenSq = LengthSq(dVec.xy);
                 if(!IsFinite(VectorSingle(lLenSq)) || lLenSq <= 1.0e-8f)
                     return;
-                const f32 invLLen = Rsqrt(VectorSingle(lLenSq)).x;
-                perpScale = ComputePaintTransformedPerpScale(xf, ldx * invLLen, ldy * invLLen);
+                const VectorSingle dirVec = dVec * Rsqrt(VectorSingle(lLenSq));
+                perpScale = ComputePaintTransformedPerpScale(xf, dirVec.x, dirVec.y);
             }
             EmitPaintLine(
                 this.m_recording, this.m_clips.back(),
@@ -638,13 +637,12 @@ class PaintBuilder : NoCopy{
                 alongScale = uniform;
             }
             else{
-                const f32 ldx = end.x - start.x;
-                const f32 ldy = end.y - start.y;
-                const f32 lLenSq = ldx * ldx + ldy * ldy;
+                const VectorSingle dVec = VectorSingle(end.x, end.y, 0.0f, 0.0f) - VectorSingle(start.x, start.y, 0.0f, 0.0f);
+                const f32 lLenSq = LengthSq(dVec.xy);
                 if(!IsFinite(VectorSingle(lLenSq)) || lLenSq <= 1.0e-8f)
                     return;
-                const f32 invLLen = Rsqrt(VectorSingle(lLenSq)).x;
-                ComputePaintTransformedSegmentScales(xf, ldx * invLLen, ldy * invLLen, perpScale, alongScale);
+                const VectorSingle dirVec = dVec * Rsqrt(VectorSingle(lLenSq));
+                ComputePaintTransformedSegmentScales(xf, dirVec.x, dirVec.y, perpScale, alongScale);
             }
             PaintLineStyle scaledStyle = style;
             scaledStyle.thickness = style.thickness * perpScale;
@@ -735,9 +733,8 @@ class PaintBuilder : NoCopy{
     private void pushScratchUniquePoint(in Point pt){
         if(!this.m_polyScratch.empty()){
             in Point prev = this.m_polyScratch[this.m_polyScratch.size() - 1u];
-            const f32 dx = pt.x - prev.x;
-            const f32 dy = pt.y - prev.y;
-            if(dx * dx + dy * dy <= 1.0e-6f)
+            const VectorSingle dVec = VectorSingle(pt.x, pt.y, 0.0f, 0.0f) - VectorSingle(prev.x, prev.y, 0.0f, 0.0f);
+            if(LengthSq(dVec.xy) <= 1.0e-6f)
                 return;
         }
         this.m_polyScratch.push_back(pt);
@@ -847,9 +844,8 @@ class PaintBuilder : NoCopy{
         if(this.m_polyScratch.size() >= 2u){
             in Point firstPt = this.m_polyScratch[0u];
             in Point lastPt = this.m_polyScratch[this.m_polyScratch.size() - 1u];
-            const f32 dx = firstPt.x - lastPt.x;
-            const f32 dy = firstPt.y - lastPt.y;
-            if(dx * dx + dy * dy <= 1.0e-6f)
+            const VectorSingle dVec = VectorSingle(firstPt.x, firstPt.y, 0.0f, 0.0f) - VectorSingle(lastPt.x, lastPt.y, 0.0f, 0.0f);
+            if(LengthSq(dVec.xy) <= 1.0e-6f)
                 this.m_polyScratch.pop_back();
         }
         return this.m_polyScratch.size() >= 3u;

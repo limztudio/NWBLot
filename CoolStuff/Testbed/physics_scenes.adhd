@@ -310,7 +310,7 @@ void StepTestbedShowcasePreStep(
             VectorSingle wishHoriz = rightH * controlAxes.x + fwdH * controlAxes.y;
             const f32 wSq = LengthSq(VectorSingle(wishHoriz, 0.0f).xyz);
             if(wSq > 1.0f)
-                wishHoriz = wishHoriz * Rsqrt(VectorSingle(wSq)).x;
+                wishHoriz = wishHoriz * Rsqrt(VectorSingle(wSq));
             const f32 moveSpeed = 4.5f;
             f32 vy = cc.controller.linearVelocity.y;
             const b8 grounded = (cc.controller.groundState == CharacterGroundState::OnGround);

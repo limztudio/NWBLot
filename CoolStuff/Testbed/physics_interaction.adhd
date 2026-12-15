@@ -528,7 +528,7 @@ VectorSingle ComputeTestbedSpringGrabImpulse(
     const f32 maxImp = mass * 28.0f * safeDt;
     const f32 impLenSq = LengthSq(VectorSingle(impulse, 0.0f).xyz);
     if(impLenSq > maxImp * maxImp && impLenSq > 1.0e-8f)
-        impulse = impulse * (maxImp * Rsqrt(VectorSingle(impLenSq)).x);
+        impulse = impulse * (VectorSingle(maxImp) * Rsqrt(VectorSingle(impLenSq)));
     return impulse;
 }
 
@@ -752,7 +752,7 @@ void ApplyTestbedGrabPreStep(
             const f32 maxV = 12.0f;
             const f32 vSq = LengthSq(VectorSingle(nextV, 0.0f).xyz);
             if(vSq > maxV * maxV && vSq > 1.0e-8f)
-                pt.velocity = f32x4(nextV * (maxV * Rsqrt(VectorSingle(vSq)).x), 0.0f);
+                pt.velocity = f32x4(nextV * (VectorSingle(maxV) * Rsqrt(VectorSingle(vSq))), 0.0f);
             else
                 pt.velocity = f32x4(nextV, 0.0f);
             ++sbc.softBody.deformVersion;
@@ -779,7 +779,7 @@ void ApplyTestbedGrabPreStep(
         VectorSingle force = err * 120.0f - lVel * 14.0f;
         const f32 fSq = LengthSq(VectorSingle(force, 0.0f).xyz);
         if(fSq > 150.0f * 150.0f)
-            force = force * (150.0f * Rsqrt(VectorSingle(fSq)).x);
+            force = force * (VectorSingle(150.0f) * Rsqrt(VectorSingle(fSq)));
         ls.externalForce.lin = f32x4(force, 0.0f);
     }
 }

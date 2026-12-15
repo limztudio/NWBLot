@@ -133,7 +133,7 @@ b8 DragDistanceExceedsThreshold(in Point origin, in Point current, in f32 thresh
     if(!IsFinite(VectorSingle(origin.x, origin.y, current.x, current.y)) || !IsFinite(VectorSingle(threshold)))
         return false;
     const VectorSingle delta = VectorSingle(current.x, current.y, 0.0f, 0.0f) - VectorSingle(origin.x, origin.y, 0.0f, 0.0f);
-    return (delta.x * delta.x + delta.y * delta.y) >= (threshold * threshold);
+    return LengthSq(delta.xy) >= (threshold * threshold);
 }
 
 void ApplySkinPaletteToDragDropStyle(in UiSkinPalette palette, mut DragDropStyle style){

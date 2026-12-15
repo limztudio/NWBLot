@@ -7,9 +7,7 @@ const f32 s_DefaultSceneViewPitch = 0.94f;
 const f32 s_DefaultSceneViewDepthOffset = 2.2f;
 
 VectorSingle RotateSceneVector3(in VectorSingle value, in VectorSingle rotationQuaternion){
-    const VectorSingle t = Cross(rotationQuaternion.xyz, value.xyz) * 2.0f;
-    const VectorSingle rotated = value + t * VectorSingle(rotationQuaternion.w) + Cross(rotationQuaternion.xyz, t.xyz);
-    return VectorSingle(rotated, 0.0f);
+    return Vector3Rotate(VectorSingle(value, 0.0f), rotationQuaternion);
 }
 
 VectorSingle NormalizeSceneVector3Or(in VectorSingle value, in VectorSingle fallback, in f32 lengthSquaredEpsilon){
@@ -22,8 +20,9 @@ VectorSingle NormalizeSceneVector3Or(in VectorSingle value, in VectorSingle fall
 
 MatrixSingle BuildDefaultSceneViewBasis(){
     const VectorSingle angles(s_DefaultSceneViewYaw, s_DefaultSceneViewPitch, s_DefaultSceneViewYaw, s_DefaultSceneViewPitch);
-    const VectorSingle sinAngles = Sin(angles);
-    const VectorSingle cosAngles = Cos(angles);
+    VectorSingle sinAngles(0.0f);
+    VectorSingle cosAngles(0.0f);
+    VectorSinCos(sinAngles, cosAngles, angles);
     const VectorSingle right(cosAngles.x, 0.0f, sinAngles.x, 0.0f);
     const VectorSingle up = VectorSingle(sinAngles.x, cosAngles.y, -cosAngles.x, 0.0f) * VectorSingle(sinAngles.y, 1.0f, sinAngles.y, 0.0f);
     const VectorSingle forward = VectorSingle(-sinAngles.x, sinAngles.y, cosAngles.x, 0.0f) * VectorSingle(cosAngles.y, 1.0f, cosAngles.y, 0.0f);

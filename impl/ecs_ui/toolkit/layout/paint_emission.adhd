@@ -574,11 +574,11 @@ void EmitPaintFilledConvexPolygon(
             if(nextIdx == pointCount)
                 nextIdx = 0u;
             in Point p1 = points[nextIdx];
-            const f32 dx = p1.x - p0.x;
-            const f32 dy = p1.y - p0.y;
-            const f32 invLen = Rsqrt(VectorSingle(dx * dx + dy * dy)).x * outScale;
-            const f32 nx = dy * invLen;
-            const f32 ny = -dx * invLen;
+            const VectorSingle dVec = VectorSingle(p1.x, p1.y, 0.0f, 0.0f) - VectorSingle(p0.x, p0.y, 0.0f, 0.0f);
+            const VectorSingle invLen = Rsqrt(VectorSingle(LengthSq(dVec.xy))) * VectorSingle(outScale);
+            const VectorSingle nVec = VectorSingle(dVec.y, -dVec.x, 0.0f, 0.0f) * invLen;
+            const f32 nx = nVec.x;
+            const f32 ny = nVec.y;
             const u32 idx0 = coreBase + cast<u32>(i);
             const u32 idx1 = coreBase + cast<u32>(nextIdx);
             const u32 out0 = outerBase + cast<u32>(i) * 2u;

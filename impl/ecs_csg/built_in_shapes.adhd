@@ -129,10 +129,12 @@ class CsgCapsuleShape : ICsgShape{
 
     public f32 evaluateSignedDistance(in VectorSingle shapePosition, in CsgShapeInlineParameters parameters)const override{
         const f32 halfHeight = parameters.parameter0.y;
-        const VectorSingle py(shapePosition.y);
-        const VectorSingle limit(halfHeight);
-        const f32 clampedY = VectorSelect(-limit, VectorSelect(py, limit, VectorGreater(py, limit)), VectorGreater(py, -limit)).x;
-        const VectorSingle delta = shapePosition - VectorSingle(0.0f, clampedY, 0.0f, 0.0f);
+        const VectorSingle clampedAxis = Select(
+            VectorSingle(0.0f, 1.0f, 0.0f, 0.0f) > VectorSingle(0.0f),
+            Clamp(shapePosition, VectorSingle(-halfHeight), VectorSingle(halfHeight)),
+            VectorSingle(0.0f)
+        );
+        const VectorSingle delta = shapePosition - clampedAxis;
         return Length(delta.xyz) - parameters.parameter0.x;
     }
 }

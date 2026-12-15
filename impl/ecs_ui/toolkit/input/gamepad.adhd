@@ -320,8 +320,7 @@ class GamepadNavigationAdapter{
             this.m_slots[gamepadIndex].leftY = clamped;
 
         const VectorSingle vec(this.m_slots[gamepadIndex].leftX, this.m_slots[gamepadIndex].leftY, 0.0f, 0.0f);
-        const VectorSingle vecSq = VectorMultiply(vec, vec);
-        const f32 mag = Sqrt(VectorSingle(vecSq.x + vecSq.y)).x;
+        const f32 mag = Length(vec.xy);
         const GamepadStickDirection previous = this.m_slots[gamepadIndex].stickDirection;
         f32 threshold = this.m_config.stickDeadzone;
         if(previous != GamepadStickDirection::None)
@@ -431,8 +430,7 @@ class GamepadNavigationAdapter{
             }
 
             const VectorSingle rightStick(this.m_slots[index].rightX, this.m_slots[index].rightY, 0.0f, 0.0f);
-            const VectorSingle rightSq = VectorMultiply(rightStick, rightStick);
-            const f32 rMag = Sqrt(VectorSingle(rightSq.x + rightSq.y)).x;
+            const f32 rMag = Length(rightStick.xy);
             if(rMag > this.m_config.scrollDeadzone && this.m_config.scrollDeadzone < 0.999f){
                 const f32 rescaled = Clamp((rMag - this.m_config.scrollDeadzone) / (1.0f - this.m_config.scrollDeadzone), 0.0f, 1.0f);
                 const f32 scale = (rescaled * rescaled) / rMag * this.m_config.scrollSpeed * deltaSeconds;

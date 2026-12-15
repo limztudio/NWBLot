@@ -415,7 +415,10 @@ struct EarClipPoint2D{
 };
 
 [[nodiscard]] f32 EarClipCross2D(const EarClipPoint2D& a, const EarClipPoint2D& b, const EarClipPoint2D& c)noexcept{
-    return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    const SIMDVectorSingle va = VectorSet(a.x, a.y, 0.0f, 0.0f);
+    const SIMDVectorSingle ab = VectorSubtract(VectorSet(b.x, b.y, 0.0f, 0.0f), va);
+    const SIMDVectorSingle ac = VectorSubtract(VectorSet(c.x, c.y, 0.0f, 0.0f), va);
+    return VectorGetX(Vector2Cross(ab, ac));
 }
 
 [[nodiscard]] b8 TriangulatePolygonEarClip(
@@ -472,12 +475,16 @@ struct EarClipPoint2D{
         rem[i] = i;
     }
 
-    f32 area2 = 0.0f;
+    SIMDVectorSingle area2Vec = VectorZero();
     for(usize i = 0u; i < n; ++i){
         const EarClipPoint2D& a = pts[i];
         const EarClipPoint2D& b = pts[(i + 1u) % n];
-        area2 += a.x * b.y - b.x * a.y;
+        area2Vec = VectorAdd(
+            area2Vec,
+            Vector2Cross(VectorSet(a.x, a.y, 0.0f, 0.0f), VectorSet(b.x, b.y, 0.0f, 0.0f))
+        );
     }
+    const f32 area2 = VectorGetX(area2Vec);
     const f32 orient = (area2 >= 0.0f) ? 1.0f : -1.0f;
 
     while(rem.size() > 3u){

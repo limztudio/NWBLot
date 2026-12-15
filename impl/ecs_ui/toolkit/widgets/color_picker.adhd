@@ -348,10 +348,12 @@ b8 ApplyColorPickerSvGesture(in PointerGesture gesture, mut ColorPickerState sta
         || !IsFinite(VectorSingle(gesture.position.x, gesture.position.y, 0.0f, 0.0f))
     )
         return false;
-    const f32 normX = (gesture.position.x - gesture.referenceRectangle.x) / gesture.referenceRectangle.width;
-    const f32 normY = (gesture.position.y - gesture.referenceRectangle.y) / gesture.referenceRectangle.height;
-    const f32 nextS = Max(0.0f, Min(1.0f, normX));
-    const f32 nextV = Max(0.0f, Min(1.0f, 1.0f - normY));
+    const VectorSingle boxPos(gesture.referenceRectangle.x, gesture.referenceRectangle.y, 0.0f, 0.0f);
+    const VectorSingle boxSize(gesture.referenceRectangle.width, gesture.referenceRectangle.height, 1.0f, 1.0f);
+    const VectorSingle ptrPos(gesture.position.x, gesture.position.y, 0.0f, 0.0f);
+    const VectorSingle norm = Clamp((ptrPos - boxPos) / boxSize, VectorSingle(0.0f), VectorSingle(1.0f));
+    const f32 nextS = norm.x;
+    const f32 nextV = 1.0f - norm.y;
     const Color prevColor = state.m_color;
     const b8 hsvChanged = nextS != state.m_hsv.s || nextV != state.m_hsv.v;
     state.m_hsv.s = nextS;
@@ -372,7 +374,7 @@ b8 ApplyColorPickerBarGesture(in PointerGesture gesture, in b8 isAlpha, mut Colo
         || !IsFinite(VectorSingle(gesture.position.x, 0.0f, 0.0f, 0.0f))
     )
         return false;
-    const f32 normX = Max(0.0f, Min(1.0f, (gesture.position.x - gesture.referenceRectangle.x) / gesture.referenceRectangle.width));
+    const f32 normX = Clamp(VectorSingle((gesture.position.x - gesture.referenceRectangle.x) / gesture.referenceRectangle.width), VectorSingle(0.0f), VectorSingle(1.0f)).x;
     const Color prevColor = state.m_color;
     b8 paramChanged = false;
     if(isAlpha){

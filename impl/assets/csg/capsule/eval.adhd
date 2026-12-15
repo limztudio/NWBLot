@@ -55,14 +55,17 @@ u32 NwbCsgCapsuleInterval(in VectorSingle origin, in VectorSingle direction, in 
         return s_CsgIntervalResultInvalid;
     NwbCsgAnalyticUnionConvexPart(lower, interval);
     NwbCsgAnalyticUnionConvexPart(upper, interval);
-    const f32 radialSpeed = d3.x * d3.x + d3.z * d3.z;
+    const VectorSingle oXz(o3.x, o3.z, 0.0f, 0.0f);
+    const VectorSingle dXz(d3.x, d3.z, 0.0f, 0.0f);
+    const f32 radialSpeed = LengthSq(dXz.xy);
+    const f32 oRadialSq = LengthSq(oXz.xy);
     const f32 unbounded = AsFloat(s_FloatMaxBits);
     f32x2u cylinder = f32x2u(-unbounded, unbounded);
     if(radialSpeed == 0.0f){
-        if(o3.x * o3.x + o3.z * o3.z > radius * radius)
+        if(oRadialSq > radius * radius)
             cylinder = f32x2u(1.0f, 0.0f);
     }
-    else if(!NwbCsgAnalyticQuadratic(radialSpeed, o3.x * d3.x + o3.z * d3.z, (o3.x * o3.x + o3.z * o3.z) - radius * radius, cylinder))
+    else if(!NwbCsgAnalyticQuadratic(radialSpeed, Dot(oXz.xy, dXz.xy), oRadialSq - radius * radius, cylinder))
         return s_CsgIntervalResultInvalid;
     if(cylinder.y > cylinder.x){
         if(d3.y == 0.0f && Abs(o3.y) > halfHeight)

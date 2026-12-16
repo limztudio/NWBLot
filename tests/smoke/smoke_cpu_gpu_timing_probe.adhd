@@ -11,7 +11,8 @@
 
 
 const usize s_MaxScopesPerDomain = 512u;
-const usize s_MaxRecords = s_SmokeTimingMaxRecords;
+const usize s_TimingDomainCount = 2u;
+const usize s_InitialTimingRecordCapacity = s_SmokeTimingMaxRecords * s_TimingDomainCount;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -20,6 +21,7 @@ const usize s_MaxRecords = s_SmokeTimingMaxRecords;
 class SmokeCpuGpuTimingScope{
     public Name name = s_NameNone;
     public u64 lastPublication = 0u;
+    public u64 lastObservationFrame = 0u;
     public u64 eligibleSamples = 0u;
     public u32 generation = 0u;
     public b8 recorded = false;
@@ -53,7 +55,9 @@ class SmokeCpuGpuTimingProbe{
         this.m_enabled = requested;
         if(!this.m_enabled)
             return true;
-        this.m_records.reserve(s_MaxRecords);
+        // Preallocate for both domains. A faster scene can publish more
+        // observations within the same wall-clock measurement window.
+        this.m_records.reserve(s_InitialTimingRecordCapacity);
         [essential] info("SmokeCpuGpuTimingProbe: enabled owner={} cpu=1 gpu=1 memory=0 diagnostic_only=1", this.m_owner);
         return true;
     }
@@ -120,8 +124,11 @@ class SmokeCpuGpuTimingProbe{
             }
             if(this.m_scopes[domainIndex][index].recorded && this.m_scopes[domainIndex][index].lastPublication == stats.publishFrameIndex)
                 continue;
-            if((this.m_scopes[domainIndex][index].recorded && stats.publishFrameIndex < this.m_scopes[domainIndex][index].lastPublication) || this.m_records.size() >= s_MaxRecords){
-                error("SmokeCpuGpuTimingProbe: publication regressed or record capacity exceeded");
+            if(this.m_scopes[domainIndex][index].recorded && (
+                stats.publishFrameIndex < this.m_scopes[domainIndex][index].lastPublication
+                || frame <= this.m_scopes[domainIndex][index].lastObservationFrame
+            )){
+                error("SmokeCpuGpuTimingProbe: scope publication regressed or observation frame did not advance");
                 return false;
             }
             if(stats.firstSampleFrameIndex >= this.m_firstSourceFrame && stats.lastSampleFrameIndex < frame){
@@ -134,6 +141,7 @@ class SmokeCpuGpuTimingProbe{
             this.m_scopes[domainIndex][index].name = name;
             this.m_scopes[domainIndex][index].generation = id.generation;
             this.m_scopes[domainIndex][index].lastPublication = stats.publishFrameIndex;
+            this.m_scopes[domainIndex][index].lastObservationFrame = frame;
             this.m_scopes[domainIndex][index].recorded = true;
             SmokeCpuGpuTimingRecord record = SmokeCpuGpuTimingRecord();
             record.stats = stats;
@@ -163,7 +171,7 @@ class SmokeCpuGpuTimingProbe{
             presentation.wallSeconds
         );
         usize scopeCount = 0u;
-        for(usize domain = 0u; domain < 2u; ++domain){
+        for(usize domain = 0u; domain < s_TimingDomainCount; ++domain){
             for(usize index = 0u; index < s_MaxScopesPerDomain; ++index){
                 const SmokeCpuGpuTimingScope scope = this.m_scopes[domain][index];
                 if(!scope.recorded)
@@ -203,7 +211,7 @@ class SmokeCpuGpuTimingProbe{
         return true;
     }
 
-    private Array<Array<SmokeCpuGpuTimingScope, s_MaxScopesPerDomain>, 2u> m_scopes;
+    private Array<Array<SmokeCpuGpuTimingScope, s_MaxScopesPerDomain>, s_TimingDomainCount> m_scopes;
     private Vector<SmokeCpuGpuTimingRecord> m_records;
     private String m_outputPath;
     private StringView m_owner;

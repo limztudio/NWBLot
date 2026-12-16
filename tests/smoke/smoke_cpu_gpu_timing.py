@@ -4,6 +4,7 @@ import re
 import sys
 
 LIT_MILLISECONDS_PER_SECOND = 1000
+MAX_SCOPES_PER_DOMAIN = 512
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ab"))
 from name_symbols import known_name_symbols
@@ -75,8 +76,12 @@ def parse_publications(text, measurement):
     if len(completion) != 3 or completion[0] != "complete":
         raise SmokeFailure("CPU diagnostic output is incomplete")
     expected_records, expected_scopes = map(_integer, completion[1:])
+    # One observation per scope and frame, including the closing observation.
+    if not 0 < expected_scopes <= 2 * MAX_SCOPES_PER_DOMAIN or not 0 < expected_records <= expected_scopes * (source_end - source_first + 1):
+        raise SmokeFailure("CPU diagnostic completion counts exceed the measurement window")
     scopes, records = {}, []
     last_publications = {}
+    last_scope_observation = {}
     last_observation = (source_first, first)
     seen_samples = False
     for line in lines[3:-1]:
@@ -87,7 +92,7 @@ def parse_publications(text, measurement):
             domain, index, generation = map(_integer, parts[1:4])
             raw_name = parts[4]
             name = CHECKED_SYMBOLS.get(raw_name, raw_name)
-            if domain not in (0, 1) or index >= 512 or generation == 0 or not name or any(ord(char) < 32 for char in name):
+            if domain not in (0, 1) or index >= MAX_SCOPES_PER_DOMAIN or generation == 0 or not name or any(ord(char) < 32 for char in name):
                 raise SmokeFailure("CPU diagnostic scope identity invalid")
             key = (domain, index)
             if key in scopes or any(row[LIT_NAME] == name and prior[0] == domain for prior, row in scopes.items()):
@@ -110,6 +115,9 @@ def parse_publications(text, measurement):
             raise SmokeFailure("CPU diagnostic observation lies outside measurement")
         if key in last_publications and publication <= last_publications[key]:
             raise SmokeFailure("CPU diagnostic publication repeated or regressed")
+        if key in last_scope_observation and observation <= last_scope_observation[key]:
+            raise SmokeFailure("CPU diagnostic scope observation frame did not advance")
+        last_scope_observation[key] = observation
         tolerance = max(1e-12, total * 1e-9)
         if minimum > maximum or not minimum - tolerance <= latest <= maximum + tolerance:
             raise SmokeFailure("CPU diagnostic per-sample range invalid")
@@ -134,7 +142,7 @@ def parse_publications(text, measurement):
         row[LIT_LAST_SOURCE_FRAME] = end if row[LIT_LAST_SOURCE_FRAME] is None else max(row[LIT_LAST_SOURCE_FRAME], end)
         if begin == end:
             row[LIT_SINGLE_SOURCE_FRAMES].add(begin)
-    if (len(records), len(scopes)) != (expected_records, expected_scopes) or len(records) > 262144:
+    if (len(records), len(scopes)) != (expected_records, expected_scopes):
         raise SmokeFailure("CPU diagnostic completion counts mismatch")
     present_cpu = {row[LIT_NAME] for row in scopes.values() if row[LIT_DOMAIN] == LIT_CPU and row[LIT_SAMPLES]}
     if not REQUIRED_CPU.issubset(present_cpu):

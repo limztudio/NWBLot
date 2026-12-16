@@ -30,11 +30,19 @@ One- or two-frame capture reuse can delay moving shadows. Finite map resolution,
 
 Caustics use their hardware/software producers and temporal phases. Photon-grid divisor 2 reduces grid area to one quarter; divisor 4 to one sixteenth, preserving energy normalization while changing noise/detail/convergence. Five wavelet dilations execute, with large dilations avoiding unused shared-memory allocation. Surfel GI uses its shared cache/resolve and backend choice. RT-disabled camera reflection/refraction use screen-space paths and existing miss handling, so arbitrary off-screen transport is unavailable. SSR defaults to 96 steps in the performance profile.
 
-Sequential light-view lookup in the views buffer and shared FP32 shadow-resolve coefficients apply across views.
+Each light-space culling workgroup processes a single caster in one view. Lanes can read different meshlets while sharing the same mesh buffers. The draw offsets still cover every chunk of each point-light face. Directional views draw the full caster once. Shadow receivers use stored world positions and their quantization bounds, with radial reconstruction for visible cut caps. This avoids self-shadow stripes from inverse projection at large far-to-near ratios.
+
+When hardware shadows and CSG are both active, hardware rays handle ordinary casters. The light-space maps contain only CSG casters. This prevents the two paths from applying the same glass absorption twice.
+
+Software shadow fallback tests ordinary geometry against the scene BVH. Where a cut can change the answer, it checks the active receivers using the streaming CSG solver. Unresolved cases go to the full solver. During shadow map reuse, receiver intersections use the transforms saved with that map, including uncut rays against moving receivers.
+
+Large CSG interval clears use a direct byte fill when all bytes of the clear pattern are the same. This avoids reading back from mapped staging memory as each span doubles. Other clear patterns retain the repeating-copy path.
+
+The ray-tracing and reflection pipeline caches prefer 32-lane compute waves when the device supports this width and stage. Explicit shader wave sizes take precedence. The shader optimizer preserves nonuniform descriptor access through access-chain combination and member loads. Rays in a single wave can select different meshes.
 
 ## Defaults and explicit profiles
 
-Renderer settings remain conservative. Only the direct Stress application's base settings select the performance profile; other smoke scenes retain their defaults. Explicit smoke environment values override that base. The Python stress harness writes every quality control itself; note its CLI defaults select `quarter` for `--shadow-receiver-resolution` and `--surfel-gi-resolve-resolution`, whereas the renderer's own defaults are `Half`:
+The direct Stress scene uses the same performance settings during interactive play and measurement. The shared renderer defaults stay unchanged. Explicit smoke environment values override the corresponding base settings. The timing harness supplies explicit map, receiver, photon grid and screen trace settings. Its CLI defaults select `quarter` for `--shadow-receiver-resolution` and `--surfel-gi-resolve-resolution`. Both renderer defaults are `Half`.
 
 | Setting | Renderer default | Direct Stress base (`stress_test_runtime.adhd`) | Explicit performance CLI example |
 | --- | --- | --- | --- |
@@ -42,12 +50,20 @@ Renderer settings remain conservative. Only the direct Stress application's base
 | Directional / point map size; budget | 512 / 256; 256 MiB | Unchanged | Unchanged |
 | Shadow receiver resolution | Half | Quarter | Quarter (harness CLI default) |
 | Surfel GI resolve resolution | Half | Quarter | Quarter (harness CLI default) |
+| Surfel GI ray ceiling per update | 64 | 16 | Inherited from scene |
+| Surfel GI trace interval | Every frame | Every third frame | Inherited from scene |
 | Software coverage | Reference | FittedVolume | FittedVolume |
 | Blocker search | ReferenceGrid9 | Center1 | CompactCross5 |
 | Capture cadence | EveryFrame | ReuseTwoFrames | ReuseOneFrame (software) / EveryFrame (hardware) |
 | Transparent shadow sampling | ReferenceThree | TemporalOne after accepted history | TemporalOne after accepted history |
 | Caustic photon-grid divisor | 1 | 2 with logical-device RayQuery; otherwise 4 | 2 (hardware) / 4 (software) |
 | SSR iteration cap | 96 | 96 | 96 |
+| Minimum hybrid reflection weight for hardware fallback | 0 | 0.20 | Inherited from scene |
+| Optical queries per reflection path | 16 | 8 | Inherited from scene |
+
+GI seeds the whole surfel pool on the first update. Subsequent trace batches rotate through quarters of the pool, so a steady-state surfel is revisited every 12 frames in Stress. The trace index advances per batch to cover all four quarters even with an even frame interval. The cache and GI resolve still run every frame. Mature surfels retain the 12-ray guided budget. Lower initial sampling and less frequent tracing can delay the response to changes in indirect lighting.
+
+Hybrid reflections keep the screen-space path and the environment fallback. The hardware route spends ray queries on unresolved reflections with a maximum color-channel weight of at least 0.20. Weaker reflections can miss off-screen detail, and paths through many glass layers can reach the optical limit earlier. These GI and reflection settings belong to the direct Stress scene. The separate continuous benchmark projects retain their original ray budgets.
 
 Production receives typed settings in the shadow, caustic and reflection domains. Environment parsing stays in smoke helpers. A reuse benchmark requires both the applied setting and an actual accepted reuse marker; unsupported routes cannot silently qualify that request.
 
@@ -76,17 +92,17 @@ ctest --test-dir $perfBuild -C opt -j 1 -L software_raytracing --output-on-failu
 
 `--minimum-fps 60` requires **strictly greater** count/time FPS; equality fails. Below-target acquisitions retain the complete result and raw evidence but return failure. Ten or fewer positive presentation intervals make the target inconclusive, which also returns failure. Without this option, successful acquisition only establishes valid measurement and workload/settings checks. The threshold rejects `--cpu-diagnostics` and `--reflection-diagnostics`; run those separately without a performance target.
 
-True no-RT runs must record `Loader: hardware ray tracing disabled before device creation`, show software renderer dispatch, and reject hardware dispatch. This exercises the selected device policy on the capable adapter; tests do not assert native provider feature or descriptor-layout log tuples. Other renderer device requirements apply cleanly. See [software ray tracing qualification](../tests/smoke/software_raytracing.md).
+When passed `--application-arg=--disable-hardware-ray-tracing`, the harness verifies the loader policy and software shadow, caustic and GI dispatches. It requires both screen-space optical resolves before the first interval and rejects a later switch to hardware. The result records the active paths under `software_ray_tracing`. With `--require-hardware-ray-tracing`, it records them under `hardware_ray_tracing`. See [software ray tracing qualification](../tests/smoke/software_raytracing.md).
 
 For reference controls explicitly select reference coverage, nine-tap blockers, `EveryFrame`, `ReferenceThree`, photon divisor 1, `--shadow-receiver-resolution half`, and `--surfel-gi-resolve-resolution half` while keeping bodies, resolution and motion identical. Inspect actual moving/fixed-pose captures for overlapping thickness, contact gaps, self-shadow acne, point-face seams, diagonal blockers, temporal trails and caustic detail. The average-FPS gate does not remove those visual tradeoffs or establish performance for independently deforming characters.
 
 ## Animated CSG with all effects
 
-Select `waist_bands` explicitly. It adds two moving box cutters to the 20 bodies. Confirm that the log reports 25 scene instances, 20 CSG receivers and 10 refractive targets. The renderer can log an empty lighting pass during startup. Check the subsequent populated caustic dispatch, GI resolve, CSG shadow and reflection and refraction routes before interpreting FPS.
+The standard 20-body Stress scene and the timing harness select `waist_bands` by default. It adds two moving box cutters to the 20 bodies. Confirm that the log reports 25 scene instances, 20 CSG receivers and 10 refractive targets. The renderer can log an empty lighting pass during startup. Check the subsequent populated caustic dispatch, GI resolve, CSG shadow and reflection and refraction routes before interpreting FPS.
 
-Software CSG shadow fallback and caustic tracing each process at most 128 groups of 64 lanes per dispatch. That covers up to 8,192 fallback receivers or photons. Each dispatch uses the original indices. The split leaves sample counts, history and random seeds unchanged.
+Software shadow fallback compacts unresolved pixels into an indirect queue. Software CSG caustic tracing caps each direct batch at 128 groups of 64 lanes, preserving photon indices across batches.
 
-Build the executable and cooked assets together in `fin`. Run the following acquisitions separately, without Vulkan validation or profiling layers. The hardware run requires enabled inline queries plus hardware dispatch evidence for CSG shadows, caustics, surfel GI, reflection and refraction. The software run disables hardware tracing before device creation. Each uses the direct Stress settings for that backend. The reference profile uses the full photon grid.
+Build the executable and cooked assets together in `fin`. Run the following acquisitions separately, without Vulkan validation or profiling layers. The hardware run requires enabled inline queries plus hardware dispatch evidence for CSG shadows, caustics, surfel GI, reflection and refraction. The software run disables hardware tracing before device creation. Each uses the direct Stress settings for that backend. The reference commands use the full photon grid and higher map and resolve quality. Both profiles inherit the direct Stress GI trace interval and reflection budgets.
 
 ```powershell
 $stressBuild = '__cmake/build/windows-clang-arm64'
@@ -110,13 +126,56 @@ python -B tests/smoke/stress_timing_smoke.py @stressArgs @stressReference $stres
 python -B tests/smoke/stress_timing_smoke.py @stressArgs @stressReference $stressSoftware --output-directory '__artifacts/csg_reference_sw'
 ```
 
+### Linux x64 measurement with soft shadows
+
+The Stress scene uses the same light radii as the soft-shadow test. The directional light has an angular radius of 0.03 radians and the point light has a radius of 0.15 world units. The workload check reads both values from the scene and rejects missing, nonfinite or mismatched radii. Check `render.shadow_combined_temporal` and `render.shadow_transparent_resolve` in the GPU timing data. The `SurfelGiQualitySmoke` and `ReflectionQualitySmoke` records in `runtime.log` report the ray budgets.
+
+Build once and run each route separately from the repository root. These commands use the direct Stress profile and a new output directory on each invocation. Use the default driver settings and disable the Vulkan validation layer and profiling tools.
+
+```bash
+python3 -m launcher build nwb_stress_test_smoke --config fin --jobs 6
+mkdir -p __artifacts
+out=$(mktemp -d __artifacts/stress-fin.XXXXXXXX)
+export VK_LOADER_LAYERS_DISABLE=VK_LAYER_KHRONOS_validation
+stress=(
+    python3 -B tests/smoke/stress_timing_smoke.py
+    --executable __exec/linux/x64/full/fin/stress_test_smoke
+    --working-directory __cmake/build/linux-clang-x64/Testing/skinning_culling_benchmark_runtime/fin
+    --no-logserver --animate --characters-per-class 10 --csg-profile waist_bands
+    --shadow-transparent-sampling temporal_one --shadow-receiver-resolution quarter
+    --surfel-gi-resolve-resolution quarter --software-shadow-backend automatic
+    --software-shadow-coverage fitted_volume --software-shadow-blocker-search center1
+    --software-shadow-capture-cadence reuse_two_frames --reflection-screen-steps 96
+    --timeout 300 --minimum-fps 120
+)
+"${stress[@]}" --application-arg=--disable-hardware-ray-tracing \
+    --caustic-photon-grid-divisor 4 --output-directory "$out/rt_sw"
+"${stress[@]}" --require-hardware-ray-tracing \
+    --caustic-photon-grid-divisor 2 --output-directory "$out/rt_hw"
+```
+
+`rt_sw` disables hardware tracing before device creation. It uses the software BVH for GI, shadow fallback and caustics, with screen-space reflection and refraction. `rt_hw` requires runtime evidence of the inline ray-query paths for all five effects. Both runs exercise the same animated CSG cuts, the same full-resolution geometry and both soft lights. An average above 120 FPS passes the test. Individual frames can take longer than 8.33 ms.
+
+### AMD BC-250 results
+
+Measured on 2026-12-16 on CachyOS Linux x64 with the AMD BC-250 (RADV GFX1013, Mesa 26.3.2), using the `fin` commands above. Each pair ran in software then hardware order. The renderer, cooked volumes and measurement helpers had identical hashes across all six acquisitions. Every run exceeded the strict 120 FPS average target. The combined rate divides total accepted native presentations by total measured seconds.
+
+| Route | Run 1 FPS | Run 2 FPS | Run 3 FPS | Presentations | Seconds | Combined FPS | Mean ms/frame | P95 ms range |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `rt_sw` | 133.88 | 134.25 | 133.78 | 12,059 | 90.012 | 133.97 | 7.46 | 8.63–8.65 |
+| `rt_hw` | 125.90 | 125.68 | 125.66 | 11,318 | 90.006 | 125.75 | 7.95 | 9.19–9.23 |
+
+The 95th percentiles come from the rolling presentation history of up to 4,096 samples, which can include warmup. The FPS calculation excludes warmup. The lowest half-second interval was 128.40 FPS on `rt_sw` and 118.85 FPS on `rt_hw`. The average target does not guarantee a minimum for each frame.
+
+Both paths used 25 instances, 20 CSG receivers, two moving cutters, ten refractive instances and two soft shadow lights. One light emitted caustics, with 8,192 photons per frame on `rt_sw` and 32,768 on `rt_hw`. The GPU timing records showed active GI tracing and resolve, opaque and transparent shadows with temporal filtering, photon tracing and resolve, reflection, refraction and CSG interval passes.
+
 ### Shared ray traversal
 
 Hardware CSG traversal uses the triangle facing reported by the inline query for winding. It reconstructs the normal for the selected boundary. A full positive ray interval conservatively encloses every crossing of one receiver. The resolver clips that interval to the requested search window when testing whether a cutter removes the receiver. When the enclosure is uncertain the query keeps the full positive half-line. A retained pose uses the original unbounded query in the transformed space.
 
 The software BVH walk evaluates the root with conservative slab tests. For normal, finite reciprocals and safe distance ranges, it pads child intersections once per ray using the maximum absolute coordinates of the root AABB plus the absolute ray origin coordinates. For each axis, the scalar slab error bound uses eight times the floating-point epsilon for the position term and another eight for the distance term. The padding uses 32 times epsilon to cover both terms and rounding in the reciprocal and fused multiply-add, plus an allowance for underflow. Parallel rays, invalid roots and unsafe ranges use the unpadded slab test. Projected triangle edges use SIMD, with an exact mantissa comparison for uncertain signs.
 
-Closed crossings can serve successive optical probes even when the lower bound changes. Open surfaces require another traversal. A signed-distance-field cutter needs a new sampling grid when the search window changes, so only analytic intervals can serve the narrower optical boundary check. The refraction loop shares one bounded query loop and the `NwbRayTraceClosestGeometryHit` traversal helper across entry, internal reflections, exit and background layers (issuing up to seven closest-hit queries, without reusing one crossing array across bounces; reflection allows up to 16 optical queries).
+Closed crossings can serve successive optical probes even when the lower bound changes. Open surfaces require another traversal. A signed-distance-field cutter needs a new sampling grid when the search window changes, so only analytic intervals can serve the narrower optical boundary check. The refraction loop shares one bounded query loop and the `NwbRayTraceClosestGeometryHit` traversal helper across entry, internal reflections, exit and background layers. Refraction issues up to seven closest-hit queries without reusing a crossing array across bounces. Reflection allows up to 16 optical queries by default and eight in Stress.
 
 The hardware crossing query clips the ray to the conservatively expanded bounds of its receiver. The winding calculation still needs crossings behind the closest hit, so the closest-hit distance cannot serve as the upper bound. If the enclosure cannot be certified, the query uses the full positive half-line. Caustic source tests share one traversal implementation for the forward tolerance interval and the reverse medium reconstruction ray.
 
@@ -126,4 +185,6 @@ For a diagnostic control with no cutters, switch to `--csg-profile none` and use
 
 In `NWB_GPU_TIMING_FILE`, compute each pass mean by dividing its summed `total_ms` by its summed `published_windows`. Because GPU timing windows include warmup and overlapping queue work, presentation counts and elapsed steady-clock seconds measure end-to-end frame rate.
 
-For reflection hit counts, use an `opt` build with the matching `opt` cooked assets and replace `--minimum-fps 120` with `--reflection-diagnostics` in a separate run; `fin` builds disable these debug counters. Screen-space samples can contribute below the confidence threshold, and a pass label alone does not prove optical rays traced on glass pixels.
+For reflection hit counts, use an `opt` build with the matching `opt` cooked assets and replace `--minimum-fps 120` with `--reflection-diagnostics` in a separate run. The `fin` build disables these debug counters. Screen-space samples can contribute below the confidence threshold, and a pass label alone does not prove optical rays traced on glass pixels.
+
+On the BC-250, the separate `opt` diagnostic recorded 9,104,300 physical reflection queries and 384,715 transparent paths in 3,647 hardware readbacks. The software diagnostic recorded 176,521,631 screen-space hits and zero hardware reflection queries in 4,413 readbacks. These counters include warmup. Neither diagnostic contributes to the `fin` rates above.

@@ -16,6 +16,8 @@ LIT_STRESS_DEVICE_CAPABILITY_LOG_PREFIX = "StressTestSmokeProject: device capabi
 DISABLE_HARDWARE_RT = "--disable-hardware-ray-tracing"
 HARDWARE_RT_DISABLED = "Loader: hardware ray tracing disabled before device creation"
 HARDWARE_GI_TRACE = "RendererSystem: dispatched hardware surfel GI trace"
+SOFTWARE_GI_TRACE = "RendererSystem: dispatched software surfel GI trace"
+SOFTWARE_OPTICAL_ROUTES = ("Reflection resolve: screen-space", "AVBOIT refraction resolve: screen-space")
 HARDWARE_OPTICAL_ROUTES = ("Reflection resolve: hardware", "AVBOIT refraction resolve: hardware")
 LIT_FPS = "fps"
 LIT_PRESENTATIONS = "presentations"
@@ -46,40 +48,57 @@ def stress_ray_query_enabled(lines):
     return capability.groups() == ("1", "1")
 
 
-def verify_hardware_ray_tracing(text, result):
+def verify_ray_tracing(text, result, *, hardware):
     lines = [line.strip() for line in text.splitlines()]
     first_interval = next(index for index, line in enumerate(lines) if line.startswith(INTERVAL))
     startup = lines[lines.index(START) + 1:first_interval]
-    if not stress_ray_query_enabled(startup) or HARDWARE_RT_DISABLED in lines:
-        raise SmokeFailure("hardware ray tracing requires enabled RayQuery and acceleration structures")
-    if any(line.startswith(LIT_SOFTWARE_SHADOW_DISPATCH_LOG) for line in lines) or result["shadow_quality_settings"]["hardware"] is False:
-        raise SmokeFailure("software shadow dispatch conflicts with required hardware ray tracing")
+    backend = "hardware" if hardware else "software"
+    other = "software" if hardware else "hardware"
+    ray_query = stress_ray_query_enabled(startup)
+    if hardware:
+        if not ray_query or HARDWARE_RT_DISABLED in lines:
+            raise SmokeFailure("hardware ray tracing requires enabled RayQuery and acceleration structures")
+    elif ray_query or HARDWARE_RT_DISABLED not in lines[:first_interval]:
+        raise SmokeFailure("software ray tracing requires hardware tracing disabled before device creation")
+
+    conflicting_shadow = LIT_SOFTWARE_SHADOW_DISPATCH_LOG if hardware else LIT_HARDWARE_TRANSPARENT_SHADOW_DISPATCH_LOG
+    shadow_hardware = result["shadow_quality_settings"]["hardware"]
+    if any(line.startswith(conflicting_shadow) for line in lines) or (shadow_hardware is not None and shadow_hardware != hardware):
+        raise SmokeFailure(f"{other} shadow dispatch conflicts with required {backend} ray tracing")
     csg = result["csg_profile"]
     workload = result[LIT_WORKLOAD]["observed"]
     if csg["enabled"]:
-        if not csg["hardware_compose"]:
-            raise SmokeFailure("CSG shadows require hardware composition")
-    else:
+        if csg["hardware_compose"] != hardware:
+            raise SmokeFailure(f"CSG shadows require {backend} composition")
+    elif hardware:
         shadow = re.compile(re.escape(LIT_HARDWARE_TRANSPARENT_SHADOW_DISPATCH_LOG) + rf" \({result[LIT_WIDTH]}x{result[LIT_HEIGHT]}, ([0-9]+) instances\)")
         if not any((match := shadow.fullmatch(line)) and int(match[1]) >= workload["total"] for line in startup):
             raise SmokeFailure("hardware transparent shadow traversal must cover the stress crowd before the first interval")
+    elif not any(line.startswith(LIT_SOFTWARE_SHADOW_DISPATCH_LOG) for line in startup):
+        raise SmokeFailure("software shadow traversal must start before the first interval")
+
     producers = result["caustic_quality_settings"]["producers"]
-    if any(producer["backend"] != "hardware" for producer in producers):
-        raise SmokeFailure("software caustic dispatch conflicts with required hardware ray tracing")
+    if any(producer["backend"] != backend for producer in producers):
+        raise SmokeFailure(f"{other} caustic dispatch conflicts with required {backend} ray tracing")
     if not any((match := PRODUCER_PATTERN.fullmatch(line)) and int(match[6]) == workload["transparent"] for line in startup):
-        raise SmokeFailure("hardware caustics must include all refractive characters before the first interval")
-    if HARDWARE_GI_TRACE not in startup or "RendererSystem: dispatched software surfel GI trace" in lines:
-        raise SmokeFailure("hardware surfel GI trace dispatch is required before the first interval")
-    for marker in HARDWARE_OPTICAL_ROUTES:
+        raise SmokeFailure(f"{backend} caustics must include all refractive characters before the first interval")
+    trace, conflicting_trace = (HARDWARE_GI_TRACE, SOFTWARE_GI_TRACE) if hardware else (SOFTWARE_GI_TRACE, HARDWARE_GI_TRACE)
+    if trace not in startup or conflicting_trace in lines:
+        raise SmokeFailure(f"{backend} surfel GI trace dispatch is required before the first interval")
+    optical_route = "hardware" if hardware else "screen-space"
+    markers = HARDWARE_OPTICAL_ROUTES if hardware else SOFTWARE_OPTICAL_ROUTES
+    for marker in markers:
         if marker not in startup:
-            raise SmokeFailure(f"required hardware resolve missing before the first interval: {marker}")
-        prefix = marker.removesuffix("hardware")
-        if any(line.startswith(prefix) and line != marker for line in lines[lines.index(marker) + 1:]):
-            raise SmokeFailure(f"optical route changed after {marker}")
+            raise SmokeFailure(f"required {optical_route} resolve missing before the first interval: {marker}")
+        prefix = marker.removesuffix(optical_route)
+        # Hardware can start with screen-space resolves while the first TLAS is built.
+        check_from = lines.index(marker) + 1 if hardware else 0
+        if any(line.startswith(prefix) and line != marker for line in lines[check_from:]):
+            raise SmokeFailure(f"optical route conflicts with {marker}")
     optical = result[LIT_OPTICAL_REFLECTION]
-    if optical["requested"] and not optical[LIT_SUMS][LIT_PHYSICAL_QUERIES]:
+    if hardware and optical["requested"] and not optical[LIT_SUMS][LIT_PHYSICAL_QUERIES]:
         raise SmokeFailure("reflection diagnostics recorded no hardware queries")
-    return dict(verified=True, ray_query=True, shadows="hardware_compose" if csg["enabled"] else "hardware", caustics="hardware", surfel_gi="hardware", reflection="hardware", refraction="hardware")
+    return dict(verified=True, ray_query=ray_query, shadows=f"{backend}_compose" if csg["enabled"] else backend, caustics=backend, surfel_gi=backend, reflection=optical_route, refraction=optical_route)
 
 
 class PresentationEvidence:

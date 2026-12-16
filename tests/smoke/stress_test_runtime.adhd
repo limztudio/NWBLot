@@ -105,6 +105,10 @@ class StressTestSmokeProjectImpl : IProjectEntryCallbacks{
         this.m_charactersPerClass = charactersPerClass.value();
 
         ReflectionSettings reflectionSettings = ReflectionSettings();
+        if(!s_StressContinuousBenchmarkRendering){
+            reflectionSettings.minHybridHardwareWeight = 0.20f;
+            reflectionSettings.maxOpticalQueries = 8u;
+        }
         ReflectionDebugOptions reflectionDebugOptions = ReflectionDebugOptions();
         reflectionDebugOptions.diagnosticsEnabled = this.m_reflectionDiagnosticsEnabled;
         if(!ApplyReflectionQualitySmokeSettings(reflectionSettings, SmokeRendererSystemRef(SmokeWorldRef(this.m_world)))
@@ -368,6 +372,10 @@ Expected<NotNullUniquePtr<World>> CreateStressTestWorld(mut ProjectRuntimeContex
     settings.shadow.transparentSampling = TransparentShadowSampling::TemporalOne;
     settings.shadow.receiverResolution = ShadowReceiverResolution::Quarter;
     settings.surfelGi.resolveResolution = SurfelGiResolveResolution::Quarter;
+    if(!s_StressContinuousBenchmarkRendering){
+        settings.surfelGi.maxRaysPerUpdate = 16u;
+        settings.surfelGi.traceInterval = 3u;
+    }
     settings.softwareShadow.blockerSearch = SoftwareShadowBlockerSearch::Center1;
     settings.softwareShadow.coverage = SoftwareShadowCoverage::FittedVolume;
     settings.softwareShadow.captureCadence = SoftwareShadowCaptureCadence::ReuseTwoFrames;

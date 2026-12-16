@@ -405,6 +405,7 @@ b8 ApplySurfelGiQualitySmokeSettings(mut RendererSystem renderer, in SurfelGiQua
     if(!renderer.setSurfelGiQualitySettings(settings))
         return false;
     [essential] info("SurfelGiQualitySmoke: requested resolve_factor={}", cast<u32>(settings.resolveResolution));
+    [essential] info("SurfelGiQualitySmoke: max_rays_per_update={} trace_interval={}", settings.maxRaysPerUpdate, settings.traceInterval);
     return true;
 }
 
@@ -548,6 +549,7 @@ b8 ApplyReflectionQualitySmokeSettings(in ReflectionSettings baseSettings, mut R
     if(!renderer.setReflectionSettings(settings))
         return false;
     [essential] info("ReflectionQualitySmoke: requested screen_max_steps={}", settings.screenMaxSteps);
+    [essential] info("ReflectionQualitySmoke: min_hybrid_hardware_weight={} max_optical_queries={}", settings.minHybridHardwareWeight, settings.maxOpticalQueries);
     return true;
 }
 

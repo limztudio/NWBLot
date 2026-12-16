@@ -10,7 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "smoke"))
 import stress_timing_smoke as smoke
-from stress_presentation_evidence import HARDWARE_GI_TRACE, HARDWARE_OPTICAL_ROUTES, START, SHUTDOWN
+from stress_presentation_evidence import HARDWARE_GI_TRACE, HARDWARE_OPTICAL_ROUTES, HARDWARE_RT_DISABLED, SOFTWARE_GI_TRACE, SOFTWARE_OPTICAL_ROUTES, START, SHUTDOWN
 
 
 REQUIRE_HARDWARE = "--require-hardware-ray-tracing"
@@ -38,7 +38,7 @@ LOG = "\n".join((
     START, DEVICE,
     "StressTestSmokeProject: spawned 20 spinning characters (10 transparent + 10 opaque) over ground, directional + point light",
     "StressTestSmokeProject: workload characters_per_class=10 total=20 transparent=10 opaque=10 layout=two_rows_v1 rows=2 columns=10 row_spacing_x=0.72 row_stagger_x=0.18 front_z=-0.55 back_z=0.55 "
-    "body_scale=1 camera_x=0 camera_y=2.7 camera_z=-7.2 camera_pitch=0.25 vertical_fov=1.0471976 near_plane=0.001 far_plane=10000 aspect=0",
+    "body_scale=1 camera_x=0 camera_y=2.7 camera_z=-7.2 camera_pitch=0.25 vertical_fov=1.0471976 near_plane=0.001 far_plane=10000 aspect=0 directional_angular_radius=0.03 point_source_radius=0.15",
     "Reflection resolve: screen-space",
     "AVBOIT refraction resolve: screen-space",
     SHADOW, CAUSTICS, HARDWARE_GI_TRACE,
@@ -51,7 +51,7 @@ LOG = "\n".join((
 ))
 
 
-class StressTimingHardwareTests(unittest.TestCase):
+class StressTimingTests(unittest.TestCase):
     def parse(self, *options):
         return smoke.parse_args(["--executable", sys.executable, "--working-directory", str(Path(__file__).parent), "--no-logserver", *options])
 
@@ -102,14 +102,31 @@ class StressTimingHardwareTests(unittest.TestCase):
             with self.subTest(replacement=replacement), self.assertRaises(smoke.SmokeFailure):
                 self.acquire(LOG.replace(original, replacement), REQUIRE_HARDWARE, "--csg-profile", "none")
 
-    def test_software_runs_remain_available_without_hardware_requirement(self):
-        text = LOG.replace("rayquery=1", "rayquery=0").replace("accelstruct=1", "accelstruct=0").replace("hardware caustic producer", "software caustic producer")
-        text = text.replace(SHADOW, "RendererSystem: dispatched software shadow traversal (1280x900, 25 instances)").replace(HARDWARE_GI_TRACE, "")
+    def test_forced_software_requires_software_dispatch_and_both_screen_resolves(self):
+        text = HARDWARE_RT_DISABLED + "\n" + LOG.replace("rayquery=1", "rayquery=0").replace("accelstruct=1", "accelstruct=0").replace("hardware caustic producer", "software caustic producer")
+        shadow = "RendererSystem: dispatched software shadow traversal (1280x900, 25 instances)"
+        text = text.replace(SHADOW, shadow).replace(HARDWARE_GI_TRACE, SOFTWARE_GI_TRACE)
         for route in HARDWARE_OPTICAL_ROUTES:
             text = text.replace(route, "")
-        self.assertNotIn("hardware_ray_tracing", self.acquire(text, DISABLE_HARDWARE, "--csg-profile", "none"))
+        options = (DISABLE_HARDWARE, "--csg-profile", "none")
+        result = self.acquire(text, *options)
+        self.assertNotIn("hardware_ray_tracing", result)
+        self.assertTrue(result["software_ray_tracing"]["verified"])
+        self.assertFalse(result["software_ray_tracing"]["ray_query"])
         with self.assertRaises(smoke.SmokeFailure):
             self.acquire(text, REQUIRE_HARDWARE, "--csg-profile", "none")
+        for marker in (HARDWARE_RT_DISABLED, shadow, SOFTWARE_GI_TRACE, *SOFTWARE_OPTICAL_ROUTES):
+            with self.subTest(marker=marker), self.assertRaises(smoke.SmokeFailure):
+                self.acquire(text.replace(marker, ""), *options)
+        for marker in (SHADOW, HARDWARE_GI_TRACE, *HARDWARE_OPTICAL_ROUTES):
+            with self.subTest(marker=marker), self.assertRaises(smoke.SmokeFailure):
+                self.acquire(text.replace(INTERVAL, INTERVAL + "\n" + marker), *options)
+
+        csg = text.replace(shadow, CSG_PROFILE + "\n" + CSG_SHADOW.replace("hardware_compose=1", "hardware_compose=0"))
+        self.assertEqual("software_compose", self.acquire(csg, DISABLE_HARDWARE)["software_ray_tracing"]["shadows"])
+        for bad in (csg.replace("software caustic producer", "hardware caustic producer"), csg.replace("10 refractive instances", "9 refractive instances")):
+            with self.assertRaises(smoke.SmokeFailure):
+                self.acquire(bad, DISABLE_HARDWARE)
 
     def test_diagnostic_request_also_requires_physical_reflection_queries(self):
         options = (REQUIRE_HARDWARE, "--reflection-diagnostics", "--csg-profile", "none")
@@ -119,6 +136,13 @@ class StressTimingHardwareTests(unittest.TestCase):
         self.assertTrue(self.acquire(text, *options)["diagnostic_only"])
         with self.assertRaisesRegex(smoke.SmokeFailure, "no hardware queries"):
             self.acquire(text.replace("physical_queries=1", "physical_queries=0"), *options)
+
+    def test_both_lights_must_have_the_stress_soft_shadow_radii(self):
+        text = LOG.replace(SHADOW, CSG_PROFILE + "\n" + CSG_SHADOW)
+        for field, value in (("directional_angular_radius", "0.03"), ("point_source_radius", "0.15")):
+            for invalid in ("0", "-1", "nan", "0.01"):
+                with self.subTest(field=field, invalid=invalid), self.assertRaises(smoke.SmokeFailure):
+                    self.acquire(text.replace(f"{field}={value}", f"{field}={invalid}"), REQUIRE_HARDWARE)
 
     def test_temporal_shadow_dispatch_must_match_the_hardware_route(self):
         options = (REQUIRE_HARDWARE, "--shadow-transparent-sampling", "temporal_one", "--csg-profile", "none")

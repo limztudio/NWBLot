@@ -25,7 +25,7 @@ import smoke_cpu_gpu_timing
 from stress_csg_profile import CsgProfileEvidence
 from stress_launch_environment import StressLaunchEnvironment
 from stress_reflection_diagnostics import LIT_SCREEN, LIT_SCREEN_ATTEMPTS, LIT_SCREEN_HITS, LIT_SCREEN_ITERATIONS, LIT_SCREEN_RETURNS, LIT_SUMS, ReflectionDiagnostics
-from stress_presentation_evidence import PresentationEvidence, DISABLE_HARDWARE_RT, GPU_DEBUG, INTERVAL, DONE, verify_hardware_ray_tracing
+from stress_presentation_evidence import PresentationEvidence, DISABLE_HARDWARE_RT, GPU_DEBUG, INTERVAL, DONE, verify_ray_tracing
 from stress_shadow_evidence import ShadowEvidence, SHADOW_TRANSPARENT_SAMPLING, SHADOW_RECEIVER_RESOLUTION, SOFTWARE_SHADOW_BACKENDS, SOFTWARE_SHADOW_COVERAGE, SOFTWARE_SHADOW_BLOCKER_SEARCH, SOFTWARE_SHADOW_CAPTURE_CADENCE
 from smoke_failure_reporting import write_failure_report
 from window_capture_smoke import SmokeFailure, SmokeSkip, build_launch_environment, run_self_exiting_smoke_process, write_json, write_status
@@ -141,7 +141,9 @@ def acquire(args, output):
         result["shadow_quality_settings"] = ShadowEvidence(args).verify_quality(text, (result[LIT_WIDTH], result[LIT_HEIGHT]))
         result["reflection_quality_settings"] = ReflectionDiagnostics.verify_reflection_quality_settings(text, args, result[LIT_OPTICAL_REFLECTION])
         if args.require_hardware_ray_tracing:
-            result["hardware_ray_tracing"] = verify_hardware_ray_tracing(text, result)
+            result["hardware_ray_tracing"] = verify_ray_tracing(text, result, hardware=True)
+        elif DISABLE_HARDWARE_RT in args.application_arg:
+            result["software_ray_tracing"] = verify_ray_tracing(text, result, hardware=False)
         result["runtime_signature"] = RendererWorkloadLogPolicy.device_material_signature(text)
         result[LIT_MOTION] = {"mode": "rotating" if args.animate else "fixed", "simulation_clock": "wall" if args.animate else "fixed_step", "spin_angle": None if args.animate else args.spin_angle,
             "fixed_delta_seconds": None if args.animate else args.fixed_delta_seconds}

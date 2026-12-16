@@ -19,7 +19,7 @@ LIT_SIGNATURE = "signature"
 WORKLOAD = "StressTestSmokeProject: workload "
 SPAWN = "StressTestSmokeProject: spawned "
 WORKLOAD_FIELDS = (LIT_CHARACTERS_PER_CLASS, LIT_TOTAL, LIT_TRANSPARENT, LIT_OPAQUE, LIT_LAYOUT, LIT_ROWS, LIT_COLUMNS, "row_spacing_x", "row_stagger_x", LIT_FRONT_Z, LIT_BACK_Z, "body_scale", "camera_x", "camera_y", "camera_z",
-    "camera_pitch", "vertical_fov", "near_plane", "far_plane", "aspect")
+    "camera_pitch", "vertical_fov", "near_plane", "far_plane", "aspect", "directional_angular_radius", "point_source_radius")
 WORKLOAD_INTEGERS = (LIT_CHARACTERS_PER_CLASS, LIT_TOTAL, LIT_TRANSPARENT, LIT_OPAQUE, LIT_ROWS, LIT_COLUMNS)
 
 
@@ -57,7 +57,8 @@ class StressWorkload:
         comparison = characters_per_class == 5
         expected = dict(characters_per_class=characters_per_class, total=characters_per_class * 2, transparent=characters_per_class, opaque=characters_per_class, layout="zigzag_v1" if comparison else "two_rows_v1", rows=2, columns=characters_per_class,
             row_spacing_x=1.44 if comparison else .72, row_stagger_x=.36 if comparison else .18, front_z=-.55, back_z=.55, body_scale=1., camera_x=0., camera_y=1.8 if comparison else 2.7,
-            camera_z=-4.8 if comparison else -7.2, camera_pitch=.2 if comparison else .25, vertical_fov=math.pi / 3., near_plane=.001, far_plane=10000., aspect=0.)
+            camera_z=-4.8 if comparison else -7.2, camera_pitch=.2 if comparison else .25, vertical_fov=math.pi / 3., near_plane=.001, far_plane=10000., aspect=0.,
+            directional_angular_radius=.03, point_source_radius=.15)
         for field, value in expected.items():
             matches = row[field] == value if field in WORKLOAD_INTEGERS or field == LIT_LAYOUT else math.isclose(row[field], value, rel_tol=1e-6, abs_tol=1e-6)
             if not matches:

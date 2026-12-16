@@ -193,6 +193,7 @@ class StressCrowdScene{
             0.0f,
             VectorSingle(1.0f, 0.96f, 0.88f, 0.0f),
             s_StressCrowdDirectionalLightIntensity,
+            true,
             world
         );
         const EntityID pointLight = CreateSmokePointLight(
@@ -200,8 +201,15 @@ class StressCrowdScene{
             VectorSingle(0.60f, 0.76f, 1.00f, 0.0f),
             s_StressCrowdPointLightIntensity,
             s_StressCrowdPointLightRange,
+            s_SoftShadowDefaultSourceRadius,
+            true,
             world
         );
+        if(!world.hasComponent<LightComponent>(directionalLight) || !world.hasComponent<LightComponent>(pointLight)){
+            error("StressTestSmokeProject: both shadow lights are required");
+            return false;
+        }
+        world.getComponent<LightComponent>(directionalLight).angularRadius = s_SoftShadowDefaultAngularRadius;
 
         this.m_groundEntity = CreateTintedStaticMeshEntity(
             s_StressGroundMesh,
@@ -296,7 +304,7 @@ class StressCrowdScene{
         const f32 rowSpacingX = s_StressCrowdCharacterSpacingX * rowSpacingScale;
         const f32 rowStaggerX = s_StressCrowdCharacterSpacingX * rowStaggerScale;
         [essential] info(
-            "StressTestSmokeProject: workload characters_per_class={} total={} transparent={} opaque={} layout={} rows=2 columns={} row_spacing_x={} row_stagger_x={} front_z={} back_z={} body_scale=1 camera_x=0 camera_y={} camera_z={} camera_pitch={} vertical_fov={} near_plane={} far_plane={} aspect={}"
+            "StressTestSmokeProject: workload characters_per_class={} total={} transparent={} opaque={} layout={} rows=2 columns={} row_spacing_x={} row_stagger_x={} front_z={} back_z={} body_scale=1 camera_x=0 camera_y={} camera_z={} camera_pitch={} vertical_fov={} near_plane={} far_plane={} aspect={} directional_angular_radius={} point_source_radius={}"
             , this.m_charactersPerClass
             , spawnedOwnerCount
             , transparentCharacterCount
@@ -314,6 +322,8 @@ class StressCrowdScene{
             , cameraNearPlane
             , cameraFarPlane
             , cameraAspectRatio
+            , world.getComponent<LightComponent>(directionalLight).angularRadius
+            , world.getComponent<LightComponent>(pointLight).sourceRadius
         );
         return true;
     }

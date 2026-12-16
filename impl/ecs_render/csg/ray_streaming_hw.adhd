@@ -9,6 +9,17 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const u32 s_CsgStreamingUnlimitedQueries = 0xffffffffu;
+
+b8 NwbCsgRayConsumeStreamingQuery(mut u32 remainingQueries){
+    if(remainingQueries == s_CsgStreamingUnlimitedQueries)
+        return true;
+    if(remainingQueries == 0u)
+        return false;
+    --remainingQueries;
+    return true;
+}
+
 u32 NwbCsgRayStreamingHwMask(in u32 materialSlot, in u32 instanceIndex){
     if((NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex].flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u)
         return s_ShaderRtCsgTransparentInstanceMask;
@@ -118,6 +129,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHw(
     in b8 canKeepFastHit,
     in f32 fastHitT,
     in f32 fastHitTol,
+    mut u32 remainingQueries,
     out NwbCsgRayBoundary outBoundary
 ){
     outBoundary = NwbCsgRayBoundary();
@@ -177,6 +189,8 @@ u32 NwbCsgRayTryResolveBoundaryStreamingHw(
     }
     if(!IsFinite(ray.TMin) || !IsFinite(ray.TMax) || ray.TMin < 0.0f || ray.TMax <= ray.TMin)
         return 0u;
+    if(!NwbCsgRayConsumeStreamingQuery(remainingQueries))
+        return 1u;
     RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> query;
     query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, csgMask, ray);
 
@@ -269,7 +283,7 @@ void NwbCsgRayResolveStreamingWithBehindHw(
     in u32 requiredHitInstance,
     in f32 initialStreamMax,
     in b8 checkTransparentTol,
-    mut u32 inOutPhysicalQueries,
+    mut u32 remainingQueries,
     out b8 outCertified,
     out b8 outUseBoundary,
     out b8 outKeepFastHit,
@@ -361,9 +375,10 @@ void NwbCsgRayResolveStreamingWithBehindHw(
             behindRay.Direction = d3.xyz;
             behindRay.TMin = behindTMin;
             behindRay.TMax = behindMax;
+            if(!NwbCsgRayConsumeStreamingQuery(remainingQueries))
+                break;
             RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> behindQuery;
             behindQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, behindInstanceMask, behindRay);
-            ++inOutPhysicalQueries;
             while(behindQuery.Proceed()){
                 if(behindQuery.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE){
                     const u32 candId = behindQuery.CandidateInstanceID();
@@ -440,7 +455,7 @@ void NwbCsgRayResolveStreamingWithBehindHw(
             keepFastTol = lastBehindTol;
         }
         NwbCsgRayBoundary cand;
-        const u32 st = NwbCsgRayTryResolveBoundaryStreamingHw(tlas, csgContextSlot, materialSlot, testInst, origin, direction, testMin, testMax, strictNormals, canKeepFast, keepFastT, keepFastTol, cand);
+        const u32 st = NwbCsgRayTryResolveBoundaryStreamingHw(tlas, csgContextSlot, materialSlot, testInst, origin, direction, testMin, testMax, strictNormals, canKeepFast, keepFastT, keepFastTol, remainingQueries, cand);
         if(st == 2u){
             if(phase == 1u){
                 if(otherValid && otherBoundary.distance < fastT){

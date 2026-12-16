@@ -811,7 +811,7 @@ class ReflectionSmokeProjectImpl : IProjectEntryCallbacks, ISmokeCapturePredicat
         else
             lightId = CreateSmokeDirectionalLight(0.6f, 0.4f, 0.0f, VectorSingle(1.0f, 1.0f, 1.0f, 1.0f), 1.0f, SmokeWorldRef(this.m_world));
         [essential] assert(cameraId.valid() && projectionConfigured && lightId.valid(), "ReflectionSmokeProject: camera/light creation failed");
-        this.m_csgSliceRayCapacity = Min(this.m_configuration.settings().maxHardwareRaysPerFrame, 2u * extentWidth * extentHeight);
+        this.m_csgRayCapacity = Min(this.m_configuration.settings().maxHardwareRaysPerFrame, 2u * extentWidth * extentHeight);
 
         if(this.m_feedbackCase){
             if(!this.m_feedbackScene.create(caseName, this.m_configuration.freshFinalState(), SmokeWorldRef(this.m_world)))
@@ -819,7 +819,7 @@ class ReflectionSmokeProjectImpl : IProjectEntryCallbacks, ISmokeCapturePredicat
             this.m_hasFeedbackScene = true;
         }
         else if(caseName == "optical_csg_context_transition"){
-            if(!this.m_csgContextProbe.create(this.m_csgSliceRayCapacity, SmokeWorldRef(this.m_world)))
+            if(!this.m_csgContextProbe.create(this.m_csgRayCapacity, SmokeWorldRef(this.m_world)))
                 return false;
             this.m_hasCsgContextProbe = true;
         }
@@ -916,7 +916,7 @@ class ReflectionSmokeProjectImpl : IProjectEntryCallbacks, ISmokeCapturePredicat
                 return false;
         }
 
-        this.reportCsgSlicePackets();
+        this.reportCsgStagePackets();
         this.updateRoughnessScene();
         this.updateFeedbackScene();
         if(!this.m_hasCpuTimingProbe){
@@ -1022,17 +1022,16 @@ class ReflectionSmokeProjectImpl : IProjectEntryCallbacks, ISmokeCapturePredicat
         [essential] info("ReflectionSmokeFeedbackMutation: graphics_frame={} fresh_final={}", this.m_mutationGraphicsFrame, freshVal);
     }
 
-    private void reportCsgSlicePackets(){
+    private void reportCsgStagePackets(){
         if(!this.m_csgOpticalCase || !this.m_configuration.debugOptions().diagnosticsEnabled || this.m_hasCsgContextProbe)
             return;
         const u64 frame = this.m_context.graphics.getFrameIndex();
-        if(frame < 3u || frame - 1u == this.m_slicePacketSourceFrame)
+        if(frame < 3u || frame - 1u == this.m_stagePacketSourceFrame)
             return;
-        this.m_slicePacketSourceFrame = frame - 1u;
-        ReportReflectionSlicePackets(
-            this.m_csgSliceRayCapacity,
-            this.m_slicePacketSourceFrame,
-            true,
+        this.m_stagePacketSourceFrame = frame - 1u;
+        ReportReflectionStagePackets(
+            this.m_csgRayCapacity,
+            this.m_stagePacketSourceFrame,
             this.m_context,
             SmokeRendererSystemRef(SmokeWorldRef(this.m_world))
         );
@@ -1106,9 +1105,9 @@ class ReflectionSmokeProjectImpl : IProjectEntryCallbacks, ISmokeCapturePredicat
     private ReflectionSpatialOwnerProbe m_spatialOwnerProbe;
     private ReflectionCsgContextProbe m_csgContextProbe;
     private ReflectionCpuTimingProbe m_cpuTimingProbe;
-    private u64 m_slicePacketSourceFrame = ~cast<u64>(0u);
+    private u64 m_stagePacketSourceFrame = ~cast<u64>(0u);
     private u64 m_mutationGraphicsFrame = ~cast<u64>(0u);
-    private u32 m_csgSliceRayCapacity = 0u;
+    private u32 m_csgRayCapacity = 0u;
     private b8 m_extendedCase = false;
     private b8 m_feedbackCase = false;
     private b8 m_opticalCase = false;

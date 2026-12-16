@@ -12,8 +12,6 @@ LIT_OPTICAL_CSG_GROUP_ENTRY = "optical_csg_group_entry"
 LIT_OPTICAL_CSG_CAP = "optical_csg_cap"
 LIT_OPTICAL_UNSPECIFIED_REFERENCE = "optical_unspecified_reference"
 LIT_OPTICAL_CSG_UNSPECIFIED_CAP = "optical_csg_unspecified_cap"
-LIT_SINGLE_TASK_PACKETS = "single_task_packets"
-LIT_GRAPHICS_PACKETS = "graphics_packets"
 LIT_OPTICAL_CSG_OPEN_TAIL = "optical_csg_open_tail"
 LIT_FRAME = "frame"
 LIT_CANDIDATES = "candidates"
@@ -22,7 +20,7 @@ LIT_HARDWARE_RAYS = "hardware_rays"
 LIT_COMPLETED_FRAMES = "completed_frames"
 LIT_CONTRACT = "contract"
 LIT_OPTICAL_CSG_REFERENCE = "optical_csg_reference"
-LIT_REFLECTIONSMOKESLICEPACKETS = "ReflectionSmokeSlicePackets:"
+STAGE_PACKET_MARKER = "ReflectionSmokeStagePackets:"
 LIT_SOURCE_FRAME = "source_frame"
 LIT_DEVICE_GENERATION = "device_generation"
 LIT_OPTICAL_CSG_DENSE = "optical_csg_dense"
@@ -62,9 +60,11 @@ LIT_OPTICAL_REFERENCE = "optical_reference"
 LIT_STATISTICS = "statistics"
 AMBIGUOUS_VOLUME_CASES = ("optical_sliver", "optical_csg_sliver", "optical_sub_ulp", "optical_csg_sub_ulp", "optical_group_gap", "optical_csg_group_gap", "optical_group_gap_sub_ulp", "optical_csg_group_gap_sub_ulp",
     LIT_OPTICAL_GROUP_ENTRY, LIT_OPTICAL_CSG_GROUP_ENTRY)
-CSG_TRACE_SLICE_RAYS = 8192
-SLICE_PACKET_FIELDS = ("source_frame", "plan_generation", "device_generation", "graphics_queue", "runtime_present", "ray_capacity", "expected_slices", "hardware_nodes", "indexed_slices", "compiled_nodes", "unique_packets", "accepted_packets",
-    LIT_SINGLE_TASK_PACKETS, LIT_GRAPHICS_PACKETS)
+STAGE_PACKET_FIELDS = ("source_frame", "plan_generation", "device_generation", "graphics_queue", "runtime_present", "ray_capacity", "stage_nodes", "stage_mask", "compiled_nodes", "accepted_nodes", "graphics_nodes")
+# The first and last stages are the initial indirect arguments and the final resolve.
+# Split optical CSG adds two fast resolves, each followed by new indirect arguments.
+DIRECT_STAGE_MASK = 0b100001
+CSG_OPTICAL_STAGE_MASK = 0b111111
 OPTICS_FIELDS = (LIT_SEQUENCE, LIT_GENERATION, LIT_MAX_QUERIES, LIT_QUERY_BUDGET_UNITS, LIT_PHYSICAL_QUERIES, LIT_BOOTSTRAP_EVENTS, LIT_TRANSPARENT_PATHS,
     LIT_UNSUPPORTED_PATHS, LIT_LIMITED_PATHS, LIT_AMBIGUOUS_PATHS, LIT_TIR_EVENTS, LIT_MEDIUM_OVERFLOW_PATHS, LIT_TRANSPORT_ENABLED)
 
@@ -86,7 +86,7 @@ class ReflectionOpticalEvidence:
 
     @staticmethod
     def validate_queue_coverage(statistics, spec):
-        if spec.case not in ("optical_inside", "optical_inside_nested", LIT_OPTICAL_TIR, LIT_OPTICAL_CSG_CAP, LIT_OPTICAL_CSG_OPEN_TAIL, LIT_OPTICAL_UNSPECIFIED_REFERENCE, LIT_OPTICAL_CSG_UNSPECIFIED_CAP, *DENSE_CASES):
+        if not spec.case.startswith("optical_csg_") and spec.case not in ("optical_inside", "optical_inside_nested", LIT_OPTICAL_TIR, LIT_OPTICAL_UNSPECIFIED_REFERENCE, *DENSE_CASES):
             return None
         completed = []
         for sample in statistics:
@@ -101,28 +101,26 @@ class ReflectionOpticalEvidence:
         return {"requested_ray_budget": spec.ray_budget, LIT_COMPLETED_FRAMES: completed, LIT_CONTRACT: "hardware_rays equals min(candidates, effective_budget) in every stable accepted snapshot"}
 
     @staticmethod
-    def validate_slice_packets(log_text, statistics, spec):
-        if not spec.case.startswith("optical_csg_") or spec.case == LIT_OPTICAL_CSG_REFERENCE:
-            return None
+    def validate_stage_packets(log_text, statistics, spec):
         from reflection_history_evidence import ReflectionHistoryEvidence
         history = ReflectionHistoryEvidence.parse_history(log_text)
         by_key = {}
         for sample in history:
             key = (sample[LIT_SEQUENCE], sample[LIT_GENERATION])
             if key in by_key:
-                raise SmokeFailure("duplicate completed source-frame identity for CSG slice packets")
+                raise SmokeFailure("duplicate completed source-frame identity for reflection stage packets")
             by_key[key] = sample
         records = parse_integer_marker_records(
             log_text,
-            LIT_REFLECTIONSMOKESLICEPACKETS,
-            SLICE_PACKET_FIELDS,
-            malformed_message="malformed accepted CSG slice-packet observation",
-            fields_message="accepted CSG slice-packet observation lacks exact fields",
+            STAGE_PACKET_MARKER,
+            STAGE_PACKET_FIELDS,
+            malformed_message="malformed accepted reflection stage-packet observation",
+            fields_message="accepted reflection stage-packet observation lacks exact fields",
         )
         observations = {}
         for record in records:
             if record[LIT_SOURCE_FRAME] in observations:
-                raise SmokeFailure("duplicate accepted CSG slice-packet source frame")
+                raise SmokeFailure("duplicate accepted reflection stage-packet source frame")
             observations[record[LIT_SOURCE_FRAME]] = record
         completed = []
         for sample in statistics:
@@ -131,28 +129,31 @@ class ReflectionOpticalEvidence:
             source = by_key.get((sample[LIT_SEQUENCE], sample[LIT_GENERATION]))
             record = observations.get(source["graphics_frame"]) if source is not None else None
             if record is None:
-                raise SmokeFailure("completed CSG snapshot lacks accepted slice-packet evidence for its exact source frame")
+                raise SmokeFailure("completed CSG snapshot lacks accepted stage-packet evidence for its exact source frame")
             capacity = min(sample[LIT_EFFECTIVE_BUDGET], sample["queue_capacity"])
-            expected = (capacity + CSG_TRACE_SLICE_RAYS - 1) // CSG_TRACE_SLICE_RAYS
+            mask = DIRECT_STAGE_MASK if spec.case in (*DENSE_CASES, LIT_OPTICAL_CSG_UNSPECIFIED_CAP) else CSG_OPTICAL_STAGE_MASK
+            if not capacity:
+                mask = 0
             if (record["runtime_present"] != 1 or record["plan_generation"] == 0 or record[LIT_DEVICE_GENERATION] != sample[LIT_DEVICE_GENERATION] or record[LIT_DEVICE_GENERATION] == 0 or record["graphics_queue"] >= 65535):
-                raise SmokeFailure("CSG slice packets lack current accepted plan and primary Graphics queue identity")
-            if record["ray_capacity"] != capacity or record["expected_slices"] != expected:
-                raise SmokeFailure("CSG slice-packet count describes a different frozen queue capacity")
-            counts = ("hardware_nodes", "indexed_slices", "compiled_nodes", "unique_packets", "accepted_packets", LIT_SINGLE_TASK_PACKETS, LIT_GRAPHICS_PACKETS)
-            if any(record[name] != expected for name in counts):
-                raise SmokeFailure("every CSG hardware slice must accept as a distinct single-task primary Graphics packet")
+                raise SmokeFailure("reflection stage packets lack current accepted plan and primary Graphics queue identity")
+            if record["ray_capacity"] != capacity:
+                raise SmokeFailure("reflection stage packets describe a different frozen queue capacity")
+            counts = ("stage_nodes", "compiled_nodes", "accepted_nodes", "graphics_nodes")
+            if record["stage_mask"] != mask or any(record[name] != mask.bit_count() for name in counts):
+                raise SmokeFailure(f"{spec.case} requires each reflection stage on the primary Graphics queue in order, expected mask {mask}, observed {record}")
             completed.append({LIT_SEQUENCE: sample[LIT_SEQUENCE], LIT_GENERATION: sample[LIT_GENERATION], **record})
         if not completed:
-            raise SmokeFailure("CSG slice packets lack a stable completed frame")
-        return {"slice_ray_limit": CSG_TRACE_SLICE_RAYS, LIT_COMPLETED_FRAMES: completed, LIT_CONTRACT: "Each frozen CSG hardware slice has a distinct accepted single-task primary Graphics packet; zero budget has none. "
-                "One complete hardware timing range still spans all slices per frame."}
+            raise SmokeFailure("reflection stage packets lack a stable completed frame")
+        return {LIT_COMPLETED_FRAMES: completed, LIT_CONTRACT: "Each argument build and resolve must be compiled and submitted once on the primary Graphics queue. Adjacent stages may share a packet."}
 
     @staticmethod
     def validate_optics(log_text, spec):
         statistics = ReflectionStatistics.parse_statistics(log_text)
         ReflectionStatistics.validate_statistics(statistics, spec.case, LIT_HARDWARE, budget=spec.ray_budget)
         queue_coverage = ReflectionOpticalEvidence.validate_queue_coverage(statistics, spec)
-        slice_packets = ReflectionOpticalEvidence.validate_slice_packets(log_text, statistics, spec)
+        stage_packets = None
+        if spec.case.startswith("optical_csg_") and spec.case != LIT_OPTICAL_CSG_REFERENCE:
+            stage_packets = ReflectionOpticalEvidence.validate_stage_packets(log_text, statistics, spec)
         by_key = {(sample[LIT_SEQUENCE], sample[LIT_GENERATION]): sample for sample in statistics}
         samples = ReflectionOpticalEvidence.parse_optics(log_text)
         stable = []
@@ -201,16 +202,18 @@ class ReflectionOpticalEvidence:
             raise SmokeFailure("inside-origin fixture did not exercise membership bootstrap")
         if spec.case == LIT_OPTICAL_TIR and optical[LIT_TIR_EVENTS] == 0:
             raise SmokeFailure("prism fixture did not exercise total internal reflection")
-        return {LIT_STATISTICS: statistics, LIT_OPTICS: samples, "stable_optics": optical, LIT_QUEUE_COVERAGE: queue_coverage, "slice_packets": slice_packets}
+        return {LIT_STATISTICS: statistics, LIT_OPTICS: samples, "stable_optics": optical, LIT_QUEUE_COVERAGE: queue_coverage, "stage_packets": stage_packets}
 
     @staticmethod
     def validate_collection_reuse(evidence, spec):
+        # When the header rules out ordinary glass, the CSG boundary check
+        # needs no extra TLAS search at entry or exit. The limit case reaches only entry.
         if spec.case == LIT_OPTICAL_CSG_OPEN_TAIL:
-            expected_units, expected_physical, limited = 12, 12, False
+            expected_units, expected_physical, limited = 12, 10, False
         elif spec.case == LIT_OPTICAL_CSG_CAP and spec.queries == 8:
-            expected_units, expected_physical, limited = 8, 5, True
+            expected_units, expected_physical, limited = 8, 4, True
         elif spec.case in (LIT_OPTICAL_CSG_CAP, LIT_OPTICAL_CSG_UNSPECIFIED_CAP) and spec.queries == 16:
-            expected_units, expected_physical, limited = 11, 7, False
+            expected_units, expected_physical, limited = 11, 5, False
         elif spec.case == LIT_OPTICAL_UNSPECIFIED_REFERENCE and spec.queries == 16:
             expected_units, expected_physical, limited = 5, 5, False
         else:
@@ -232,6 +235,6 @@ class ReflectionOpticalEvidence:
         if not completed:
             raise SmokeFailure("collection reuse control lacks a stable completed source frame")
         return {"reserved_units_per_ray": expected_units, "physical_queries_per_ray": expected_physical, "query_limit_termination": limited, LIT_COMPLETED_FRAMES: completed,
-            LIT_CONTRACT: "Closed receivers reuse exact tie certificates; a positive open event beyond the nearest chart disables reuse. "
+            LIT_CONTRACT: "Closed receivers reuse exact tie certificates. A positive open event beyond the nearest chart disables reuse. "
                 "The extended open root also requires one terminal no-hit collection. Query exhaustion preserves reserved work and black residual radiance. "
                 "Valid-air controls author the sole transparent receiver as Unspecified, selecting the normal all-Unspecified optical kernel."}

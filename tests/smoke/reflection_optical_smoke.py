@@ -187,7 +187,7 @@ def run_queue_boundary_suite(args):
         metrics["coverage_limitations"] = ("Boundary captures validate completed queue coverage; limited-budget images " "have no fixed compaction order and are not claimed to match the full image oracle. Full-budget CSG "
             "and retained ordinary captures retain the independent radiometric and image invariance checks.")
         write_report(args, completed, evidence, metrics)
-        print("PASS: CSG reflection queue group/slice boundaries, exact accepted-frame ray coverage and full optical oracle", flush=True)
+        print("PASS: CSG reflection queue boundaries, exact accepted-frame ray coverage and full optical oracle", flush=True)
         return 0
     except (SmokeFailure, OSError, subprocess.TimeoutExpired) as exc:
         print(LIT_FAIL + str(exc), file=sys.stderr)

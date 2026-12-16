@@ -392,6 +392,9 @@ class ReflectionResolveHwPipeline{
                                         NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterExteriorEligibleRays, exteriorCount);
                                     }
                                     NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterQueryBudgetUnits, requiredQueries);
+#if NWB_RT_CSG_ENABLED
+                                    NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterPhysicalQueries, requiredQueries);
+#endif
                                 }
                             }
                             else{
@@ -461,6 +464,9 @@ class ReflectionResolveHwPipeline{
                                                 NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterExteriorEligibleRays, exteriorCount);
                                             }
                                             NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterQueryBudgetUnits, requiredQueries);
+#if NWB_RT_CSG_ENABLED
+                                            NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterPhysicalQueries, requiredQueries);
+#endif
                                             NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterHardwareHits, 1u);
                                             NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterFallbackPixels, s_ShaderReflectionCounterSubtractOne);
                                         }

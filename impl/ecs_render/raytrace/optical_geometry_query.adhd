@@ -273,6 +273,8 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                 f32 behindT = maximum;
                 f32x2u behindBary = f32x2u(0.0f);
                 f32x3x4u behindW2O = f32x3x4u(0.0f);
+                const u32 availableQueries = Min(config.maxQueries, s_ShaderOpticalMaxQueries) - result.queryBudgetUnits;
+                u32 remainingQueries = availableQueries;
                 NwbCsgRayResolveStreamingWithBehindHw(
                     tlas,
                     csgContextSlot,
@@ -295,7 +297,7 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                     s_ShaderCsgRayInvalidIndex,
                     streamMax,
                     true,
-                    result.physicalQueries,
+                    remainingQueries,
                     certified,
                     useBoundary,
                     keepFastHit,
@@ -309,6 +311,9 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                     behindBary,
                     behindW2O
                 );
+                const u32 streamQueries = availableQueries - remainingQueries;
+                result.queryBudgetUnits += streamQueries;
+                result.physicalQueries += streamQueries;
                 if(certified){
                     if(useBoundary){
                         if(!NwbOpticalAssignStreamingBoundaryHit(csgContextSlot, config.instanceMaterials.slot, resolvedInst, origin, direction, resolvedBoundary, fastClosest))
@@ -351,6 +356,9 @@ b8 NwbOpticalQueryClosestSurfaceHit(
             closest = fastClosest;
         }
         else{
+            // The initial reservation covered the all-instance query if we attempted it.
+            if(fastValid && !NwbOpticalConsumeQuery(config, result))
+                return false;
             closest = NwbRayTraceClosestOrdinaryGeometryHit(tlas, origin, direction, minimum, maximum);
             result.physicalQueries += closest.physicalQueries;
         }

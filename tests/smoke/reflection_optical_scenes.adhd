@@ -175,7 +175,7 @@ class ReflectionCsgContextProbe : ISmokeCapturePredicate{
         const u64 frame = this.m_context.graphics.getFrameIndex();
         if(frame > 0u && frame - 1u != this.m_packetSource){
             this.m_packetSource = frame - 1u;
-            ReportReflectionSlicePackets(this.m_rayCapacity, this.m_packetSource, this.m_phase != 2u, this.m_context, renderer);
+            ReportReflectionStagePackets(this.m_rayCapacity, this.m_packetSource, this.m_context, renderer);
         }
 
         if(statistics.sequence != this.m_lastSequence || statistics.generation != this.m_lastGeneration){
@@ -867,43 +867,29 @@ b8 CreateReflectionOpticalScene(in StringView caseName, mut World world){
     return CreateReflectionOpticalObjects(caseName, world);
 }
 
-void ReportReflectionSlicePackets(
+void ReportReflectionStagePackets(
     in u32 rayCapacity,
     in u64 sourceFrame,
-    in b8 csg,
     mut ProjectRuntimeContext context,
     mut RendererSystem renderer
 ){
-    u32 expectedSlices = 1u;
-    if(csg)
-        expectedSlices = (rayCapacity + s_ReflectionTraceSliceRays - 1u) / s_ReflectionTraceSliceRays;
-
-    Vector<Name> sliceIdentities;
-    sliceIdentities.reserve(expectedSlices);
-    for(u32 slice = 0u; slice < expectedSlices; ++slice){
-        if(!csg){
-            sliceIdentities.push_back(s_SmokeTimingNameRenderReflectionHardware);
-            continue;
-        }
-        const Expected<Name, ErrorCode> sliceIdentity = ReflectionCsgHardwareSliceIdentity(slice);
-        if(!sliceIdentity.has_value()){
-            error("Reflection CSG context probe: failed to format hardware slice identity: {}", ErrorCodeMessage(sliceIdentity.error()));
-            return;
-        }
-        sliceIdentities.push_back(sliceIdentity.value());
-    }
-
+    const Array<Name, 6u> stages(
+        s_ReflectionBuildArgsTaskName,
+        s_ReflectionHardwareFastTaskName,
+        s_ReflectionBuildOpticalArgsTaskName,
+        s_ReflectionHardwareOpticalFastTaskName,
+        s_ReflectionBuildCsgOpticalArgsTaskName,
+        s_SmokeTimingNameRenderReflectionHardware
+    );
     u64 planGeneration = 0u;
     u64 deviceGeneration = 0u;
     u32 graphicsQueueIndex = 0u;
     u32 runtimePresentVal = 0u;
-    u32 hardwareNodes = 0u;
-    u32 indexedSlices = 0u;
+    u32 stageNodes = 0u;
+    u32 stageMask = 0u;
     u32 compiledNodes = 0u;
-    usize uniquePacketCount = 0u;
-    u32 acceptedPackets = 0u;
-    u32 singleTaskPackets = 0u;
-    u32 graphicsPackets = 0u;
+    u32 acceptedNodes = 0u;
+    u32 graphicsNodes = 0u;
 
     SmokeFrameGraphObservation graph(context, s_SmokeScratchNameTestsSmokeReflectionFrameGraph, sourceFrame);
     const b8 graphAvailable = graph.append(renderer);
@@ -920,68 +906,54 @@ void ReportReflectionSlicePackets(
     }
     runtimePresentVal = cast<u32>(runtimePresent);
 
-    Vector<u32> uniquePackets;
-    uniquePackets.reserve(expectedSlices);
-    Vector<u8> observedSlices;
-    observedSlices.resize(expectedSlices, 0u);
+    Array<u32, 6u> packets;
     for(in FrameGraphNodeDesc node : graph.nodes){
-        if(node.label != "Reflection Hardware Resolve")
+        if(node.label != s_ReflectionHardwareResolveTaskLabel && node.label != s_ReflectionBuildArgsTaskLabel && node.label != s_ReflectionBuildOpticalArgsTaskLabel)
             continue;
-        ++hardwareNodes;
-        u32 sliceIndex = expectedSlices;
-        for(u32 index = 0u; index < expectedSlices; ++index){
-            if(node.name == sliceIdentities[index]){
-                sliceIndex = index;
-                break;
-            }
-        }
-        if(sliceIndex == expectedSlices || observedSlices[sliceIndex] != 0u)
+        ++stageNodes;
+        u32 stage = 0u;
+        while(stage < stages.size() && stages[stage] != node.name)
+            ++stage;
+        if(stage == stages.size() || (stageMask >> stage) != 0u)
             continue;
-        observedSlices[sliceIndex] = 1u;
-        ++indexedSlices;
+        stageMask |= 1u << stage;
         if(!runtimePresent || !node.compiledTask.present || node.compiledTask.planGeneration != planGeneration)
             continue;
         ++compiledNodes;
-        b8 unique = true;
-        for(in u32 packetIndex : uniquePackets){
-            if(packetIndex == node.compiledTask.packetIndex){
-                unique = false;
-                break;
-            }
-        }
-        if(unique)
-            uniquePackets.push_back(node.compiledTask.packetIndex);
         if(!node.queueAssignment.present || !node.queueAssignment.acceptedQueue.valid() || node.queueAssignment.acceptance == FrameGraphQueueAssignmentAcceptance::NotAccepted)
             continue;
         for(in FrameGraphPacketSubmissionStatisticsRecord packet : graph.packets){
             if(packet.packetIndex != node.compiledTask.packetIndex || packet.packetGeneration != planGeneration || packet.queue != node.queueAssignment.acceptedQueue || packet.commandListCount == 0u || packet.recoverySubmission)
                 continue;
-            ++acceptedPackets;
-            if(packet.taskCount == 1u)
-                ++singleTaskPackets;
+            // Adjacent stages can be merged, but the submission must account for every task.
+            u32 sharedTasks = 1u;
+            for(u32 i = 0u; i < acceptedNodes; ++i){
+                if(packets[i] == packet.packetIndex)
+                    ++sharedTasks;
+            }
+            if(sharedTasks > packet.taskCount)
+                break;
+            packets[acceptedNodes] = packet.packetIndex;
+            ++acceptedNodes;
             if(packet.queue.index == primaryGraphics.index && packet.queue.deviceGeneration == primaryGraphics.deviceGeneration)
-                ++graphicsPackets;
+                ++graphicsNodes;
             break;
         }
     }
-    uniquePacketCount = uniquePackets.size();
 
     [essential] info(
-        "ReflectionSmokeSlicePackets: source_frame={} plan_generation={} device_generation={} graphics_queue={} runtime_present={} ray_capacity={} expected_slices={} hardware_nodes={} indexed_slices={} compiled_nodes={} unique_packets={} accepted_packets={} single_task_packets={} graphics_packets={}"
+        "ReflectionSmokeStagePackets: source_frame={} plan_generation={} device_generation={} graphics_queue={} runtime_present={} ray_capacity={} stage_nodes={} stage_mask={} compiled_nodes={} accepted_nodes={} graphics_nodes={}"
         , sourceFrame
         , planGeneration
         , deviceGeneration
         , graphicsQueueIndex
         , runtimePresentVal
         , rayCapacity
-        , expectedSlices
-        , hardwareNodes
-        , indexedSlices
+        , stageNodes
+        , stageMask
         , compiledNodes
-        , uniquePacketCount
-        , acceptedPackets
-        , singleTaskPackets
-        , graphicsPackets
+        , acceptedNodes
+        , graphicsNodes
     );
 }
 

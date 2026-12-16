@@ -561,7 +561,7 @@ b8 NwbRefractionTryResolveHardware(
                 u32 requiredHitInstance = s_ShaderCsgRayInvalidIndex;
                 if(insideVolume && !needEntry)
                     requiredHitInstance = association.primaryInstance;
-                u32 unusedQueries = 0u;
+                u32 remainingQueries = s_CsgStreamingUnlimitedQueries;
                 NwbCsgRayResolveStreamingWithBehindHw(
                     tlas,
                     csgContextSlot,
@@ -584,7 +584,7 @@ b8 NwbRefractionTryResolveHardware(
                     requiredHitInstance,
                     streamMax,
                     false,
-                    unusedQueries,
+                    remainingQueries,
                     csgCertified,
                     useBoundary,
                     keepFastHit,

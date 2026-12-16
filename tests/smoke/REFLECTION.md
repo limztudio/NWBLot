@@ -203,13 +203,22 @@ alongside the caustic smokes in `tests/smoke/CMakeLists.txt`. Helper scripts
 exercise CPU/GPU diagnostic publications and live CSG context transitions
 respectively.
 
-In the renderer (`impl/ecs_render/reflection/`), non-CSG scenes use
-`ReflectionFrameSnapshot::usesSplitOpticalHardware()` with `fastHardwareVariant`
-and `ReflectionBuildArgsPipeline` (`NwbReflectionOpticalArgs::V1`) across
-`frame_snapshot.adhd`, `reflection_resources_and_pipelines.adhd`, and
-`reflection_graph_tasks.adhd`, while CSG slice dispatches process
-`s_ShaderReflectionTraceSliceRays = 8192u` (`frame_constants.adhd`) rays per
-slice.
+Use `opt` with matching cooked assets for optical counter and frame-graph
+checks. A CSG scene with closed glass runs three indirect resolve stages
+in order. The initial hardware trace handles simple hits, the optical
+trace handles certified crossings, and the final resolve processes
+deferred paths. Each has its own argument build. Dense opaque receivers
+and scenes with only unspecified boundaries use a single resolve.
+`ReflectionSmokeStagePackets` checks the ordered task identities and
+accepted primary Graphics submissions for each completed source frame.
+Adjacent tasks can share a packet. A zero ray budget records no stages.
+
+The retained slab fixture has no ordinary transparent instances.
+Entry and exit checks skip the ordinary-glass query once the CSG
+intersection is certified. The closed control uses five physical
+queries against eleven reserved units. With a limit of eight, only
+the entry is checked before termination. The open-tail control needs
+ten physical queries because it cannot reuse the closed crossings.
 
 The interactive launcher scene is
 `reflection`, with `--reflection-case

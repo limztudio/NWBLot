@@ -221,7 +221,7 @@ NwbGiTraceHit NwbGiHwTraceClosest(
             f32 behindT = tMax;
             f32x2u behindBary = f32x2u(0.0f);
             f32x3x4u behindW2O = f32x3x4u(0.0f);
-            u32 unusedQueries = 0u;
+            u32 remainingQueries = s_CsgStreamingUnlimitedQueries;
             NwbCsgRayResolveStreamingWithBehindHw(
                 tlas,
                 csgContextSlot,
@@ -244,7 +244,7 @@ NwbGiTraceHit NwbGiHwTraceClosest(
                 s_ShaderCsgRayInvalidIndex,
                 streamMax,
                 false,
-                unusedQueries,
+                remainingQueries,
                 certified,
                 useBoundary,
                 keepFastHit,

@@ -376,7 +376,8 @@ void NwbCausticFastTracePhoton(
         }
         if(needStream){
             NwbCsgRayBoundary streamBoundary;
-            if(NwbCsgRayTryResolveBoundaryStreamingHw(tlas, slots.csgContext.slot, instanceMaterialHeapSlot, streamInst, origin, direction, 0.0f, streamMax, true, false, 0.0f, 0.0f, streamBoundary) != 0u){
+            u32 remainingQueries = s_CsgStreamingUnlimitedQueries;
+            if(NwbCsgRayTryResolveBoundaryStreamingHw(tlas, slots.csgContext.slot, instanceMaterialHeapSlot, streamInst, origin, direction, 0.0f, streamMax, true, false, 0.0f, 0.0f, remainingQueries, streamBoundary) != 0u){
                 outDefer = true;
                 return;
             }

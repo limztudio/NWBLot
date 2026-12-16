@@ -61,6 +61,8 @@ void NwbCsgBoundsStoreFloat3AsFloat4(in u32 wordBase, in VectorSingle value, mut
     csgContext[wordBase + 3u] = 0u;
 }
 
+[groupshared] Array<u32x4u, s_CsgReceiverMaskBits> g_NwbCsgBinRanges;
+
 class CsgReceiverBoundsFinalizePipeline{
     [numthreads(s_CsgBoundsFinalizeGroupSize)]
     public void compute(mut GpuBuffer<u32> csgContext){
@@ -203,13 +205,51 @@ class CsgReceiverBoundsFinalizePipeline{
             GroupMemoryBarrierWithGroupSync();
         }
 
+        const f32x3u sceneMin = g_NwbCsgBoundsMin[0u];
+        const f32x3u sceneMax = g_NwbCsgBoundsMax[0u];
+        const VectorSingle sceneExtent = Max(Abs(VectorSingle(sceneMin, 0.0f)), Abs(VectorSingle(sceneMax, 0.0f)));
+        const b8 indexReceivers = g_NwbCsgBoundsInvalid[0u] == 0u
+            && activeReceiverCount >= s_CsgReceiverMaskMinCount && activeReceiverCount <= s_CsgReceiverMaskBits
+            && All(sceneExtent.xyz < VectorSingle(1.0e30f).xyz);
+        if(indexReceivers){
+            // Cover the point-test tolerance and arithmetic roundoff on both sides of a bin edge.
+            if(lane < activeReceiverCount){
+                const VectorSingle margin = VectorSingle(2.0f * s_CsgReceiverMaskPadScale * s_ShaderCsgBoundsEpsilon) + (256.0f * s_FloatEpsilon) * sceneExtent;
+                const VectorSingle lower = threadMin - margin;
+                const VectorSingle upper = threadMax + margin;
+                g_NwbCsgBinRanges[lane] = u32x4u(
+                    NwbCsgReceiverBin(lower.x, sceneMin.x, sceneMax.x, activeReceiverCount),
+                    NwbCsgReceiverBin(upper.x, sceneMin.x, sceneMax.x, activeReceiverCount),
+                    NwbCsgReceiverBin(lower.z, sceneMin.z, sceneMax.z, activeReceiverCount),
+                    NwbCsgReceiverBin(upper.z, sceneMin.z, sceneMax.z, activeReceiverCount)
+                );
+            }
+            GroupMemoryBarrierWithGroupSync();
+            if(lane < activeReceiverCount){
+                u32 xMask = 0u;
+                u32 zMask = 0u;
+                for(u32 i = 0u; i < activeReceiverCount; ++i){
+                    const u32x4u range = g_NwbCsgBinRanges[i];
+                    if(range.x <= lane && range.y >= lane)
+                        xMask |= 1u << i;
+                    if(range.z <= lane && range.w >= lane)
+                        zMask |= 1u << i;
+                }
+                const u32 boundsWord = worldBoundsWordOffset + lane * (s_ShaderCsgRayActiveReceiverBoundsBytes >> 2u);
+                // The unused fourth words of the two bounds vectors hold one X and one Z bin.
+                csgContext[boundsWord + (s_CsgReceiverXMaskOffset >> 2u)] = xMask;
+                csgContext[boundsWord + (s_CsgReceiverZMaskOffset >> 2u)] = zMask;
+            }
+        }
+
         if(lane == 0u){
             const u32 allBoundsMask = s_ShaderCsgRayHeaderGlobalReceiverBoundsValid
                 | s_ShaderCsgRayHeaderActiveReceiverBoundsValid
                 | s_ShaderCsgRayHeaderOpaqueReceiverBoundsValid
                 | s_ShaderCsgRayHeaderTransparentReceiverBoundsValid
                 | s_ShaderCsgRayHeaderNoOpaqueReceivers
-                | s_ShaderCsgRayHeaderNoTransparentReceivers;
+                | s_ShaderCsgRayHeaderNoTransparentReceivers
+                | s_ShaderCsgRayHeaderReceiverMasksValid;
             if(g_NwbCsgBoundsInvalid[0u] == 0u){
                 const f32x3u gMin = g_NwbCsgBoundsMin[0u];
                 const f32x3u gMax = g_NwbCsgBoundsMax[0u];
@@ -250,6 +290,8 @@ class CsgReceiverBoundsFinalizePipeline{
                 else{
                     newFlags |= s_ShaderCsgRayHeaderNoTransparentReceivers;
                 }
+                if(indexReceivers)
+                    newFlags |= s_ShaderCsgRayHeaderReceiverMasksValid;
                 csgContext[8u] = newFlags;
             }
             else{

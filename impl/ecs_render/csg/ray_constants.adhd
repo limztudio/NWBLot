@@ -50,9 +50,30 @@ const u32 s_ShaderCsgRayHeaderNoOpaqueCutters = 512u;
 const u32 s_ShaderCsgRayHeaderNoTransparentCutters = 1024u;
 const u32 s_ShaderCsgRayHeaderNoOpaqueReceivers = 2048u;
 const u32 s_ShaderCsgRayHeaderNoTransparentReceivers = 4096u;
+const u32 s_ShaderCsgRayHeaderReceiverMasksValid = 8192u;
 const u32 s_ShaderCsgRayActiveReceiverBoundsBytes = 32u;
 const u32 s_ShaderCsgRayActiveReceiverBoundsLimit = 64u;
+const u32 s_CsgReceiverMaskBits = 32u;
+const u32 s_CsgReceiverMaskMinCount = 4u;
+const u32 s_CsgReceiverXMaskOffset = 12u;
+const u32 s_CsgReceiverZMaskOffset = 28u;
+const f32 s_CsgReceiverMaskPadScale = 8.0f;
 
+
+u32 NwbCsgReceiverBin(in f32 point, in f32 lower, in f32 upper, in u32 count){
+    const f32 unit = (point - lower) / Max(upper - lower, 1.0e-5f);
+    return Min(cast<u32>(Clamp(unit, 0.0f, 1.0f) * cast<f32>(count)), count - 1u);
+}
+
+b8 NwbCsgNextPointCandidate(mut u32 mask, mut u32 index){
+    if(mask == 0xffffffffu)
+        return true;
+    if(mask == 0u)
+        return false;
+    index = cast<u32>(CountTrailingZeros(mask));
+    mask &= mask - 1u;
+    return true;
+}
 
 class NwbCsgRayContextHeader{
     public u32 instanceCount = 0u;

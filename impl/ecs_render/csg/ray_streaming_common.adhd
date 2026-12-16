@@ -233,7 +233,10 @@ u32 NwbCsgRayFindOtherPointCutReceiver(
         return 2u;
     const f32 winEps = s_ShaderCsgBoundsEpsilon + s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(minimum), Abs(maximum)), s_CsgRayDistanceMagnitudeMin);
     u32 foundCount = 0u;
+    u32 mask = NwbCsgPointCandidates(contextSlot, header, p0, s_ShaderCsgBoundsEpsilon);
     [loop] for(u32 i = 0u; i < header.activeReceiverCount; ++i){
+        if(!NwbCsgNextPointCandidate(mask, i))
+            break;
         const u32 candInst = NwbCsgRayActiveInstance(contextSlot, header, i);
         if(candInst == excludeInstance)
             continue;
@@ -301,7 +304,12 @@ b8 NwbCsgRayHitAnalyticCertified(
         else if(hasOther){
             count = header.activeReceiverCount;
         }
+        u32 mask = 0xffffffffu;
+        if(pass == 1u && count != 0u)
+            mask = NwbCsgPointCandidates(contextSlot, header, p0, 0.0f);
         [loop] for(u32 i = 0u; i < count; ++i){
+            if(!NwbCsgNextPointCandidate(mask, i))
+                break;
             u32 candInst = hitInstance;
             f32 checkMin = hitT - winEps;
             f32 checkMax = checkT + winEps;
@@ -668,7 +676,10 @@ b8 NwbCsgRayPointOutsideOtherActiveReceivers(
         return true;
     if(!NwbCsgRaySupportsActiveReceiverBounds(header))
         return false;
+    u32 mask = NwbCsgPointCandidates(contextSlot, header, point, extraPad);
     [loop] for(u32 i = 0u; i < header.activeReceiverCount; ++i){
+        if(!NwbCsgNextPointCandidate(mask, i))
+            break;
         const u32 candInst = NwbCsgRayActiveInstance(contextSlot, header, i);
         if(candInst == excludeInstance)
             continue;

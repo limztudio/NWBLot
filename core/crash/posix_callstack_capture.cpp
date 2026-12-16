@@ -23,6 +23,9 @@ NWB_CRASH_BEGIN
 namespace __hidden_posix_callstack_capture{
 
 
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 inline constexpr usize s_AArch64FramePointerRegisterIndex = 29u;
 inline constexpr usize s_MaxFramePointerWalkBytes = 8u * 1024u * 1024u;
 
@@ -70,7 +73,7 @@ static void CaptureFramePointerCallstack(CrashDetail::CrashDumpRequestOptions& o
 }
 
 
-
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 };
@@ -97,7 +100,14 @@ void PosixCallstackCapture::CaptureCurrent(CrashDetail::CrashDumpRequestOptions&
     CaptureFramePointerCallstack(outOptions, outOptions.instructionPointer, outOptions.stackPointer, outOptions.framePointer);
 }
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 namespace __hidden_posix_callstack_capture{
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 static void CaptureSignalContext(CrashDetail::CrashDumpRequestOptions& options, const siginfo_t* signalInfo, const void* signalContext)noexcept{

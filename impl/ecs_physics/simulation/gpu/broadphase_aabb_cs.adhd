@@ -43,7 +43,7 @@ void NwbPhysicsBroadphaseEmitAabbRange(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize)]
 void BroadphaseGridClearKernel(
     out GpuBuffer<u32> grid,
     out GpuBuffer<u32> largeList
@@ -56,7 +56,7 @@ void BroadphaseGridClearKernel(
     grid[tid] = 0u;
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize)]
 void BroadphaseFinalizeIndirectKernel(
     mut GpuRWRawBuffer counters,
     out GpuBuffer<u32> indirectArgs,
@@ -102,7 +102,7 @@ void BroadphaseFinalizeIndirectKernel(
     NwbPhysicsWriteDispatchIndirectArgs(indirectArgs, s_GpuBpIndirectTerrainSlot, terrainGroups, 1u, 1u);
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize)]
 void BroadphaseFinalizeLargeIndirectKernel(
     in GpuBuffer<u32> largeList,
     in u32 totalShapeCount,
@@ -120,7 +120,7 @@ void BroadphaseFinalizeLargeIndirectKernel(
     NwbPhysicsWriteDispatchIndirectArgs(indirectArgs, s_GpuBpIndirectLargeGridSlot, largeGroups, 1u, 1u);
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize)]
 void BroadphaseGridInsertKernel(
     mut GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
     mut GpuBuffer<u32> grid,
@@ -245,7 +245,6 @@ void BroadphaseGridInsertKernel(
     shapeAabbs[tid] = updatedAabb;
 }
 
-[no_param_spill]
 class BroadphaseGridEmitPairsPipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
@@ -401,7 +400,6 @@ class BroadphaseGridEmitPairsPipeline{
     }
 }
 
-[no_param_spill]
 class BroadphaseGridEmitLargePairsPipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
@@ -490,7 +488,7 @@ class BroadphaseGridEmitLargePairsPipeline{
     }
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize)]
 void BroadphaseEmitPairsKernel(
     in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
     in GpuBuffer<GpuPhysicsShapeProxy> shapes,

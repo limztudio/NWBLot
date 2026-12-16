@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize)]
 void EnvApplyForceFieldsKernel(
     in GpuBuffer<GpuPhysicsForceField> fields,
     in GpuBuffer<GpuPhysicsBodyFilter> bodyFilters,
@@ -80,7 +80,7 @@ void EnvApplyForceFieldsKernel(
     NwbPhysicsSubsysCommitResidentForceTorque(maxEvents, tid, addForce, addTorque, bodySims, bodyStates, prepCounters, events, sim, st, bFlags);
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize)]
 void EnvApplyFluidBuoyancyKernel(
     in GpuBuffer<GpuPhysicsFluidVolume> fluids,
     in GpuBuffer<f32x4> bodyVolumes,
@@ -233,7 +233,7 @@ void EnvApplyFluidBuoyancyKernel(
     NwbPhysicsSubsysCommitResidentForceTorque(maxEvents, tid, addForce, addTorque, bodySims, bodyStates, prepCounters, events, sim, st, bFlags);
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize)]
 void EnvApplyExplosionKernel(
     mut GpuBuffer<GpuPhysicsBodySim> bodySims,
     mut GpuBuffer<GpuPhysicsBodyState> bodyStates,

@@ -7153,7 +7153,7 @@ def run_const_fields_and_auto_attributes_cli_tests(compiler: pathlib.Path, root:
 
     prohibited_cases = (
         ("pipeline_method", "[gpu_pipeline] class P{ [numthreads(8)] public void compute(){} }\n", "shader attributes already identify a pipeline"),
-        ("pipeline_state", "[gpu_pipeline, no_param_spill] class P{ public void compute(){} }\n", "shader attributes already identify a pipeline"),
+        ("pipeline_state", '[gpu_pipeline, rt_formats("RGBA8_UNORM")] class P{ public f32x4 fragment(){ return f32x4(1.0f); } }\n', "shader attributes already identify a pipeline"),
         ("pipeline_param", '[gpu_pipeline] class P{ public void vertex([semantic("SV_VertexID")] in u32 id){} }\n', "shader attributes already identify a pipeline"),
         ("ray_stage_name", 'class Rt{ [ray_stage("miss")] public void miss(){} }\n', "method name already identifies the ray stage"),
         ("sole_stage", '[gpu_pipeline] class Source{ public f32x4 fragment(){ return f32x4(1.0f); } }\n[use_stage(Source, "fragment")] class Dest{}\n', "target has only one stage"),
@@ -7717,13 +7717,13 @@ def run_group3_attributes_ergonomics_and_rt_sbt_e2e_cli_tests(compiler: pathlib.
         "class G3MatrixBox{\r\n"
         "    public f32x4x4 xform = f32x4x4(1.0f);\r\n"
         "}\r\n\r\n"
-        "[gpu_kernel(16), no_param_spill]\r\n"
+        "[gpu_kernel(16)]\r\n"
         "void G3SpecCpuMatKernel(mut GpuBuffer<u32> outBuf, in u32 baseVal){\r\n"
         "    const u32 i = GpuIndex();\r\n"
         "    if(outBuf.valid())\r\n"
         "        outBuf[i] = (outBuf[i] + baseVal) * kG3Mul + kG3Add;\r\n"
         "}\r\n\r\n"
-        "[gpu_kernel(32), no_param_spill]\r\n"
+        "[gpu_kernel(32)]\r\n"
         "void G3RowMajorMatKernel(mut GpuSpan<f32> outVec, in G3MatrixBox box, in VectorSingle vec){\r\n"
         "    const u32 i = GpuIndex();\r\n"
         "    if(i < outVec.size()){\r\n"
@@ -7746,7 +7746,7 @@ def run_group3_attributes_ergonomics_and_rt_sbt_e2e_cli_tests(compiler: pathlib.
         "    shader_define(\"AXIS_10\", \"off\", \"on\")\r\n"
         "]\r\n"
         "void G3OverflowKernel(mut GpuSpan<u32> outBuf){ outBuf[GpuIndex()] = 1u; }\r\n\r\n"
-        "[no_param_spill]\r\n"
+        "[gpu_pipeline]\r\n"
         "class G3DefaultCompPipe{\r\n"
         "    public void compute(mut GpuSpan<u32> buf, in u32 val){\r\n"
         "        const u32 i = GpuIndex();\r\n"

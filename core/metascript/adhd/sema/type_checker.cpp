@@ -1047,49 +1047,12 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
     if(!finalizeGpuPipelineAmplificationPayloads(unit, errors))
         ok = false;
 
-    const auto reportNoParamSpillViolation = [&](const SourceSpan span, const MStringView label, const MStringView name, const usize actualBytes){
-        MString msg("'[no_param_spill]' violated: ", m_arena);
-        msg.append(label.data(), label.size()).append(" '");
-        msg.append(name.data(), name.size()).append("' parameter struct requires ");
-        AppendUnsignedDecimal(msg, static_cast<u32>(actualBytes));
-        msg.append(" bytes, exceeding 128-byte push-constant budget");
-        reportError(errors, span, MStringView(msg.data(), msg.size()));
-        ok = false;
-    };
     for(const MethodDecl* fn : unit.freeFunctions){
         if(!fn || fn->isImported || fn->isExtern || !fn->templateParams.empty())
             continue;
         if(fn->isGpuForKernel && GpuPartitionAnalyzer::CpuRunnerUsesGroupSync(*fn, m_symbols)){
             reportError(errors, fn->span, "'gpu_for' cannot call group-synchronizing barriers ('*WithGroupSync'); use a '[gpu_kernel]' or '[gpu_pipeline]' compute stage instead");
             ok = false;
-        }
-        if(fn->isGpuKernel && fn->noParamSpill){
-            const usize bytes = GpuPartitionAnalyzer::ComputeGpuKernelParamsByteSize(*fn, m_symbols);
-            if(bytes > GpuPartitionAnalyzer::s_MaxGpuPushConstantBytes)
-                reportNoParamSpillViolation(fn->span, fn->isGpuForKernel ? "gpu_for" : "GPU kernel", fn->name, bytes);
-        }
-    }
-    for(const ClassDecl* cls : unit.classes){
-        if(!cls || cls->isImported || cls->isExtern || !cls->templateParams.empty())
-            continue;
-        if(cls->isGpuPipeline && cls->noParamSpill){
-            const usize bytes = GpuPartitionAnalyzer::ComputeGpuPipelineParamsByteSize(*cls, m_symbols, m_arena);
-            if(bytes > GpuPartitionAnalyzer::s_MaxGpuPushConstantBytes)
-                reportNoParamSpillViolation(cls->span, "GPU pipeline", cls->name, bytes);
-        }
-    }
-    for(const GpuTemplateInstantiation* inst : unit.gpuTemplateInstantiations){
-        if(!inst || inst->isImported)
-            continue;
-        if(inst->concreteKernel && inst->concreteKernel->noParamSpill){
-            const usize bytes = GpuPartitionAnalyzer::ComputeGpuKernelParamsByteSize(*inst->concreteKernel, m_symbols);
-            if(bytes > GpuPartitionAnalyzer::s_MaxGpuPushConstantBytes)
-                reportNoParamSpillViolation(inst->span, "GPU kernel instantiation", inst->targetName, bytes);
-        }
-        if(inst->concretePipeline && inst->concretePipeline->noParamSpill){
-            const usize bytes = GpuPartitionAnalyzer::ComputeGpuPipelineParamsByteSize(*inst->concretePipeline, m_symbols, m_arena);
-            if(bytes > GpuPartitionAnalyzer::s_MaxGpuPushConstantBytes)
-                reportNoParamSpillViolation(inst->span, "GPU pipeline instantiation", inst->targetName, bytes);
         }
     }
 
@@ -2849,7 +2812,6 @@ b8 TypeChecker::concretizeGpuTemplateInstantiation(
             MVector<MStringView> emptyShadow(m_arena);
             cm->gpuCpuThresholdExpr = CloneExprAstWithSubstitution(*orig.gpuCpuThresholdExpr, subTypeFn, subConstFn, m_arena, emptyShadow);
         }
-        cm->noParamSpill = orig.noParamSpill;
         cm->isMaterialLoader = orig.isMaterialLoader;
         cm->isSynthesizedGpuHelper = orig.isSynthesizedGpuHelper;
         cm->isCapturedByGpuFor = orig.isCapturedByGpuFor;
@@ -2937,7 +2899,6 @@ b8 TypeChecker::concretizeGpuTemplateInstantiation(
             MVector<MStringView> emptyShadow(m_arena);
             concrete->gpuCpuThresholdExpr = CloneExprAstWithSubstitution(*pipeline->gpuCpuThresholdExpr, subTypeFn, subConstFn, m_arena, emptyShadow);
         }
-        concrete->noParamSpill = pipeline->noParamSpill;
         const auto cloneSubAttrExpr = [&](const Expr* const srcExpr) -> Expr*{
             if(!srcExpr)
                 return nullptr;

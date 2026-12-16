@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize)]
 void SoftPredictKernel(
     mut GpuBuffer<f32x4> particles,
     mut GpuBuffer<GpuPhysicsSoftParticleState> states,
@@ -102,7 +102,7 @@ void SoftPredictKernel(
     states[tid] = st;
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize)]
 void SoftDistanceColorKernel(
     mut GpuBuffer<f32x4> particles,
     mut GpuBuffer<GpuPhysicsSoftConstraint> constraints,
@@ -204,7 +204,7 @@ void NwbPhysicsRunSoftQuadColorConstraint(
         particles[c.indices.w] = VectorSingle(x3.xyz, p3.w);
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize)]
 void SoftVolumeColorKernel(
     mut GpuBuffer<f32x4> particles,
     mut GpuBuffer<GpuPhysicsSoftConstraint> constraints,
@@ -215,7 +215,7 @@ void SoftVolumeColorKernel(
     NwbPhysicsRunSoftQuadColorConstraint(particles, constraints, constraintOffset, resetLambdaFlag, invDeltaTime, false);
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize)]
 void SoftBendingColorKernel(
     mut GpuBuffer<f32x4> particles,
     mut GpuBuffer<GpuPhysicsSoftConstraint> constraints,
@@ -226,7 +226,7 @@ void SoftBendingColorKernel(
     NwbPhysicsRunSoftQuadColorConstraint(particles, constraints, constraintOffset, resetLambdaFlag, invDeltaTime, true);
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize)]
 void SoftAeroDragKernel(
     in GpuBuffer<f32x4> particles,
     in GpuBuffer<GpuPhysicsSoftParticleState> states,
@@ -280,7 +280,7 @@ void SoftAeroDragKernel(
     particlesOut[tid] = VectorSingle((VectorSingle(posInvMass.xyz, 0.0f) + totalDisp).xyz, posInvMass.w);
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize)]
 void SoftVelUpdateKernel(
     in GpuBuffer<f32x4> particles,
     in u32 clearExtForceFlag,
@@ -301,7 +301,7 @@ void SoftVelUpdateKernel(
     states[tid] = st;
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize)]
 void SoftGoalsKernel(
     mut GpuBuffer<f32x4> particles,
     mut GpuBuffer<GpuPhysicsSoftParticleState> states,
@@ -329,7 +329,7 @@ void SoftGoalsKernel(
     }
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize)]
 void SoftTethersKernel(
     mut GpuBuffer<f32x4> particles,
     mut GpuBuffer<GpuPhysicsSoftConstraint> constraints,

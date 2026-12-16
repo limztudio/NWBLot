@@ -382,14 +382,6 @@ b8 DeclParser::applyCallableAttributes(MethodDecl& decl, const Span<const Parsed
             }
             matchedAttr = true;
         }
-        if(!matchedAttr && attr.name == KeywordSemantics::s_NoParamSpill){
-            if(!allowShaderAttributes || decl.isExtern || decl.noParamSpill || !attr.arguments.empty()){
-                m_cursor.error(attr.line, attr.column, "'[no_param_spill]' takes no arguments and may appear once on an authored '[gpu_kernel]'");
-                return false;
-            }
-            decl.noParamSpill = true;
-            matchedAttr = true;
-        }
         if(!matchedAttr && attr.arguments.empty() && attr.name == "reflect"){
             decl.isReflect = true;
             matchedAttr = true;
@@ -412,10 +404,6 @@ b8 DeclParser::applyCallableAttributes(MethodDecl& decl, const Span<const Parsed
     decl.maxVertexCountText = stageBehaviorAttrs.maxVertexCountText;
     decl.geometryInstanceCountText = stageBehaviorAttrs.geometryInstanceCountText;
 
-    if(decl.noParamSpill && !decl.isGpuKernel){
-        m_cursor.error(decl.span.line, decl.span.column, "'[no_param_spill]' on functions is only permitted on '[gpu_kernel]'");
-        return false;
-    }
     if(decl.hasGpuCpuThreshold && !decl.isGpuKernel){
         m_cursor.error(decl.span.line, decl.span.column, "'[cpu_threshold(...)]' on functions is only permitted on '[gpu_kernel]'");
         return false;

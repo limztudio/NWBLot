@@ -1999,7 +1999,6 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             if(inner.hasGpuNumThreads
                 || inner.gpuHasWaveSize
                 || inner.hasGpuCpuThreshold
-                || inner.noParamSpill
                 || !inner.shaderDefines.empty()
                 || inner.gpuShaderVariantExpr != nullptr)
                 return false;
@@ -2059,7 +2058,6 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     if(s->hasGpuNumThreads
                         || s->gpuHasWaveSize
                         || s->hasGpuCpuThreshold
-                        || s->noParamSpill
                         || !s->shaderDefines.empty()
                         || s->gpuShaderVariantExpr != nullptr
                         || !s->name.empty()
@@ -2747,7 +2745,6 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             kernel->templateParams = ownerClass->templateParams;
         for(const TemplateParamDecl& tp : method.templateParams)
             kernel->templateParams.push_back(tp);
-        kernel->noParamSpill = stmt.noParamSpill;
         kernel->gpuKernelDim = dim;
         kernel->shaderStage = "compute";
         kernel->hasNumThreads = true;

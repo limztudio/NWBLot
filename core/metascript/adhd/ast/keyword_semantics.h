@@ -167,6 +167,7 @@ public:
     inline static constexpr MStringView s_GpuKernel = "gpu_kernel";
     inline static constexpr MStringView s_CpuThreshold = "cpu_threshold";
     inline static constexpr MStringView s_NoParamSpill = "no_param_spill";
+    inline static constexpr MStringView s_RetiredNoParamSpillError = "'[no_param_spill]' is retired; push-constant vs. spill-buffer lowering is decided automatically by the adhd compiler";
     inline static constexpr MStringView s_GpuPipeline = "gpu_pipeline";
     inline static constexpr MStringView s_GpuInstantiate = "gpu_instantiate";
     inline static constexpr MStringView s_GpuFor = "gpu_for";
@@ -370,13 +371,14 @@ private:
         { .sentryName = "Count",  .isReflected = true,  .enumErrorMessage = "use 'kCount' instead of 'Count' for enum count sentries", .flagErrorMessage = "use 'kCount' instead of 'Count' for flag count sentries" },
     }};
 
-    inline static constexpr Array<ProhibitedCallableAttributeInfo, 6> s_ProhibitedCallableAttributes = {{
+    inline static constexpr Array<ProhibitedCallableAttributeInfo, 7> s_ProhibitedCallableAttributes = {{
         { .attrName = "inline",                     .errorMessage = "'inline' and 'noinline' attributes are prohibited in adhd; inlining is decided automatically by the adhd compiler" },
         { .attrName = "noinline",                   .errorMessage = "'inline' and 'noinline' attributes are prohibited in adhd; inlining is decided automatically by the adhd compiler" },
         { .attrName = "require",                    .errorMessage = "'require' attribute is prohibited in adhd; SPIR-V shader capabilities are decided automatically by the adhd compiler" },
         { .attrName = "shader_ray_query",           .errorMessage = "'shader_ray_query' attribute is prohibited in adhd; RayQuery capability is decided automatically by the adhd compiler" },
         { .attrName = "shader_mesh_compute_shadow", .errorMessage = "'shader_mesh_compute_shadow' attribute is prohibited in adhd; mesh compute shadow variants are decided automatically by the adhd compiler" },
         { .attrName = "domain",                     .errorMessage = "'[domain(...)]' attribute is prohibited in adhd; tessellation domain is decided automatically from 'SV_TessFactor' array size (2=isoline, 3=tri, 4=quad)" },
+        { .attrName = s_NoParamSpill,               .errorMessage = s_RetiredNoParamSpillError },
     }};
 
     inline static constexpr Array<MStringView, 5> s_ProhibitedGeometryInputPrimitiveAttributes = {{

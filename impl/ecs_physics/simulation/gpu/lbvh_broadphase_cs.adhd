@@ -65,7 +65,7 @@ void NwbPhysicsLbvhTestLeaf(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize)]
 void LbvhClearBoundsKernel(
     out GpuBuffer<u32> lbvhMeta
 ){
@@ -83,7 +83,6 @@ void LbvhClearBoundsKernel(
     lbvhMeta[5u] = infMax;
 }
 
-[no_param_spill]
 class LbvhComputeBoundsPipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
@@ -127,7 +126,7 @@ class LbvhComputeBoundsPipeline{
     }
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize)]
 void LbvhComputeMortonKernel(
     in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
     in GpuBuffer<u32> lbvhMeta,
@@ -182,7 +181,6 @@ void LbvhComputeMortonKernel(
     }
 }
 
-[no_param_spill]
 class LbvhBitonicSortLocalPipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
@@ -237,7 +235,6 @@ class LbvhBitonicSortLocalPipeline{
     }
 }
 
-[no_param_spill]
 class LbvhRadixHistogramPipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
@@ -273,7 +270,6 @@ class LbvhRadixHistogramPipeline{
     }
 }
 
-[no_param_spill]
 class LbvhRadixScanPipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
@@ -398,7 +394,6 @@ class LbvhRadixScanPipeline{
     }
 }
 
-[no_param_spill]
 class LbvhRadixScatterPipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
@@ -512,7 +507,7 @@ class LbvhRadixScatterPipeline{
     }
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize)]
 void LbvhBuildTreeKernel(
     in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
     in GpuBuffer<u32> mortonBuf,
@@ -595,7 +590,6 @@ void LbvhBuildTreeKernel(
     lbvhMeta[rightChild * 2u + 0u] = tid;
 }
 
-[no_param_spill]
 class LbvhRefitAabbsPipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
@@ -646,7 +640,7 @@ class LbvhRefitAabbsPipeline{
     }
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize)]
 void LbvhQueryPairsKernel(
     in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
     in GpuBuffer<GpuPhysicsShapeProxy> shapes,

@@ -274,7 +274,6 @@ template<typename SubTypeFn, typename SubConstIdentFn>
     dst->gpuForIsRange = src.gpuForIsRange;
     dst->gpuForIsIndirect = src.gpuForIsIndirect;
     dst->gpuForRangeArgMerged = src.gpuForRangeArgMerged;
-    dst->noParamSpill = src.noParamSpill;
     dst->isSynthesizedAxisDecl = src.isSynthesizedAxisDecl;
 
     if(src.kind == StmtKind::VarDecl && !src.name.empty())

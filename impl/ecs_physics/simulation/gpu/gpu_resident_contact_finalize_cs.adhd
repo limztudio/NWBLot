@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize)]
 void ResidentContactScatterKernel(
     in GpuBuffer<GpuPhysicsPrepCounters> prepCounters,
     in GpuBuffer<u32> colorMeta,
@@ -55,7 +55,7 @@ void ResidentContactScatterKernel(
         contactTotalImp[dstIdx] = VectorSingle(0.0f);
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize)]
 void ResidentContactStoreWarmKernel(
     in GpuBuffer<GpuPhysicsContactConstraint> constraints,
     in GpuBuffer<GpuPhysicsContactImpulseOut> contactImpOuts,
@@ -164,7 +164,7 @@ void ResidentContactStoreWarmKernel(
     }
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize)]
 void ResidentWakeBodiesKernel(
     in GpuBuffer<GpuPhysicsBodyMaskWake> bodyMaskWake,
     in u32 residentBodyCount,
@@ -194,7 +194,7 @@ void ResidentWakeBodiesKernel(
     );
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize)]
 void ResidentSleepInitKernel(
     in GpuBuffer<GpuPhysicsBodyOut> bodyOuts,
     in u32 residentBodyCount,
@@ -245,7 +245,6 @@ void ResidentSleepInitKernel(
     }
 }
 
-[no_param_spill]
 class ResidentPropagateSleepWakePipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(

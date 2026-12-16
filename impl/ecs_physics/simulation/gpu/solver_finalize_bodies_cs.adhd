@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize)]
 void SolverFinalizeBodiesKernel(
     in GpuSpan<GpuPhysicsBodySim> bodySims,
     in GpuSpan<GpuPhysicsBodyState> bodyStates,

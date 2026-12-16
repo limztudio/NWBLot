@@ -365,7 +365,6 @@ struct MethodDecl{
     b8 hasGpuCpuThreshold = false;
     b8 gpuCpuThresholdParallel = false;
     Expr* gpuCpuThresholdExpr = nullptr;
-    b8 noParamSpill = false;
     b8 isMaterialLoader = false;
     b8 isSynthesizedGpuHelper = false;
     b8 isSynthesizedMaterialMethod = false;
@@ -641,7 +640,6 @@ struct ClassDecl{
     b8 hasGpuCpuThreshold = false;
     b8 gpuCpuThresholdParallel = false;
     Expr* gpuCpuThresholdExpr = nullptr;
-    b8 noParamSpill = false;
     b8 isMaterialConstant = false;
     b8 isMaterialMutable = false;
     b8 isMaterialInterface = false;

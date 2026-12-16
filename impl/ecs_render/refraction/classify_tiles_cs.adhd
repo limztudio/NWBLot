@@ -8,7 +8,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[no_param_spill]
 class RefractionClassifyTilesPipeline{
     [numthreads(s_ShaderRefractionGroupSize, s_ShaderRefractionGroupSize)]
     public void compute(
@@ -52,7 +51,6 @@ class RefractionClassifyTilesPipeline{
 [groupshared] u32 g_NwbRefractionPixelMaskHigh;
 [groupshared] u32 g_NwbRefractionPixelBaseIndex;
 
-[no_param_spill]
 class RefractionClassifyPixelsPipeline{
     [numthreads(s_ShaderRefractionGroupSize, s_ShaderRefractionGroupSize)]
     public void compute(

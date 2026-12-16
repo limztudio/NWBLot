@@ -13,7 +13,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[no_param_spill]
 class RefractionResolveHwShadePipeline{
     [numthreads(s_ShaderRefractionDeferredGroupSize)]
     public void compute(
@@ -81,7 +80,6 @@ class RefractionResolveHwShadePipeline{
     }
 }
 
-[no_param_spill]
 class RefractionResolveHwScreenFallbackPipeline{
     [numthreads(s_ShaderRefractionDeferredGroupSize)]
     public void compute(

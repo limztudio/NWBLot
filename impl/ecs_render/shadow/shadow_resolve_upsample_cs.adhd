@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[shader_define("NWB_SHADOW_RESOLVE_CHANNELS", "1", "3"), no_param_spill]
+[shader_define("NWB_SHADOW_RESOLVE_CHANNELS", "1", "3")]
 class ShadowResolveUpsamplePipeline{
     [numthreads(s_ShaderShadowResolveGroupSize, s_ShaderShadowResolveGroupSize)]
     public void compute(

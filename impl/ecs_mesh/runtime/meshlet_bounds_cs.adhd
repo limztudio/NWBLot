@@ -11,7 +11,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[no_param_spill]
 class RuntimeMeshMeshletBoundsPipeline{
     private u32x3u loadPrimitive(in GpuRawBuffer primitiveIndices, in MeshletDesc meshlet, in u32 localPrimitiveIndex)const{
         const u32 primitiveBase = meshlet.primitiveOffset + localPrimitiveIndex * s_MeshletTriangleIndexCount;

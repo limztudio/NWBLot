@@ -175,7 +175,6 @@ void NwbPhysicsSubsysFinalizePressure(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[no_param_spill]
 class SoftShapeMatchReducePipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
@@ -244,7 +243,6 @@ class SoftShapeMatchReducePipeline{
     }
 }
 
-[no_param_spill]
 class SoftShapeMatchMergePipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
@@ -291,7 +289,7 @@ class SoftShapeMatchMergePipeline{
     }
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize)]
 void SoftShapeMatchApplyKernel(
     mut GpuBuffer<f32x4> particles,
     in GpuBuffer<f32x4> restRel,
@@ -319,7 +317,6 @@ void SoftShapeMatchApplyKernel(
     particles[tid] = VectorSingle(blended.xyz, posInvMass.w);
 }
 
-[no_param_spill]
 class SoftPressureReducePipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
@@ -410,7 +407,6 @@ class SoftPressureReducePipeline{
     }
 }
 
-[no_param_spill]
 class SoftPressureMergePipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(
@@ -443,7 +439,7 @@ class SoftPressureMergePipeline{
     }
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), no_param_spill]
+[gpu_kernel(s_GpuWorkgroupSize)]
 void SoftPressureApplyKernel(
     mut GpuBuffer<f32x4> particles,
     in GpuBuffer<f32x4> grads,
@@ -462,7 +458,6 @@ void SoftPressureApplyKernel(
     particles[tid] = VectorSingle(nextPos.xyz, posInvMass.w);
 }
 
-[no_param_spill]
 class SoftComputeStatsPipeline{
     [numthreads(s_GpuWorkgroupSize)]
     public void compute(

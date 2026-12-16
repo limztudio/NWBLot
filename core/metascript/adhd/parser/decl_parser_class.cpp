@@ -934,12 +934,8 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
             matchedAttr = true;
         }
         if(!matchedAttr && attr.name == KeywordSemantics::s_NoParamSpill){
-            if(isExtern || decl->noParamSpill || !attr.arguments.empty()){
-                m_cursor.error(attr.line, attr.column, "'[no_param_spill]' takes no arguments and may appear once on an authored '[gpu_pipeline]'");
-                return nullptr;
-            }
-            decl->noParamSpill = true;
-            matchedAttr = true;
+            m_cursor.error(attr.line, attr.column, KeywordSemantics::s_RetiredNoParamSpillError);
+            return nullptr;
         }
         if(!matchedAttr && attr.name == KeywordSemantics::s_MaterialConstant){
             if(isExtern || decl->isMaterialConstant || !attr.arguments.empty()){
@@ -1046,7 +1042,7 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
         decl->isReflect = true;
     }
 
-    if(!isExtern && (seenPipelineStateAttr || classCookAttrs.hasAnyCookAttr || decl->hasGpuCpuThreshold || decl->noParamSpill)){
+    if(!isExtern && (seenPipelineStateAttr || classCookAttrs.hasAnyCookAttr || decl->hasGpuCpuThreshold)){
         if(!decl->borrowedStages.empty())
             decl->isGpuPipeline = true;
         for(const MethodDecl* method : decl->methods){
@@ -1065,10 +1061,6 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
     }
     if(seenPipelineStateAttr && (isExtern || !decl->isGpuPipeline)){
         m_cursor.error(firstPipelineStateAttrSpan.line, firstPipelineStateAttrSpan.column, "pipeline state attributes are only allowed on '[gpu_pipeline]' classes");
-        return nullptr;
-    }
-    if(decl->noParamSpill && !decl->isGpuPipeline){
-        m_cursor.error(span.line, span.column, "'[no_param_spill]' on classes is only permitted on '[gpu_pipeline]'");
         return nullptr;
     }
     if(decl->hasGpuCpuThreshold && !decl->isGpuPipeline){

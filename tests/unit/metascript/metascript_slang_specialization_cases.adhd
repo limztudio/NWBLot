@@ -448,7 +448,7 @@ void VerifyAdhdCompiler_WaveC1InterfaceDispatchAndInstantiation(){
     }
 }
 
-void VerifyAdhdCompiler_Group3AttributesAutoDeductionAndNoParamSpill(){
+void VerifyAdhdCompiler_Group3AttributesAutoDeduction(){
     AdhdTestArena arena = AdhdTestArena();
     HeapStorageVector<GlobalString> emptyDirs(arena.arena);
 
@@ -459,6 +459,9 @@ void VerifyAdhdCompiler_Group3AttributesAutoDeductionAndNoParamSpill(){
         ExpectSlangDirCompileFailsWithMessage(arena.arena, "[shader(\"compute\")] void CS(){}\r\n", "impl/g3/ret_sh.adhd", emptyDirs, emptyDirs, "'[shader(...)]' is retired");
         ExpectSlangDirCompileFailsWithMessage(arena.arena, "[vk_binding(0, 0)] Texture2D<f32x4> gT;\r\n", "impl/g3/ret_bind.adhd", emptyDirs, emptyDirs, "'[vk_binding(...)]' is retired");
         ExpectSlangDirCompileFailsWithMessage(arena.arena, "[push_constant] u32 gPc;\r\n", "impl/g3/ret_pc.adhd", emptyDirs, emptyDirs, "'[push_constant]' is retired");
+        ExpectSlangDirCompileFailsWithMessage(arena.arena, "[gpu_kernel(32), no_param_spill] void BadK(mut GpuSpan<u32> dst){ dst[GpuIndex()] = 1u; }\r\n", "impl/g3/ret_nps_k.adhd", emptyDirs, emptyDirs, "'[no_param_spill]' is retired");
+        ExpectSlangDirCompileFailsWithMessage(arena.arena, "[no_param_spill] class BadPipe{ public void compute(mut GpuSpan<u32> dst){ dst[GpuIndex()] = 1u; } }\r\n", "impl/g3/ret_nps_p.adhd", emptyDirs, emptyDirs, "'[no_param_spill]' is retired");
+        ExpectSlangDirCompileFailsWithMessage(arena.arena, "class Cmd{ public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){} public void declareKernelResources<B>(in B b){} public void setPushConstants<P>(in P p){} public void dispatch(in u32 x, in u32 y, in u32 z){} }\r\nvoid BadGf(mut Cmd c, mut GpuSpan<u32> dst){ [no_param_spill] gpu_for(c, u32 i = 0u; i < 4u; ++i){ dst[i] = 1u; } }\r\n", "impl/g3/ret_nps_gf.adhd", emptyDirs, emptyDirs, "'[no_param_spill]' is retired");
         ExpectSlangDirCompileFailsWithMessage(arena.arena, "UnboundedArray<StructuredBuffer<u32>> gB;\r\n", "impl/g3/ret_uba.adhd", emptyDirs, emptyDirs, "'UnboundedArray' globals are retired");
     }
 
@@ -483,7 +486,7 @@ void VerifyAdhdCompiler_Group3AttributesAutoDeductionAndNoParamSpill(){
         src.append("class AutoVOut3{\r\n");
         src.append("    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n");
         src.append("}\r\n");
-        src.append("[gpu_kernel(32), no_param_spill]\r\n");
+        src.append("[gpu_kernel(32)]\r\n");
         src.append("void SpecAndMatKernel(mut GpuSpan<u32> outWords, in XformData xf, in VectorSingle v){\r\n");
         src.append("    const u32 i = GpuIndex();\r\n");
         src.append("    const f32x4 tv = f32x4(Mul(MatrixSingle(xf.mat), v));\r\n");
@@ -492,7 +495,7 @@ void VerifyAdhdCompiler_Group3AttributesAutoDeductionAndNoParamSpill(){
         src.append("        base = base + cast<u32>(kBias + tv.x);\r\n");
         src.append("    outWords[i] = base;\r\n");
         src.append("}\r\n");
-        src.append("[gpu_kernel(16), no_param_spill]\r\n");
+        src.append("[gpu_kernel(16)]\r\n");
         src.append("void SpecPortableKernel(mut GpuBuffer<u32> words, in u32 add){\r\n");
         src.append("    const u32 i = GpuIndex();\r\n");
         src.append("    if(words.valid()){\r\n");
@@ -502,7 +505,7 @@ void VerifyAdhdCompiler_Group3AttributesAutoDeductionAndNoParamSpill(){
         src.append("        words[i] = words[i] * kScale + add + biasAdd;\r\n");
         src.append("    }\r\n");
         src.append("}\r\n");
-        src.append("[no_param_spill]\r\n");
+        src.append("[gpu_pipeline]\r\n");
         src.append("class DefaultCompPipe{\r\n");
         src.append("    public void compute(mut GpuSpan<u32> buf, in u32 delta){\r\n");
         src.append("        const u32 i = GpuIndex();\r\n");
@@ -554,30 +557,6 @@ void VerifyAdhdCompiler_Group3AttributesAutoDeductionAndNoParamSpill(){
         EXPECT_NE(slang.find("[[vk::constant_id("), usize.max);
         EXPECT_NE(slang.find("[numthreads(64, 1, 1)]"), usize.max);
         EXPECT_NE(slang.find(") : SV_Target0{"), usize.max);
-    }
-
-    {
-        String badK;
-        badK.append("class BigP{ public u32x4 a; public u32x4 b; public u32x4 c; public u32x4 d; public u32x4 e; public u32x4 f; public u32x4 g; public u32x4 h; public u32x4 i; }\r\n");
-        badK.append("[gpu_kernel(32), no_param_spill] void BadK(mut GpuSpan<u32> dst, in BigP p){ dst[GpuIndex()] = p.a.x; }\r\n");
-        ExpectSlangDirCompileFailsWithMessage(arena.arena, StringView(badK), "impl/g3/spill_k.adhd", emptyDirs, emptyDirs, "'[no_param_spill]' violated:");
-
-        String badP;
-        badP.append("class BigP{ public u32x4 a; public u32x4 b; public u32x4 c; public u32x4 d; public u32x4 e; public u32x4 f; public u32x4 g; public u32x4 h; public u32x4 i; }\r\n");
-        badP.append("[no_param_spill] class BadPipe{ public void compute(mut GpuSpan<u32> dst, in BigP p){ dst[GpuIndex()] = p.a.x; } }\r\n");
-        ExpectSlangDirCompileFailsWithMessage(arena.arena, StringView(badP), "impl/g3/spill_p.adhd", emptyDirs, emptyDirs, "'[no_param_spill]' violated:");
-
-        String badTk;
-        badTk.append("class BigP{ public u32x4 a; public u32x4 b; public u32x4 c; public u32x4 d; public u32x4 e; public u32x4 f; public u32x4 g; public u32x4 h; public u32x4 i; }\r\n");
-        badTk.append("[gpu_kernel(32), no_param_spill] void BadTK<T>(mut GpuSpan<u32> dst, in T p){ dst[GpuIndex()] = 1u; }\r\n");
-        badTk.append("gpu_instantiate BadTK<BigP>;\r\n");
-        ExpectSlangDirCompileFailsWithMessage(arena.arena, StringView(badTk), "impl/g3/spill_tk.adhd", emptyDirs, emptyDirs, "'[no_param_spill]' violated:");
-
-        String badGf;
-        badGf.append("class Cmd{ public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){} public void declareKernelResources<B>(in B b){} public void setPushConstants<P>(in P p){} public void dispatch(in u32 x, in u32 y, in u32 z){} }\r\n");
-        badGf.append("class BigP{ public u32x4 a; public u32x4 b; public u32x4 c; public u32x4 d; public u32x4 e; public u32x4 f; public u32x4 g; public u32x4 h; public u32x4 i; }\r\n");
-        badGf.append("void BadGf(mut Cmd c, mut GpuSpan<u32> dst, in BigP p){ [no_param_spill] gpu_for(c, u32 i = 0u; i < 4u; ++i){ dst[i] = p.a.x; } }\r\n");
-        ExpectSlangDirCompileFailsWithMessage(arena.arena, StringView(badGf), "impl/g3/spill_gf.adhd", emptyDirs, emptyDirs, "'[no_param_spill]' violated:");
     }
 }
 
@@ -849,7 +828,7 @@ void VerifyAdhdCompiler_Group3BoilerplateTemplatesVariantsNamespacesAndMultiRt()
 
 NWB_ADHD_GTEST(AdhdCompiler, Wave1CTemplatedGpuKernelsAndPipelines, VerifyAdhdCompiler_Wave1CTemplatedGpuKernelsAndPipelines)
 NWB_ADHD_GTEST(AdhdCompiler, WaveC1InterfaceDispatchAndInstantiation, VerifyAdhdCompiler_WaveC1InterfaceDispatchAndInstantiation)
-NWB_ADHD_GTEST(AdhdCompiler, Group3AttributesAutoDeductionAndNoParamSpill, VerifyAdhdCompiler_Group3AttributesAutoDeductionAndNoParamSpill)
+NWB_ADHD_GTEST(AdhdCompiler, Group3AttributesAutoDeduction, VerifyAdhdCompiler_Group3AttributesAutoDeduction)
 NWB_ADHD_GTEST(AdhdCompiler, Group3BoilerplateTemplatesVariantsNamespacesAndMultiRt, VerifyAdhdCompiler_Group3BoilerplateTemplatesVariantsNamespacesAndMultiRt)
 
 

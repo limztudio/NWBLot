@@ -566,7 +566,6 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
     b8 gpuHasWaveSize = false;
     b8 hasGpuCpuThreshold = false;
     b8 gpuCpuThresholdParallel = false;
-    b8 noParamSpill = false;
     Expr* gpuCpuThresholdExpr = nullptr;
     Expr* gpuShaderVariantExpr = nullptr;
     ShaderCookAttrs cookAttrs(m_cursor.arena());
@@ -639,12 +638,8 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
             continue;
         }
         if(attr.name == KeywordSemantics::s_NoParamSpill){
-            if(noParamSpill || !attr.arguments.empty()){
-                m_cursor.error(attr.line, attr.column, "'[no_param_spill]' takes no arguments and may appear once on 'gpu_for'");
-                return nullptr;
-            }
-            noParamSpill = true;
-            continue;
+            m_cursor.error(attr.line, attr.column, KeywordSemantics::s_RetiredNoParamSpillError);
+            return nullptr;
         }
         b8 matchedCookAttr = false;
         MString cookErrMsg(m_cursor.arena());
@@ -654,7 +649,7 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
         }
         if(matchedCookAttr)
             continue;
-        m_cursor.error(attr.line, attr.column, "'gpu_for' only accepts '[numthreads(x, y, z)]', '[wavesize(N)]', '[cpu_threshold(N[, parallel])]', '[shader_define(...)]', '[shader_variant(...)]', and '[no_param_spill]'");
+        m_cursor.error(attr.line, attr.column, "'gpu_for' only accepts '[numthreads(x, y, z)]', '[wavesize(N)]', '[cpu_threshold(N[, parallel])]', '[shader_define(...)]', and '[shader_variant(...)]'");
         return nullptr;
     }
 
@@ -841,7 +836,6 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
     stmt->gpuCpuThresholdExpr = gpuCpuThresholdExpr;
     stmt->shaderDefines = Move(cookAttrs.defines);
     stmt->gpuShaderVariantExpr = gpuShaderVariantExpr;
-    stmt->noParamSpill = noParamSpill;
 
     if(!parseScopedBodyStatements(stmt->statements))
         return nullptr;

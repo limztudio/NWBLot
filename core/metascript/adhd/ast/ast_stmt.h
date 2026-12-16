@@ -221,7 +221,6 @@ struct Stmt{
     ParamPassingMode::Enum gpuForRangeElemMode = ParamPassingMode::In;
     b8 isGpuReachable = false;
     b8 isGpuOnly = false;
-    b8 noParamSpill = false;
     b8 isSynthesizedAxisDecl = false;
     Expr* gpuCpuThresholdExpr = nullptr;
     Expr* gpuShaderVariantExpr = nullptr;

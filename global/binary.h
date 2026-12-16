@@ -80,6 +80,10 @@ inline void FillRepeatingBytes(const usize byteCount, const Span<const u8> patte
     if(byteCount == 0u || pattern.empty())
         return;
     const auto outBytes = MakeNotNull(static_cast<u8*>(bytes));
+    if(pattern.size() < byteCount && (pattern.size() == 1u || FOUNDATION_MEMCMP(pattern.data(), pattern.data() + 1u, pattern.size() - 1u) == 0)){
+        FOUNDATION_MEMSET(outBytes.get(), pattern[0u], byteCount);
+        return;
+    }
     FOUNDATION_MEMCPY(outBytes.get(), byteCount, pattern.data(), pattern.size());
     for(usize filled = pattern.size(); filled < byteCount; ){
         const usize copySize = Min(filled, byteCount - filled);

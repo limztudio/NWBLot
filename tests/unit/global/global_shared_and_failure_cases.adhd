@@ -118,6 +118,18 @@ void VerifyGlobal_BinarySharedHelpersPreserveEdgeCases(){
         FillCaseBytes(repeated, repeated.size(), pattern);
         const Array<u8, 7u> expected = Array<u8, 7u>(1u, 2u, 3u, 1u, 2u, 3u, 1u);
         EXPECT_EQ(repeated, expected);
+        const Array<u8, 4u> clearWord(0u, 0u, 0u, 0u);
+        FillCaseBytes(repeated, 6u, clearWord);
+        const Array<u8, 7u> cleared(0u, 0u, 0u, 0u, 0u, 0u, 1u);
+        EXPECT_EQ(repeated, cleared);
+        const Array<u8, 2u> fillWord(255u, 255u);
+        FillCaseBytes(repeated, repeated.size(), fillWord);
+        for(in u8 byte : repeated)
+            EXPECT_EQ(byte, 255u);
+        const Array<u8, 4u> differentTail(0u, 0u, 0u, 1u);
+        FillCaseBytes(repeated, repeated.size(), differentTail);
+        const Array<u8, 7u> mixed(0u, 0u, 0u, 1u, 0u, 0u, 0u);
+        EXPECT_EQ(repeated, mixed);
         FillNullDestination(0u, pattern);
         usize emptyCursor = 0u;
         const auto emptyText = ReadCaseBinaryText(BinaryByteView(), 0u, emptyCursor);

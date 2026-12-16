@@ -24,16 +24,15 @@ class LightSpaceCullPipeline{
         in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
         in GpuBuffer<u32> csgContext,
         in GpuBuffer<LightSpaceCullCasterGpu> cullCasters,
-        in GpuBuffer<u32> cullChunks,
         in NwbLightSpaceCullParams params,
         mut GpuBuffer<u32> outputDrawArgs
     ){
-        const u32x3u dispatchThreadID = GpuIndex3();
+        const u32x3u group = GpuGroupId3();
         const u32 groupIndex = GpuGroupIndex();
         const b8 csgEnabled = NwbCsgShadowEnabled(params.csgFlags);
         if(groupIndex == 0u){
-            if(dispatchThreadID.y < params.viewCount){
-                g_NwbLightSpaceCullView = views[dispatchThreadID.y];
+            if(group.y < params.viewCount){
+                g_NwbLightSpaceCullView = views[group.y];
                 if(csgEnabled)
                     g_NwbLightSpaceCullCutterNdc = NwbLightSpaceComputeViewCutterNdc(g_NwbLightSpaceCullView, csgContext.slot);
                 else
@@ -46,20 +45,21 @@ class LightSpaceCullPipeline{
         }
         GroupMemoryBarrierWithGroupSync();
 
-        const u32 commandIndex = dispatchThreadID.x + dispatchThreadID.z * s_ShaderLightSpaceCullMaxGroupsX * s_ShaderLightSpaceCullGroupSize;
-        if(commandIndex >= params.captureDrawCount || dispatchThreadID.y >= params.viewCount)
+        if(group.y >= params.viewCount)
             return;
 
-        const NwbRayTraceMaterialContextSlots contextSlots = materialContextSlots.loadUniform();
-        const LightSpaceViewGpu view = g_NwbLightSpaceCullView;
-        const NwbLightSpaceViewCutterNdc cutterNdc = g_NwbLightSpaceCullCutterNdc;
-        const u32 packedChunk = cullChunks[commandIndex];
-        const u32 casterIndex = packedChunk >> 16u;
-        const u32 localCommandIndex = packedChunk & 0xffffu;
-        const LightSpaceCullCasterGpu caster = cullCasters[casterIndex];
-        const u32 instanceIndex = caster.instanceIndex;
+        const LightSpaceCullCasterGpu caster = cullCasters[group.z];
+        const u32 localCommandIndex = group.x * s_ShaderLightSpaceCullGroupSize + groupIndex;
+        const u32 firstMeshlet = localCommandIndex * s_ShaderLightSpaceMeshletsPerDraw;
         const u32 meshletCount = caster.meshletCount;
+        const LightSpaceViewGpu view = g_NwbLightSpaceCullView;
+        const b8 useMeshletChunks = ((view.light.w & s_ShaderLightSpaceFlagPoint) != 0u) && meshletCount != 0u;
+        if(localCommandIndex != 0u && (!useMeshletChunks || firstMeshlet >= meshletCount))
+            return;
 
+        const u32 instanceIndex = caster.instanceIndex;
+        const NwbRayTraceMaterialContextSlots contextSlots = materialContextSlots.loadUniform();
+        const NwbLightSpaceViewCutterNdc cutterNdc = g_NwbLightSpaceCullCutterNdc;
         const NwbRtInstanceMaterial material = NwbLightSpaceMaterial(contextSlots, instanceIndex);
         const b8 casterTransparent = (material.flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
         const b8 casterCsg = csgEnabled && (material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
@@ -100,7 +100,6 @@ class LightSpaceCullPipeline{
         VectorSingle maximum = -minimum;
         b8 cutsPossible = forceTransparent || checkCuts;
 
-        const b8 useMeshletChunks = ((view.light.w & s_ShaderLightSpaceFlagPoint) != 0u) && meshletCount != 0u;
         if(useMeshletChunks && meshletCount > s_ShaderLightSpaceMeshletsPerDraw){
             const NwbBvhNode root = NwbLightSpaceMeshRoot(contextSlots, csgContext, params.csgFlags, instanceIndex);
             outside = NwbLightSpaceBoundsOutside(contextSlots, view, instanceIndex, VectorSingle(root.aabbMin, 0.0f), VectorSingle(root.aabbMax, 0.0f));
@@ -109,7 +108,6 @@ class LightSpaceCullPipeline{
         if(!outside && useMeshletChunks){
             const GpuBuffer<MeshletDesc> meshletDescs = GpuBuffer<MeshletDesc>(caster.meshletDescsSlot);
             const GpuBuffer<NwbRuntimeMeshBounds> meshletBounds = GpuBuffer<NwbRuntimeMeshBounds>(caster.meshletBoundsSlot);
-            const u32 firstMeshlet = localCommandIndex * s_ShaderLightSpaceMeshletsPerDraw;
             const u32 endMeshlet = firstMeshlet + Min(s_ShaderLightSpaceMeshletsPerDraw, meshletCount - firstMeshlet);
             const MeshletDesc first = meshletDescs[firstMeshlet];
             const MeshletDesc last = meshletDescs[endMeshlet - 1u];
@@ -143,9 +141,8 @@ class LightSpaceCullPipeline{
             }
         }
         else if(!outside && localCommandIndex == 0u){
-            const NwbSwBvhInstance instance = NwbLightSpaceInstance(contextSlots, csgContext, params.csgFlags, instanceIndex);
             const NwbBvhNode root = NwbLightSpaceMeshRoot(contextSlots, csgContext, params.csgFlags, instanceIndex);
-            indexCount = instance.primitiveCount * s_MeshletTriangleIndexCount;
+            indexCount = caster.indexCount;
             minimum = VectorSingle(root.aabbMin, 0.0f);
             maximum = VectorSingle(root.aabbMax, 0.0f);
             NwbLightSpaceEvaluateChunkBounds(contextSlots, view, cutterNdc, instanceIndex, minimum, maximum, checkCuts, outside, cutsPossible);
@@ -164,7 +161,7 @@ class LightSpaceCullPipeline{
                 goTransparent = true;
         }
 
-        const u32 opaqueDrawIndex = dispatchThreadID.y * params.captureDrawCount + caster.drawOffset + localCommandIndex;
+        const u32 opaqueDrawIndex = group.y * params.captureDrawCount + caster.drawOffset + localCommandIndex;
         const u32 transparentDrawIndex = params.viewCount * params.captureDrawCount + opaqueDrawIndex;
         u32 opaqueIndexCount = 0u;
         if(goOpaque)

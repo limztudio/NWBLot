@@ -62,22 +62,8 @@ b8 NwbLightSpaceReceiverPosition(
 ){
     const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
     const u32x2u extent = u32x2u(width, height);
-    b8 reconstructedFromDepth = false;
-    if(receiverView.valid() && IsFinite(depth) && depth < s_SceneBackgroundDepth){
-        const VectorSingle ndc = NwbMeshViewPixelNdc(pixel, extent);
-        const VectorSingle worldHomog = Mul(MatrixSingle(NwbHeapMeshViewBuffer(receiverView.slot).clipToWorld), VectorSingle(ndc.x, ndc.y, depth, 1.0f));
-        if(IsFinite(worldHomog) && Abs(worldHomog.w) > 0.0f){
-            position = VectorSingle((worldHomog / worldHomog.w).xyz, 0.0f);
-            const VectorSingle cameraPos = VectorSingle(NwbMeshCameraPosition(receiverView.slot).xyz, 0.0f);
-            const f32 roundoff = s_LightSpaceReceiverRoundoffEpsilons * s_FloatEpsilon;
-            positionError = (Abs(cameraPos) + Abs(position - cameraPos)) * roundoff;
-            reconstructedFromDepth = true;
-        }
-    }
-    if(!reconstructedFromDepth){
-        position = VectorSingle(VectorSingle(deferred.gbufferWorldPosition.load(texel)).xyz, 0.0f);
-        positionError = NwbLightSpacePositionQuantization(position);
-    }
+    position = VectorSingle(VectorSingle(deferred.gbufferWorldPosition.load(texel)).xyz, 0.0f);
+    positionError = NwbLightSpacePositionQuantization(position);
     if((csgFlags & s_ShaderCsgShadowFlagCurrentReceiverCaps) != 0u){
         const CsgIntervalSampleStateGpuData sampleState = receiverCsgSampleState.loadUniform();
         const u32x4u workRect = u32x4u(sampleState.workMinX, sampleState.workMinY, sampleState.workMaxX, sampleState.workMaxY);

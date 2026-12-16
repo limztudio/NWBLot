@@ -179,12 +179,10 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
     }
     const auto drawArgumentsResult = ImportExternalBuffer(graph, snapshot.drawArguments, Name(s_LightSpaceGraphDrawArguments), "Light-Space Draw Arguments", ResourceStates::Common, ResourceStates::Common);
     const auto cullCastersResult = ImportExternalBuffer(graph, snapshot.cullCasters, Name(s_LightSpaceGraphCullCasters), "Light-Space Cull Casters", ResourceStates::Common, ResourceStates::Common);
-    const auto cullChunksResult = ImportExternalBuffer(graph, snapshot.cullChunks, Name(s_LightSpaceGraphCullChunks), "Light-Space Cull Chunks", ResourceStates::Common, ResourceStates::Common);
-    if(!drawArgumentsResult.has_value() || !cullCastersResult.has_value() || !cullChunksResult.has_value())
+    if(!drawArgumentsResult.has_value() || !cullCastersResult.has_value())
         return MakeUnexpected(Failure());
     result.drawArguments = drawArgumentsResult.value();
     const GpuGraphResourceId cullCastersRes = cullCastersResult.value();
-    const GpuGraphResourceId cullChunksRes = cullChunksResult.value();
     const auto activeTexelsResult = ImportExternalBuffer(graph, snapshot.activeTexels, Name(s_LightSpaceGraphActiveTexels), "Light-Space Active Texels", ResourceStates::Common, ResourceStates::Common);
     const auto activeShadeArgsResult = ImportExternalBuffer(graph, snapshot.activeShadeArgs, Name(s_LightSpaceGraphActiveShadeArgs), "Light-Space Active Shade Args", ResourceStates::Common, ResourceStates::Common);
     if(!activeTexelsResult.has_value() || !activeShadeArgsResult.has_value())
@@ -256,32 +254,25 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
     }
     result.viewUpload = viewUploadResult.value();
 
-    if(snapshot.casters.size() > 65535u || snapshot.captureDrawCount == 0u)
+    if(snapshot.casters.size() > s_ShaderLightSpaceCullMaxGroupsX || snapshot.captureDrawCount == 0u)
         return MakeUnexpected(Failure());
     Vector<LightSpaceCullCasterGpu> cullCastersData;
     cullCastersData.reserve(snapshot.casters.size());
-    Vector<u32> cullChunksData;
-    cullChunksData.reserve(snapshot.captureDrawCount);
     u32 casterDrawOffset = 0u;
-    for(usize casterIdx = 0u; casterIdx < snapshot.casters.size(); ++casterIdx){
-        in LightSpaceShadowCaster caster = snapshot.casters[casterIdx];
+    for(in LightSpaceShadowCaster caster : snapshot.casters){
         const u32 drawCount = LightSpaceCasterDrawCount(caster.meshletCount);
-        if(drawCount > 65535u)
-            return MakeUnexpected(Failure());
         LightSpaceCullCasterGpu casterGpu;
         casterGpu.instanceIndex = caster.instanceIndex;
         casterGpu.meshletCount = caster.meshletCount;
         casterGpu.drawOffset = casterDrawOffset;
+        casterGpu.indexCount = caster.indexCount;
         casterGpu.meshletDescsSlot = caster.meshletDescs.slot;
         casterGpu.meshletBoundsSlot = caster.meshletBounds.slot;
         cullCastersData.push_back(casterGpu);
-        for(u32 localChunk = 0u; localChunk < drawCount; ++localChunk)
-            cullChunksData.push_back((cast<u32>(casterIdx) << 16u) | localChunk);
         casterDrawOffset += drawCount;
     }
     const auto cullCastersBlob = graph.copyUploadElements<LightSpaceCullCasterGpu>(Span<LightSpaceCullCasterGpu>(cullCastersData));
-    const auto cullChunksBlob = graph.copyUploadElements<u32>(Span<u32>(cullChunksData));
-    if(!cullCastersBlob.has_value() || !cullChunksBlob.has_value())
+    if(!cullCastersBlob.has_value())
         return MakeUnexpected(Failure());
 
     GpuTaskSchedulingHint clearScheduling = scheduling;
@@ -300,24 +291,11 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
     if(!cullCastersUploadResult.has_value())
         return MakeUnexpected(Failure());
 
-    GpuTaskDesc cullChunksUploadDesc;
-    cullChunksUploadDesc.setIdentity(Name(s_LightSpaceGraphCullChunksUpload))
-        .setMarkerLabel("Light-Space Cull Chunks Upload")
-        .setScheduling(scheduling)
-        .setDependency(cullCastersUploadResult.value());
-    GpuUploadBufferTaskDesc cullChunksUploadTask;
-    cullChunksUploadTask.source = cullChunksBlob.value();
-    cullChunksUploadTask.destination = cullChunksRes;
-    cullChunksUploadTask.finalState = ResourceStates::Common;
-    const auto cullChunksUploadResult = graph.addUploadBufferTask(cullChunksUploadDesc, cullChunksUploadTask);
-    if(!cullChunksUploadResult.has_value())
-        return MakeUnexpected(Failure());
-
     GpuTaskDesc clearDesc;
     clearDesc.setIdentity(Name(s_LightSpaceGraphCountsClear))
         .setMarkerLabel("Light-Space Crossing Clear")
         .setScheduling(clearScheduling)
-        .setDependency(cullChunksUploadResult.value());
+        .setDependency(cullCastersUploadResult.value());
     GpuClearBufferTaskDesc countsClearResultDesc;
     countsClearResultDesc.destination = result.counts;
     countsClearResultDesc.clearValue = 0u;
@@ -485,10 +463,9 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
     result.viewFit = viewFitResult.value();
 
     uses.pop_back();
-    uses.reserve(uses.size() + 4u + snapshot.casters.size() * s_LightSpaceMeshletCasterBufferPairCount);
+    uses.reserve(uses.size() + 3u + snapshot.casters.size() * s_LightSpaceMeshletCasterBufferPairCount);
     uses.push_back(ReadUse(result.views, ResourceStates::ShaderResource));
     uses.push_back(ReadUse(cullCastersRes, ResourceStates::ShaderResource));
-    uses.push_back(ReadUse(cullChunksRes, ResourceStates::ShaderResource));
     uses.push_back(WriteUse(result.drawArguments, ResourceStates::UnorderedAccess));
     HashSet<u32> seenResources;
     for(in GpuTaskResourceUse use : uses)

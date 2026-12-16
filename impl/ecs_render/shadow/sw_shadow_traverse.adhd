@@ -138,26 +138,13 @@ b8 NwbSwShadowPickNearChildPaddedFma(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbSwShadowInstanceBlockedOpaque(
-    in NwbRayTraceMaterialContextSlots contextSlots,
-    in u32 instanceIndex,
-    in VectorSingle worldOrigin,
-    in VectorSingle worldDirection,
+b8 NwbSwShadowMeshBlockedOpaque(
+    in NwbRtInstanceMaterial material,
+    in VectorSingle origin,
+    in VectorSingle direction,
     in f32 tMin,
-    in f32 tMax,
-    in b8 skipCsg
+    in f32 tMax
 ){
-    if(!IsFinite(VectorSingle(worldOrigin.xyz, 0.0f)) || !IsFinite(VectorSingle(worldDirection.xyz, 0.0f)))
-        return false;
-    const NwbRtInstanceMaterial material = contextSlots.instanceMaterial[instanceIndex];
-    if(skipCsg && (material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u)
-        return false;
-    if((material.flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u)
-        return false;
-
-    const NwbSwBvhInstance instance = contextSlots.sceneInstances[instanceIndex];
-    const VectorSingle origin = NwbSwBvhTransformPoint(instance, worldOrigin);
-    const VectorSingle direction = NwbSwBvhTransformVector(instance, worldDirection);
     VectorSingle invDir = VectorSingle(0.0f);
     VectorSingle minBias = VectorSingle(0.0f);
     VectorSingle maxBias = VectorSingle(0.0f);
@@ -208,6 +195,29 @@ b8 NwbSwShadowInstanceBlockedOpaque(
             ++stackPointer;
         }
     }
+}
+
+b8 NwbSwShadowInstanceBlockedOpaque(
+    in NwbRayTraceMaterialContextSlots contextSlots,
+    in u32 instanceIndex,
+    in VectorSingle worldOrigin,
+    in VectorSingle worldDirection,
+    in f32 tMin,
+    in f32 tMax,
+    in b8 skipCsg
+){
+    if(!IsFinite(VectorSingle(worldOrigin.xyz, 0.0f)) || !IsFinite(VectorSingle(worldDirection.xyz, 0.0f)))
+        return false;
+    const NwbRtInstanceMaterial material = contextSlots.instanceMaterial[instanceIndex];
+    if(skipCsg && (material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u)
+        return false;
+    if((material.flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u)
+        return false;
+
+    const NwbSwBvhInstance instance = contextSlots.sceneInstances[instanceIndex];
+    const VectorSingle origin = NwbSwBvhTransformPoint(instance, worldOrigin);
+    const VectorSingle direction = NwbSwBvhTransformVector(instance, worldDirection);
+    return NwbSwShadowMeshBlockedOpaque(material, origin, direction, tMin, tMax);
 }
 
 b8 NwbSwShadowPickNearOpaqueChildPaddedFma(

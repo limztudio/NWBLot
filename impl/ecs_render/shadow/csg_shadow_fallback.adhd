@@ -339,7 +339,10 @@ VectorHalf NwbCsgShadowRayVisibility(
                 }
             }
 #elif !NWB_CSG_RAY_HARDWARE
-            if(NwbSwShadowInstanceBlockedOpaque(contextSlots, instanceIndex, origin3, direction3, minimum, maximum, false))
+            const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex];
+            const VectorSingle localOrigin = NwbCsgRayTransformPoint(instance, origin3);
+            const VectorSingle localDirection = NwbCsgRayTransformVector(instance, direction3);
+            if(NwbSwShadowMeshBlockedOpaque(material, localOrigin, localDirection, minimum, maximum))
                 return VectorHalf(0.0h);
 #endif
             continue;

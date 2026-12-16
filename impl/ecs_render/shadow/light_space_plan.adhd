@@ -110,13 +110,12 @@ b8 LightSpaceCasterEligibleForCapturePass(in b8 casterTransparent, in b8 casterC
         return false;
     if((csgFlags & s_ShaderCsgShadowFlagEnabled) == 0u)
         return casterTransparent == passTransparent;
+    // Hardware already traced ordinary casters. Composing them again would double the glass optical depth.
+    if(!casterCsg && (csgFlags & s_ShaderCsgShadowFlagHwCompose) != 0u)
+        return false;
     if(casterTransparent)
         return passTransparent;
-    if(casterCsg)
-        return true;
-    if((csgFlags & s_ShaderCsgShadowFlagHwCompose) != 0u)
-        return false;
-    return !passTransparent;
+    return casterCsg || !passTransparent;
 }
 
 u8 ResolveLightSpaceLightRequestType(in f32 lightTypeParam, in b8 hasCsg){

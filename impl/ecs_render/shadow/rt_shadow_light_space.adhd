@@ -366,6 +366,8 @@ Expected<LightSpacePlan> RendererRayTracingSystem::buildLightSpaceShadowPlan(in 
     const auto drawCount = LightSpaceShadowDrawCount(state.m_casters);
     if(!drawCount.has_value())
         return MakeUnexpected(drawCount.error());
+    if(drawCount.value() > u32.max / 2u)
+        return MakeUnexpected(Failure());
     outDrawCount = drawCount.value();
     return TryBuildLightSpacePlanForSceneLights(
         state.m_settings,
@@ -389,9 +391,9 @@ void RendererRayTracingSystem::prepareLightSpaceShadows(in Span<NwbSceneLight> l
         || !AreLightSpaceCapturePipelinesReady(this.m_graphicsPipelineCache)
         || !AreLightSpaceComputePipelinesReady(this.m_kernelPipelineCache, state.m_csg.snapshot.hasCsg, this.m_shadowVisibilityHardwareSupported)
         || !snapshot.counts.valid() || !snapshot.events.valid() || !snapshot.views.valid() || !snapshot.drawArguments.valid() || !snapshot.activeTexels.valid() || !snapshot.activeShadeArgs.valid() || !snapshot.depth
-        || !snapshot.cullCasters.valid() || !snapshot.cullChunks.valid()
+        || !snapshot.cullCasters.valid()
         || !snapshot.activeTexelsDescriptor.valid() || !snapshot.activeShadeArgsDescriptor.valid()
-        || !snapshot.cullCastersDescriptor.valid() || !snapshot.cullChunksDescriptor.valid()
+        || !snapshot.cullCastersDescriptor.valid()
         || ((!this.m_shadowVisibilityHardwareSupported || state.m_csg.snapshot.hasCsg) && !AreLightSpaceFallbackSlotsValid(snapshot))
     )
         return;
@@ -423,7 +425,7 @@ void RendererRayTracingSystem::prepareLightSpaceShadows(in Span<NwbSceneLight> l
             return;
         plan = planResult.value();
     }
-    if(snapshot.cullCasterCapacity < cast<u32>(state.m_casters.size()) || snapshot.cullChunkCapacity < drawCount)
+    if(snapshot.cullCasterCapacity < cast<u32>(state.m_casters.size()))
         return;
     LightSpaceShadowStorageCapacity capacity;
     capacity.countBytes = snapshot.counts.deref().getCreationDescription().byteSize;
@@ -762,10 +764,9 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowStorage(in LightSpacePlan plan, 
     }
     if(
         snapshot.counts.valid() && snapshot.events.valid() && snapshot.views.valid() && snapshot.drawArguments.valid() && snapshot.activeTexels.valid() && snapshot.activeShadeArgs.valid() && snapshot.depth.valid()
-        && snapshot.cullCasters.valid() && snapshot.cullChunks.valid()
-        && snapshot.cullCastersDescriptor.valid() && snapshot.cullChunksDescriptor.valid()
+        && snapshot.cullCasters.valid()
+        && snapshot.cullCastersDescriptor.valid()
         && snapshot.cullCasterCapacity >= Max(cast<u32>(this.m_state.m_casters.size()), 1u)
-        && snapshot.cullChunkCapacity >= Max(this.m_state.m_preflightedDrawCount, 1u)
         && LightSpaceExactStorageMatches(
             plan,
             snapshot.counts.deref().getCreationDescription().byteSize,
@@ -781,18 +782,13 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowStorage(in LightSpacePlan plan, 
         return true;
 
     const u32 requiredCasters = Max(cast<u32>(this.m_state.m_casters.size()), 1u);
-    const u32 requiredChunks = Max(this.m_state.m_preflightedDrawCount, 1u);
     if(
         !snapshot.cullCasters.valid()
-        || !snapshot.cullChunks.valid()
         || !snapshot.cullCastersDescriptor.valid()
-        || !snapshot.cullChunksDescriptor.valid()
         || snapshot.cullCasterCapacity < requiredCasters
-        || snapshot.cullChunkCapacity < requiredChunks
     ){
         const u64 casterBytes = cast<u64>(requiredCasters) * size_of<LightSpaceCullCasterGpu>();
-        const u64 chunkBytes = cast<u64>(requiredChunks) * sizeof(u32);
-        if(!IsValidLightSpaceStorageByteSize(casterBytes, maximumRange) || !IsValidLightSpaceStorageByteSize(chunkBytes, maximumRange))
+        if(!IsValidLightSpaceStorageByteSize(casterBytes, maximumRange))
             return false;
         GpuDescriptorTracker stagedCull;
         BufferDesc castersDesc;
@@ -809,30 +805,11 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowStorage(in LightSpacePlan plan, 
             stagedCull.releaseAll(heap);
             return false;
         }
-        BufferDesc chunksDesc;
-        chunksDesc
-            .setByteSize(chunkBytes).setStructStride(sizeof(u32))
-            .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(s_LightSpaceResourceCullChunks)
-            .enableAutomaticStateTracking(ResourceStates::Common)
-        ;
-        const Expected<BufferHandle> chunksResult = this.m_graphics.createBuffer(chunksDesc);
-        if(!chunksResult.has_value()){
-            stagedCull.releaseAll(heap);
-            return false;
-        }
-        const Expected<GpuBuffer<u32>> chunksSlot = stagedCull.registerBuffer<u32>(heap, chunksResult.value());
-        if(!chunksSlot.has_value()){
-            stagedCull.releaseAll(heap);
-            return false;
-        }
         this.m_state.m_cullDescriptors.releaseAll(heap);
         this.m_state.m_cullDescriptors = stagedCull;
         snapshot.cullCasters = castersResult.value();
-        snapshot.cullChunks = chunksResult.value();
         snapshot.cullCastersDescriptor = castersSlot.value();
-        snapshot.cullChunksDescriptor = chunksSlot.value();
         snapshot.cullCasterCapacity = requiredCasters;
-        snapshot.cullChunkCapacity = requiredChunks;
         this.m_state.m_captureHistory.invalidate();
     }
 

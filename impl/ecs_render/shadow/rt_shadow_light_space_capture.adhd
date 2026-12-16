@@ -42,7 +42,7 @@ u32 ResolveLightSpaceCaptureBatchCount(in u32 captureCount, in u32 firstDraw){
 
 
 b8 LightSpaceShadowRecorder::cull(in LightSpaceShadowSnapshot snapshot, mut GpuKernelCommandContext ctx)const{
-    if(!snapshot.ready || !snapshot.drawArguments.valid() || !snapshot.cullCasters.valid() || !snapshot.cullChunks.valid() || snapshot.captureDrawCount == 0u || snapshot.casters.empty() || snapshot.plan.viewCount == 0u)
+    if(!snapshot.ready || !snapshot.drawArguments.valid() || !snapshot.cullCasters.valid() || snapshot.captureDrawCount == 0u || snapshot.casters.empty() || snapshot.plan.viewCount == 0u)
         return false;
     GpuBuffer<u32> csgContext = GpuBuffer<u32>();
     if((snapshot.csgFlags & s_ShaderCsgShadowFlagEnabled) != 0u)
@@ -52,20 +52,22 @@ b8 LightSpaceShadowRecorder::cull(in LightSpaceShadowSnapshot snapshot, mut GpuK
     cullParams.instanceCount = snapshot.instanceCount;
     cullParams.captureDrawCount = snapshot.captureDrawCount;
     cullParams.csgFlags = snapshot.csgFlags;
-    u32 groupsX = 0u;
-    u32 groupsZ = 0u;
-    ResolveWrappedLinearDispatchGroups(snapshot.captureDrawCount, s_ShaderLightSpaceCullGroupSize, s_ShaderLightSpaceCullMaxGroupsX, groupsX, groupsZ);
+    u32 maxDrawCount = 1u;
+    for(in LightSpaceShadowCaster caster : snapshot.casters)
+        maxDrawCount = Max(maxDrawCount, LightSpaceCasterDrawCount(caster.meshletCount));
+    const u32 groupsX = DivideUp(maxDrawCount, s_ShaderLightSpaceCullGroupSize);
+    if(groupsX > s_ShaderLightSpaceCullMaxGroupsX || snapshot.casters.size() > s_ShaderLightSpaceCullMaxGroupsX)
+        return false;
     return GpuDispatchGroups(
         ctx,
         LightSpaceCullPipeline,
         groupsX,
         snapshot.plan.viewCount,
-        groupsZ,
+        cast<u32>(snapshot.casters.size()),
         snapshot.viewsDescriptor,
         snapshot.materialContextDescriptor,
         csgContext,
         snapshot.cullCastersDescriptor,
-        snapshot.cullChunksDescriptor,
         cullParams,
         snapshot.drawArgumentsDescriptor
     );

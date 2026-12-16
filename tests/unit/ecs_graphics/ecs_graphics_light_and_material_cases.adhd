@@ -1041,6 +1041,25 @@ void VerifyLightSpacePlan_BoundsExternalSettingsAndShaderAddressSpace(){
     EXPECT_FALSE(ValidateSoftwareShadowSettings(settings));
 }
 
+void VerifyLightSpacePlan_HardwareCompositionCapturesOnlyCsgCasters(){
+    const u32 hardware = ResolveLightSpaceCsgFlags(true, true, true);
+    const u32 software = ResolveLightSpaceCsgFlags(true, false, true);
+    const u32 ordinary = ResolveLightSpaceCsgFlags(false, false, false);
+    EXPECT_FALSE(LightSpaceCasterEligibleForCapturePass(true, false, true, 3u, hardware));
+    EXPECT_FALSE(LightSpaceCasterEligibleForCapturePass(false, false, false, 3u, hardware));
+    EXPECT_TRUE(LightSpaceCasterEligibleForCapturePass(true, true, true, 3u, hardware));
+    EXPECT_FALSE(LightSpaceCasterEligibleForCapturePass(true, true, false, 3u, hardware));
+    EXPECT_TRUE(LightSpaceCasterEligibleForCapturePass(false, true, false, 3u, hardware));
+    EXPECT_TRUE(LightSpaceCasterEligibleForCapturePass(false, true, true, 3u, hardware));
+    EXPECT_FALSE(LightSpaceCasterEligibleForCapturePass(false, true, true, 0u, hardware));
+
+    EXPECT_TRUE(LightSpaceCasterEligibleForCapturePass(true, false, true, 3u, software));
+    EXPECT_TRUE(LightSpaceCasterEligibleForCapturePass(false, false, false, 3u, software));
+    EXPECT_FALSE(LightSpaceCasterEligibleForCapturePass(false, false, true, 3u, software));
+    EXPECT_TRUE(LightSpaceCasterEligibleForCapturePass(true, false, true, 3u, ordinary));
+    EXPECT_FALSE(LightSpaceCasterEligibleForCapturePass(true, false, false, 3u, ordinary));
+}
+
 void VerifyLightSpacePlan_ChargesActualDrawArgumentsAndEnforcesTheirDescriptorRange(){
     SoftwareShadowSettings settings = SoftwareShadowSettings();
     settings.directionalResolution = 32u;
@@ -1388,6 +1407,8 @@ NWB_ADHD_GTEST(LightSpacePlan, RejectsInvalidIdentityWithoutPublishingPartialPla
 NWB_ADHD_GTEST(LightSpacePlan, RespectsDeviceDescriptorRangeAndRetainsLaterFittingLights, VerifyLightSpacePlan_RespectsDeviceDescriptorRangeAndRetainsLaterFittingLights)
 
 NWB_ADHD_GTEST(LightSpacePlan, BoundsExternalSettingsAndShaderAddressSpace, VerifyLightSpacePlan_BoundsExternalSettingsAndShaderAddressSpace)
+
+NWB_ADHD_GTEST(LightSpacePlan, HardwareCompositionCapturesOnlyCsgCasters, VerifyLightSpacePlan_HardwareCompositionCapturesOnlyCsgCasters)
 
 NWB_ADHD_GTEST(LightSpacePlan, ChargesActualDrawArgumentsAndEnforcesTheirDescriptorRange, VerifyLightSpacePlan_ChargesActualDrawArgumentsAndEnforcesTheirDescriptorRange)
 

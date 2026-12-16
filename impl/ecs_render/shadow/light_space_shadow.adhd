@@ -33,7 +33,6 @@ class LightSpaceShadowSnapshot{
     public BufferHandle activeTexels;
     public BufferHandle activeShadeArgs;
     public BufferHandle cullCasters;
-    public BufferHandle cullChunks;
     public BufferHandle csgContext;
     public BufferHandle csgOpaqueDepth;
     public BufferHandle cutShadeTexels;
@@ -50,9 +49,7 @@ class LightSpaceShadowSnapshot{
     public GpuBuffer<u32> activeTexelsDescriptor;
     public GpuBuffer<u32> activeShadeArgsDescriptor;
     public GpuBuffer<LightSpaceCullCasterGpu> cullCastersDescriptor;
-    public GpuBuffer<u32> cullChunksDescriptor;
     public u32 cullCasterCapacity = 0u;
-    public u32 cullChunkCapacity = 0u;
     public GpuBuffer<u32> csgContextDescriptor;
     public GpuBuffer<u32> csgOpaqueDepthDescriptor;
     public GpuBuffer<u32> cutShadeTexelsDescriptor;

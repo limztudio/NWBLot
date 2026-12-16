@@ -566,8 +566,9 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
             }
             return dispatched;
         }
+        b8 dispatched = false;
         if(useCsgTrace){
-            return GpuDispatchIndirect(
+            dispatched = GpuDispatchIndirect(
                 cmdContext,
                 SurfelTraceSwFastCsgPipeline,
                 this.m_rayTracingState.surfelGi.m_surfelTraceIndirectArgsBuffer,
@@ -587,21 +588,29 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
                 traceFinalizeArgsHandle
             );
         }
-        return GpuDispatchIndirect(
-            cmdContext,
-            SurfelTracePipeline,
-            this.m_rayTracingState.surfelGi.m_surfelTraceIndirectArgsBuffer,
-            0u,
-            constantsBuffer,
-            snapshotPoolHandle,
-            snapshotCellHeadHandle,
-            sceneShadingHandle,
-            lightListHandle,
-            materialContextSlotsHandle,
-            poolHandle,
-            guidePoolHandle,
-            counterHandle
-        );
+        else{
+            dispatched = GpuDispatchIndirect(
+                cmdContext,
+                SurfelTracePipeline,
+                this.m_rayTracingState.surfelGi.m_surfelTraceIndirectArgsBuffer,
+                0u,
+                constantsBuffer,
+                snapshotPoolHandle,
+                snapshotCellHeadHandle,
+                sceneShadingHandle,
+                lightListHandle,
+                materialContextSlotsHandle,
+                poolHandle,
+                guidePoolHandle,
+                counterHandle
+            );
+        }
+        if(dispatched && !this.m_rayTracingState.surfelGi.m_surfelSwTraceDispatchLogged){
+            [essential]
+            info("RendererSystem: dispatched software surfel GI trace");
+            this.m_rayTracingState.surfelGi.m_surfelSwTraceDispatchLogged = true;
+        }
+        return dispatched;
     }
 
     if(phase == SurfelGraphPhase::TraceStream){

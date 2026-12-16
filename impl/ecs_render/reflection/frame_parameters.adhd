@@ -15,6 +15,7 @@ void PopulateReflectionFrameSettingsParameters(in ReflectionSettings settings, i
     outParameters.maxRayDistance = settings.maxRayDistance;
     outParameters.distanceFadeStart = settings.distanceFadeStart;
     outParameters.roughnessCutoff = settings.roughnessCutoff;
+    outParameters.minHybridHardwareWeight = settings.minHybridHardwareWeight;
     outParameters.environmentTopR = settings.environmentTop.x;
     outParameters.environmentTopG = settings.environmentTop.y;
     outParameters.environmentTopB = settings.environmentTop.z;

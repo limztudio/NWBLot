@@ -80,7 +80,8 @@ b8 NwbReflectionClassifySurfacePixel<const b8 glass>(
         return false;
 
     const VectorHalf surfaceWeight = VectorHalf(surface.weight);
-    if(Max(surfaceWeight.x, Max(surfaceWeight.y, surfaceWeight.z)) <= 0.0h){
+    const f16 maxWeight = Max(surfaceWeight.x, Max(surfaceWeight.y, surfaceWeight.z));
+    if(maxWeight <= 0.0h){
         result = VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
         return false;
     }
@@ -91,9 +92,12 @@ b8 NwbReflectionClassifySurfacePixel<const b8 glass>(
     result = VectorHalf(envWeighted.x, envWeighted.y, envWeighted.z, 1.0h);
 
     GpuRWRawBuffer counters = params.counter;
-    const b8 screen = settings.traceMode == s_ShaderReflectionModeScreen || settings.traceMode == s_ShaderReflectionModeHybrid;
+    const b8 hybrid = settings.traceMode == s_ShaderReflectionModeHybrid;
+    const b8 hardware = params.hardwareEnabled != 0u
+        && (settings.traceMode == s_ShaderReflectionModeHardware || (hybrid && cast<f32>(maxWeight) >= params.minHybridHardwareWeight));
+    const b8 screen = settings.traceMode == s_ShaderReflectionModeScreen || hybrid;
     if(screen && stableTraceEligible){
-        if(tile.bypass && surface.roughness == 0.0h){
+        if(tile.bypass && hardware && surface.roughness == 0.0h){
             screenWork = 1u << s_ReflectionScreenWorkBypassShift;
         }
         else{
@@ -125,7 +129,6 @@ b8 NwbReflectionClassifySurfacePixel<const b8 glass>(
 
     if(params.diagnosticsEnabled != 0u)
         counters.atomicAdd(s_ShaderReflectionCounterFallbackPixels, 1u);
-    const b8 hardware = params.hardwareEnabled != 0u && (settings.traceMode == s_ShaderReflectionModeHardware || settings.traceMode == s_ShaderReflectionModeHybrid);
     return hardware && stableTraceEligible;
 }
 

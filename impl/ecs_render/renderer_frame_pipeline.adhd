@@ -111,7 +111,6 @@ class RendererFramePipeline : NoCopy{
     private b8 m_preparedCsgFrameStateValid = false;
     private b8 m_preparedHasTransparentRenderers = false;
     private b8 m_frameLaggedAsyncLightingEnabled = false;
-    private SurfelGiQualitySettings m_surfelGiQualitySettings;
     private ReflectionSettings m_reflectionSettings;
     private ReflectionDebugOptions m_reflectionDebugOptions;
     private RayTracingRefractionGraphResources m_preparedRefractionResources;
@@ -248,7 +247,9 @@ class RendererFramePipeline : NoCopy{
         return this.m_raytracingSystem.setCausticQualitySettings(settings);
     }
 
-    public b8 setSurfelGiQualitySettings(in SurfelGiQualitySettings settings);
+    public b8 setSurfelGiQualitySettings(in SurfelGiQualitySettings settings){
+        return this.m_raytracingSystem.setSurfelGiQualitySettings(settings);
+    }
 
     public b8 setSoftwareShadowSettings(in SoftwareShadowSettings settings){
         return this.m_raytracingSystem.setSoftwareShadowSettings(settings);

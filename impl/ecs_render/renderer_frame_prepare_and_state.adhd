@@ -163,7 +163,7 @@ b8 RendererFramePipeline::validateResources(in u32 width, in u32 height, in u32 
         return false;
     }
 
-    const u32 surfelResolveFactor = cast<u32>(this.m_surfelGiQualitySettings.resolveResolution);
+    const u32 surfelResolveFactor = this.m_raytracingSystem.requestedSurfelResolveFactor();
     const u32 shadowReceiverFactor = this.m_raytracingSystem.requestedShadowReceiverFactor();
 
     RendererGpuTimingScopeReservations timingScopes;
@@ -305,7 +305,7 @@ b8 RendererFramePipeline::prepareResources(in FramebufferPtr framebuffer){
         return false;
     }
 
-    if(HasFrameTargetScaleFactorMismatch(this.m_frameTargets.surfelResolveFactor, cast<u32>(this.m_surfelGiQualitySettings.resolveResolution), this.m_frameTargets.shadowReceiverFactor, this.m_raytracingSystem.requestedShadowReceiverFactor())){
+    if(HasFrameTargetScaleFactorMismatch(this.m_frameTargets.surfelResolveFactor, this.m_raytracingSystem.requestedSurfelResolveFactor(), this.m_frameTargets.shadowReceiverFactor, this.m_raytracingSystem.requestedShadowReceiverFactor())){
         in TextureDesc presentationDesc = presentationFrame.backBuffer.texture.deref().getDescription();
         if(!this.validateResources(presentationDesc.width, presentationDesc.height, presentationDesc.sampleCount))
             return false;
@@ -544,13 +544,6 @@ void RendererFramePipeline::clearRenderFeatures(){
 
 usize RendererFramePipeline::renderFeatureCount()const{
     return this.m_renderFeatures.size();
-}
-
-b8 RendererFramePipeline::setSurfelGiQualitySettings(in SurfelGiQualitySettings settings){
-    if(!ValidateSurfelGiQualitySettings(settings))
-        return false;
-    this.m_surfelGiQualitySettings = settings;
-    return true;
 }
 
 b8 RendererFramePipeline::setReflectionSettings(in ReflectionSettings settings){

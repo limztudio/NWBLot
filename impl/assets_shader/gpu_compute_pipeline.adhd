@@ -21,6 +21,19 @@ class CachedComputePipeline{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+u32 ResolveComputeWaveSize(in u32 required, in u32 preferred, in WaveLaneCountRange supported){
+    if(required != 0u)
+        return required;
+    if(
+        preferred == 0u || (preferred & (preferred - 1u)) != 0u
+        || (supported.requiredWaveSizeStages & ShaderTypeMask::Compute) == ShaderTypeMask::None
+        || preferred < supported.minWaveLaneCount || preferred > supported.maxWaveLaneCount
+    )
+        return 0u;
+    return preferred;
+}
+
+
 class GpuKernelPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
     private mut GraphicsRuntime m_graphics;
     private Futex m_mutex;
@@ -28,14 +41,26 @@ class GpuKernelPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
     private HashMap<Name, Vector<CachedComputePipeline>> m_pipelines;
     private Optional<Func<64u, Expected<ComputePipelineHandle>(in Name, in StringView, in b8, in ShaderLoadOptions)>> m_autoAcquire;
     private GpuSpillParamAllocator m_spillAllocator;
-    private u64 m_shaderInvalidationListenerId;
+    private u64 m_shaderInvalidationListenerId = 0u;
+    private u32 m_preferredWaveSize;
 
-    public GpuKernelPipelineCache(mut GraphicsRuntime graphics){
-        this.m_graphics = graphics;
+    private void registerInvalidationListener(){
         this.m_shaderInvalidationListenerId = this.m_graphics.registerShaderInvalidationListener(
             lambda[mut this](in Name shaderAssetId) -> u32{
                 return this.invalidateShader(shaderAssetId);
             });
+    }
+
+    public GpuKernelPipelineCache(mut GraphicsRuntime graphics){
+        this.m_graphics = graphics;
+        this.m_preferredWaveSize = 0u;
+        this.registerInvalidationListener();
+    }
+
+    public GpuKernelPipelineCache(mut GraphicsRuntime graphics, in u32 preferredWaveSize){
+        this.m_graphics = graphics;
+        this.m_preferredWaveSize = preferredWaveSize;
+        this.registerInvalidationListener();
     }
 
     public ~GpuKernelPipelineCache(){
@@ -203,6 +228,9 @@ class GpuKernelPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         if(!heap.isInitialized() || (includeAccelStruct && !heap.hasAccelStructLayout()))
             return MakeUnexpected(Failure());
 
+        ShaderLoadOptions effectiveOptions = loadOptions;
+        if(this.m_preferredWaveSize != 0u)
+            effectiveOptions.requiredWaveSize = ResolveComputeWaveSize(loadOptions.requiredWaveSize, this.m_preferredWaveSize, device.getWaveLaneCounts());
         ShaderHandle shader;
         if(!Load<ComputeShader, PathResolverT>(
             shaderAssetId,
@@ -211,7 +239,7 @@ class GpuKernelPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
             s_GpuKernelDispatcherOwnerName,
             assetManager,
             archiveStageName,
-            loadOptions,
+            effectiveOptions,
             this.m_graphics,
             shaderPathResolver,
             shader

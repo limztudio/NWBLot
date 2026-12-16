@@ -54,7 +54,7 @@ class ReflectionFrameParameters{
     public f32 screenThickness = s_ReflectionDefaultScreenThickness;
     public f32 screenConfidenceThreshold = s_ReflectionDefaultScreenConfidenceThreshold;
     public f32 screenEdgeFade = s_ReflectionDefaultScreenEdgeFade;
-    public u32 padding0 = 0u;
+    public f32 minHybridHardwareWeight = 0.0f;
     public u32 padding1 = 0u;
 }
 

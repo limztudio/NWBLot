@@ -18,8 +18,8 @@ class NwbSurfelConstants{
     public u32 screenWidth = 0u;
     public u32 screenHeight = 0u;
     public u32 resolveFactor = 1u;
-    public u32 pad0 = 0u;
-    public u32 pad1 = 0u;
+    public u32 traceIndex = 0u;
+    public u32 traceScheduled = 0u;
 }
 
 

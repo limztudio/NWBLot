@@ -54,7 +54,7 @@ class RendererReflectionSystem : NoCopy{
     public RendererReflectionSystem(mut GraphicsRuntime graphics, mut RendererShaderSystem shaders){
         this.m_graphics = graphics;
         this.m_shaders = shaders;
-        this.m_kernelPipelineCache = GpuKernelPipelineCache(graphics);
+        this.m_kernelPipelineCache = GpuKernelPipelineCache(graphics, s_RayTracingPreferredWaveSize);
         this.m_statistics = ReflectionStatisticsReadback(graphics);
         this.m_postprocess = RendererReflectionPostprocess(graphics, shaders);
         this.m_feedback = RendererReflectionFeedback(graphics);

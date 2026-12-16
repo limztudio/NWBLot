@@ -535,6 +535,49 @@ void VerifySurfelGiQualitySettings_ResolveFactorDoesNotTruncateToTheEnumWidth(){
     EXPECT_FALSE(IsValidSurfelGiResolveFactor(u32.max));
 }
 
+void VerifySurfelGiQualitySettings_BoundsRayWorkAndSeedsTheWholePool(){
+    SurfelGiQualitySettings settings = SurfelGiQualitySettings();
+    EXPECT_TRUE(ValidateSurfelGiQualitySettings(settings));
+    const NwbSurfelConstants defaults = BuildSurfelFrameConstants(settings, true, 32u, 128u, 0u, 1280u, 900u);
+    EXPECT_EQ(defaults.resolveFactor, 2u);
+    EXPECT_EQ(defaults.raysPerSurfel, s_ShaderSurfelRaysPerSurfel);
+    EXPECT_EQ(defaults.updateDivisor, s_ShaderSurfelUpdateDivisor);
+    EXPECT_EQ(defaults.maxAccum, s_ShaderSurfelMaxAccum);
+
+    settings.resolveResolution = SurfelGiResolveResolution::Quarter;
+    settings.maxRaysPerUpdate = 16u;
+    settings.traceInterval = 3u;
+    EXPECT_TRUE(ValidateSurfelGiQualitySettings(settings));
+    const NwbSurfelConstants seed = BuildSurfelFrameConstants(settings, false, 32u, 128u, 1u, 1280u, 900u);
+    EXPECT_EQ(seed.resolveFactor, 4u);
+    EXPECT_EQ(seed.updateDivisor, 1u);
+    EXPECT_EQ(seed.traceScheduled, 1u);
+    for(u32 frame = 0u; frame < 2u * s_ShaderSurfelUpdateDivisor * settings.traceInterval; ++frame){
+        const NwbSurfelConstants steady = BuildSurfelFrameConstants(settings, true, 32u, 128u, frame, 1280u, 900u);
+        EXPECT_EQ(steady.updateDivisor, s_ShaderSurfelUpdateDivisor);
+        EXPECT_EQ(steady.traceScheduled != 0u, (frame % settings.traceInterval) == 0u);
+        EXPECT_EQ(steady.traceIndex, frame / settings.traceInterval);
+        EXPECT_EQ(steady.frameIndex, frame);
+        EXPECT_EQ(steady.raysPerSurfel, settings.maxRaysPerUpdate);
+        EXPECT_EQ(steady.maxAccum, 22u);
+    }
+    settings.traceInterval = 2u;
+    for(u32 batch = 0u; batch < s_ShaderSurfelUpdateDivisor; ++batch){
+        const NwbSurfelConstants even = BuildSurfelFrameConstants(settings, true, 32u, 128u, batch * settings.traceInterval, 1280u, 900u);
+        EXPECT_EQ(even.traceScheduled, 1u);
+        EXPECT_EQ(even.traceIndex % even.updateDivisor, batch);
+    }
+    settings.traceInterval = 0u;
+    EXPECT_FALSE(ValidateSurfelGiQualitySettings(settings));
+    settings.traceInterval = s_ShaderSurfelMaxAge / s_ShaderSurfelUpdateDivisor + 1u;
+    EXPECT_FALSE(ValidateSurfelGiQualitySettings(settings));
+    settings.traceInterval = 1u;
+    settings.maxRaysPerUpdate = s_ShaderSurfelRaysPerSurfel + 1u;
+    EXPECT_FALSE(ValidateSurfelGiQualitySettings(settings));
+    settings.maxRaysPerUpdate = 0u;
+    EXPECT_FALSE(ValidateSurfelGiQualitySettings(settings));
+}
+
 void VerifySurfelGiQualitySettings_RejectsUnsupportedResolveScales(){
     Array<u32, 5> factors = Array<u32, 5>();
     factors[0u] = 0u;
@@ -921,6 +964,8 @@ NWB_ADHD_GTEST(SurfelGiQualitySettings, StorageCountsAndResolveExtentsRejectEith
 NWB_ADHD_GTEST(SurfelGiQualitySettings, BufferByteSizeKeepsWideMultiplicationAndWrapping, VerifySurfelGiQualitySettings_BufferByteSizeKeepsWideMultiplicationAndWrapping)
 
 NWB_ADHD_GTEST(SurfelGiQualitySettings, ResolveFactorDoesNotTruncateToTheEnumWidth, VerifySurfelGiQualitySettings_ResolveFactorDoesNotTruncateToTheEnumWidth)
+
+NWB_ADHD_GTEST(SurfelGiQualitySettings, BoundsRayWorkAndSeedsTheWholePool, VerifySurfelGiQualitySettings_BoundsRayWorkAndSeedsTheWholePool)
 
 NWB_ADHD_GTEST(SurfelGiQualitySettings, RejectsUnsupportedResolveScales, VerifySurfelGiQualitySettings_RejectsUnsupportedResolveScales)
 

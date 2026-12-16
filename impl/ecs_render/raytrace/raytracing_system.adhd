@@ -3,6 +3,8 @@
 
 
 #include <impl/assets_graphics/renderer_subsystem.adhd>
+#include <impl/ecs_render/gi/quality_settings.adhd>
+#include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/ecs_render/raytrace/raytracing_system_foundation.adhd>
 
 
@@ -46,6 +48,7 @@ class RendererRayTracingSystem : NoCopy{
     private Optional<mut DeferredFrameTargets> m_shadowVisibilityPreparedTargets;
     private RayTracingSceneContentStamp m_preparedSceneContentStamp;
     private CausticQualitySettings m_causticQualitySettings;
+    private SurfelGiQualitySettings m_surfelGiQualitySettings;
     private ShadowQualitySettings m_shadowQualitySettings;
     private b8 m_temporalOneShadowSamplingLogged = false;
     private b8 m_preparedMeshBlasBuildsReady = false;
@@ -87,7 +90,7 @@ class RendererRayTracingSystem : NoCopy{
         this.m_hardwareOpticalScene = RayTracingOpticalSceneResources(graphics, Name(s_RayOpticalSceneHardware));
         this.m_softwareOpticalScene = RayTracingOpticalSceneResources(graphics, Name(s_RayOpticalSceneSoftware));
         this.m_sceneSwBvhRefit = SoftwareSceneRefitResources(graphics);
-        this.m_kernelPipelineCache = GpuKernelPipelineCache(graphics);
+        this.m_kernelPipelineCache = GpuKernelPipelineCache(graphics, s_RayTracingPreferredWaveSize);
         this.m_graphicsPipelineCache = GpuGraphicsPipelineCache(graphics);
         this.m_refraction = RefractionRenderer(this, graphics);
         ConfigureRendererComputeAutoAcquire<RendererSubsystem>(this.m_kernelPipelineCache, this.m_graphics.getDevice(), this.m_shaderSystem);
@@ -126,6 +129,8 @@ class RendererRayTracingSystem : NoCopy{
     public void confirmSurfelCountReadbackSubmission(in QueueSubmissionToken submissionToken);
 
     public b8 setCausticQualitySettings(in CausticQualitySettings settings);
+    public b8 setSurfelGiQualitySettings(in SurfelGiQualitySettings settings);
+    public u32 requestedSurfelResolveFactor()const{ return cast<u32>(this.m_surfelGiQualitySettings.resolveResolution); }
     public b8 setSoftwareShadowSettings(in SoftwareShadowSettings settings);
     public b8 setShadowQualitySettings(in ShadowQualitySettings settings);
     public u32 requestedShadowReceiverFactor()const{ return RequestedShadowReceiverResolutionFactor(this.m_shadowQualitySettings.receiverResolution); }

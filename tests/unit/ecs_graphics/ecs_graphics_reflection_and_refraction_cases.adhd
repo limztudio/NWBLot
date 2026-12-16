@@ -577,6 +577,24 @@ void VerifyReflectionSettings_BoundsScreenTraversalAndFiniteConfidenceInputs(){
     EXPECT_TRUE(ValidateReflectionSettings(settings));
 }
 
+void VerifyReflectionSettings_HybridWeightIsBoundedUploadedAndInvalidatesHistory(){
+    ReflectionSettings settings = ReflectionSettings();
+    const ReflectionSettings defaults = settings;
+    EXPECT_EQ(settings.minHybridHardwareWeight, 0.0f);
+    settings.minHybridHardwareWeight = 0.1f;
+    EXPECT_TRUE(ValidateReflectionSettings(settings));
+    EXPECT_FALSE(SameReflectionTraceSettings(settings, defaults));
+    ReflectionFrameParameters params;
+    PopulateReflectionFrameSettingsParameters(settings, ReflectionDebugOptions(), params);
+    EXPECT_EQ(params.minHybridHardwareWeight, settings.minHybridHardwareWeight);
+    settings.minHybridHardwareWeight = -0.1f;
+    EXPECT_FALSE(ValidateReflectionSettings(settings));
+    settings.minHybridHardwareWeight = 1.1f;
+    EXPECT_FALSE(ValidateReflectionSettings(settings));
+    settings.minHybridHardwareWeight = bit_cast<f32>(0x7FC00000u);
+    EXPECT_FALSE(ValidateReflectionSettings(settings));
+}
+
 void VerifyReflectionSettings_RejectsInvalidMaterialThresholdsModesAndEnvironmentRadiance(){
     ReflectionSettings settings = ReflectionSettings();
     settings.roughnessCutoff = -0.1f;
@@ -1056,6 +1074,8 @@ NWB_ADHD_GTEST(ReflectionSettings, BoundsTemporalReferenceCountAndSpatialRadius,
 NWB_ADHD_GTEST(ReflectionSettings, RejectsNonFiniteAndUnorderedDistanceControls, VerifyReflectionSettings_RejectsNonFiniteAndUnorderedDistanceControls)
 
 NWB_ADHD_GTEST(ReflectionSettings, BoundsScreenTraversalAndFiniteConfidenceInputs, VerifyReflectionSettings_BoundsScreenTraversalAndFiniteConfidenceInputs)
+
+NWB_ADHD_GTEST(ReflectionSettings, HybridWeightIsBoundedUploadedAndInvalidatesHistory, VerifyReflectionSettings_HybridWeightIsBoundedUploadedAndInvalidatesHistory)
 
 NWB_ADHD_GTEST(ReflectionSettings, RejectsInvalidMaterialThresholdsModesAndEnvironmentRadiance, VerifyReflectionSettings_RejectsInvalidMaterialThresholdsModesAndEnvironmentRadiance)
 

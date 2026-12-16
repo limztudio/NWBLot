@@ -466,10 +466,10 @@ void NwbSurfelTraceDispatch<T : INwbGiTraceBackend>(
     const u32 lane = groupThreadID.x;
     const NwbSurfelConstants constants = constantsBuffer.loadUniform();
     const u32 poolCapacity = constants.poolCapacity;
-    const u32 frameIndex = constants.frameIndex;
+    const u32 traceIndex = constants.traceIndex;
     const u32 updateDivisor = Max(constants.updateDivisor, 1u);
     const u32 maximumRayCount = Min(Max(constants.raysPerSurfel, 1u), s_ShaderSurfelRaysPerSurfel);
-    const u32 cursor = frameIndex % updateDivisor;
+    const u32 cursor = traceIndex % updateDivisor;
 
     if(lane == 0u){
         g_NwbSurfelSlotAnyAlive = 0u;
@@ -492,7 +492,7 @@ void NwbSurfelTraceDispatch<T : INwbGiTraceBackend>(
                 u32 rayCount = 0u;
                 u32 uniformRayCount = 0u;
                 b8 updateGuide = false;
-                NwbSurfelResolveRayCounts(sampleCount, maximumRayCount, frameIndex, updateDivisor, rawGroup, rayCount, uniformRayCount, updateGuide);
+                NwbSurfelResolveRayCounts(sampleCount, maximumRayCount, traceIndex, updateDivisor, rawGroup, rayCount, uniformRayCount, updateGuide);
                 g_NwbSurfelSlotIndex[lane] = surfelIndex;
                 g_NwbSurfelSlotSampleCount[lane] = sampleCount;
                 g_NwbSurfelSlotRayCount[lane] = rayCount;

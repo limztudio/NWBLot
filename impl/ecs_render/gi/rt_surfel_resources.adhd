@@ -549,7 +549,15 @@ b8 RendererRayTracingSystem::createSurfelTargets(mut DeferredFrameTargets target
     }
 
     this.m_rayTracingState.surfelGi.m_surfelHwTraceDispatchLogged = false;
+    this.m_rayTracingState.surfelGi.m_surfelSwTraceDispatchLogged = false;
     this.m_rayTracingState.surfelGi.m_surfelResolveDispatchLogged = false;
+    return true;
+}
+
+b8 RendererRayTracingSystem::setSurfelGiQualitySettings(in SurfelGiQualitySettings settings){
+    if(!ValidateSurfelGiQualitySettings(settings))
+        return false;
+    this.m_surfelGiQualitySettings = settings;
     return true;
 }
 
@@ -561,14 +569,15 @@ Expected<Optional<GpuUploadBlobId>> RendererRayTracingSystem::retainPreparedSurf
         return MakeUnexpected(Failure());
     }
 
+    assert(targets.surfelResolveFactor == this.requestedSurfelResolveFactor());
     const NwbSurfelConstants params = BuildSurfelFrameConstants(
+        this.m_surfelGiQualitySettings,
         this.m_rayTracingState.surfelGi.m_surfelSeeded,
         this.m_rayTracingState.surfelGi.m_surfelHashCellCount,
         this.m_rayTracingState.surfelGi.m_surfelPoolCapacity,
         this.m_rayTracingState.surfelGi.m_surfelFrameIndex,
         targets.width,
-        targets.height,
-        targets.surfelResolveFactor
+        targets.height
     );
     const auto blob = graph.copyUploadValue(params);
     if(!blob.has_value())

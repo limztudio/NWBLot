@@ -310,6 +310,7 @@ class RendererRayTracingState : NoCopy{
         this.surfelGi.m_surfelTraceFinalizeCsgPipelineFailed = false;
         this.surfelGi.m_surfelResolvePipelineFailed = false;
         this.surfelGi.m_surfelHwTraceDispatchLogged = false;
+        this.surfelGi.m_surfelSwTraceDispatchLogged = false;
         this.surfelGi.m_surfelResolveDispatchLogged = false;
         this.surfelGi.m_surfelUpsamplePipelineFailed = false;
         this.surfelGi.m_surfelTraceBuildArgsPipelineFailed = false;

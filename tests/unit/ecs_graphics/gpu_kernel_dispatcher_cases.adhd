@@ -1360,6 +1360,24 @@ void VerifyWave5BTexturesAndMultiTlas(){
 
 NWB_ADHD_GTEST(EcsGraphics, Wave5BTexturesAndMultiTlas, VerifyWave5BTexturesAndMultiTlas)
 
+void VerifyComputeWaveSizePrefersSupportedWidthsWithoutOverridingRequirements(){
+    WaveLaneCountRange lanes;
+    lanes.minWaveLaneCount = 32u;
+    lanes.maxWaveLaneCount = 64u;
+    lanes.requiredWaveSizeStages = ShaderTypeMask::Compute;
+    EXPECT_EQ(ResolveComputeWaveSize(0u, 32u, lanes), 32u);
+    EXPECT_EQ(ResolveComputeWaveSize(64u, 32u, lanes), 64u);
+    EXPECT_EQ(ResolveComputeWaveSize(0u, 0u, lanes), 0u);
+    EXPECT_EQ(ResolveComputeWaveSize(0u, 48u, lanes), 0u);
+    EXPECT_EQ(ResolveComputeWaveSize(0u, 16u, lanes), 0u);
+    EXPECT_EQ(ResolveComputeWaveSize(0u, 128u, lanes), 0u);
+    lanes.requiredWaveSizeStages = ShaderTypeMask::Pixel;
+    EXPECT_EQ(ResolveComputeWaveSize(0u, 32u, lanes), 0u);
+    EXPECT_EQ(ResolveComputeWaveSize(64u, 32u, lanes), 64u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, ComputeWaveSizePreference, VerifyComputeWaveSizePrefersSupportedWidthsWithoutOverridingRequirements)
+
 void VerifyWave5CSpecConstantsAndWaveSizeRuntime(){
     const ShaderSpecialization bTrue = MakeShaderSpecBool(0u, true);
     const ShaderSpecialization bFalse = MakeShaderSpecBool(0u, false);

@@ -88,6 +88,8 @@ enum<u8> SurfelGiResolveResolution{
 [reflect]
 class SurfelGiQualitySettings{
     public SurfelGiResolveResolution resolveResolution = SurfelGiResolveResolution::Half;
+    public u32 maxRaysPerUpdate = s_ShaderSurfelRaysPerSurfel;
+    public u32 traceInterval = 1u;
 }
 
 class SurfelGiResolveSize{
@@ -104,7 +106,10 @@ b8 IsValidSurfelGiResolveFactor(in u32 factor){
 }
 
 b8 ValidateSurfelGiQualitySettings(in SurfelGiQualitySettings settings){
-    return IsValidSurfelGiResolveFactor(cast<u32>(settings.resolveResolution));
+    return IsValidSurfelGiResolveFactor(cast<u32>(settings.resolveResolution))
+        && settings.maxRaysPerUpdate != 0u && settings.maxRaysPerUpdate <= s_ShaderSurfelRaysPerSurfel
+        && settings.traceInterval != 0u && settings.traceInterval <= s_ShaderSurfelMaxAge / s_ShaderSurfelUpdateDivisor
+    ;
 }
 
 b8 IsValidSurfelGiResolveSize(in SurfelGiResolveSize size){
@@ -138,26 +143,39 @@ static_assert(offset_of<NwbSurfelConstants>(cellSize) == 16u);
 static_assert(offset_of<NwbSurfelConstants>(maxAge) == 32u);
 static_assert(offset_of<NwbSurfelConstants>(screenHeight) == 48u);
 
-NwbSurfelConstants BuildSurfelFrameConstants(in b8 surfelSeeded, in u32 surfelHashCellCount, in u32 surfelPoolCapacity, in u32 surfelFrameIndex, in u32 width, in u32 height, in u32 surfelResolveFactor){
+NwbSurfelConstants BuildSurfelFrameConstants(
+    in SurfelGiQualitySettings settings,
+    in b8 surfelSeeded,
+    in u32 surfelHashCellCount,
+    in u32 surfelPoolCapacity,
+    in u32 surfelFrameIndex,
+    in u32 width,
+    in u32 height
+){
+    assert(ValidateSurfelGiQualitySettings(settings));
     u32 updateDivisor = 1u;
     if(surfelSeeded)
-        updateDivisor = Max(s_ShaderSurfelUpdateDivisor, 1u);
+        updateDivisor = s_ShaderSurfelUpdateDivisor;
 
     NwbSurfelConstants params;
     params.hashCellCount = surfelHashCellCount;
     params.poolCapacity = surfelPoolCapacity;
     params.frameIndex = surfelFrameIndex;
     params.updateDivisor = updateDivisor;
+    // Advance the pool partition only on trace frames, including for even intervals.
+    params.traceIndex = surfelFrameIndex / settings.traceInterval;
+    if(!surfelSeeded || surfelFrameIndex % settings.traceInterval == 0u)
+        params.traceScheduled = 1u;
     params.cellSize = s_ShaderSurfelCellSize;
     params.defaultRadius = s_ShaderSurfelDefaultRadius;
     params.normalBias = s_SurfelNormalBias;
-    params.maxAccum = s_ShaderSurfelMaxAccum;
+    params.maxAccum = DivideUp(s_ShaderSurfelMaxAccum, settings.traceInterval);
     params.maxAge = s_ShaderSurfelMaxAge;
-    params.raysPerSurfel = s_ShaderSurfelRaysPerSurfel;
+    params.raysPerSurfel = settings.maxRaysPerUpdate;
     params.spawnTile = s_ShaderSurfelSpawnTile;
     params.screenWidth = width;
     params.screenHeight = height;
-    params.resolveFactor = surfelResolveFactor;
+    params.resolveFactor = cast<u32>(settings.resolveResolution);
     return params;
 }
 

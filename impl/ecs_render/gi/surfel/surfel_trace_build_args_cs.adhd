@@ -23,7 +23,9 @@ class SurfelTraceBuildArgsPipeline{
         if(dispatchThreadID.x != 0u)
             return;
         const NwbSurfelConstants constants = constantsBuffer.loadUniform();
-        const u32 bumpTop = counter[s_ShaderSurfelCounterBumpTop];
+        u32 bumpTop = 0u;
+        if(constants.traceScheduled != 0u)
+            bumpTop = counter[s_ShaderSurfelCounterBumpTop];
         const u32 divisor = Max(constants.updateDivisor, 1u);
         const u32 rawGroups = (bumpTop + divisor - 1u) / divisor;
         const u32 groups = (rawGroups + s_ShaderSurfelPackCount - 1u) / s_ShaderSurfelPackCount;

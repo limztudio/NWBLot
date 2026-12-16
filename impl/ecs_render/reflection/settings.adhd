@@ -16,6 +16,7 @@ class ReflectionSettings{
     public f32 maxRayDistance = s_ReflectionDefaultMaxRayDistance;
     public f32 distanceFadeStart = s_ReflectionDefaultDistanceFadeStart;
     public f32 roughnessCutoff = s_ReflectionDefaultRoughnessCutoff;
+    public f32 minHybridHardwareWeight = 0.0f;
     public u32 maxHardwareRaysPerFrame = s_ReflectionDefaultMaxHardwareRaysPerFrame;
     public u32 maxOpticalQueries = s_ReflectionDefaultMaxOpticalQueries;
     public u32 screenMaxSteps = s_ReflectionDefaultScreenMaxSteps;
@@ -120,6 +121,7 @@ b8 SameReflectionTraceSettings(in ReflectionSettings first, in ReflectionSetting
         && first.maxRayDistance == second.maxRayDistance
         && first.distanceFadeStart == second.distanceFadeStart
         && first.roughnessCutoff == second.roughnessCutoff
+        && first.minHybridHardwareWeight == second.minHybridHardwareWeight
         && first.screenMaxSteps == second.screenMaxSteps
         && first.screenThickness == second.screenThickness
         && first.screenConfidenceThreshold == second.screenConfidenceThreshold
@@ -143,12 +145,14 @@ b8 ValidateReflectionSettings(in ReflectionSettings settings){
     if(cast<u8>(settings.traceMode) > cast<u8>(ReflectionTraceMode::Hybrid))
         return false;
     if(
-        !IsFinite(VectorSingle(settings.maxRayDistance, settings.distanceFadeStart, settings.roughnessCutoff, 0.0f))
+        !IsFinite(VectorSingle(settings.maxRayDistance, settings.distanceFadeStart, settings.roughnessCutoff, settings.minHybridHardwareWeight))
         || settings.maxRayDistance <= 0.0f
         || settings.distanceFadeStart < 0.0f
         || settings.distanceFadeStart >= settings.maxRayDistance
         || settings.roughnessCutoff < 0.0f
         || settings.roughnessCutoff > 1.0f
+        || settings.minHybridHardwareWeight < 0.0f
+        || settings.minHybridHardwareWeight > 1.0f
     )
         return false;
     const u32 minScreenSteps = 8u;

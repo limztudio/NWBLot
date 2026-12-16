@@ -14,6 +14,9 @@
 NWB_CRASH_BEGIN
 
 
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 b8 DiagnosticCapturePolicy::Reserve(const DiagnosticEventRecord& record, const AStringView event, const AStringView category)noexcept{
     NothrowScopedLock lock(CrashDetail::g_State.mutex);
     if(!CrashDetail::g_State.installed)
@@ -90,6 +93,9 @@ u64 DiagnosticCapturePolicy::SiteHash(const DiagnosticEventRecord& record)noexce
     hash = UpdateFnv64(hash, Span<const u8>(reinterpret_cast<const u8*>(&record.line), sizeof(record.line)));
     return hash;
 }
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 NWB_CRASH_END

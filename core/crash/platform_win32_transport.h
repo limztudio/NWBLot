@@ -20,6 +20,9 @@ NWB_CRASH_BEGIN
 namespace CrashDetail{
 
 
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 class WindowsCrashTransport final{
 public:
     [[nodiscard]] static CrashDumpTransportStatus::Enum Request(CrashState& state, const CrashRequest& request, u32 waitMilliseconds)noexcept;
@@ -28,6 +31,9 @@ private:
     static void DrainPendingAcks(HANDLE ackReadHandle)noexcept;
     static constexpr DWORD s_CrashWaitHandleCount = 2u;
 };
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 };

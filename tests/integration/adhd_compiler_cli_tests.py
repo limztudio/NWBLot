@@ -3804,6 +3804,36 @@ def run_canonical_include_regression_test(compiler: pathlib.Path, root: pathlib.
         raise AssertionError(f"cross_ns_pipe.adhd.h missing qualified cross-namespace numthreads constant:\n{ns_hdr}")
 
 
+def run_optimized_descriptor_indexing_test(compiler: pathlib.Path, root: pathlib.Path) -> None:
+    source = root / "descriptor_indexing.adhd"
+    source.write_text(
+        "class Record{ public u32 first = 0u; public u32 count = 0u; }\n"
+        "class DescriptorLookupPipeline{\n"
+        "    [numthreads(64)]\n"
+        "    public void compute(in GpuBuffer<u32> slots, mut GpuBuffer<u32> counts){\n"
+        "        const u32 lane = GpuIndex3().x;\n"
+        "        const GpuBuffer<Record> records = GpuBuffer<Record>(slots[lane]);\n"
+        "        counts[lane] = records[1u].count;\n"
+        "    }\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    run_adhd_compiler(compiler, ["--input", source, "--output", root], cwd=root, expect_ok=True)
+    for optimization in ("-O2", "-O3"):
+        asm_path, _ = compile_slang_spirv(
+            compiler, root / "descriptor_indexing.adhd.slangi", "compute", "DescriptorLookupPipeline_compute",
+            target="spirv-asm", out_path=root / f"descriptor{optimization}.asm", emit_directly=True,
+            profile="spirv_1_5", extra_args=[optimization, "-capability", "spvShaderNonUniform"],
+        )
+        assembly = asm_path.read_text(encoding="utf-8")
+        decorated = set(re.findall(r"OpDecorate (%\w+) NonUniform\b", assembly))
+        loads = dict(re.findall(r"(%\w+) = OpLoad %\w+ (%\w+)", assembly))
+        stores = re.findall(r"OpStore %\w+ (%\w+)", assembly)
+        indirect = {loads[value] for value in stores if value in loads}
+        if not indirect or not indirect.issubset(decorated):
+            raise AssertionError(f"{optimization} lost NonUniform on the lane-selected record load:\n{assembly}")
+
+
 def run_gpu_diagnostics_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
     diag_root = root / "gpu_diagnostics_e2e"
     diag_root.mkdir(parents=True)
@@ -9185,6 +9215,7 @@ def main() -> None:
             ("run_seamless_coherence_e2e_cli_tests", lambda case_root: run_seamless_coherence_e2e_cli_tests(compiler, case_root)),
             ("run_language_cpu_ergonomics_e2e_cli_tests", lambda case_root: run_language_cpu_ergonomics_e2e_cli_tests(compiler, case_root)),
             ("run_canonical_include_regression_test", lambda case_root: run_canonical_include_regression_test(compiler, case_root)),
+            ("run_optimized_descriptor_indexing_test", lambda case_root: run_optimized_descriptor_indexing_test(compiler, case_root)),
             ("run_gpu_diagnostics_e2e_cli_tests", lambda case_root: run_gpu_diagnostics_e2e_cli_tests(compiler, case_root)),
             ("run_wave1a_serialize_reflect_operators_e2e_cli_tests", lambda case_root: run_wave1a_serialize_reflect_operators_e2e_cli_tests(compiler, case_root)),
             ("run_wave1b_per_stage_and_typed_variants_e2e_cli_tests", lambda case_root: run_wave1b_per_stage_and_typed_variants_e2e_cli_tests(compiler, case_root)),

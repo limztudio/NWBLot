@@ -2305,6 +2305,11 @@ bool LoadFeedingExtract(IRContext* context, Instruction* inst,
 
   Instruction* access_chain =
       ir_builder.AddAccessChain(element_ptr_type_id, ptr_id, index_ids);
+  auto* decorations = context->get_decoration_mgr();
+  if (decorations->HasDecoration(ptr_id, spv::Decoration::NonUniform)) {
+    decorations->AddDecoration(access_chain->result_id(),
+                               uint32_t(spv::Decoration::NonUniform));
+  }
   std::vector<Operand> load_operands;
   load_operands.push_back({SPV_OPERAND_TYPE_ID, {access_chain->result_id()}});
 

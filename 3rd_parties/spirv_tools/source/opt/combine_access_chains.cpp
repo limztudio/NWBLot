@@ -231,8 +231,18 @@ Pass::Status CombineAccessChains::CombineAccessChain(Instruction* inst) {
     return Status::SuccessWithoutChange;
   }
 
-  if (Has64BitIndices(inst) || Has64BitIndices(ptr_input))
-    return Status::SuccessWithoutChange;
+  // A descriptor lookup can be folded away while a subsequent struct member
+  // access stays separate. Keep NonUniform on the final pointer in both cases.
+  auto* decorations = context()->get_decoration_mgr();
+  const auto non_uniform = spv::Decoration::NonUniform;
+  Status status = Status::SuccessWithoutChange;
+  if (decorations->HasDecoration(ptr_input->result_id(), non_uniform) &&
+      !decorations->HasDecoration(inst->result_id(), non_uniform)) {
+    decorations->AddDecoration(inst->result_id(), uint32_t(non_uniform));
+    status = Status::SuccessWithChange;
+  }
+
+  if (Has64BitIndices(inst) || Has64BitIndices(ptr_input)) return status;
 
   // Handles the following cases:
   // 1. |ptr_input| is an index-less access chain. Replace the pointer
@@ -254,7 +264,7 @@ Pass::Status CombineAccessChains::CombineAccessChain(Instruction* inst) {
   // size/alignment of the type and converting the stride into an element
   // index.
   uint32_t array_stride = GetArrayStride(ptr_input);
-  if (array_stride != 0) return Status::SuccessWithoutChange;
+  if (array_stride != 0) return status;
 
   if (ptr_input->NumInOperands() == 1) {
     // The input is effectively a no-op.
@@ -266,14 +276,16 @@ Pass::Status CombineAccessChains::CombineAccessChain(Instruction* inst) {
     inst->SetOpcode(spv::Op::OpCopyObject);
   } else {
     std::vector<Operand> new_operands;
-    auto status = CreateNewInputOperands(ptr_input, inst, &new_operands);
-    if (status != Status::SuccessWithChange) return status;
+    auto result = CreateNewInputOperands(ptr_input, inst, &new_operands);
+    if (result == Status::Failure) return result;
+    if (result == Status::SuccessWithoutChange) return status;
 
     // Update the instruction.
     inst->SetOpcode(UpdateOpcode(inst->opcode(), ptr_input->opcode()));
     inst->SetInOperands(std::move(new_operands));
     context()->AnalyzeUses(inst);
   }
+
   return Status::SuccessWithChange;
 }
 

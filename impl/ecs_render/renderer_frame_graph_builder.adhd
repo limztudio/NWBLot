@@ -358,13 +358,21 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     }
     const RayTracingSceneGraphResources sceneResources = this.m_raytracingSystem.snapshotSceneGraphResources();
     RayTracingSceneGraphReads sceneReads;
+    GpuTaskId effectsReady = postGbufferTask;
     if(ShouldImportSharedHardwareOpticalSceneReads(rayTracingShadowVisibilityPlan.hardwareTransparentTrace, declaresHardwareCaustics, causticOpticalReader)){
-        auto sceneReadsResult = ImportRayTracingSceneGraphReads(sceneResources, this.m_raytracingSystem.sceneTlasBackingInitialState(), traceContextPriorReadersDrained, this.m_deferredLightingTaskGraph);
+        // On one queue the G-buffer already follows the trace uploads. Keep the
+        // optical bounds between it and GI so the graph can merge both edges.
+        GpuTaskId opticalDependency = traceContextPriorReadersDrained;
+        if(!dedicatedAsyncCompute)
+            opticalDependency = postGbufferTask;
+        auto sceneReadsResult = ImportRayTracingSceneGraphReads(sceneResources, this.m_raytracingSystem.sceneTlasBackingInitialState(), opticalDependency, this.m_deferredLightingTaskGraph);
         if(!sceneReadsResult.has_value()){
             warning("RendererSystem: could not import shared hardware optical scene reads");
             return;
         }
         sceneReads = sceneReadsResult.value();
+        if(!dedicatedAsyncCompute && sceneReads.opticalReady.valid())
+            effectsReady = sceneReads.opticalReady;
     }
 
     GpuGraphResourceId causticOpticalScene;
@@ -430,7 +438,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
         SelectFrameTraceGeometry(traceGeometry, rayTracingGraphResources.surfelUsesHardwareTrace),
         SelectFrameTraceGeometrySet(traceGeometry, rayTracingGraphResources.surfelUsesHardwareTrace),
         traceGeometry.traceMaterialSampledTextureSet,
-        postGbufferTask,
+        effectsReady,
         useLaggedLightingHistory,
         this.m_deferredSurfelGiCounterReadbackCompletion,
         deferredTargets,

@@ -873,14 +873,7 @@ void ReportReflectionStagePackets(
     mut ProjectRuntimeContext context,
     mut RendererSystem renderer
 ){
-    const Array<Name, 6u> stages(
-        s_ReflectionBuildArgsTaskName,
-        s_ReflectionHardwareFastTaskName,
-        s_ReflectionBuildOpticalArgsTaskName,
-        s_ReflectionHardwareOpticalFastTaskName,
-        s_ReflectionBuildCsgOpticalArgsTaskName,
-        s_SmokeTimingNameRenderReflectionHardware
-    );
+    const Array<Name, 2u> stages(s_ReflectionBuildArgsTaskName, s_SmokeTimingNameRenderReflectionHardware);
     u64 planGeneration = 0u;
     u64 deviceGeneration = 0u;
     u32 graphicsQueueIndex = 0u;
@@ -906,9 +899,9 @@ void ReportReflectionStagePackets(
     }
     runtimePresentVal = cast<u32>(runtimePresent);
 
-    Array<u32, 6u> packets;
+    Array<u32, 2u> packets;
     for(in FrameGraphNodeDesc node : graph.nodes){
-        if(node.label != s_ReflectionHardwareResolveTaskLabel && node.label != s_ReflectionBuildArgsTaskLabel && node.label != s_ReflectionBuildOpticalArgsTaskLabel)
+        if(node.label != s_ReflectionHardwareResolveTaskLabel && node.label != s_ReflectionBuildArgsTaskLabel)
             continue;
         ++stageNodes;
         u32 stage = 0u;

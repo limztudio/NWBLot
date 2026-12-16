@@ -114,7 +114,7 @@ b8 NwbOpticalBootstrap(
     if(Any(o3 < boundsMin) || Any(o3 > boundsMax))
         return true;
 
-#if !NWB_OPTICAL_CSG_FAST
+#if NWB_RT_CSG_ENABLED && !NWB_OPTICAL_CSG_FAST
     if(config.view.valid()){
         const VectorSingle loadedCameraPos = VectorSingle(config.view.loadUniform().cameraPosition);
         const VectorSingle cameraPos = VectorSingle(loadedCameraPos.xyz, 0.0f);
@@ -218,19 +218,21 @@ b8 NwbOpticalBootstrap(
         }
     }
 
+    // Ordinary glass can collect crossings and prove an empty segment in the
+    // same query. CSG needs the early miss before walking cut receivers.
+#if NWB_RT_CSG_ENABLED || NWB_OPTICAL_CSG_FAST
     if(!NwbOpticalConsumeQuery(config, result))
         return false;
 
     RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> probeQuery;
     probeQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtOpticalTransparentInstanceMask, ray);
-#if NWB_RT_CSG_ENABLED || NWB_OPTICAL_CSG_FAST
     ++result.physicalQueries;
-#endif
     while(probeQuery.Proceed()){}
     if(probeQuery.CommittedStatus() == COMMITTED_NOTHING){
         result.transparentPath = false;
         return true;
     }
+#endif
 #if NWB_OPTICAL_CSG_FAST
     if(!config.csgContext.valid() || !csgContextReady){
         result.csgDeferred = true;

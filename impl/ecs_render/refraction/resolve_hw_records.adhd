@@ -1,4 +1,5 @@
 // limztudio@gmail.com
+#include "impl/ecs_render/raytrace/optical_dispatch.adhd"
 #include "push_constants.adhd"
 #include "impl/assets_graphics/common/shader_math.adhd"
 #include "impl/ecs_render/csg/ray_geometry.adhd"
@@ -257,7 +258,11 @@ u32 NwbRefractionReserveGroupQueue(mut GpuBuffer<u32> argsBuffer, in u32 argsWor
         return 0u;
     const u32 baseIndex = argsBuffer.atomicAdd(argsWordOffset + 3u, totalCount);
     const u32 endCount = Min(baseIndex + totalCount, capacity);
-    const u32 groups = (endCount + s_ShaderRefractionDeferredGroupSize - 1u) / s_ShaderRefractionDeferredGroupSize;
+    u32 groups = 0u;
+    if(argsWordOffset == 0u)
+        groups = NwbOpticalDispatchGroups(endCount, s_ShaderRefractionDeferredGroupSize, s_RefractionSparseGroups);
+    else
+        groups = (endCount + s_ShaderRefractionDeferredGroupSize - 1u) / s_ShaderRefractionDeferredGroupSize;
     const u32 ignored = argsBuffer.atomicMax(argsWordOffset, groups);
     return baseIndex;
 }

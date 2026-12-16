@@ -43,14 +43,14 @@ class RefractionResolveHwStreamCsgPipeline{
         mut GpuBuffer<u32> deferredArgs,
         out GpuRWTexture2D<f32x4> outputImage
     ){
-        const u32x3u dispatchThreadID = GpuIndex3();
         const u32 streamCount = Min(streamArgs[3u], pixelCapacity);
+        const u32 rayIndex = NwbOpticalDispatchRay(streamCount, s_ShaderRefractionDeferredGroupSize, s_RefractionSparseGroups, GpuGroupId3().x, GpuLocalIndex3().x);
         u32 outcome = s_ShaderRefractionOutcomeResolved;
         u32 packed = 0u;
         NwbRefractionShadeRecord shadeRecord;
         NwbRefractionFallbackRecord fallbackRecord;
-        if(dispatchThreadID.x < streamCount){
-            const NwbRefractionStreamState streamState = NwbRefractionLoadStreamState(deferredPixels, dispatchThreadID.x);
+        if(rayIndex < streamCount){
+            const NwbRefractionStreamState streamState = NwbRefractionLoadStreamState(deferredPixels, rayIndex);
             packed = streamState.packedPixel;
             const u32x2u pixel = u32x2u(packed & 0xffffu, packed >> 16u);
             if(pixel.x < width && pixel.y < height){

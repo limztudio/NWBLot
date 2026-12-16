@@ -13,7 +13,7 @@ import tempfile
 
 from reflection_optical_reference import DENSE_CASES
 from reflection_optical_image_evidence import ReflectionOpticalImageEvidence
-from reflection_optical_evidence import (ReflectionOpticalEvidence,
+from reflection_optical_evidence import (ReflectionOpticalEvidence, REFLECTION_GROUP_SIZE, SPARSE_REFLECTION_GROUPS,
     LIT_HARDWARE, LIT_OPTICAL_CSG_CAP, LIT_OPTICAL_CSG_DENSE, LIT_OPTICAL_CSG_GROUP_ENTRY,
     LIT_OPTICAL_CSG_GROUP_GAP, LIT_OPTICAL_CSG_GROUP_GAP_SUB_ULP, LIT_OPTICAL_CSG_OPEN_TAIL, LIT_OPTICAL_CSG_REFERENCE,
     LIT_OPTICAL_CSG_SLIVER, LIT_OPTICAL_CSG_SUB_ULP, LIT_OPTICAL_CSG_UNSPECIFIED_CAP, LIT_OPTICAL_GROUP_ENTRY,
@@ -58,7 +58,8 @@ CASES = ("reference", "clear", "tinted", "tilted", "nested2", "nested3", "priori
     "csg_reference", "csg_cap", "csg_cavity", "csg_open_tail", "unspecified_reference", "csg_unspecified_cap", "sliver", "csg_sliver", "sub_ulp", "csg_sub_ulp", "group_gap", "csg_group_gap",
     "group_gap_sub_ulp", "csg_group_gap_sub_ulp", "group_entry", "csg_group_entry")
 CAPTURES = tuple(OpticalCapture(LIT_OPTICAL + name, LIT_OPTICAL + name) for name in CASES) + (OpticalCapture(LIT_OPTICAL_QUERY_LIMIT, "optical_clear", 1), OpticalCapture(LIT_OPTICAL_TIR_LIMIT, LIT_OPTICAL_TIR, 3))
-QUEUE_BOUNDARY_BUDGETS = (0, 1, 63, 64, 65, 8191, 8192, 8193, DEFAULT_RAY_BUDGET)
+QUEUE_BOUNDARIES = (REFLECTION_GROUP_SIZE, SPARSE_REFLECTION_GROUPS, 8192, REFLECTION_GROUP_SIZE * SPARSE_REFLECTION_GROUPS)
+QUEUE_BOUNDARY_BUDGETS = (0, 1, *(size + offset for size in QUEUE_BOUNDARIES for offset in (-1, 0, 1)), DEFAULT_RAY_BUDGET)
 QUEUE_BOUNDARY_CAPTURES = (OpticalCapture("optical_csg_reference", "optical_csg_reference"),) + tuple(OpticalCapture("optical_csg_cap" if budget == DEFAULT_RAY_BUDGET else f"optical_csg_cap_budget_{budget}",
         LIT_OPTICAL_CSG_CAP, ray_budget=budget) for budget in QUEUE_BOUNDARY_BUDGETS)
 DENSE_RECEIVER_CAPTURES = tuple(OpticalCapture(case, case) for case in DENSE_CASES)

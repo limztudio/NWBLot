@@ -53,6 +53,7 @@
 #define NWB_OPTICAL_CLOSED_MEDIA 0
 #endif
 
+#include "impl/ecs_render/raytrace/optical_dispatch.adhd"
 #include "common.adhd"
 
 #include "impl/ecs_render/raytrace/material_context_slots_types.adhd"
@@ -149,6 +150,18 @@ class ReflectionResolveHwPipeline{
     const GpuConstant<ReflectionFrameParameters> frameParameters = push.frameParameters;
     const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParameters);
     const DeferredBindlessResourceSlots resources = NwbReflectionResources(frameParameters);
+
+    if(params.diagnosticsEnabled != 0u && groupThreadId.x == 0u){
+        u32 counter = s_ShaderReflectionCounterPrimaryGroups;
+#if NWB_REFLECTION_OPTICAL_CSG_FAST
+        counter = s_ShaderReflectionCounterOpticalGroups;
+#elif NWB_REFLECTION_OPTICAL_TRANSPORT == 1
+        counter = s_ShaderReflectionCounterOpticalGroups;
+        if(push.rayOffset != 0u)
+            counter = s_ShaderReflectionCounterCsgOpticalGroups;
+#endif
+        NwbReflectionRecordDiagnostic(frameParameters, counter, 1u);
+    }
     const NwbRayTraceMaterialContextSlots materialContext = params.materialContext.loadUniform();
     const NwbMeshViewBuffer view = NwbReflectionViewBuffer(frameParameters);
 
@@ -157,8 +170,8 @@ class ReflectionResolveHwPipeline{
     GpuBuffer<u32> queueBuffer(params.queue.slot);
     const u32 candidates = counters.loadUniform(s_ShaderReflectionCounterCandidates >> 2u);
     const u32 rayCount = Min(candidates, Min(params.maxHardwareRays, params.queueCapacity));
-    const u32 groupCountX = Min((rayCount + s_ShaderReflectionTraceGroupSize - 1u) / s_ShaderReflectionTraceGroupSize, s_ShaderReflectionMaxGroupCountX);
-    const u32 rayIndex = (groupId.y * groupCountX + groupId.x) * s_ShaderReflectionTraceGroupSize + groupThreadId.x;
+    const u32 groupCountX = Min(NwbOpticalDispatchGroups(rayCount, s_ShaderReflectionTraceGroupSize, s_ReflectionSparseGroups), s_ShaderReflectionMaxGroupCountX);
+    const u32 rayIndex = NwbOpticalDispatchRay(rayCount, s_ShaderReflectionTraceGroupSize, s_ReflectionSparseGroups, groupId.y * groupCountX + groupId.x, groupThreadId.x);
 
     b8 deferToOptical = false;
     b8 originInAirProven = false;
@@ -511,8 +524,8 @@ class ReflectionResolveHwPipeline{
     const u32 candidates = counters.loadUniform(s_ShaderReflectionCounterCandidates >> 2u);
 #endif
     const u32 rayCount = Min(candidates, Min(params.maxHardwareRays, params.queueCapacity));
-    const u32 groupCountX = Min((rayCount + s_ShaderReflectionTraceGroupSize - 1u) / s_ShaderReflectionTraceGroupSize, s_ShaderReflectionMaxGroupCountX);
-    const u32 rayIndex = (groupId.y * groupCountX + groupId.x) * s_ShaderReflectionTraceGroupSize + groupThreadId.x;
+    const u32 groupCountX = Min(NwbOpticalDispatchGroups(rayCount, s_ShaderReflectionTraceGroupSize, s_ReflectionSparseGroups), s_ShaderReflectionMaxGroupCountX);
+    const u32 rayIndex = NwbOpticalDispatchRay(rayCount, s_ShaderReflectionTraceGroupSize, s_ReflectionSparseGroups, groupId.y * groupCountX + groupId.x, groupThreadId.x);
 
 #if NWB_REFLECTION_OPTICAL_CSG_FAST
     b8 deferToCsgOptical = false;

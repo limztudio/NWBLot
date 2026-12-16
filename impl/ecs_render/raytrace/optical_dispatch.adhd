@@ -1,0 +1,30 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ReflectionSparseGroups = 256u;
+const u32 s_RefractionSparseGroups = 128u;
+
+// Queue writers publish group counts with atomicMax. The dispatch size must grow monotonically.
+u32 NwbOpticalDispatchGroups(in u32 rays, in u32 groupSize, in u32 sparseGroups){
+    return Max(Min(rays, sparseGroups), (rays + groupSize - 1u) / groupSize);
+}
+
+u32 NwbOpticalDispatchRay(in u32 rays, in u32 groupSize, in u32 sparseGroups, in u32 group, in u32 lane){
+    if(rays >= groupSize * sparseGroups)
+        return group * groupSize + lane;
+    u32 first = group;
+    u32 count = 1u;
+    // Partition the compacted queue into contiguous, near-equal ranges. Dense queues keep full waves.
+    if(rays > sparseGroups){
+        first = group * rays / sparseGroups;
+        count = (group + 1u) * rays / sparseGroups - first;
+    }
+    if(lane >= count)
+        return rays;
+    return first + lane;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -20,6 +20,11 @@ ReflectionSampleBase ComputeReflectionSampleBase(in u32 sampleIndex){
 
 void CopyReflectionDiagnosticCounters(in Span<u32> completedCounters, in ReflectionStatistics metadata, mut ReflectionStatistics latest){
     latest.candidates = completedCounters[s_ShaderReflectionCounterCandidates / s_ShaderReflectionDiagnosticWordBytes];
+    latest.opticalCandidates = completedCounters[s_ShaderReflectionCounterOpticalCandidates / s_ShaderReflectionDiagnosticWordBytes];
+    latest.csgOpticalCandidates = completedCounters[s_ShaderReflectionCounterCsgOpticalCandidates / s_ShaderReflectionDiagnosticWordBytes];
+    latest.primaryGroups = completedCounters[s_ShaderReflectionCounterPrimaryGroups / s_ShaderReflectionDiagnosticWordBytes];
+    latest.opticalGroups = completedCounters[s_ShaderReflectionCounterOpticalGroups / s_ShaderReflectionDiagnosticWordBytes];
+    latest.csgOpticalGroups = completedCounters[s_ShaderReflectionCounterCsgOpticalGroups / s_ShaderReflectionDiagnosticWordBytes];
     latest.hardwareRays = completedCounters[s_ShaderReflectionCounterHardwareRays / s_ShaderReflectionDiagnosticWordBytes];
     latest.exteriorEligibleRays = completedCounters[s_ShaderReflectionCounterExteriorEligibleRays / s_ShaderReflectionDiagnosticWordBytes];
     latest.hardwareHits = completedCounters[s_ShaderReflectionCounterHardwareHits / s_ShaderReflectionDiagnosticWordBytes];
@@ -70,12 +75,6 @@ Expected<u32> TryResolveReflectionQueueCapacity(in u32 width, in u32 height, in 
     if(boundedCapacity > cast<u64>(0xFFFFFFFFu) / 4u)
         return MakeUnexpected(Failure());
     return cast<u32>(boundedCapacity);
-}
-
-u32 ResolveReflectionIndirectArgumentCount(in u32 capacity, in b8 sliced){
-    if(sliced)
-        return Max(DivideUp(capacity, s_ReflectionTraceSliceRays), 3u);
-    return 2u;
 }
 
 ReflectionCsgDispatchPushConstants MakeReflectionCsgDispatchPushConstants(in GpuConstant<ReflectionFrameParameters> frameParameters, in u32 rayOffset){

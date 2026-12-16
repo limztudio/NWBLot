@@ -15,12 +15,7 @@ const Name s_RenderNameRenderRefractionTileList = "render.refraction.tile_list";
 const Name s_RenderNameRenderRefractionTileArguments = "render.refraction.tile_arguments";
 const Name s_RenderNameRenderRefractionCsgDeferredPixels = "render.refraction.csg_deferred_pixels";
 const Name s_RenderNameRenderRefractionCsgStreamArgs = "render.refraction.csg_stream_args";
-const Name s_RenderNameRenderRefractionCsgStreamArgsUpload = "render.refraction.csg_stream_args_upload";
 const Name s_RenderNameRenderRefractionCsgDeferredArgs = "render.refraction.csg_deferred_args";
-const Name s_RenderNameRenderRefractionCsgDeferredArgsUpload = "render.refraction.csg_deferred_args_upload";
-const Name s_RenderNameRenderAvboitRefractionResolveFast = "render.avboit.refraction_resolve_fast";
-const Name s_RenderNameRenderAvboitRefractionResolveStream = "render.avboit.refraction_resolve_stream";
-const Name s_RenderNameRenderAvboitRefractionResolveFinish = "render.avboit.refraction_resolve_finish";
 const Name s_RenderNameRenderAvboitRefractionTileArgumentsClear = "render.avboit.refraction_tile_arguments_clear";
 const Name s_RenderNameRenderAvboitRefractionClassifyTiles = "render.avboit.refraction_classify_tiles";
 const Name s_RefractionCounters = "render.refraction.diagnostic_counters";
@@ -54,7 +49,7 @@ const Name s_RefractionStatisticsReadback2Name = "engine/refraction/statistics_r
 const Name s_RefractionDiagnosticCountersName = "engine/refraction/diagnostic_counters";
 const usize s_RefractionDiagnosticDensityVariantCount = 2u;
 const f32 s_RefractionCertifiedBoundsMargin = 0.016f;
-const usize s_RefractionFixedUseCapacity = 8u;
+const usize s_RefractionFixedUseCapacity = 10u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

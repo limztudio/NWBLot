@@ -52,7 +52,7 @@ class ReflectionCpuTimingEvidence:
         if case not in CASES:
             raise SmokeFailure("unsupported reflection CPU diagnostic fixture")
         validate_expected_log_text(text, [f"ReflectionSmokeProject: case {case} created", LIT_REFLECTION_HARDWARE_AVAILABLE_LOG, "ReflectionSmokeProject: shutdown"], [*STRICT_LOG_FAILURE_MESSAGES, "FramebufferCapture:", "ReflectionSmokeStatistics:",
-             "ReflectionSmokeHistory:", "ReflectionSmokeOptics:", "ReflectionSmokeStagePackets:", "ReflectionSmokeProject: fps avg=", "render submission suspended"])
+             "ReflectionSmokeHistory:", "ReflectionSmokeOptics:", "ReflectionSmokeDispatches:", "ReflectionSmokeStagePackets:", "ReflectionSmokeProject: fps avg=", "render submission suspended"])
         args = SimpleNamespace(family=case, ray_budget=1382400, optical_queries=16, screen_steps=96, mip_count=10, width=960, height=720, require_hardware=True)
         reflection.validate_trial_log(text, args, reflection.Variant(LIT_DIAGNOSTIC, LIT_HARDWARE, temporal=False, spatial=False, feedback=False))
         lines = text.replace("\r\n", "\n").splitlines()

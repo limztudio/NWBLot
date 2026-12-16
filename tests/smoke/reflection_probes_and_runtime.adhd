@@ -646,6 +646,17 @@ class ReflectionStatisticsReporter{
             , optEnabledVal
         );
 
+        [essential] info(
+            "ReflectionSmokeDispatches: sequence={} generation={} optical_candidates={} csg_candidates={} primary_groups={} optical_groups={} csg_groups={}"
+            , statistics.sequence
+            , statistics.generation
+            , statistics.opticalCandidates
+            , statistics.csgOpticalCandidates
+            , statistics.primaryGroups
+            , statistics.opticalGroups
+            , statistics.csgOpticalGroups
+        );
+
         u32 fbReqVal = 0u;
         if(statistics.feedbackRequested)
             fbReqVal = 1u;

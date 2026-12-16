@@ -6,6 +6,7 @@
 #define NWB_RT_CSG_ENABLED 1
 #define NWB_REFRACTION_CSG_FAST 0
 
+#include "impl/ecs_render/raytrace/optical_dispatch.adhd"
 #include "resolve_hw_common.adhd"
 
 
@@ -40,12 +41,12 @@ class RefractionResolveHwDeferredCsgPipeline{
         in GpuAccelStruct tlas,
         out GpuRWTexture2D<f32x4> outputImage
     ){
-        const u32x3u dispatchThreadID = GpuIndex3();
         const u32 deferredCount = Min(deferredArgs[3u], deferredCapacity);
-        if(dispatchThreadID.x >= deferredCount)
+        const u32 rayIndex = NwbOpticalDispatchRay(deferredCount, s_ShaderRefractionDeferredGroupSize, s_RefractionSparseGroups, GpuGroupId3().x, GpuLocalIndex3().x);
+        if(rayIndex >= deferredCount)
             return;
 
-        const u32 packed = deferredPixels[deferredCapacity * s_ShaderRefractionDeferredPixelOffsetWords + dispatchThreadID.x];
+        const u32 packed = deferredPixels[deferredCapacity * s_ShaderRefractionDeferredPixelOffsetWords + rayIndex];
         const u32x2u pixel = u32x2u(packed & 0xffffu, packed >> 16u);
         if(pixel.x >= width || pixel.y >= height)
             return;

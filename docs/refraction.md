@@ -75,29 +75,28 @@ Capture and resolve use full resolution for sharp glass. On default hardware for
 normal/IOR, `RGBA16_FLOAT` tint/coverage, `RG32_FLOAT` instance identity,
 `RGBA16_FLOAT` primary specular/roughness, `D32` refraction depth, and `RGBA16_FLOAT`
 resolved radiance), the eight capture/resolve targets total 54 bytes per pixel in
-addition to existing AVBOIT resources. A compute classifier ORs the current
-full-resolution capture depth into 8x8 tile activity, compacts active tile indices, and
-publishes indirect resolve arguments. Current
-capture depth gates the final optical composite: pixels outside captured glass
-use ordinary AVBOIT composition without reading resolved radiance. Empty tiles
-may retain prior contents; every current captured pixel is queued and rewritten
-before composition. This validity contract avoids a full-frame radiance clear.
-Each active tile still evaluates full-resolution pixels and retains the optical
-entry check. Clear zero-coverage glass and partial edge tiles remain
-eligible without a new material pass or reduced-resolution material sampling.
+addition to existing AVBOIT resources. The capture depth gates the final
+composite. Empty pixels may retain old data because composition reads
+resolved radiance only at current glass pixels. Clear zero-coverage glass
+and partial edge tiles remain eligible.
 
-The target generation owns a four-byte entry per possible tile and a 32-byte
-indirect argument/counter buffer (`sparse XYZ`, `activeCount`, `dense XYZ`, and a
-reserved zero word). A one-group finalizer selects the direct-mapped dense
-kernel when every tile is active and the tile width fits the dispatch X limit,
-or the compacted sparse kernel (with rows capped at 65,535 workgroups and
-explicit tail rejection) otherwise, zeroing the inactive dispatch record. The
-graph declares counter clear, classifier and finalizer UAV writes,
-shader/indirect reads, and the output dependency. Resizing replaces these
-resources with the capture targets. Material pass routing and the existing
-reflection candidate compaction remain independent of tile scheduling. Measure
-classifier, argument clear, resolve, composition, and shared
-acceleration-structure work together when selecting a shipping quality tier.
+The split hardware CSG path compacts captured pixels at full resolution.
+A single graph task resets the indirect queues and records classification,
+the fast trace, streaming intersections, shading and screen fallbacks, and
+the deferred trace. Explicit barriers order the writes and indirect reads.
+The shader preserves the entry association and the existing bounce and
+background-layer limits. Separate GPU timing scopes remain available for
+each stage inside the overall refraction resolve. Avoid adding these
+stage times to the parent time.
+
+Other paths classify 8×8 tiles and use a one-group finalizer to select
+the dense or sparse dispatch. Failed hardware preparation uses the tile
+classifier and screen resolve. The list allocates four bytes per pixel
+of the padded tile extent so it can also hold individual CSG pixels.
+The 32-byte argument buffer holds the sparse and dense dispatch records.
+CSG work uses additional stream and deferred argument buffers and space
+for 39 words per padded pixel for continuation and shading records.
+Resizing replaces the queues along with the capture targets.
 
 AVBOIT integration reuses its packed extinction words to find the first active
 depth word in each low-resolution XY cell. The mandatory transmittance clear

@@ -15,7 +15,7 @@ const u32 s_ReflectionDefaultMaxHardwareRaysPerFrame = 262144u;
 const f32x3u s_ReflectionDefaultEnvironmentTop(s_ReflectionDefaultEnvTopR, s_ReflectionDefaultEnvTopG, s_ReflectionDefaultEnvTopB);
 const f32x3u s_ReflectionDefaultEnvironmentBottom(s_ReflectionDefaultEnvBottomRgb, s_ReflectionDefaultEnvBottomRgb, s_ReflectionDefaultEnvBottomRgb);
 const u32 s_ReflectionGpuTimingQueriesPerRange = 2u;
-const u32 s_ReflectionTraceSliceRays = 8192u;
+const u32 s_ReflectionHardwareStageCount = 3u;
 const u32 s_ReflectionIndirectArgumentBytes = 12u;
 const u32 s_ReflectionMaxDepthMips = 32u;
 const usize s_ReflectionTemporalExtraResourceUseCount = 2u;
@@ -53,12 +53,7 @@ const Name s_ReflectionParametersUploadTaskName = "render.reflection.parameters_
 const Name s_ReflectionClearCountersTaskName = "render.reflection.clear_counters";
 const Name s_ReflectionClassifyTaskName = "render.reflection.classify";
 const Name s_ReflectionBuildArgsTaskName = "render.reflection.build_args";
-const Name s_ReflectionHardwareFastTaskName = "render.reflection.hardware_fast";
-const Name s_ReflectionBuildOpticalArgsTaskName = "render.reflection.build_optical_args";
-const Name s_ReflectionHardwareOpticalFastTaskName = "render.reflection.hardware_optical_fast";
-const Name s_ReflectionBuildCsgOpticalArgsTaskName = "render.reflection.build_csg_optical_args";
 const Name s_ReflectionHardwareTaskName = "render.reflection.hardware";
-const Name s_ReflectionCsgHardwareSliceFamily = "render.reflection.hardware.csg_slice";
 const StringView s_ReflectionBufferLabel = "Reflection Buffer";
 const StringView s_ReflectionHistoryImageLabel = "Reflection History Image";
 const StringView s_ReflectionDepthReduceTaskLabel = "Reflection Depth Reduce";
@@ -70,16 +65,10 @@ const StringView s_ReflectionParametersUploadTaskLabel = "Reflection Parameters 
 const StringView s_ReflectionClearCountersTaskLabel = "Reflection Clear Counters";
 const StringView s_ReflectionClassifyTaskLabel = "Reflection Classify";
 const StringView s_ReflectionBuildArgsTaskLabel = "Reflection Build Arguments";
-const StringView s_ReflectionBuildOpticalArgsTaskLabel = "Reflection Build Optical Arguments";
 
 enum<u8> ReflectionDispatchStage{
     Classify,
-    BuildArgs,
-    HardwareFast,
-    BuildOpticalArgs,
-    HardwareOpticalFast,
-    BuildCsgOpticalArgs,
-    Hardware
+    BuildArgs
 }
 
 

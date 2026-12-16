@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "impl/ecs_render/raytrace/optical_dispatch.adhd"
 #include "common.adhd"
 
 #ifndef NWB_REFLECTION_OPTICAL_ARGS
@@ -24,21 +25,21 @@ class ReflectionBuildArgsPipeline{
 #if NWB_REFLECTION_OPTICAL_ARGS == 2
         const u32 candidates = counters.loadU32(s_ShaderReflectionCounterCsgOpticalCandidates);
         const u32 rayCount = Min(candidates, rayBudget);
-        const u32 groupCount = (rayCount + s_ShaderReflectionTraceGroupSize - 1u) / s_ShaderReflectionTraceGroupSize;
+        const u32 groupCount = NwbOpticalDispatchGroups(rayCount, s_ShaderReflectionTraceGroupSize, s_ReflectionSparseGroups);
         const u32 groupCountX = Min(groupCount, s_ShaderReflectionMaxGroupCountX);
         const u32 groupCountY = (groupCount + Max(groupCountX, 1u) - 1u) / Max(groupCountX, 1u);
         argsBuffer.storeU32x3(s_ShaderReflectionIndirectArgumentBytes * 2u, u32x3u(groupCountX, groupCountY, 1u));
 #elif NWB_REFLECTION_OPTICAL_ARGS == 1
         const u32 candidates = counters.loadU32(s_ShaderReflectionCounterOpticalCandidates);
         const u32 rayCount = Min(candidates, rayBudget);
-        const u32 groupCount = (rayCount + s_ShaderReflectionTraceGroupSize - 1u) / s_ShaderReflectionTraceGroupSize;
+        const u32 groupCount = NwbOpticalDispatchGroups(rayCount, s_ShaderReflectionTraceGroupSize, s_ReflectionSparseGroups);
         const u32 groupCountX = Min(groupCount, s_ShaderReflectionMaxGroupCountX);
         const u32 groupCountY = (groupCount + Max(groupCountX, 1u) - 1u) / Max(groupCountX, 1u);
         argsBuffer.storeU32x3(s_ShaderReflectionIndirectArgumentBytes, u32x3u(groupCountX, groupCountY, 1u));
 #else
         const u32 candidates = counters.loadU32(s_ShaderReflectionCounterCandidates);
         const u32 rayCount = Min(candidates, rayBudget);
-        const u32 groupCount = (rayCount + s_ShaderReflectionTraceGroupSize - 1u) / s_ShaderReflectionTraceGroupSize;
+        const u32 groupCount = NwbOpticalDispatchGroups(rayCount, s_ShaderReflectionTraceGroupSize, s_ReflectionSparseGroups);
         const u32 groupCountX = Min(groupCount, s_ShaderReflectionMaxGroupCountX);
         const u32 groupCountY = (groupCount + Max(groupCountX, 1u) - 1u) / Max(groupCountX, 1u);
         argsBuffer.storeU32x3(0u, u32x3u(groupCountX, groupCountY, 1u));

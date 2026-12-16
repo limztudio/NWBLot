@@ -9,6 +9,9 @@
 #include <impl/ecs_render/deferred/presentation_settings.adhd>
 #include <impl/ecs_render/deferred/scene_shading_upload_tracker.adhd>
 #include <impl/ecs_render/mesh/runtime_mesh_pruning.adhd>
+#include <impl/ecs_render/csg/ray_constants.adhd>
+#include <impl/ecs_render/raytrace/optical_dispatch.adhd>
+#include <impl/ecs_render/refraction/push_constants.adhd>
 #include <impl/ecs_render/reflection/feedback.adhd>
 #include <impl/ecs_render/reflection/feedback_resources.adhd>
 #include <impl/ecs_render/reflection/frame_parameters.adhd>
@@ -117,7 +120,7 @@ QueueSubmissionToken Token(in u64 value){
 QueueSubmissionToken Token(){ return Token(20u); }
 
 ReflectionCounterArray MakeSampleReflectionCounters(){
-    return ReflectionCounterArray(100u, 64u, 30u, 80u, 20u, 50u, 90u, 20u, 98u, 42u, 12u, 2u, 1u, 3u, 4u, 5u, 123u, 25u, 70u, 2u, 17u, 3u, 6u, 19u, 31u);
+    return ReflectionCounterArray(100u, 64u, 30u, 80u, 20u, 50u, 90u, 20u, 98u, 42u, 12u, 2u, 1u, 3u, 4u, 5u, 123u, 25u, 70u, 2u, 17u, 3u, 6u, 19u, 31u, 25u, 9u, 64u, 25u, 9u);
 }
 
 Name MakeVariantPruningName(in usize index){
@@ -577,6 +580,68 @@ void VerifyReflectionSettings_BoundsScreenTraversalAndFiniteConfidenceInputs(){
     EXPECT_TRUE(ValidateReflectionSettings(settings));
 }
 
+void VerifyOpticalDispatchQueue(in u32 groupSize, in u32 target){
+    const u32 full = groupSize * target;
+    const Array<u32, 15u> sizes(0u, 1u, 2u, groupSize - 1u, groupSize, groupSize + 1u, target - 1u, target, target + 1u,
+        2u * target - 1u, 2u * target, full - 1u, full, full + 1u, full + groupSize - 1u);
+    for(in u32 rays : sizes){
+        const u32 groups = NwbOpticalDispatchGroups(rays, groupSize, target);
+        u32 next = 0u;
+        for(u32 group = 0u; group < groups; ++group){
+            const u32 first = next;
+            for(u32 lane = 0u; lane < groupSize; ++lane){
+                const u32 index = NwbOpticalDispatchRay(rays, groupSize, target, group, lane);
+                if(index >= rays)
+                    continue;
+                ASSERT_EQ(index, next);
+                ++next;
+            }
+            EXPECT_GT(next, first);
+        }
+        EXPECT_EQ(next, rays);
+    }
+
+    u32 previous = 0u;
+    for(u32 count = 0u; count < full + groupSize; ++count){
+        const u32 current = NwbOpticalDispatchGroups(count, groupSize, target);
+        ASSERT_GE(current, previous);
+        previous = current;
+    }
+}
+
+void VerifyOpticalDispatch_SpreadsCompactQueuesWithoutLosingRays(){
+    VerifyOpticalDispatchQueue(s_ShaderReflectionTraceGroupSize, s_ReflectionSparseGroups);
+    VerifyOpticalDispatchQueue(s_ShaderRefractionDeferredGroupSize, s_RefractionSparseGroups);
+
+    const u32 width = s_ShaderReflectionTraceGroupSize;
+    const u32 last = s_ShaderReflectionMaxGroupCountX * width;
+    EXPECT_EQ(NwbOpticalDispatchGroups(last + 1u, width, s_ReflectionSparseGroups), s_ShaderReflectionMaxGroupCountX + 1u);
+    EXPECT_EQ(NwbOpticalDispatchRay(last + 1u, width, s_ReflectionSparseGroups, s_ShaderReflectionMaxGroupCountX, 0u), last);
+    EXPECT_GT(NwbOpticalDispatchRay(last + 1u, width, s_ReflectionSparseGroups, s_ShaderReflectionMaxGroupCountX, 1u), last);
+}
+
+void VerifyOpticalDispatch_ReceiverBinsClampAndEnumerateOriginalIndices(){
+    EXPECT_EQ(NwbCsgReceiverBin(-8.0f, -4.0f, 4.0f, 32u), 0u);
+    EXPECT_EQ(NwbCsgReceiverBin(4.0f, -4.0f, 4.0f, 32u), 31u);
+    EXPECT_EQ(NwbCsgReceiverBin(8.0f, -4.0f, 4.0f, 32u), 31u);
+    EXPECT_EQ(NwbCsgReceiverBin(0.0f, -4.0f, 4.0f, 32u), 16u);
+    EXPECT_EQ(NwbCsgReceiverBin(1.0f, 1.0f, 1.0f, 8u), 0u);
+
+    u32 mask = 0x80000081u;
+    u32 index = 0u;
+    EXPECT_TRUE(NwbCsgNextPointCandidate(mask, index));
+    EXPECT_EQ(index, 0u);
+    EXPECT_TRUE(NwbCsgNextPointCandidate(mask, index));
+    EXPECT_EQ(index, 7u);
+    EXPECT_TRUE(NwbCsgNextPointCandidate(mask, index));
+    EXPECT_EQ(index, 31u);
+    EXPECT_FALSE(NwbCsgNextPointCandidate(mask, index));
+    mask = u32.max;
+    index = 45u;
+    EXPECT_TRUE(NwbCsgNextPointCandidate(mask, index));
+    EXPECT_EQ(index, 45u);
+}
+
 void VerifyReflectionSettings_HybridWeightIsBoundedUploadedAndInvalidatesHistory(){
     ReflectionSettings settings = ReflectionSettings();
     const ReflectionSettings defaults = settings;
@@ -682,6 +747,11 @@ void VerifyReflectionStatistics_PublishesFrozenMetadataAndNonzeroCountersOnlyAtC
             expectedQueries = 31u;
         EXPECT_EQ(statistics.value().physicalQueries, expectedQueries);
         EXPECT_EQ(statistics.value().candidates, 100u);
+        EXPECT_EQ(statistics.value().opticalCandidates, 25u);
+        EXPECT_EQ(statistics.value().csgOpticalCandidates, 9u);
+        EXPECT_EQ(statistics.value().primaryGroups, 64u);
+        EXPECT_EQ(statistics.value().opticalGroups, 25u);
+        EXPECT_EQ(statistics.value().csgOpticalGroups, 9u);
     }
 }
 
@@ -1074,6 +1144,10 @@ NWB_ADHD_GTEST(ReflectionSettings, BoundsTemporalReferenceCountAndSpatialRadius,
 NWB_ADHD_GTEST(ReflectionSettings, RejectsNonFiniteAndUnorderedDistanceControls, VerifyReflectionSettings_RejectsNonFiniteAndUnorderedDistanceControls)
 
 NWB_ADHD_GTEST(ReflectionSettings, BoundsScreenTraversalAndFiniteConfidenceInputs, VerifyReflectionSettings_BoundsScreenTraversalAndFiniteConfidenceInputs)
+
+NWB_ADHD_GTEST(OpticalDispatch, SpreadsCompactQueuesWithoutLosingRays, VerifyOpticalDispatch_SpreadsCompactQueuesWithoutLosingRays)
+
+NWB_ADHD_GTEST(OpticalDispatch, ReceiverBinsClampAndEnumerateOriginalIndices, VerifyOpticalDispatch_ReceiverBinsClampAndEnumerateOriginalIndices)
 
 NWB_ADHD_GTEST(ReflectionSettings, HybridWeightIsBoundedUploadedAndInvalidatesHistory, VerifyReflectionSettings_HybridWeightIsBoundedUploadedAndInvalidatesHistory)
 

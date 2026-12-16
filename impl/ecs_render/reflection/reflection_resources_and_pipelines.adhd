@@ -24,7 +24,7 @@ u64 ReflectionRayQueueByteSize(in u32 capacity){
 }
 
 u64 ReflectionRayQueueBufferByteSize(in u32 capacity){
-    return ReflectionRayQueueByteSize(capacity) * 3u;
+    return ReflectionRayQueueByteSize(capacity) * s_ReflectionHardwareStageCount;
 }
 
 u64 ReflectionIndirectArgumentsByteSize(in u32 argumentCount, in u32 argumentStrideBytes){
@@ -43,17 +43,10 @@ b8 HasPreparedReflectionQueueCapacity(in b8 hasQueueBuffer, in u32 currentCapaci
     return hasQueueBuffer && currentCapacity >= requiredCapacity;
 }
 
-b8 HasPreparedReflectionIndirectArgsCapacity(in b8 hasIndirectArgsBuffer, in u64 currentByteSize, in u64 requiredByteSize){
-    return hasIndirectArgsBuffer && currentByteSize >= requiredByteSize;
-}
-
-
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 void RendererReflectionSystem::invalidateResources(){
-    this.m_preparedCsgDispatch.reset();
-    this.m_csgDispatchStates.clear();
     this.m_statistics.resetReadbackBuffers();
     this.releaseTargets();
     this.m_pipelines.invalidate(this.m_resources);
@@ -67,19 +60,14 @@ b8 RendererReflectionSystem::prepareResources(in u32 width, in u32 height, in b8
         return false;
     const u32 capacity = capacityResult.value();
     const b8 traceHardware = settings.traceMode == ReflectionTraceMode::Hardware || settings.traceMode == ReflectionTraceMode::Hybrid;
-    const b8 hardwareWork = IsReflectionCsgHardwareWorkRequested(prepareHardware, settings.maxHardwareRaysPerFrame, traceHardware);
     const b8 csgHardwareWork = IsReflectionCsgHardwareWorkRequested(prepareCsgHardware, settings.maxHardwareRaysPerFrame, traceHardware);
-    if((hardwareWork || csgHardwareWork) && !this.prepareCsgDispatchResources())
-        return false;
-    const Name buildArgsId = GpuShaderId(ReflectionBuildArgsPipeline, "compute");
-    const b8 csgBuildArgsReady = this.m_kernelPipelineCache.findPipeline(buildArgsId, GpuVariantName(ReflectionBuildArgsPipeline, ReflectionBuildArgsPipeline::NwbReflectionOpticalArgs::V0, ReflectionBuildArgsPipeline::NwbRtCsgEnabled::V1)).has_value();
     if(
         this.m_resources.valid() && this.m_resources.parameters.width == width && this.m_resources.parameters.height == height
         && (!prepareHardware || AreReflectionHardwareVariantsReady(this.m_kernelPipelineCache, false, csgOpticalMode))
         && (!csgHardwareWork || AreReflectionHardwareVariantsReady(this.m_kernelPipelineCache, true, csgOpticalMode))
     )
         return
-            this.prepareQueue(capacity) && this.prepareArguments(capacity, csgHardwareWork && csgBuildArgsReady)
+            this.prepareQueue(capacity)
             && this.m_statistics.prepareResources()
             && this.m_postprocess.prepareResources(width, height, settings, this.m_kernelPipelineCache)
             && this.m_feedback.prepareResources(width, height, settings, settings.screenFeedbackEnabled)
@@ -88,7 +76,6 @@ b8 RendererReflectionSystem::prepareResources(in u32 width, in u32 height, in b8
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
     if(!heap.isInitialized() || !this.m_pipelines.prepare(prepareHardware, csgHardwareWork, csgOpticalMode, this.m_kernelPipelineCache, this.m_resources))
         return false;
-    const b8 csgBuildArgsReadyAfterPrepare = this.m_kernelPipelineCache.findPipeline(buildArgsId, GpuVariantName(ReflectionBuildArgsPipeline, ReflectionBuildArgsPipeline::NwbReflectionOpticalArgs::V0, ReflectionBuildArgsPipeline::NwbRtCsgEnabled::V1)).has_value();
     const Array<Name, 6u> scopes(
         s_TimingScopeReflectionClassify.identity,
         s_TimingScopeReflectionBuildArgs.identity,
@@ -105,7 +92,7 @@ b8 RendererReflectionSystem::prepareResources(in u32 width, in u32 height, in b8
         return false;
     if(this.m_resources.valid() && this.m_resources.parameters.width == width && this.m_resources.parameters.height == height)
         return
-            this.prepareQueue(capacity) && this.prepareArguments(capacity, csgHardwareWork && csgBuildArgsReadyAfterPrepare)
+            this.prepareQueue(capacity)
             && this.m_statistics.prepareResources()
             && this.m_postprocess.prepareResources(width, height, settings, this.m_kernelPipelineCache)
             && this.m_feedback.prepareResources(width, height, settings, settings.screenFeedbackEnabled)
@@ -151,8 +138,7 @@ b8 RendererReflectionSystem::prepareResources(in u32 width, in u32 height, in b8
         this.m_resources.counters = countersResult.value();
     else
         this.m_resources.counters.reset();
-    const u32 argumentCount = ResolveReflectionIndirectArgumentCount(capacity, csgHardwareWork && csgBuildArgsReadyAfterPrepare);
-    auto indirectArgsResult = createBuffer(s_ReflectionIndirectArgsBufferName, ReflectionIndirectArgumentsByteSize(argumentCount, s_ReflectionIndirectArgumentBytes), false, true);
+    auto indirectArgsResult = createBuffer(s_ReflectionIndirectArgsBufferName, ReflectionIndirectArgumentsByteSize(s_ReflectionHardwareStageCount, s_ReflectionIndirectArgumentBytes), false, true);
     if(indirectArgsResult.has_value())
         this.m_resources.indirectArgs = indirectArgsResult.value();
     else
@@ -198,7 +184,7 @@ b8 RendererReflectionSystem::prepareResources(in u32 width, in u32 height, in b8
 
     const Expected<GpuRWRawBuffer> queueSlot = this.m_queueDescriptors.registerRWRawBuffer(heap, this.m_resources.queue);
     const Expected<GpuRWRawBuffer> countersSlot = this.m_descriptors.registerRWRawBuffer(heap, this.m_resources.counters);
-    const Expected<GpuRWRawBuffer> argsSlot = this.m_argsDescriptors.registerRWRawBuffer(heap, this.m_resources.indirectArgs);
+    const Expected<GpuRWRawBuffer> argsSlot = this.m_descriptors.registerRWRawBuffer(heap, this.m_resources.indirectArgs);
     const Expected<GpuConstant<ReflectionFrameParameters>> parametersSlot = this.m_descriptors.registerConstant<ReflectionFrameParameters>(heap, this.m_resources.frameParameters);
     if(
         !queueSlot.has_value()
@@ -231,19 +217,6 @@ b8 RendererReflectionSystem::prepareResources(in u32 width, in u32 height, in b8
     );
     this.m_resources.frameParametersDescriptor = parametersSlot.value();
     return this.m_statistics.prepareResources() && this.m_postprocess.prepareResources(width, height, settings, this.m_kernelPipelineCache) && this.m_feedback.prepareResources(width, height, settings, settings.screenFeedbackEnabled);
-}
-
-Expected<ReflectionCsgDispatchHandle> RendererReflectionSystem::acquireCsgDispatchState(in ReflectionFrameSnapshot resources){
-    if(!resources.hasHardwareWork() || (!resources.scene.csgTraceContextBuffer.valid() && !resources.usesSplitOpticalHardware()))
-        return ReflectionCsgDispatchHandle();
-    if(!this.m_preparedCsgDispatch.has_value())
-        return MakeUnexpected(Failure());
-    in ReflectionCsgDispatchHandle owner = this.m_csgDispatchStates[this.m_preparedCsgDispatch.value()];
-    if(owner.referenceCount() != 1u)
-        return MakeUnexpected(Failure());
-    AtomicThreadFence(MemoryOrder::acquire);
-    owner.deref().resources = resources;
-    return owner;
 }
 
 ReflectionFrameSnapshot RendererReflectionSystem::snapshotFrameResources(
@@ -342,9 +315,8 @@ ReflectionFrameSnapshot RendererReflectionSystem::snapshotFrameResources(
     );
     if(parameters.hardwareEnabled != 0u && parameters.maxHardwareRays > 0u){
         if(scene.csgTraceContextBuffer.valid()){
-            const u32 argumentCount = ResolveReflectionIndirectArgumentCount(parameters.maxHardwareRays, true);
             const b8 csgBuildArgsReady = this.m_kernelPipelineCache.findPipeline(GpuShaderId(ReflectionBuildArgsPipeline, "compute"), GpuVariantName(ReflectionBuildArgsPipeline, ReflectionBuildArgsPipeline::NwbReflectionOpticalArgs::V0, ReflectionBuildArgsPipeline::NwbRtCsgEnabled::V1)).has_value();
-            if(!csgBuildArgsReady || snapshot.indirectArgs.deref().getCreationDescription().byteSize < ReflectionIndirectArgumentsByteSize(argumentCount, s_ReflectionIndirectArgumentBytes))
+            if(!csgBuildArgsReady || snapshot.indirectArgs.deref().getCreationDescription().byteSize < ReflectionIndirectArgumentsByteSize(s_ReflectionHardwareStageCount, s_ReflectionIndirectArgumentBytes))
                 return ReflectionFrameSnapshot();
             snapshot.buildArgsCsgVariant = true;
         }
@@ -380,7 +352,6 @@ void RendererReflectionSystem::releaseTargets(){
     mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
     this.m_descriptors.releaseAll(heap);
     this.m_queueDescriptors.releaseAll(heap);
-    this.m_argsDescriptors.releaseAll(heap);
     this.m_opaqueRadiance.release(heap);
     this.m_glassRadiance.release(heap);
     this.m_depthPyramid.release(heap);
@@ -402,27 +373,6 @@ void RendererReflectionSystem::releaseTargets(){
     this.m_resources.depthPyramid.sourceDepth = GpuTexture2D<f32x4>();
     for(mut ReflectionDepthPyramidMip mip : this.m_resources.depthPyramid.mips)
         mip = ReflectionDepthPyramidMip();
-}
-
-b8 RendererReflectionSystem::prepareCsgDispatchResources(){
-    this.m_preparedCsgDispatch.reset();
-    for(usize index = 0u; index < this.m_csgDispatchStates.size(); ++index){
-        in ReflectionCsgDispatchHandle owner = this.m_csgDispatchStates[index];
-        if(owner.referenceCount() != 1u)
-            continue;
-        AtomicThreadFence(MemoryOrder::acquire);
-        owner.deref().timing.value().discard();
-        owner.deref().timing.emplace(this.m_graphics.gpuTiming());
-        owner.deref().resources = ReflectionFrameSnapshot();
-        this.m_preparedCsgDispatch = index;
-        return true;
-    }
-    const auto created = this.m_versions.make<ReflectionCsgDispatchState>(this.m_graphics.gpuTiming());
-    if(!created.has_value())
-        return false;
-    this.m_csgDispatchStates.push_back(created.value());
-    this.m_preparedCsgDispatch = this.m_csgDispatchStates.size() - 1u;
-    return true;
 }
 
 b8 RendererReflectionSystem::prepareQueue(in u32 capacity){
@@ -455,43 +405,6 @@ b8 RendererReflectionSystem::prepareQueue(in u32 capacity){
     this.m_resources.parameters.queue = queueSlot.value();
     return true;
 }
-
-b8 RendererReflectionSystem::prepareArguments(in u32 capacity, in b8 sliced){
-    const u32 argumentCount = ResolveReflectionIndirectArgumentCount(capacity, sliced);
-    const u64 byteSize = ReflectionIndirectArgumentsByteSize(argumentCount, s_ReflectionIndirectArgumentBytes);
-    u64 currentByteSize = 0u;
-    if(this.m_resources.indirectArgs.valid())
-        currentByteSize = this.m_resources.indirectArgs.deref().getCreationDescription().byteSize;
-    if(HasPreparedReflectionIndirectArgsCapacity(this.m_resources.indirectArgs.valid(), currentByteSize, byteSize))
-        return true;
-    BufferDesc desc;
-    desc
-        .setByteSize(byteSize)
-        .setCanHaveUAVs(true)
-        .setCanHaveRawViews(true)
-        .setIsDrawIndirectArgs(true)
-        .setDebugName(s_ReflectionIndirectArgsBufferName)
-        .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
-        .enableAutomaticStateTracking(ResourceStates::Common)
-    ;
-    auto argumentsResult = this.m_graphics.createBuffer(desc);
-    if(!argumentsResult.has_value())
-        return false;
-    BufferHandle arguments = argumentsResult.value();
-    mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
-    GpuDescriptorTracker nextArgs;
-    const Expected<GpuRWRawBuffer> argsSlot = nextArgs.registerRWRawBuffer(heap, arguments);
-    if(!argsSlot.has_value()){
-        nextArgs.releaseAll(heap);
-        return false;
-    }
-    this.m_argsDescriptors.releaseAll(heap);
-    this.m_argsDescriptors = nextArgs;
-    this.m_resources.indirectArgs = arguments;
-    this.m_resources.parameters.args = argsSlot.value();
-    return true;
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

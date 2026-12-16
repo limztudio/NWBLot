@@ -3,7 +3,7 @@ import re
 
 from reflection_statistics import ReflectionStatistics
 from reflection_optical_smoke import OpticalCapture
-from reflection_optical_evidence import STAGE_PACKET_MARKER, ReflectionOpticalEvidence
+from reflection_optical_evidence import DISPATCH_MARKER, STAGE_PACKET_MARKER, ReflectionOpticalEvidence
 from reflection_roughness_smoke import CaptureSpec
 from reflection_history_evidence import ReflectionHistoryEvidence
 from reflection_marker_parser import parse_integer_marker_records
@@ -72,7 +72,7 @@ class ReflectionCsgContextEvidence:
                 raise SmokeFailure("context image lacks completed metadata for its exact captured source frame")
             lines = []
             for line in log_text.splitlines():
-                if any(marker in line for marker in ("ReflectionSmokeStatistics:", "ReflectionSmokeHistory:", "ReflectionSmokeOptics:")):
+                if any(marker in line for marker in ("ReflectionSmokeStatistics:", "ReflectionSmokeHistory:", "ReflectionSmokeOptics:", DISPATCH_MARKER)):
                     identity = re.search(r"sequence=([0-9]+) generation=([0-9]+)", line)
                     if identity and tuple(map(int, identity.groups())) in keys:
                         lines.append(line)

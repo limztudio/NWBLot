@@ -22,18 +22,7 @@ static_assert(offset_of<ReflectionFrameParameters>(environmentTopR) == 132u, "Re
 static_assert(offset_of<ReflectionFrameParameters>(environmentBottomR) == 144u, "Reflection frame parameters must match the shader");
 static_assert(offset_of<ReflectionFrameParameters>(screenThickness) == 156u, "Reflection frame parameters must match the shader");
 
-class ReflectionCsgDispatchState{
-    public ReflectionFrameSnapshot resources;
-    public Optional<GpuTimingFrameTransaction> timing;
-
-    public ReflectionCsgDispatchState(mut GpuTimingRecorder recorder){
-        this.timing.emplace(recorder);
-    }
-}
-type ReflectionCsgDispatchHandle = Shared<ReflectionCsgDispatchState>;
-
 class RendererReflectionSystem : NoCopy{
-    private SharedPool m_versions = SharedPool();
     private mut GraphicsRuntime m_graphics;
     private mut RendererShaderSystem m_shaders;
     private GpuKernelPipelineCache m_kernelPipelineCache;
@@ -42,11 +31,8 @@ class RendererReflectionSystem : NoCopy{
     private RendererReflectionFeedback m_feedback;
     private RendererReflectionPipelines m_pipelines;
     private ReflectionFrameSnapshot m_resources;
-    private Vector<ReflectionCsgDispatchHandle> m_csgDispatchStates;
-    private Optional<usize> m_preparedCsgDispatch;
     private GpuDescriptorTracker m_descriptors;
     private GpuDescriptorTracker m_queueDescriptors;
-    private GpuDescriptorTracker m_argsDescriptors;
     private GpuOwnedRwTexture<GpuTexture2D<f32x4>, GpuRWTexture2D<f32x4>> m_opaqueRadiance;
     private GpuOwnedRwTexture<GpuTexture2D<f32x4>, GpuRWTexture2D<f32x4>> m_glassRadiance;
     private GpuOwnedTextureViewSet<GpuTexture2D<f32x4>, GpuRWTexture2D<f32x4>> m_depthPyramid;
@@ -66,7 +52,6 @@ class RendererReflectionSystem : NoCopy{
     }
     public void invalidateResources();
     public b8 prepareResources(in u32 width, in u32 height, in b8 prepareHardware, in b8 prepareCsgHardware, in u32 csgOpticalMode, in ReflectionSettings settings);
-    public Expected<ReflectionCsgDispatchHandle> acquireCsgDispatchState(in ReflectionFrameSnapshot resources);
     public void pollStatistics(){ this.m_statistics.pollCompleted(); }
     public Expected<ReflectionStatistics> tryGetLatestStatistics()const{ return this.m_statistics.latestStatistics(); }
     public ReflectionFrameSnapshot snapshotFrameResources(
@@ -80,9 +65,7 @@ class RendererReflectionSystem : NoCopy{
     )const;
 
     private void releaseTargets();
-    private b8 prepareCsgDispatchResources();
     private b8 prepareQueue(in u32 capacity);
-    private b8 prepareArguments(in u32 capacity, in b8 sliced);
 }
 
 

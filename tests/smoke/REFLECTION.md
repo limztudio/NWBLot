@@ -207,11 +207,22 @@ Use `opt` with matching cooked assets for optical counter and frame-graph
 checks. A CSG scene with closed glass runs three indirect resolve stages
 in order. The initial hardware trace handles simple hits, the optical
 trace handles certified crossings, and the final resolve processes
-deferred paths. Each has its own argument build. Dense opaque receivers
-and scenes with only unspecified boundaries use a single resolve.
-`ReflectionSmokeStagePackets` checks the ordered task identities and
-accepted primary Graphics submissions for each completed source frame.
-Adjacent tasks can share a packet. A zero ray budget records no stages.
+deferred paths. Dense opaque receivers and scenes with only unspecified
+boundaries use a single resolve.
+
+The graph builds the initial arguments, then records the resolve stages
+in one task. Between stages, barriers make the queue and counters visible
+to the next argument build and make the arguments available for indirect
+dispatch. Three XYZ records suffice at every ray budget.
+`ReflectionSmokeStagePackets` checks the ordered tasks and accepted primary
+Graphics submissions for each completed source frame. A zero ray budget
+records neither task. `ReflectionSmokeDispatches` reports the continuation
+queue lengths and counts the actual GPU workgroups in each stage. The
+optical checks match those counts to the compacted queues and require
+exact coverage of admitted rays, including partial groups and zero work.
+The boundary suite tests the 64-lane group size, the 256-group spread
+and the transition to fully populated groups at 16,384 rays. Each boundary
+has cases one ray below and one ray above it.
 
 The retained slab fixture has no ordinary transparent instances.
 Entry and exit checks skip the ordinary-glass query once the CSG
@@ -419,10 +430,13 @@ straight environment leak.
 
 The typed `maxOpticalQueries` default and maximum are 16. The optical suite uses
 16 for regular cases, one for the deliberately exhausted slab, and three for
-the inside-prism test: one membership bootstrap, one boundary query and one
-coincidence validation query allow a real TIR event before further work is
-denied. Transparent crossings require both nearest-hit and coincidence queries;
-opaque-only scenes select the smaller plain shader variant and need one query
+the inside-prism test. Ordinary glass uses one membership query to collect
+initial crossings. An empty result also establishes that the origin is in
+air. A nearest-hit query and a coincidence check can then establish total
+internal reflection before the next bounce exhausts the three-query budget.
+CSG retains its preliminary miss check before processing cut receivers.
+Transparent crossings require both nearest-hit and coincidence queries.
+Opaque-only scenes select the smaller plain shader variant and need one query
 per admitted path. Completed `ReflectionSmokeOptics` lines report the frozen
 variant and query cap alongside actual query, bootstrap, transparent-path,
 unsupported, limited, ambiguous, TIR and medium-overflow counters. They match
@@ -487,10 +501,10 @@ Two banks of 8x8 tile/surface-class entries occupy 172,832 bytes at 960x720,
 including their 16-byte headers, about 168.8 KiB. The 953x713 NPOT fixture has the
 same rounded tile extent. Existing classification and argument-building tasks
 write disjoint entry/header ranges; feedback adds no separate GPU dispatch.
-The shared parameter block is 176 bytes. The diagnostic readback covers 100 bytes
-(`s_ShaderReflectionCounterSize`, 25 `u32` counters); the allocated counter buffer
-is 104 bytes (`s_ShaderReflectionCounterBufferBytes`) because it also contains the optical-candidate work counter at byte
-100. Both sizes are defined in `impl/ecs_render/reflection/frame_constants.adhd`.
+The shared parameter block is 176 bytes. The diagnostic readback covers the
+full 120-byte counter buffer (30 `u32` words). The two continuation counts
+start at byte 100. The three workgroup counts start at byte 108.
+See `impl/ecs_render/reflection/frame_constants.adhd`.
 The parameter block is declared once as the unified 176-byte `class ReflectionFrameParameters`
 in `impl/ecs_render/reflection/frame_parameters_types.adhd` and verified by
 `size_of`/`offset_of` `static_assert`s in `reflection_system.adhd`.

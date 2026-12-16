@@ -61,10 +61,12 @@ LIT_STATISTICS = "statistics"
 AMBIGUOUS_VOLUME_CASES = ("optical_sliver", "optical_csg_sliver", "optical_sub_ulp", "optical_csg_sub_ulp", "optical_group_gap", "optical_csg_group_gap", "optical_group_gap_sub_ulp", "optical_csg_group_gap_sub_ulp",
     LIT_OPTICAL_GROUP_ENTRY, LIT_OPTICAL_CSG_GROUP_ENTRY)
 STAGE_PACKET_FIELDS = ("source_frame", "plan_generation", "device_generation", "graphics_queue", "runtime_present", "ray_capacity", "stage_nodes", "stage_mask", "compiled_nodes", "accepted_nodes", "graphics_nodes")
-# The first and last stages are the initial indirect arguments and the final resolve.
-# Split optical CSG adds two fast resolves, each followed by new indirect arguments.
-DIRECT_STAGE_MASK = 0b100001
-CSG_OPTICAL_STAGE_MASK = 0b111111
+DISPATCH_MARKER = "ReflectionSmokeDispatches:"
+DISPATCH_FIELDS = (LIT_SEQUENCE, LIT_GENERATION, "optical_candidates", "csg_candidates", "primary_groups", "optical_groups", "csg_groups")
+ARGUMENT_AND_RESOLVE_MASK = 0b11
+REFLECTION_GROUP_SIZE = 64
+SPARSE_REFLECTION_GROUPS = 256
+MAX_GROUPS_X = 65535
 OPTICS_FIELDS = (LIT_SEQUENCE, LIT_GENERATION, LIT_MAX_QUERIES, LIT_QUERY_BUDGET_UNITS, LIT_PHYSICAL_QUERIES, LIT_BOOTSTRAP_EVENTS, LIT_TRANSPARENT_PATHS,
     LIT_UNSUPPORTED_PATHS, LIT_LIMITED_PATHS, LIT_AMBIGUOUS_PATHS, LIT_TIR_EVENTS, LIT_MEDIUM_OVERFLOW_PATHS, LIT_TRANSPORT_ENABLED)
 
@@ -101,6 +103,28 @@ class ReflectionOpticalEvidence:
         return {"requested_ray_budget": spec.ray_budget, LIT_COMPLETED_FRAMES: completed, LIT_CONTRACT: "hardware_rays equals min(candidates, effective_budget) in every stable accepted snapshot"}
 
     @staticmethod
+    def dispatched_groups(count):
+        if not count:
+            return 0
+        groups = max(min(count, SPARSE_REFLECTION_GROUPS), (count + REFLECTION_GROUP_SIZE - 1) // REFLECTION_GROUP_SIZE)
+        width = min(groups, MAX_GROUPS_X)
+        return width * ((groups + width - 1) // width)
+
+    @staticmethod
+    def validate_workgroups(record, sample, case):
+        primary = min(sample[LIT_CANDIDATES], sample[LIT_EFFECTIVE_BUDGET], sample["queue_capacity"])
+        optical, deferred = record["optical_candidates"], record["csg_candidates"]
+        if not 0 <= deferred <= optical <= primary:
+            raise SmokeFailure("reflection continuation counts exceed their input queues")
+        direct = case in (*DENSE_CASES, LIT_OPTICAL_CSG_UNSPECIFIED_CAP)
+        if direct and (optical or deferred):
+            raise SmokeFailure("a direct reflection unexpectedly emitted continuation work")
+        expected = tuple(ReflectionOpticalEvidence.dispatched_groups(n) for n in (primary, optical, deferred))
+        observed = (record["primary_groups"], record["optical_groups"], record["csg_groups"])
+        if observed != expected:
+            raise SmokeFailure(f"{case} reflection group counts {observed} disagree with the three queues {expected}")
+
+    @staticmethod
     def validate_stage_packets(log_text, statistics, spec):
         from reflection_history_evidence import ReflectionHistoryEvidence
         history = ReflectionHistoryEvidence.parse_history(log_text)
@@ -117,6 +141,14 @@ class ReflectionOpticalEvidence:
             malformed_message="malformed accepted reflection stage-packet observation",
             fields_message="accepted reflection stage-packet observation lacks exact fields",
         )
+        dispatches = parse_integer_marker_records(
+            log_text, DISPATCH_MARKER, DISPATCH_FIELDS,
+            malformed_message="malformed reflection GPU dispatch observation",
+            fields_message="reflection GPU dispatch observation lacks exact fields",
+        )
+        by_dispatch = {(entry[LIT_SEQUENCE], entry[LIT_GENERATION]): entry for entry in dispatches}
+        if len(by_dispatch) != len(dispatches):
+            raise SmokeFailure("duplicate reflection GPU dispatch observation")
         observations = {}
         for record in records:
             if record[LIT_SOURCE_FRAME] in observations:
@@ -131,9 +163,7 @@ class ReflectionOpticalEvidence:
             if record is None:
                 raise SmokeFailure("completed CSG snapshot lacks accepted stage-packet evidence for its exact source frame")
             capacity = min(sample[LIT_EFFECTIVE_BUDGET], sample["queue_capacity"])
-            mask = DIRECT_STAGE_MASK if spec.case in (*DENSE_CASES, LIT_OPTICAL_CSG_UNSPECIFIED_CAP) else CSG_OPTICAL_STAGE_MASK
-            if not capacity:
-                mask = 0
+            mask = ARGUMENT_AND_RESOLVE_MASK if capacity else 0
             if (record["runtime_present"] != 1 or record["plan_generation"] == 0 or record[LIT_DEVICE_GENERATION] != sample[LIT_DEVICE_GENERATION] or record[LIT_DEVICE_GENERATION] == 0 or record["graphics_queue"] >= 65535):
                 raise SmokeFailure("reflection stage packets lack current accepted plan and primary Graphics queue identity")
             if record["ray_capacity"] != capacity:
@@ -141,10 +171,14 @@ class ReflectionOpticalEvidence:
             counts = ("stage_nodes", "compiled_nodes", "accepted_nodes", "graphics_nodes")
             if record["stage_mask"] != mask or any(record[name] != mask.bit_count() for name in counts):
                 raise SmokeFailure(f"{spec.case} requires each reflection stage on the primary Graphics queue in order, expected mask {mask}, observed {record}")
-            completed.append({LIT_SEQUENCE: sample[LIT_SEQUENCE], LIT_GENERATION: sample[LIT_GENERATION], **record})
+            dispatch = by_dispatch.get((sample[LIT_SEQUENCE], sample[LIT_GENERATION]))
+            if dispatch is None:
+                raise SmokeFailure("missing reflection workgroup counts for the completed sample")
+            ReflectionOpticalEvidence.validate_workgroups(dispatch, sample, spec.case)
+            completed.append({**dispatch, **record})
         if not completed:
             raise SmokeFailure("reflection stage packets lack a stable completed frame")
-        return {LIT_COMPLETED_FRAMES: completed, LIT_CONTRACT: "Each argument build and resolve must be compiled and submitted once on the primary Graphics queue. Adjacent stages may share a packet."}
+        return {LIT_COMPLETED_FRAMES: completed, LIT_CONTRACT: "The initial argument build and resolve task must be accepted on the primary Graphics queue. GPU group counts must match every queue."}
 
     @staticmethod
     def validate_optics(log_text, spec):

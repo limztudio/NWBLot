@@ -97,6 +97,11 @@ class ReflectionStatistics{
     public u32 samplingSeed = 0u;
     public u32 feedbackProbeIndex = 0u;
     public u32 candidates = 0u;
+    public u32 opticalCandidates = 0u;
+    public u32 csgOpticalCandidates = 0u;
+    public u32 primaryGroups = 0u;
+    public u32 opticalGroups = 0u;
+    public u32 csgOpticalGroups = 0u;
     public u32 hardwareRays = 0u;
     public u32 exteriorEligibleRays = 0u;
     public u32 hardwareHits = 0u;

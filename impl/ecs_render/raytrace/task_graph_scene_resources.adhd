@@ -39,6 +39,7 @@ class RayTracingSceneGraphResources{
 }
 
 class RayTracingSceneGraphReads{
+    public GpuTaskId opticalReady;
     public Array<GpuTaskResourceUse, s_FixedSceneResourceUseCount> uses;
     public Vector<GpuTaskResourceUse> csgUses;
 
@@ -192,6 +193,7 @@ Expected<RayTracingSceneGraphReads> ImportRayTracingSceneGraphReads(in RayTracin
     const RayTracingOpticalSceneGraphBuffer optical = opticalResult.value();
 
     RayTracingSceneGraphReads result;
+    result.opticalReady = optical.uploadTask;
     result.uses[0] = ReadUse(tlas, ResourceStates::AccelStructRead);
     for(usize index = 0u; index < s_SceneImportedBufferCount; ++index){
         ResourceStates state = ResourceStates::ShaderResource;

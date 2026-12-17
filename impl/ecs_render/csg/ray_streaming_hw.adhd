@@ -470,6 +470,50 @@ void NwbCsgRayResolveStreamingWithBehindHw(
             }
             if(!NwbCsgRayHitsOpaqueReceivers(csgHeader, o3, d3, behindTMin, behindMax))
                 phaseBehindMask &= ~s_ShaderRtCsgOpaqueInstanceMask;
+            if((phaseBehindMask & skippedClassMask) != 0u && NwbCsgRaySupportsActiveReceiverBounds(csgHeader)){
+                const u32 opqCount = NwbCsgRayOpaqueActiveReceiverCount(csgContextSlot, csgHeader);
+                if((phaseBehindMask & s_ShaderRtCsgTransparentInstanceMask) != 0u && (skippedClassMask & s_ShaderRtCsgTransparentInstanceMask) != 0u){
+                    b8 hitsOtherTrans = false;
+                    [loop] for(u32 i = opqCount; i < csgHeader.activeReceiverCount; ++i){
+                        const u32 candInst = NwbCsgRayActiveInstance(csgContextSlot, csgHeader, i);
+                        const b8 alreadySkipped = (candInst < 32u && (skippedMask & (1u << candInst)) != 0u) || (candInst >= 32u && (candInst == skip0 || candInst == skip1 || candInst == skip2));
+                        if(alreadySkipped)
+                            continue;
+                        VectorSingle rMin = VectorSingle(0.0f);
+                        VectorSingle rMax = VectorSingle(0.0f);
+                        NwbCsgRayLoadActiveReceiverBounds(csgContextSlot, csgHeader, i, rMin, rMax);
+                        f32 entry = 0.0f;
+                        if(NwbBvhRayConservativeAabb(o3, d3, behindTMin, behindMax, rMin, rMax, entry)){
+                            hitsOtherTrans = true;
+                            break;
+                        }
+                    }
+                    if(!hitsOtherTrans){
+                        phaseBehindMask &= ~s_ShaderRtCsgTransparentInstanceMask;
+                        if((csgHeader.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u)
+                            phaseBehindMask &= ~s_ShaderRtOpticalTransparentInstanceMask;
+                    }
+                }
+                if((phaseBehindMask & s_ShaderRtCsgOpaqueInstanceMask) != 0u && (skippedClassMask & s_ShaderRtCsgOpaqueInstanceMask) != 0u){
+                    b8 hitsOtherOpq = false;
+                    [loop] for(u32 i = 0u; i < opqCount; ++i){
+                        const u32 candInst = NwbCsgRayActiveInstance(csgContextSlot, csgHeader, i);
+                        const b8 alreadySkipped = (candInst < 32u && (skippedMask & (1u << candInst)) != 0u) || (candInst >= 32u && (candInst == skip0 || candInst == skip1 || candInst == skip2));
+                        if(alreadySkipped)
+                            continue;
+                        VectorSingle rMin = VectorSingle(0.0f);
+                        VectorSingle rMax = VectorSingle(0.0f);
+                        NwbCsgRayLoadActiveReceiverBounds(csgContextSlot, csgHeader, i, rMin, rMax);
+                        f32 entry = 0.0f;
+                        if(NwbBvhRayConservativeAabb(o3, d3, behindTMin, behindMax, rMin, rMax, entry)){
+                            hitsOtherOpq = true;
+                            break;
+                        }
+                    }
+                    if(!hitsOtherOpq)
+                        phaseBehindMask &= ~s_ShaderRtCsgOpaqueInstanceMask;
+                }
+            }
             if(phaseBehindMask == 0u){
                 if(pendingInst != s_ShaderCsgRayInvalidIndex){
                     outCertified = true;

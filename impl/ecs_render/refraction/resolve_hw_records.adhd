@@ -337,14 +337,6 @@ f32x3x4u NwbRefractionReconstructWorldToObject(
     return NwbMeshInstanceWorldToObject(NwbHeapMeshInstances(instanceHeapSlot)[material.meshInstanceIndex]);
 }
 
-u32 NwbRefractionGroupCompactOffset(in u32 maskLow, in u32 maskHigh, in u32 groupIndex){
-    const u32 laneBit = 1u << (groupIndex & 31u);
-    const u32 belowMask = laneBit - 1u;
-    if(groupIndex < 32u)
-        return CountSetBits(maskLow & belowMask);
-    return CountSetBits(maskLow) + CountSetBits(maskHigh & belowMask);
-}
-
 u32 NwbRefractionReserveGroupQueue(mut GpuBuffer<u32> argsBuffer, in u32 argsWordOffset, in u32 totalCount, in u32 capacity, in b8 spreadSparse){
     if(totalCount == 0u)
         return 0u;

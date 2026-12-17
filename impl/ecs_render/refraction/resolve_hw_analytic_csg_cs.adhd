@@ -59,7 +59,7 @@ class RefractionResolveHwAnalyticCsgPipeline{
             if(pixel.x < width && pixel.y < height){
                 const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
                 NwbRefractionEntry entry;
-                if(NwbRefractionLoadEntry(view.loadUniform(), refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, entry)){
+                if(NwbRefractionLoadStreamOrCachedEntry(view, materialContext, refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, streamState, entry)){
                     const VectorHalf resolved = NwbRefractionResolveHardware(
                         tlas,
                         view,

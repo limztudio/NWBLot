@@ -210,6 +210,7 @@ struct SlangUniformityInfo{
     HashMap<const MethodDecl*, u8, MetaArena> uniformThisMethods;
     HashMap<SlangUniformFieldKey, u8, MetaArena, SlangUniformFieldKeyHash> uniformLocalFields;
     HashMap<SlangUniformFieldKey, u8, MetaArena, SlangUniformFieldKeyHash> uniformParamFields;
+    HashMap<SlangUniformFieldKey, u8, MetaArena, SlangUniformFieldKeyHash> uniformThisFields;
     HashMap<SlangUniformFieldKey, u8, MetaArena, SlangUniformFieldKeyHash> uniformClassFields;
     HashMap<SlangUniformFieldKey, u8, MetaArena, SlangUniformFieldKeyHash> uniformReturnFields;
 
@@ -224,6 +225,7 @@ struct SlangUniformityInfo{
         , uniformThisMethods(arena)
         , uniformLocalFields(arena)
         , uniformParamFields(arena)
+        , uniformThisFields(arena)
         , uniformClassFields(arena)
         , uniformReturnFields(arena)
     {}

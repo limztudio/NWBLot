@@ -860,6 +860,27 @@ void VerifyAdhdCompiler_StandaloneGpuHelpersAndEmitSlangAndGpuDepPruning(){
     }
 }
 
+void VerifyAdhdCompiler_UniformHandlePropagationEdgeCases(){
+    AdhdTestArena arena;
+
+    CompilerOptions opts;
+    opts.virtualFilePath = "impl/p1/uniform_edge_cs.adhd";
+    opts.emitCpp = false;
+    opts.emitSlang = true;
+    opts.source = "GpuBuffer<u32> HeapSlotBuf(in u32 slot){ return GpuBuffer<u32>(slot); }\r\nvoid WriteNonReassignedMut(mut GpuBuffer<u32> dst, in u32 idx, in u32 v){\r\n    dst[idx] = v;\r\n    const u32 prev = dst.atomicAdd(0u, 1u);\r\n    dst[idx + 1u] = prev;\r\n}\r\nvoid WriteReassignedMut(mut GpuBuffer<u32> badDst, in u32 idx, in u32 tid, in u32 v){\r\n    badDst = GpuBuffer<u32>(tid);\r\n    badDst[idx] = v;\r\n}\r\ninterface IFoo{ u32 readTex(in u32x2u p)const; }\r\nclass FooCfg : IFoo{\r\n    public GpuTexture2D<u32> tex;\r\n    public u32 divOffset = 0u;\r\n    public u32 readTex(in u32x2u p)const override{\r\n        return this.tex.load(i32x3u(cast<i32>(p.x + this.divOffset), cast<i32>(p.y), 0));\r\n    }\r\n}\r\nu32 RunFoo<T : IFoo>(in T cfg, in u32x2u p){ return cfg.readTex(p); }\r\n[gpu_kernel(32)]\r\nvoid UniformEdgeCs(in u32 slotBuf, in u32 tidOffset, mut GpuBuffer<u32> goodOut, mut GpuBuffer<u32> badOut){\r\n    const u32 tid = GpuIndex();\r\n    const u32 texSlot = HeapSlotBuf(slotBuf)[tidOffset];\r\n    FooCfg cfg;\r\n    cfg.tex = GpuTexture2D<u32>(texSlot);\r\n    cfg.divOffset = tid;\r\n    const u32 v = RunFoo<FooCfg>(cfg, u32x2u(tid, 0u));\r\n    WriteNonReassignedMut(goodOut, tid, v);\r\n    WriteReassignedMut(badOut, tid, tid + 1u, v);\r\n}\r\n";
+
+    CompileResult res(arena.arena);
+    ASSERT_TRUE(CompileOptionsResult(opts, arena.arena, res));
+    const StringView slang = GeneratedSlangView(res);
+
+    EXPECT_NE(slang.find("HeapSlotBuf(slotBuf).loadUniform(tidOffset)"), usize.max);
+    EXPECT_NE(slang.find("dst.storeUniform(idx, v)"), usize.max);
+    EXPECT_NE(slang.find("dst.atomicAddUniform(0u, 1u)"), usize.max);
+    EXPECT_NE(slang.find("this.tex.loadUniform("), usize.max);
+    EXPECT_NE(slang.find("badDst[idx] = v"), usize.max);
+    EXPECT_EQ(slang.find("badDst.storeUniform("), usize.max);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -870,6 +891,7 @@ NWB_ADHD_GTEST(AdhdCompiler, MaterialStructsAndGpuLoadMaterial, VerifyAdhdCompil
 NWB_ADHD_GTEST(AdhdCompiler, Wave1AAbiSerializeReflectAndOperators, VerifyAdhdCompiler_Wave1AAbiSerializeReflectAndOperators)
 NWB_ADHD_GTEST(AdhdCompiler, ReadOnlyFieldAttribute, VerifyAdhdCompiler_ReadOnlyFieldAttribute)
 NWB_ADHD_GTEST(AdhdCompiler, StandaloneGpuHelpersAndEmitSlangAndGpuDepPruning, VerifyAdhdCompiler_StandaloneGpuHelpersAndEmitSlangAndGpuDepPruning)
+NWB_ADHD_GTEST(AdhdCompiler, UniformHandlePropagationEdgeCases, VerifyAdhdCompiler_UniformHandlePropagationEdgeCases)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

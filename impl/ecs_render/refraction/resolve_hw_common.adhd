@@ -172,6 +172,31 @@ b8 NwbRefractionAssignStreamingBoundaryHit(
 }
 #endif
 
+#if NWB_REFRACTION_CSG_STREAM || NWB_REFRACTION_CSG_DEFERRED_RESUME
+b8 NwbRefractionLoadStreamOrCachedEntry(
+    in GpuConstant<NwbMeshViewBuffer> view,
+    in NwbRayTraceMaterialContextSlots materialContext,
+    in GpuTexture2D<f32x4> refractionDepth,
+    in GpuTexture2D<f32x4> refractionNormalIor,
+    in GpuTexture2D<f32x4> refractionInstance,
+    in GpuTexture2D<f32x4> refractionTintCoverage,
+    in u32 width,
+    in u32 height,
+    in u32x2u pixel,
+    in NwbRefractionStreamState streamState,
+    mut NwbRefractionEntry outEntry
+){
+    if(streamState.mode == s_ShaderRefractionStreamModeCsg && streamState.volumeExited && streamState.assocValid){
+        outEntry = NwbRefractionEntry();
+        outEntry.bias = streamState.pathLength;
+        const NwbRtInstanceMaterial primaryMat = NwbHeapRtInstanceMaterials(materialContext.instanceMaterial.slot)[streamState.primaryInstance];
+        outEntry.primaryEntityId = NwbHeapMeshInstances(materialContext.meshInstances.slot)[primaryMat.meshInstanceIndex].entityId;
+        return true;
+    }
+    return NwbRefractionLoadEntry(view.loadUniform(), refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, outEntry);
+}
+#endif
+
 b8 NwbRefractionTryResolveHardware(
     in GpuAccelStruct tlas,
     in GpuConstant<NwbMeshViewBuffer> viewBuffer,
@@ -259,7 +284,8 @@ b8 NwbRefractionTryResolveHardware(
         if(resumeState.assocValid){
             association.valid = true;
             association.primaryInstance = resumeState.primaryInstance;
-            association.primaryAttributes = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[resumeState.primaryInstance].attributes;
+            if(!outVolumeExited)
+                association.primaryAttributes = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[resumeState.primaryInstance].attributes;
         }
         if(outVolumeExited){
             outContinuationOrigin = segmentOrigin;
@@ -870,6 +896,9 @@ b8 NwbRefractionTryResolveHardware(
 #if NWB_REFRACTION_CSG_FAST || NWB_REFRACTION_CSG_STREAM
         if(!csgCertified){
             if(layer == 0u){
+                f32 packedPathOrBias = pathLength;
+                if(outVolumeExited)
+                    packedPathOrBias = entry.bias;
                 NwbRefractionStreamState streamState;
                 NwbRefractionPopulateStreamState(
                     s_ShaderRefractionStreamModeCsg,
@@ -880,7 +909,7 @@ b8 NwbRefractionTryResolveHardware(
                     outVolumeExited,
                     segmentOrigin,
                     direction,
-                    pathLength,
+                    packedPathOrBias,
                     outContinuationAttenuation,
                     geometry,
                     streamState
@@ -992,6 +1021,9 @@ b8 NwbRefractionTryResolveHardware(
         }
 
         if(layer == 0u){
+            f32 packedPathOrBias = pathLength;
+            if(outVolumeExited)
+                packedPathOrBias = entry.bias;
             NwbRefractionStreamState streamState;
             NwbRefractionPopulateStreamState(
                 s_ShaderRefractionStreamModeCsg,
@@ -1002,7 +1034,7 @@ b8 NwbRefractionTryResolveHardware(
                 outVolumeExited,
                 segmentOrigin,
                 direction,
-                pathLength,
+                packedPathOrBias,
                 outContinuationAttenuation,
                 geometry,
                 streamState

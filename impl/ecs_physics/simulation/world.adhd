@@ -2833,6 +2833,7 @@ class PhysicsWorld{
         in MeshShape mesh,
         in VectorSingle meshPos,
         in VectorSingle meshRot,
+        in VectorSingle meshScale,
         in b8 flipOrder,
         in b8 hasInitialBound,
         in f32 initialBestSurfDist,

@@ -1740,6 +1740,37 @@ void VerifyPhysicsEdgeCases_NonconvexDistanceAppliesEachLocalTransformOnce(){
     }
 }
 
+void VerifyPhysicsEdgeCases_ScaledMeshDistanceMatchesBakedGeometry(){
+    PhysicsWorld world;
+    const MeshGeometryId cube = world.createMeshGeometry(BuildClosedCubeMesh(0.5f).value()).value();
+    const VectorSingle scale(-2.0f, 1.25f, 0.5f, 0.0f);
+    const ScaledShape scaled = MakeScaledShape(ShapeType::Mesh, VectorSingle(0.0f), VectorSingle(0.0f), cube.index, scale).value();
+    const BodyId base = world.createBody(BodyDef()).value();
+    const ShapeId wrapped = world.createScaledShape(base, ShapeDef(), scaled).value();
+    Vector<f32x4> vertices;
+    Vector<u32> indices;
+    AppendClosedCubeVerticesIndices(0.5f, vertices, indices);
+    for(mut f32x4 vertex : vertices)
+        vertex = f32x4(VectorSingle(vertex) * scale, 0.0f);
+    const ShapeId baked = world.createMeshShape(base, ShapeDef(), MakeMeshShape(Span<f32x4>(vertices), Span<u32>(indices), 0.0f).value()).value();
+    const BodyId mover = world.createBody(BodyDef()).value();
+    const CapsuleShape capsule = MakeCapsuleShape(VectorSingle(0.0f, -0.4f, 0.0f, 0.0f), VectorSingle(0.0f, 0.4f, 0.0f, 0.0f), 0.2f).value();
+    const ShapeId probe = world.createCapsuleShape(mover, ShapeDef(), capsule).value();
+    for(u32 i = 0u; i < 12u; ++i){
+        const VectorSingle position(3.0f, 0.2f * cast<f32>(i), 0.08f * cast<f32>(i), 0.0f);
+        ASSERT_TRUE(world.setBodyTransform(mover, position, QuaternionIdentity()));
+        const DistanceOutput expected = world.shapeDistance(baked, probe).value();
+        const DistanceOutput actual = world.shapeDistance(wrapped, probe).value();
+        const DistanceOutput reversed = world.shapeDistance(probe, wrapped).value();
+        EXPECT_NEAR(actual.distance(), expected.distance(), 1.0e-4f);
+        EXPECT_NEAR(reversed.distance(), expected.distance(), 1.0e-4f);
+        const VectorSingle delta = VectorSingle(actual.pointB) - actual.pointA();
+        EXPECT_NEAR(Length(delta.xyz), actual.distance(), 1.0e-4f);
+        EXPECT_NEAR(Dot(delta.xyz, actual.normal().xyz), actual.distance(), 1.0e-4f);
+        EXPECT_NEAR(Dot(actual.normal().xyz, reversed.normal().xyz), -1.0f, 1.0e-4f);
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1764,6 +1795,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, CompoundRefitUpdatesInternalNodes, VerifyPhysic
 NWB_ADHD_GTEST(PhysicsEdgeCases, NestedGeometryValidationIsAtomic, VerifyPhysicsEdgeCases_NestedGeometryValidationIsAtomic)
 NWB_ADHD_GTEST(PhysicsEdgeCases, WideBoxFaceCastsKeepNormalsAndFractions, VerifyPhysicsEdgeCases_WideBoxFaceCastsKeepNormalsAndFractions)
 NWB_ADHD_GTEST(PhysicsEdgeCases, NonconvexDistanceAppliesEachLocalTransformOnce, VerifyPhysicsEdgeCases_NonconvexDistanceAppliesEachLocalTransformOnce)
+NWB_ADHD_GTEST(PhysicsEdgeCases, ScaledMeshDistanceMatchesBakedGeometry, VerifyPhysicsEdgeCases_ScaledMeshDistanceMatchesBakedGeometry)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

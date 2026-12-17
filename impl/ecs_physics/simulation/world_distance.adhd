@@ -335,38 +335,24 @@ Expected<DistanceOutput> PhysicsWorld::shapePairDistanceInternal(
         in ScaledShape sc = this.m_scaledShapes[sA.geometryIndex];
         if(!sc.isValid())
             return MakeUnexpected(Failure());
-        Shape childA;
-        childA.type = sc.childType;
-        childA.geom0 = sc.geom0;
-        childA.geom1 = sc.geom1;
-        childA.geometryIndex = sc.childGeometryIndex;
-        if(sBConvex){
+        if(sBConvex && sc.childType == ShapeType::Mesh && sc.childGeometryIndex < this.m_meshShapes.size()){
             Array<f32x3u, 2u> ptsB;
             const ShapeProxyView pB = MakeShapeProxyViewFromShape(sB, this.m_hullShapes, this.m_scaledShapes, ptsB);
-            const VectorSingle invS = sc.invScaleVec();
             VectorSingle posBInA(0.0f);
-            VectorSingle rotBInA(0.0f, 0.0f, 0.0f, 1.0f);
+            VectorSingle rotBInA = QuaternionIdentity();
             RelativeTransformValues(posA, rotA, posB, rotB, posBInA, rotBInA);
-            const VectorSingle relCenter = TransformPointValues(posBInA, rotBInA, ComputeProxyViewCenter(pB));
-            VectorSingle clLocal(0.0f);
-            VectorSingle nLocal(0.0f, 1.0f, 0.0f, 0.0f);
-            u32 triIdx = s_NullIndex;
-            u32 subIdx = s_NullIndex;
-            u32 segIdx = s_NullIndex;
-            if(this.closestPointLocalForShape(childA, ShapeId(), relCenter * invS, Filter(), false, s_NullIndex, s_MaxF32, s_MaxF32, clLocal, nLocal, triIdx, subIdx, segIdx)){
-                const VectorSingle wPtA = TransformPointValues(posA, rotA, clLocal * sc.scaleVec());
-                const VectorSingle dirW = SafeNormalizeVec3(Vector3Rotate(SafeNormalizeVec3(nLocal * invS, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)), rotA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-                u8 dummySup = 0xffu;
-                const VectorSingle supBLocal = ComputeProxyViewSupport(pB, Vector3InverseRotate(-dirW, rotB), dummySup);
-                const VectorSingle wPtB = TransformPointValues(posB, rotB, supBLocal) - dirW * pB.radius;
-                const VectorSingle diff(wPtB - wPtA, 0.0f);
-                const f32 dist = Max(0.0f, Dot(diff.xyz, dirW.xyz));
-                DistanceOutput outD;
-                outD.pointADistance = f32x4(wPtA, dist);
-                outD.pointB = f32x4(wPtB, 0.0f);
-                outD.normalIterations = f32x3_u32(dirW, 1u);
-                return outD;
-            }
+            return this.shapeProxyViewVsMeshDistanceWithRel(
+                pB, posBInA, rotBInA, this.m_meshShapes[sc.childGeometryIndex],
+                posA, rotA, sc.scaleVec(), true, false, s_MaxF32, s_MaxF32
+            );
+        }
+        if(sBConvex && sc.childType == ShapeType::Plane && sc.planeShape().isFiniteExtent()){
+            Array<f32x3u, 2u> ptsB;
+            Array<f32x3u, 4u> quad;
+            const ShapeProxyView pB = MakeShapeProxyViewFromShape(sB, this.m_hullShapes, this.m_scaledShapes, ptsB);
+            const ShapeProxyView pA = MakeScaledProxyView(MakeFinitePlaneQuadProxyView(sc.planeShape(), quad), sc.scaleVec());
+            SimplexCache cache;
+            return ShapeDistanceProxyViews(pA, posA, rotA, pB, posB, rotB, true, cache);
         }
         return this.computeAlternatingClosestPairDistance(sA, posA, rotA, sB, posB, rotB);
     }
@@ -1031,7 +1017,7 @@ void PhysicsWorld::evalHeightfieldNonConvexDistanceCell(
         const ShapeProxyView triView = MakeSpanProxyView(Span<f32x3u>(triPts), hf.thickness);
         Expected<DistanceOutput> triRes = MakeUnexpected(Failure());
         if(targetIsMesh)
-            triRes = this.shapeProxyViewVsMeshDistanceWithRel(triView, posHfInOther, rotHfInOther, this.m_meshShapes[meshIdx], posOther, rotOther, flipOrder, bestFound, bestSurfDist, bestCoreBoundSq);
+            triRes = this.shapeProxyViewVsMeshDistanceWithRel(triView, posHfInOther, rotHfInOther, this.m_meshShapes[meshIdx], posOther, rotOther, VectorSingle(1.0f), flipOrder, bestFound, bestSurfDist, bestCoreBoundSq);
         else
             triRes = this.shapeProxyViewVsHeightfieldDistanceWithRel(triView, posHfInOther, rotHfInOther, this.m_heightfieldShapes[hfBIdx], posOther, rotOther, flipOrder, bestFound, bestSurfDist, bestCoreBoundSq);
         if(!triRes.has_value())
@@ -1100,6 +1086,30 @@ Expected<DistanceOutput> PhysicsWorld::shapeHeightfieldNonConvexDistance(
     return bestOut;
 }
 
+f32 MeshNodeDistanceLowerBoundSq(in VectorSingle lo, in VectorSingle hi, in MeshBvhNode node, in VectorSingle scale, in b8 scaled){
+    VectorSingle nodeMin(node.aabbMinLeft, 0.0f);
+    VectorSingle nodeMax(node.aabbMaxRight, 0.0f);
+    if(scaled)
+        TransformAabbByScaleValues(nodeMin, nodeMax, scale, nodeMin, nodeMax);
+    return AabbPairMinDistanceSq(lo, hi, nodeMin, nodeMax);
+}
+
+ShapeProxyView MeshTriangleDistanceProxy(
+    in MeshTriangle tri,
+    in f32 radius,
+    in VectorSingle scale,
+    in b8 scaled,
+    mut Array<f32x3u, 3u> pts
+){
+    pts[0u] = tri.v0;
+    pts[1u] = tri.v1;
+    pts[2u] = tri.v2;
+    const ShapeProxyView view = MakeSpanProxyView(Span<f32x3u>(pts), radius);
+    if(scaled)
+        return MakeScaledProxyView(view, scale);
+    return view;
+}
+
 Expected<DistanceOutput> PhysicsWorld::shapeProxyViewVsMeshDistanceWithRel(
     in ShapeProxyView pConvex,
     in VectorSingle posConvexInMesh,
@@ -1107,6 +1117,7 @@ Expected<DistanceOutput> PhysicsWorld::shapeProxyViewVsMeshDistanceWithRel(
     in MeshShape mesh,
     in VectorSingle meshPos,
     in VectorSingle meshRot,
+    in VectorSingle meshScale,
     in b8 flipOrder,
     in b8 hasInitialBound,
     in f32 initialBestSurfDist,
@@ -1120,7 +1131,8 @@ Expected<DistanceOutput> PhysicsWorld::shapeProxyViewVsMeshDistanceWithRel(
     VectorSingle cMax(0.0f);
     BuildConvexLocalAabbAndPoints(pConvex, posConvexInMesh, rotConvexInMesh, useLocalPts, convexPtsInMesh, cMin, cMax);
     const ShapeProxyView convexViewInMesh = MakeSpanProxyView(Span<f32x3u>(convexPtsInMesh), pConvex.radius);
-    const f32 combR = pConvex.radius + mesh.radius();
+    const b8 scaled = meshScale.x != 1.0f || meshScale.y != 1.0f || meshScale.z != 1.0f;
+    const f32 combR = pConvex.radius + mesh.radius() * Vector3MaxComponent(Abs(meshScale)).x;
 
     b8 bestFound = false;
     b8 hasBound = hasInitialBound;
@@ -1135,10 +1147,7 @@ Expected<DistanceOutput> PhysicsWorld::shapeProxyViewVsMeshDistanceWithRel(
         for(usize ti = 0u; ti < mesh.triangles.size(); ++ti){
             in MeshTriangle tri = mesh.triangles[ti];
             Array<f32x3u, 3u> triPts;
-            triPts[0u] = tri.v0;
-            triPts[1u] = tri.v1;
-            triPts[2u] = tri.v2;
-            const ShapeProxyView triView = MakeSpanProxyView(Span<f32x3u>(triPts), mesh.radius());
+            const ShapeProxyView triView = MeshTriangleDistanceProxy(tri, mesh.radius(), meshScale, scaled, triPts);
             SimplexCache cache;
             DistanceOutput d;
             if(useLocalPts)
@@ -1160,7 +1169,7 @@ Expected<DistanceOutput> PhysicsWorld::shapeProxyViewVsMeshDistanceWithRel(
     else{
         BvhMetricSpillStack<256u> stack;
         in MeshBvhNode rootNode = mesh.nodes[0u];
-        stack.push(0u, AabbPairMinDistanceSq(cMin, cMax, VectorSingle(rootNode.aabbMinLeft, 0.0f), VectorSingle(rootNode.aabbMaxRight, 0.0f)));
+        stack.push(0u, MeshNodeDistanceLowerBoundSq(cMin, cMax, rootNode, meshScale, scaled));
         f32 lbSq = 0.0f;
         u32 nodeIdx = 0u;
         while(stack.pop(nodeIdx, lbSq)){
@@ -1172,16 +1181,13 @@ Expected<DistanceOutput> PhysicsWorld::shapeProxyViewVsMeshDistanceWithRel(
                 const u32 endTri = firstTri + node.rightOrCount();
                 for(u32 ti = firstTri; ti < endTri; ++ti){
                     in MeshTriangle tri = mesh.triangles[ti];
-                    const VectorSingle tv0(tri.v0, 0.0f);
-                    const VectorSingle tv1(tri.v1, 0.0f);
-                    const VectorSingle tv2(tri.v2, 0.0f);
+                    const VectorSingle tv0 = VectorSingle(tri.v0, 0.0f) * meshScale;
+                    const VectorSingle tv1 = VectorSingle(tri.v1, 0.0f) * meshScale;
+                    const VectorSingle tv2 = VectorSingle(tri.v2, 0.0f) * meshScale;
                     if(hasBound && AabbPairMinDistanceSq(cMin, cMax, Min(tv0, Min(tv1, tv2)), Max(tv0, Max(tv1, tv2))) > bestCoreBoundSq)
                         continue;
                     Array<f32x3u, 3u> triPts;
-                    triPts[0u] = tri.v0;
-                    triPts[1u] = tri.v1;
-                    triPts[2u] = tri.v2;
-                    const ShapeProxyView triView = MakeSpanProxyView(Span<f32x3u>(triPts), mesh.radius());
+                    const ShapeProxyView triView = MeshTriangleDistanceProxy(tri, mesh.radius(), meshScale, scaled, triPts);
                     SimplexCache cache;
                     DistanceOutput d;
                     if(useLocalPts)
@@ -1205,8 +1211,8 @@ Expected<DistanceOutput> PhysicsWorld::shapeProxyViewVsMeshDistanceWithRel(
                 const u32 rightIdx = node.rightOrCount();
                 in MeshBvhNode nLeft = mesh.nodes[leftIdx];
                 in MeshBvhNode nRight = mesh.nodes[rightIdx];
-                const f32 lbLeft = AabbPairMinDistanceSq(cMin, cMax, VectorSingle(nLeft.aabbMinLeft, 0.0f), VectorSingle(nLeft.aabbMaxRight, 0.0f));
-                const f32 lbRight = AabbPairMinDistanceSq(cMin, cMax, VectorSingle(nRight.aabbMinLeft, 0.0f), VectorSingle(nRight.aabbMaxRight, 0.0f));
+                const f32 lbLeft = MeshNodeDistanceLowerBoundSq(cMin, cMax, nLeft, meshScale, scaled);
+                const f32 lbRight = MeshNodeDistanceLowerBoundSq(cMin, cMax, nRight, meshScale, scaled);
                 const b8 keepL = (!hasBound || lbLeft <= bestCoreBoundSq);
                 const b8 keepR = (!hasBound || lbRight <= bestCoreBoundSq);
                 stack.pushOrderedPair(leftIdx, keepL, lbLeft, rightIdx, keepR, lbRight);
@@ -1249,7 +1255,7 @@ Expected<DistanceOutput> PhysicsWorld::shapeProxyViewVsMeshDistance(
     VectorSingle posConvexInMesh(0.0f);
     VectorSingle rotConvexInMesh(0.0f, 0.0f, 0.0f, 1.0f);
     RelativeTransformValues(meshPos, meshRot, convexPos, convexRot, posConvexInMesh, rotConvexInMesh);
-    return this.shapeProxyViewVsMeshDistanceWithRel(pConvex, posConvexInMesh, rotConvexInMesh, mesh, meshPos, meshRot, flipOrder, false, s_MaxF32, s_MaxF32);
+    return this.shapeProxyViewVsMeshDistanceWithRel(pConvex, posConvexInMesh, rotConvexInMesh, mesh, meshPos, meshRot, VectorSingle(1.0f), flipOrder, false, s_MaxF32, s_MaxF32);
 }
 
 PenetrationResult PhysicsWorld::computePenetrationImpl(

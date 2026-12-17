@@ -1610,6 +1610,55 @@ void VerifyPhysicsEdgeCases_CompoundRefitUpdatesInternalNodes(){
         EXPECT_EQ(updated.bvhChildOrder[i], initial.bvhChildOrder[i]);
 }
 
+void VerifyPhysicsEdgeCases_NestedGeometryValidationIsAtomic(){
+    PhysicsWorld world;
+    const BodyId body = world.createBody(BodyDef()).value();
+    Array<CompoundSubShape, 1u> child;
+    child[0u].setSphere(MakeSphereShape(VectorSingle(0.0f), 0.4f).value());
+    const Span<CompoundSubShape> children(child.data(), 1u);
+    const ShapeId shape = world.createCompoundShape(body, ShapeDef(), children).value();
+    const Aabb3D before = world.tryGetShapeAabb(shape).value();
+    const u64 version = world.m_compoundPoolVersion;
+    CompoundSubShape invalid = child[0u];
+    invalid.geom0.w = -0.1f;
+    EXPECT_FALSE(world.addCompoundSubShape(shape, invalid, true));
+    invalid.type = cast<ShapeType>(127u);
+    EXPECT_FALSE(world.addCompoundSubShape(shape, invalid, true));
+    invalid = child[0u];
+    invalid.type = ShapeType::Capsule;
+    EXPECT_FALSE(world.addCompoundSubShape(shape, invalid, true));
+    EXPECT_EQ(world.tryGetCompoundShape(shape).value().children.size(), 1u);
+    EXPECT_EQ(world.tryGetShapeAabb(shape).value().upperBound.x, before.upperBound.x);
+    EXPECT_EQ(world.m_compoundPoolVersion, version);
+    ScaledShape invalidScaled;
+    invalidScaled.childType = ShapeType::Sphere;
+    invalidScaled.geom0.w = -0.1f;
+    EXPECT_FALSE(world.createScaledGeometry(invalidScaled).has_value());
+    EXPECT_FALSE(MakeScaledShape(ShapeType::Sphere, VectorSingle(child[0u].geom0), VectorSingle(0.0f), s_NullIndex, VectorSingle(1.0e20f)).has_value());
+
+    for(u32 depth = 1u; depth <= 8u; ++depth){
+        const Expected<CompoundShape> nested = MakeCompoundShape(
+            children, world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes,
+            world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes
+        );
+        if(depth == 8u){
+            EXPECT_FALSE(nested.has_value());
+            break;
+        }
+        ASSERT_TRUE(nested.has_value());
+        child[0u].type = ShapeType::Compound;
+        child[0u].geometryIndex = world.createCompoundGeometry(nested.value()).value().index;
+    }
+    const u32 slot = world.m_shapes[shape.index].geometryIndex;
+    world.m_compoundShapes[slot].children[0u].geom0.w = -1.0f;
+    Vector<u8> bytes;
+    ASSERT_TRUE(SerializePhysicsWorldSnapshot(world, bytes));
+    PhysicsWorld destination;
+    const BodyId kept = destination.createBody(BodyDef()).value();
+    EXPECT_FALSE(RestorePhysicsWorldSnapshot(Span<u8>(bytes), destination));
+    EXPECT_TRUE(destination.isValidBody(kept));
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1631,6 +1680,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, MixedCompoundQueryUsesEveryChild, VerifyPhysics
 NWB_ADHD_GTEST(PhysicsEdgeCases, SharedCompoundEditsReachEveryParent, VerifyPhysicsEdgeCases_SharedCompoundEditsReachEveryParent)
 NWB_ADHD_GTEST(PhysicsEdgeCases, SharedMeshRefitThroughScaledCompound, VerifyPhysicsEdgeCases_SharedMeshRefitThroughScaledCompound)
 NWB_ADHD_GTEST(PhysicsEdgeCases, CompoundRefitUpdatesInternalNodes, VerifyPhysicsEdgeCases_CompoundRefitUpdatesInternalNodes)
+NWB_ADHD_GTEST(PhysicsEdgeCases, NestedGeometryValidationIsAtomic, VerifyPhysicsEdgeCases_NestedGeometryValidationIsAtomic)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

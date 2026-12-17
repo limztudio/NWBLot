@@ -300,18 +300,13 @@ void PhysicsWorld::releaseShapeGeometry(mut Shape shape){
 }
 
 b8 PhysicsWorld::validateCompoundSubShapeNode(in CompoundSubShape ch, in u32 selfCompoundIdx)const{
-    if(!ch.filter.isValid() || !ch.material.isValid() || !IsFinite(VectorSingle(ch.density)) || ch.density < 0.0f)
-        return false;
-    if(!IsValidPositionVec3(VectorSingle(ch.localTransform.position)) || !IsFinite(VectorSingle(ch.localTransform.rotation)))
-        return false;
-    if(LengthSq(VectorSingle(ch.localTransform.rotation)) <= s_NormalizeEpsilonSq)
-        return false;
-    return ValidateShapeChildNodeInternal(
+    return ch.hasValidProperties() && ValidateShapeGeometryNode(
         ch.type,
         VectorSingle(ch.geom0),
         VectorSingle(ch.geom1),
         ch.geometryIndex,
         selfCompoundIdx,
+        1u,
         this.m_hullShapes,
         this.m_meshShapes,
         this.m_heightfieldShapes,
@@ -502,12 +497,13 @@ void PhysicsWorld::freeCompoundShape(in u32 slot){
 b8 PhysicsWorld::validateScaledShape(in ScaledShape sc)const{
     if(!sc.isValid())
         return false;
-    return ValidateShapeChildNodeInternal(
+    return ValidateShapeGeometryNode(
         sc.childType,
         VectorSingle(sc.geom0),
         VectorSingle(sc.geom1),
         sc.childGeometryIndex,
         s_NullIndex,
+        1u,
         this.m_hullShapes,
         this.m_meshShapes,
         this.m_heightfieldShapes,

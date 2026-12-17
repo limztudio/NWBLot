@@ -240,90 +240,12 @@ b8 ValidateShapePoolMeta(
     return true;
 }
 
-b8 ValidateSubShapePoolIndexBounds(
-    in ShapeType st,
-    in u32 geomIdx,
-    in usize hullCap,
-    in usize meshCap,
-    in usize hfCap,
-    in usize compCap,
-    in usize scaledCap,
-    in usize chainCap,
-    in usize sdfCap
-){
-    if(st == ShapeType::Hull)
-        return cast<usize>(geomIdx) < hullCap;
-    if(st == ShapeType::Mesh)
-        return cast<usize>(geomIdx) < meshCap;
-    if(st == ShapeType::Heightfield)
-        return cast<usize>(geomIdx) < hfCap;
-    if(st == ShapeType::Compound)
-        return cast<usize>(geomIdx) < compCap;
-    if(st == ShapeType::Scaled)
-        return cast<usize>(geomIdx) < scaledCap;
-    if(st == ShapeType::Chain)
-        return cast<usize>(geomIdx) < chainCap;
-    if(st == ShapeType::Sdf)
-        return cast<usize>(geomIdx) < sdfCap;
-    return true;
-}
-
-b8 ValidateCompoundHierarchyAcyclic(
-    in PhysicsWorld tmp,
-    in u32 rootCompIdx,
-    in usize hullCap,
-    in usize meshCap,
-    in usize hfCap,
-    in usize compCap,
-    in usize scaledCap,
-    in usize chainCap,
-    in usize sdfCap
-){
-    if(cast<usize>(rootCompIdx) >= compCap)
-        return false;
-    Array<u32, 9u> stackComp;
-    Array<usize, 9u> stackChild;
-    usize sp = 0u;
-    stackComp[0u] = rootCompIdx;
-    stackChild[0u] = 0u;
-    while(true){
-        const u32 curComp = stackComp[sp];
-        in CompoundShape cur = tmp.m_compoundShapes[curComp];
-        const usize k = stackChild[sp];
-        if(k >= cur.children.size()){
-            if(sp == 0u)
-                break;
-            --sp;
-            continue;
-        }
-        ++stackChild[sp];
-        in CompoundSubShape sub = cur.children[k];
-        if(!ValidateSubShapePoolIndexBounds(sub.type, sub.geometryIndex, hullCap, meshCap, hfCap, compCap, scaledCap, chainCap, sdfCap))
-            return false;
-        ShapeType nextType = sub.type;
-        u32 nextIdx = sub.geometryIndex;
-        if(nextType == ShapeType::Scaled){
-            in ScaledShape sc = tmp.m_scaledShapes[nextIdx];
-            if(sc.childType == ShapeType::Scaled)
-                return false;
-            if(!ValidateSubShapePoolIndexBounds(sc.childType, sc.childGeometryIndex, hullCap, meshCap, hfCap, compCap, scaledCap, chainCap, sdfCap))
-                return false;
-            nextType = sc.childType;
-            nextIdx = sc.childGeometryIndex;
-        }
-        if(nextType == ShapeType::Compound){
-            if(sp >= 8u)
-                return false;
-            for(usize a = 0u; a <= sp; ++a){
-                if(stackComp[a] == nextIdx)
-                    return false;
-            }
-            ++sp;
-            stackComp[sp] = nextIdx;
-            stackChild[sp] = 0u;
-        }
-    }
-    return true;
+b8 ValidateRestoredShapeGeometry(in PhysicsWorld world, in ShapeType type, in VectorSingle geom0, in VectorSingle geom1, in u32 index){
+    return ValidateShapeGeometryNode(
+        type, geom0, geom1, index, s_NullIndex, 0u,
+        world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes,
+        world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes
+    );
 }
 
 b8 ValidateRestoredPhysicsWorld(in PhysicsWorld tmp){
@@ -368,7 +290,9 @@ b8 ValidateRestoredPhysicsWorld(in PhysicsWorld tmp){
                 return false;
         }
         if(tmp.m_compoundRefCounts[ci] > 0u || tmp.m_compoundOwnedByUser[ci] != 0u){
-            if(!ValidateCompoundHierarchyAcyclic(tmp, cast<u32>(ci), hullCap, meshCap, hfCap, compCap, scaledCap, chainCap, sdfCap))
+            if(comp.nodes.empty() || comp.children.size() != comp.childLocalAabbs.size() || comp.children.size() != comp.bvhChildOrder.size())
+                return false;
+            if(!ValidateRestoredShapeGeometry(tmp, ShapeType::Compound, VectorSingle(0.0f), VectorSingle(0.0f), cast<u32>(ci)))
                 return false;
         }
     }
@@ -376,20 +300,7 @@ b8 ValidateRestoredPhysicsWorld(in PhysicsWorld tmp){
     for(usize si = 0u; si < scaledCap; ++si){
         if(tmp.m_scaledRefCounts[si] == 0u && tmp.m_scaledOwnedByUser[si] == 0u)
             continue;
-        in ScaledShape sc = tmp.m_scaledShapes[si];
-        if(sc.childType == ShapeType::Scaled || !sc.isValid())
-            return false;
-        if(sc.childType == ShapeType::Hull && sc.childGeometryIndex >= hullCap)
-            return false;
-        if(sc.childType == ShapeType::Mesh && sc.childGeometryIndex >= meshCap)
-            return false;
-        if(sc.childType == ShapeType::Heightfield && sc.childGeometryIndex >= hfCap)
-            return false;
-        if(sc.childType == ShapeType::Compound && sc.childGeometryIndex >= compCap)
-            return false;
-        if(sc.childType == ShapeType::Chain && sc.childGeometryIndex >= chainCap)
-            return false;
-        if(sc.childType == ShapeType::Sdf && sc.childGeometryIndex >= sdfCap)
+        if(!ValidateRestoredShapeGeometry(tmp, ShapeType::Scaled, VectorSingle(0.0f), VectorSingle(0.0f), cast<u32>(si)))
             return false;
     }
 
@@ -466,19 +377,7 @@ b8 ValidateRestoredPhysicsWorld(in PhysicsWorld tmp){
             return false;
         if(s.nextShapeId != s_NullIndex && s.nextShapeId >= shapeCap)
             return false;
-        if(s.type == ShapeType::Hull && s.geometryIndex >= hullCap)
-            return false;
-        if(s.type == ShapeType::Mesh && s.geometryIndex >= meshCap)
-            return false;
-        if(s.type == ShapeType::Heightfield && s.geometryIndex >= hfCap)
-            return false;
-        if(s.type == ShapeType::Compound && s.geometryIndex >= compCap)
-            return false;
-        if(s.type == ShapeType::Scaled && s.geometryIndex >= scaledCap)
-            return false;
-        if(s.type == ShapeType::Chain && s.geometryIndex >= chainCap)
-            return false;
-        if(s.type == ShapeType::Sdf && s.geometryIndex >= sdfCap)
+        if(!ValidateRestoredShapeGeometry(tmp, s.type, VectorSingle(s.geom0), VectorSingle(s.geom1), s.geometryIndex))
             return false;
     }
 

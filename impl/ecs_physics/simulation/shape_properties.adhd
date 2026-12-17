@@ -326,12 +326,13 @@ VectorSingle SafeReciprocalScaleVec(in VectorSingle scale){
     return VectorSingle(1.0f, 1.0f, 1.0f, 1.0f) / signedSafe;
 }
 
-b8 ValidateShapeChildNodeInternal(
-    in ShapeType childType,
+b8 ValidateShapeGeometryNode(
+    in ShapeType type,
     in VectorSingle geom0,
     in VectorSingle geom1,
-    in u32 geometryIndex,
+    in u32 index,
     in u32 selfCompoundIndex,
+    in u32 depth,
     in Vector<HullShape> hullShapes,
     in Vector<MeshShape> meshShapes,
     in Vector<HeightfieldShape> heightfieldShapes,
@@ -340,121 +341,40 @@ b8 ValidateShapeChildNodeInternal(
     in Vector<ChainShape> chainShapes,
     in Vector<SdfShape> sdfShapes
 ){
-    FixedVector<u32x2u, 64u> compStack;
-    ShapeType curType = childType;
-    VectorSingle curG0 = geom0;
-    VectorSingle curG1 = geom1;
-    u32 curIdx = geometryIndex;
-    u32 curDepth = 0u;
-    for(u32 s = 0u; s < 8u && curType == ShapeType::Scaled; ++s){
-        if(curIdx >= scaledShapes.size())
-            return false;
-        in ScaledShape sc = scaledShapes[curIdx];
-        if(!sc.isValid())
-            return false;
-        curType = sc.childType;
-        curG0 = VectorSingle(sc.geom0);
-        curG1 = VectorSingle(sc.geom1);
-        curIdx = sc.childGeometryIndex;
-        ++curDepth;
-    }
-    if(curType == ShapeType::Scaled || curType == ShapeType::kCount)
+    if(depth >= 8u || !IsValidShapeGeometry(type, geom0, geom1, index))
         return false;
-    if(!IsFinite(curG0) || !IsFinite(curG1))
-        return false;
-
-    if(curType == ShapeType::Compound){
-        if(curDepth >= 7u || curIdx == selfCompoundIndex || curIdx >= compoundShapes.size())
+    if(type == ShapeType::Scaled){
+        if(index >= scaledShapes.size())
             return false;
-        if(!compoundShapes[curIdx].isValid())
+        in ScaledShape scaled = scaledShapes[index];
+        if(!scaled.isValid() || scaled.childType == ShapeType::Scaled || !IsFinite(VectorSingle(scaled.scale)) || !IsFinite(VectorSingle(scaled.invScale)))
             return false;
-        compStack.push_back(u32x2u(curIdx, curDepth + 1u));
+        return ValidateShapeGeometryNode(
+            scaled.childType, VectorSingle(scaled.geom0), VectorSingle(scaled.geom1), scaled.childGeometryIndex, selfCompoundIndex, depth + 1u,
+            hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes
+        );
     }
-    else if(curType == ShapeType::Hull){
-        if(curIdx >= hullShapes.size() || hullShapes[curIdx].vertices.empty())
+    if(type == ShapeType::Compound){
+        if(index == selfCompoundIndex || index >= compoundShapes.size() || !compoundShapes[index].isValid())
             return false;
-    }
-    else if(curType == ShapeType::Mesh){
-        if(curIdx >= meshShapes.size() || meshShapes[curIdx].triangles.empty() || meshShapes[curIdx].nodes.empty())
-            return false;
-    }
-    else if(curType == ShapeType::Heightfield){
-        if(curIdx >= heightfieldShapes.size() || !heightfieldShapes[curIdx].isValid())
-            return false;
-    }
-    else if(curType == ShapeType::Chain){
-        if(curIdx >= chainShapes.size() || !chainShapes[curIdx].isValid())
-            return false;
-    }
-    else if(curType == ShapeType::Sdf){
-        if(curIdx >= sdfShapes.size() || !sdfShapes[curIdx].isValid())
-            return false;
-    }
-
-    while(!compStack.empty()){
-        const u32x2u entry = compStack[compStack.size() - 1u];
-        compStack.pop_back();
-        const u32 compIdx = entry.x;
-        const u32 baseDepth = entry.y;
-        in CompoundShape nested = compoundShapes[compIdx];
-        for(usize ci = 0u; ci < nested.children.size(); ++ci){
-            in CompoundSubShape sub = nested.children[ci];
-            if(!IsFinite(VectorSingle(sub.localTransform.position)) || !IsFinite(VectorSingle(sub.localTransform.rotation)))
+        for(in CompoundSubShape child : compoundShapes[index].children){
+            if(!child.hasValidProperties() || !ValidateShapeGeometryNode(
+                child.type, VectorSingle(child.geom0), VectorSingle(child.geom1), child.geometryIndex, selfCompoundIndex, depth + 1u,
+                hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes
+            ))
                 return false;
-            if(LengthSq(VectorSingle(sub.localTransform.rotation)) <= 1.0e-12f)
-                return false;
-            ShapeType subType = sub.type;
-            VectorSingle subG0(sub.geom0);
-            VectorSingle subG1(sub.geom1);
-            u32 subIdx = sub.geometryIndex;
-            u32 subDepth = baseDepth;
-            for(u32 s = 0u; s < 8u && subType == ShapeType::Scaled; ++s){
-                if(subDepth >= 8u || subIdx >= scaledShapes.size())
-                    return false;
-                in ScaledShape sc = scaledShapes[subIdx];
-                if(!sc.isValid())
-                    return false;
-                subType = sc.childType;
-                subG0 = VectorSingle(sc.geom0);
-                subG1 = VectorSingle(sc.geom1);
-                subIdx = sc.childGeometryIndex;
-                ++subDepth;
-            }
-            if(subType == ShapeType::Scaled || subType == ShapeType::kCount)
-                return false;
-            if(!IsFinite(subG0) || !IsFinite(subG1))
-                return false;
-            if(subType == ShapeType::Compound){
-                if(subDepth >= 7u || subIdx == selfCompoundIndex || subIdx == compIdx || subIdx >= compoundShapes.size())
-                    return false;
-                if(!compoundShapes[subIdx].isValid())
-                    return false;
-                if(compStack.size() >= 64u)
-                    return false;
-                compStack.push_back(u32x2u(subIdx, subDepth + 1u));
-            }
-            else if(subType == ShapeType::Hull){
-                if(subIdx >= hullShapes.size() || hullShapes[subIdx].vertices.empty())
-                    return false;
-            }
-            else if(subType == ShapeType::Mesh){
-                if(subIdx >= meshShapes.size() || meshShapes[subIdx].triangles.empty() || meshShapes[subIdx].nodes.empty())
-                    return false;
-            }
-            else if(subType == ShapeType::Heightfield){
-                if(subIdx >= heightfieldShapes.size() || !heightfieldShapes[subIdx].isValid())
-                    return false;
-            }
-            else if(subType == ShapeType::Chain){
-                if(subIdx >= chainShapes.size() || !chainShapes[subIdx].isValid())
-                    return false;
-            }
-            else if(subType == ShapeType::Sdf){
-                if(subIdx >= sdfShapes.size() || !sdfShapes[subIdx].isValid())
-                    return false;
-            }
         }
     }
+    else if(type == ShapeType::Hull)
+        return index < hullShapes.size() && !hullShapes[index].vertices.empty();
+    else if(type == ShapeType::Mesh)
+        return index < meshShapes.size() && !meshShapes[index].triangles.empty() && !meshShapes[index].nodes.empty();
+    else if(type == ShapeType::Heightfield)
+        return index < heightfieldShapes.size() && heightfieldShapes[index].isValid();
+    else if(type == ShapeType::Chain)
+        return index < chainShapes.size() && chainShapes[index].isValid();
+    else if(type == ShapeType::Sdf)
+        return index < sdfShapes.size() && sdfShapes[index].isValid();
     return true;
 }
 
@@ -558,12 +478,10 @@ Expected<CompoundShape> MakeCompoundShape(
     CompoundShape c;
     c.children.reserve(children.size());
     for(in CompoundSubShape sub : children){
-        if(!IsFinite(VectorSingle(sub.localTransform.position)) || !IsFinite(VectorSingle(sub.localTransform.rotation)))
-            return MakeUnexpected(Failure());
-        const VectorSingle lRot = VectorSingle(sub.localTransform.rotation);
-        if(LengthSq(lRot) <= 1.0e-12f)
-            return MakeUnexpected(Failure());
-        if(!ValidateShapeChildNodeInternal(sub.type, VectorSingle(sub.geom0), VectorSingle(sub.geom1), sub.geometryIndex, s_NullIndex, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes))
+        if(!sub.hasValidProperties() || !ValidateShapeGeometryNode(
+            sub.type, VectorSingle(sub.geom0), VectorSingle(sub.geom1), sub.geometryIndex, s_NullIndex, 1u,
+            hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes
+        ))
             return MakeUnexpected(Failure());
         c.children.push_back(sub);
     }

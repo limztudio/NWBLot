@@ -21,6 +21,14 @@ class CompoundSubShape{
     public ShapeType type = ShapeType::Sphere;
     public b8 overrideFilter = false;
 
+    public b8 hasValidProperties()const{
+        const VectorSingle rotation(this.localTransform.rotation);
+        const f32 rotationLengthSq = LengthSq(rotation);
+        return this.filter.isValid() && this.material.isValid()
+            && IsFinite(VectorSingle(this.density, rotationLengthSq, 0.0f, 0.0f)) && this.density >= 0.0f
+            && IsValidPositionVec3(VectorSingle(this.localTransform.position)) && rotationLengthSq > s_NormalizeEpsilonSq;
+    }
+
     public SphereShape sphereShape()const{
         SphereShape s;
         s.centerRadius = this.geom0;
@@ -549,7 +557,29 @@ b8 ComputePrimitiveChildMass(
     return false;
 }
 
+b8 IsValidShapeGeometry(in ShapeType type, in VectorSingle geom0, in VectorSingle geom1, in u32 geometryIndex){
+    if(cast<u8>(type) >= cast<u8>(ShapeType::kCount) || !IsFinite(geom0) || !IsFinite(geom1))
+        return false;
+    if(type == ShapeType::Sphere)
+        return MakeSphereShape(geom0, geom0.w).has_value();
+    if(type == ShapeType::Capsule)
+        return MakeCapsuleShape(geom0, geom1, geom0.w).has_value();
+    if(type == ShapeType::Cylinder)
+        return MakeCylinderShape(geom0, geom1.x, geom0.w, geom1.y).has_value();
+    if(type == ShapeType::Cone)
+        return MakeConeShape(geom0, geom1.x, geom0.w, geom1.y).has_value();
+    if(type == ShapeType::TaperedCapsule)
+        return MakeTaperedCapsuleShape(geom0, geom1, geom0.w, geom1.w).has_value();
+    if(type == ShapeType::Plane)
+        return MakePlaneShape(geom0, geom0.w, geom1).has_value();
+    if(type == ShapeType::Segment)
+        return MakeSegmentShape(geom0, geom1, geom0.w).has_value();
+    return geometryIndex != s_NullIndex;
+}
+
 Expected<ScaledShape> MakeScaledShape(in ShapeType childType, in VectorSingle geom0, in VectorSingle geom1, in u32 childGeometryIndex, in VectorSingle rawScale){
+    if(!IsValidShapeGeometry(childType, geom0, geom1, childGeometryIndex))
+        return MakeUnexpected(Failure());
     const VectorSingle absScale = Abs(rawScale);
     if(!IsFinite(rawScale.xyz) || absScale.x <= 1.0e-4f || absScale.y <= 1.0e-4f || absScale.z <= 1.0e-4f)
         return MakeUnexpected(Failure());
@@ -559,6 +589,8 @@ Expected<ScaledShape> MakeScaledShape(in ShapeType childType, in VectorSingle ge
     scaled.geom1 = f32x4(geom1);
     scaled.childGeometryIndex = childGeometryIndex;
     const f32 det = rawScale.x * rawScale.y * rawScale.z;
+    if(!IsFinite(VectorSingle(det)))
+        return MakeUnexpected(Failure());
     const f32 absDet = Max(Abs(VectorSingle(det)).x, 1.0e-12f);
     f32 invDet = 1.0f / absDet;
     if(det < 0.0f)

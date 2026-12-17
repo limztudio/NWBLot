@@ -96,9 +96,9 @@ usize PhysicsWorld::computeAdaptiveSweepSubstepCount(
         dq = -dq;
     const f32 sinHalf = Length(dq.xyz);
     const f32 rotAngle = 2.0f * ATan2(VectorSingle(sinHalf), VectorSingle(Clamp(dq.w, -1.0f, 1.0f))).x;
-    const f32 boundR = ComputeProxyViewBoundingRadius(view, ComputeProxyViewCenter(view));
+    const f32 boundR = ComputeProxyViewBoundingRadius(view, VectorSingle(0.0f));
     const f32 travel = rotAngle * boundR + Length((trans * maxFraction).xyz);
-    return Clamp(cast<usize>(Ceil(VectorSingle(travel / 0.1f)).x), cast<usize>(8u), cast<usize>(64u));
+    return cast<usize>(Clamp(Ceil(VectorSingle(travel / 0.1f)).x, 8.0f, 64.0f));
 }
 
 b8 PhysicsWorld::isIsotropicSameSignScale(in VectorSingle s)const{

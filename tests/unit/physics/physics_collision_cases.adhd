@@ -1377,6 +1377,50 @@ void VerifyPhysicsEdgeCases_CompoundLeafLayerFiltering(){
     EXPECT_EQ(world.contactBeginEvents().size(), 1u);
 }
 
+void VerifyPhysicsEdgeCases_OffsetRotationFollowsTheBodyPivot(){
+    PhysicsWorld world;
+    const BodyId owner = world.createBody(BodyDef()).value();
+    const SphereShape probe = MakeSphereShape(VectorSingle(0.0f), 0.2f).value();
+    ShapeDef offset;
+    offset.localTransform.position = f32x4(3.0f, 0.0f, 0.0f, 0.0f);
+    offset.localTransform.rotation = f32x4(QuaternionRotationNormal(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), 0.75f));
+    const ShapeId query = world.createSphereShape(owner, offset, probe).value();
+    Array<CompoundSubShape, 1u> leaves;
+    leaves[0u].setSphere(probe);
+    leaves[0u].localTransform = offset.localTransform;
+    const ShapeId compound = world.createCompoundShape(owner, ShapeDef(), Span<CompoundSubShape>(leaves.data(), 1u)).value();
+
+    BodyDef target;
+    target.position = f32x4(0.0f, 3.0f, 0.0f, 0.0f);
+    const SphereShape ball = MakeSphereShape(VectorSingle(0.0f), 0.35f).value();
+    const ShapeId arc = world.createSphereShape(world.createBody(target).value(), ShapeDef(), ball).value();
+    target.position = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    const ShapeId chord = world.createSphereShape(world.createBody(target).value(), ShapeDef(), ball).value();
+    ShapeCastInput input;
+    input.ignoreBodyId = owner;
+    input.hasRotation = true;
+    input.endRotation = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
+    const ShapeProxy reference = MakeSphereProxy(MakeSphereShape(VectorSingle(3.0f, 0.0f, 0.0f, 0.0f), 0.2f).value());
+    const ShapeCastHit expected = world.shapeCastClosest(reference, input);
+    ASSERT_TRUE(expected.hit && expected.shapeId == arc);
+    EXPECT_LT(expected.fraction, 0.5f);
+    const Array<ShapeId, 2u> queries(query, compound);
+    for(usize i = 0u; i < queries.size(); ++i){
+        const ShapeCastHit hit = world.shapeCastClosestShape(queries[i], input);
+        ASSERT_TRUE(hit.hit);
+        EXPECT_TRUE(hit.shapeId == arc);
+        EXPECT_NEAR(hit.fraction, expected.fraction, 1.0e-4f);
+        Vector<ShapeCastHit> hits;
+        world.shapeCastAllShape(queries[i], input, hits);
+        ASSERT_EQ(hits.size(), 1u);
+        EXPECT_TRUE(hits[0u].shapeId == arc);
+        ShapeCastInput linear = input;
+        linear.hasRotation = false;
+        linear.translation = f32x4(-6.0f, 0.0f, 0.0f, 0.0f);
+        EXPECT_TRUE(world.shapeCastClosestShape(queries[i], linear).shapeId == chord);
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1392,6 +1436,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, Wave4FiltersBroadPhaseLayersAndReferenceJoints,
 NWB_ADHD_GTEST(PhysicsEdgeCases, WorldHandleIsolation, VerifyPhysicsEdgeCases_WorldHandleIsolation)
 NWB_ADHD_GTEST(PhysicsEdgeCases, BatchedCastsPreserveOrderAndCallbackAffinity, VerifyPhysicsEdgeCases_BatchedCastsPreserveOrderAndCallbackAffinity)
 NWB_ADHD_GTEST(PhysicsEdgeCases, CompoundLeafLayerFiltering, VerifyPhysicsEdgeCases_CompoundLeafLayerFiltering)
+NWB_ADHD_GTEST(PhysicsEdgeCases, OffsetRotationFollowsTheBodyPivot, VerifyPhysicsEdgeCases_OffsetRotationFollowsTheBodyPivot)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

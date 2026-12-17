@@ -257,7 +257,7 @@ LocalRayHit PhysicsWorld::shapeCastSingleShape(
         VectorSingle castCenterL(0.0f);
         VectorSingle castHalfL(0.0f);
         if(hasRotation){
-            const f32 boundR = ComputeProxyViewBoundingRadius(effectiveView, VectorSingle(0.0f)) + effectiveView.radius;
+            const f32 boundR = ComputeProxyViewBoundingRadius(effectiveView, VectorSingle(0.0f));
             castCenterL = localPos0;
             castHalfL = VectorSingle(boundR, boundR, boundR, 0.0f);
         }
@@ -448,7 +448,7 @@ LocalRayHit PhysicsWorld::shapeCastSingleShape(
                 dq = -dq;
             const f32 sinHalf = Length(dq.xyz);
             const f32 rotAngle = 2.0f * ATan2(VectorSingle(sinHalf), VectorSingle(Clamp(dq.w, -1.0f, 1.0f))).x;
-            const f32 proxyBoundR = ComputeProxyViewBoundingRadius(effectiveView, ComputeProxyViewCenter(effectiveView));
+            const f32 proxyBoundR = ComputeProxyViewBoundingRadius(effectiveView, VectorSingle(0.0f));
             const f32 sweepTravel = rotAngle * proxyBoundR + Length((trans * maxFraction).xyz);
             stepCount = Clamp(cast<usize>(Ceil(VectorSingle(sweepTravel / 0.1f)).x), cast<usize>(8u), cast<usize>(128u));
         }

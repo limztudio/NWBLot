@@ -330,8 +330,10 @@ ShapeCastHit CharacterController::castWithCache(
     best.fraction = 1.0f;
     best.hit = false;
     for(usize li = 0u; li < leafBases.size(); ++li){
-        const ShapeCastInput subIn = world.makeSubShapeCastInput(input, leafXfs[li]);
-        const ShapeCastHit cand = world.shapeCastClosestInCandidates(MakeShapeProxyView(leafBases[li]), subIn, Span<u32>(this.m_scratchCandShapes), excludedShapeIndices);
+        FixedVector<f32x3u, s_MaxHullVertices> shiftedPoints;
+        ShapeProxyView view = MakeShapeProxyView(leafBases[li]);
+        const ShapeCastInput subIn = world.makeSubShapeCastInput(input, leafXfs[li], shiftedPoints, view);
+        const ShapeCastHit cand = world.shapeCastClosestInCandidates(view, subIn, Span<u32>(this.m_scratchCandShapes), excludedShapeIndices);
         if(cand.hit && (!best.hit || cand.fraction < best.fraction))
             best = cand;
     }

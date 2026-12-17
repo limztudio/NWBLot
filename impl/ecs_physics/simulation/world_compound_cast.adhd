@@ -8,20 +8,41 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-ShapeCastInput PhysicsWorld::makeSubShapeCastInput(in ShapeCastInput baseInput, in Transform3D relXf)const{
+ShapeCastInput PhysicsWorld::makeSubShapeCastInput(
+    in ShapeCastInput baseInput,
+    in Transform3D relXf,
+    mut FixedVector<f32x3u, s_MaxHullVertices> shiftedPoints,
+    mut ShapeProxyView view
+)const{
     ShapeCastInput sub = baseInput;
-    const VectorSingle originPos(baseInput.originTransform.position);
+    if(!IsFinite(VectorSingle(baseInput.originTransform.rotation)) || (baseInput.hasRotation && !IsFinite(VectorSingle(baseInput.endRotation))))
+        return sub;
     const VectorSingle originRot = SafeNormalizeQuat(VectorSingle(baseInput.originTransform.rotation));
-    const VectorSingle relPos(relXf.position);
+    const VectorSingle relPos(relXf.position, 0.0f);
     const VectorSingle relRot = SafeNormalizeQuat(VectorSingle(relXf.rotation));
-    const VectorSingle subStartPos = originPos + Vector3Rotate(relPos, originRot);
-    const VectorSingle subStartRot = SafeNormalizeQuat(QuaternionMultiply(originRot, relRot));
-    sub.originTransform = Transform3D(subStartPos, subStartRot);
-    if(baseInput.hasRotation){
-        const VectorSingle endRot = SafeNormalizeQuat(VectorSingle(baseInput.endRotation));
-        const VectorSingle subEndPos = originPos + VectorSingle(baseInput.translation) + Vector3Rotate(relPos, endRot);
-        sub.translation = f32x4(subEndPos - subStartPos, 0.0f);
-        sub.endRotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(endRot, relRot)));
+    sub.originTransform.rotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(originRot, relRot)));
+    if(!baseInput.hasRotation){
+        sub.originTransform.position = f32x4(VectorSingle(baseInput.originTransform.position) + Vector3Rotate(relPos, originRot), 0.0f);
+        return sub;
+    }
+
+    const VectorSingle endRot = SafeNormalizeQuat(VectorSingle(baseInput.endRotation));
+    sub.endRotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(endRot, relRot)));
+    if(LengthSq(relPos.xyz) == 0.0f)
+        return sub;
+    VectorSingle offset = Vector3InverseRotate(relPos, relRot);
+    if(view.scaleMinMargin.w >= 0.0f)
+        offset = offset * SafeReciprocalScaleVec(VectorSingle(view.scaleMinMargin));
+    if(view.kind == ProxyKind::PointCloud){
+        shiftedPoints.clear();
+        for(usize i = 0u; i < view.points.size(); ++i)
+            shiftedPoints.push_back(f32x3u(VectorSingle(view.points[i], 0.0f) + offset));
+        view.points = Span<f32x3u>(shiftedPoints);
+    }
+    else{
+        view.param0 = f32x4(VectorSingle(view.param0) + offset, view.param0.w);
+        if(view.kind == ProxyKind::TaperedCapsule)
+            view.param1 = f32x4(VectorSingle(view.param1) + offset, view.param1.w);
     }
     return sub;
 }
@@ -142,15 +163,15 @@ LocalRayHit PhysicsWorld::sweepNonConvexQueryShapeAgainstTarget(
     const f32 minDimQ = Max(0.02f, Min(qExt.x, Min(qExt.y, qExt.z)));
     const f32 minDimT = Max(0.02f, Min(tExt.x, Min(tExt.y, tExt.z)));
     const f32 minDim = Min(minDimQ, minDimT);
-    const f32 maxDimQ = Max(qExt.x, Max(qExt.y, qExt.z));
     const f32 travelLen = Length(VectorSingle(trans, 0.0f).xyz) * maxFrac;
     f32 rotTravel = 0.0f;
     if(hasRotation){
         const f32 qDot = Abs(VectorSingle(Dot(startRot, qEnd))).x;
-        rotTravel = Sqrt(Max(VectorSingle(0.0f), VectorSingle(1.0f - qDot))).x * maxDimQ * maxFrac;
+        const f32 radius = Length(Max(Abs(qLMin), Abs(qLMax)).xyz);
+        rotTravel = 2.0f * ACos(Clamp(qDot, 0.0f, 1.0f)) * radius * maxFrac;
     }
     const f32 estSteps = ((travelLen + rotTravel) / (0.5f * minDim)) + 8.0f;
-    const u32 stepCount = Clamp(cast<u32>(estSteps + 0.5f), 16u, 128u);
+    const u32 stepCount = cast<u32>(Clamp(estSteps + 0.5f, 16.0f, 128.0f));
     f32 prevT = 0.0f;
     f32 hitT = maxFrac;
     b8 found = false;
@@ -217,6 +238,8 @@ b8 PhysicsWorld::prepareNonConvexShapeCastQuery(
     outTrans = VectorSingle(effInput.translation);
     if(
         !IsValidPositionVec3(outStartPos)
+        || !IsFinite(VectorSingle(effInput.radius))
+        || effInput.radius < 0.0f
         || !IsFinite(rawStartRot)
         || !IsFinite(outTrans.xyz)
         || (effInput.hasRotation && !IsFinite(rawEndRot))
@@ -236,11 +259,10 @@ b8 PhysicsWorld::prepareNonConvexShapeCastQuery(
     VectorSingle qMax0(0.0f);
     ComputeShapeWorldAabbValues(shape, outStartPos, outStartRot, this.m_hullShapes, this.m_meshShapes, this.m_heightfieldShapes, this.m_compoundShapes, this.m_scaledShapes, this.m_chainShapes, this.m_sdfShapes, qMin0, qMax0);
     if(effInput.hasRotation){
-        const VectorSingle aabbCenter0 = (qMin0 + qMax0) * 0.5f;
-        const f32 halfDiag = Length(((qMax0 - qMin0) * 0.5f).xyz) + Max(0.0f, effInput.radius);
-        const VectorSingle rotPadVec(halfDiag, halfDiag, halfDiag, 0.0f);
-        qMin0 = aabbCenter0 - rotPadVec;
-        qMax0 = aabbCenter0 + rotPadVec;
+        const f32 radius = Length(Max(Abs(qMin0 - outStartPos), Abs(qMax0 - outStartPos)).xyz) + effInput.radius;
+        const VectorSingle rotPadVec(radius, radius, radius, 0.0f);
+        qMin0 = outStartPos - rotPadVec;
+        qMax0 = outStartPos + rotPadVec;
     }
     else if(effInput.radius > 0.0f){
         const VectorSingle radVec(effInput.radius, effInput.radius, effInput.radius, 0.0f);
@@ -292,10 +314,11 @@ ShapeCastHit PhysicsWorld::shapeCastClosestShapeImpl(in ShapeId queryShapeId, in
     in Shape shape = this.m_shapes[queryShapeId.index];
     if(IsConvexShapeForProxy(shape, this.m_scaledShapes)){
         Array<f32x3u, 2u> pts;
-        const ShapeProxyView pv = MakeShapeProxyViewFromShape(shape, this.m_hullShapes, this.m_scaledShapes, pts);
+        ShapeProxyView pv = MakeShapeProxyViewFromShape(shape, this.m_hullShapes, this.m_scaledShapes, pts);
         if(!IsProxyViewEmpty(pv)){
             if(shape.hasLocalTransform()){
-                const ShapeCastInput subIn = this.makeSubShapeCastInput(effInput, shape.localTransform);
+                FixedVector<f32x3u, s_MaxHullVertices> shiftedPoints;
+                const ShapeCastInput subIn = this.makeSubShapeCastInput(effInput, shape.localTransform, shiftedPoints, pv);
                 return this.shapeCastClosestImpl(pv, subIn, queryFilter);
             }
             return this.shapeCastClosestImpl(pv, effInput, queryFilter);
@@ -306,8 +329,10 @@ ShapeCastHit PhysicsWorld::shapeCastClosestShapeImpl(in ShapeId queryShapeId, in
     if(this.gatherCastQueryLeavesForShapeId(queryShapeId, leafProxies, leafTransforms)){
         best.fraction = 1.0f;
         for(usize li = 0u; li < leafProxies.size(); ++li){
-            const ShapeCastInput subIn = this.makeSubShapeCastInput(effInput, leafTransforms[li]);
-            const ShapeCastHit cand = this.shapeCastClosestImplWithMaxFraction(MakeShapeProxyView(leafProxies[li]), subIn, best.fraction, queryFilter);
+            FixedVector<f32x3u, s_MaxHullVertices> shiftedPoints;
+            ShapeProxyView pv = MakeShapeProxyView(leafProxies[li]);
+            const ShapeCastInput subIn = this.makeSubShapeCastInput(effInput, leafTransforms[li], shiftedPoints, pv);
+            const ShapeCastHit cand = this.shapeCastClosestImplWithMaxFraction(pv, subIn, best.fraction, queryFilter);
             if(cand.hit && (!best.hit || cand.fraction < best.fraction)){
                 best = cand;
                 if(best.fraction <= 0.0f)
@@ -399,10 +424,13 @@ void PhysicsWorld::shapeCastCollectShapeImpl(
     in Shape shape = this.m_shapes[queryShapeId.index];
     if(IsConvexShapeForProxy(shape, this.m_scaledShapes)){
         Array<f32x3u, 2u> pts;
-        const ShapeProxyView pv = MakeShapeProxyViewFromShape(shape, this.m_hullShapes, this.m_scaledShapes, pts);
+        ShapeProxyView pv = MakeShapeProxyViewFromShape(shape, this.m_hullShapes, this.m_scaledShapes, pts);
         if(!IsProxyViewEmpty(pv)){
-            if(shape.hasLocalTransform())
-                this.shapeCastCollectViewImpl(pv, this.makeSubShapeCastInput(effInput, shape.localTransform), queryFilter, collector);
+            if(shape.hasLocalTransform()){
+                FixedVector<f32x3u, s_MaxHullVertices> shiftedPoints;
+                const ShapeCastInput subIn = this.makeSubShapeCastInput(effInput, shape.localTransform, shiftedPoints, pv);
+                this.shapeCastCollectViewImpl(pv, subIn, queryFilter, collector);
+            }
             else
                 this.shapeCastCollectViewImpl(pv, effInput, queryFilter, collector);
             return;
@@ -412,8 +440,10 @@ void PhysicsWorld::shapeCastCollectShapeImpl(
     Vector<Transform3D> leafTransforms;
     if(this.gatherCastQueryLeavesForShapeId(queryShapeId, leafProxies, leafTransforms)){
         for(usize li = 0u; li < leafProxies.size(); ++li){
-            const ShapeCastInput subIn = this.makeSubShapeCastInput(effInput, leafTransforms[li]);
-            this.shapeCastCollectViewImpl(MakeShapeProxyView(leafProxies[li]), subIn, queryFilter, collector);
+            FixedVector<f32x3u, s_MaxHullVertices> shiftedPoints;
+            ShapeProxyView pv = MakeShapeProxyView(leafProxies[li]);
+            const ShapeCastInput subIn = this.makeSubShapeCastInput(effInput, leafTransforms[li], shiftedPoints, pv);
+            this.shapeCastCollectViewImpl(pv, subIn, queryFilter, collector);
         }
         return;
     }

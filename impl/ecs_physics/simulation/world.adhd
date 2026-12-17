@@ -2558,7 +2558,12 @@ class PhysicsWorld{
         }
     }
 
-    public ShapeCastInput makeSubShapeCastInput(in ShapeCastInput baseInput, in Transform3D relXf)const;
+    public ShapeCastInput makeSubShapeCastInput(
+        in ShapeCastInput baseInput,
+        in Transform3D relXf,
+        mut FixedVector<f32x3u, s_MaxHullVertices> shiftedPoints,
+        mut ShapeProxyView view
+    )const;
 
     private b8 gatherCastQueryLeavesForShapeId(in ShapeId queryShapeId, mut Vector<ShapeProxy> outProxies, mut Vector<Transform3D> outTransforms)const{
         outProxies.clear();

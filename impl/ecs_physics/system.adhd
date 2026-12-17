@@ -1284,11 +1284,20 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             SyncRigidBodyVelocityAndAwakeDirect(this.m_physicsWorld, bodyId.index, rbOpt.value());
     }
 
-    public b8 applyForce(in EntityID entity, in VectorSingle force, in b8 wake){
+    private BodyId bodyForMutation(in EntityID entity, in b8 allowAttached){
         const auto found = this.m_entityRecords.find(entity);
-        if(found == this.m_entityRecords.end() || !found.value().bodyId.valid())
+        if(found == this.m_entityRecords.end() || (!allowAttached && found.value().attachedToParentBody))
+            return BodyId();
+        const BodyId body = found.value().bodyId;
+        if(!this.m_physicsWorld.isValidBody(body) || !this.syncGpuResidentBodiesToWorldOnly())
+            return BodyId();
+        return body;
+    }
+
+    public b8 applyForce(in EntityID entity, in VectorSingle force, in b8 wake){
+        const BodyId bodyId = this.bodyForMutation(entity, true);
+        if(!bodyId.valid())
             return false;
-        const BodyId bodyId = found.value().bodyId;
         if(!this.m_physicsWorld.applyForce(bodyId, force, wake))
             return false;
         if(wake)
@@ -1297,10 +1306,9 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public b8 applyForceAtPoint(in EntityID entity, in VectorSingle force, in VectorSingle worldPoint, in b8 wake){
-        const auto found = this.m_entityRecords.find(entity);
-        if(found == this.m_entityRecords.end() || !found.value().bodyId.valid())
+        const BodyId bodyId = this.bodyForMutation(entity, true);
+        if(!bodyId.valid())
             return false;
-        const BodyId bodyId = found.value().bodyId;
         if(!this.m_physicsWorld.applyForceAtPoint(bodyId, force, worldPoint, wake))
             return false;
         if(wake)
@@ -1309,10 +1317,9 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public b8 applyTorque(in EntityID entity, in VectorSingle torque, in b8 wake){
-        const auto found = this.m_entityRecords.find(entity);
-        if(found == this.m_entityRecords.end() || !found.value().bodyId.valid())
+        const BodyId bodyId = this.bodyForMutation(entity, true);
+        if(!bodyId.valid())
             return false;
-        const BodyId bodyId = found.value().bodyId;
         if(!this.m_physicsWorld.applyTorque(bodyId, torque, wake))
             return false;
         if(wake)
@@ -1321,10 +1328,9 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public b8 applyLinearImpulse(in EntityID entity, in VectorSingle impulse, in b8 wake){
-        const auto found = this.m_entityRecords.find(entity);
-        if(found == this.m_entityRecords.end() || !found.value().bodyId.valid())
+        const BodyId bodyId = this.bodyForMutation(entity, true);
+        if(!bodyId.valid())
             return false;
-        const BodyId bodyId = found.value().bodyId;
         if(!this.m_physicsWorld.applyLinearImpulse(bodyId, impulse, wake))
             return false;
         this.syncEcsRigidBodyRuntimeState(entity, bodyId);
@@ -1332,10 +1338,9 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public b8 applyLinearImpulseAtPoint(in EntityID entity, in VectorSingle impulse, in VectorSingle worldPoint, in b8 wake){
-        const auto found = this.m_entityRecords.find(entity);
-        if(found == this.m_entityRecords.end() || !found.value().bodyId.valid())
+        const BodyId bodyId = this.bodyForMutation(entity, true);
+        if(!bodyId.valid())
             return false;
-        const BodyId bodyId = found.value().bodyId;
         if(!this.m_physicsWorld.applyLinearImpulseAtPoint(bodyId, impulse, worldPoint, wake))
             return false;
         this.syncEcsRigidBodyRuntimeState(entity, bodyId);
@@ -1343,10 +1348,9 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public b8 applyAngularImpulse(in EntityID entity, in VectorSingle impulse, in b8 wake){
-        const auto found = this.m_entityRecords.find(entity);
-        if(found == this.m_entityRecords.end() || !found.value().bodyId.valid())
+        const BodyId bodyId = this.bodyForMutation(entity, true);
+        if(!bodyId.valid())
             return false;
-        const BodyId bodyId = found.value().bodyId;
         if(!this.m_physicsWorld.applyAngularImpulse(bodyId, impulse, wake))
             return false;
         this.syncEcsRigidBodyRuntimeState(entity, bodyId);
@@ -1354,10 +1358,9 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public b8 applyAcceleration(in EntityID entity, in VectorSingle acceleration, in b8 wake){
-        const auto found = this.m_entityRecords.find(entity);
-        if(found == this.m_entityRecords.end() || !found.value().bodyId.valid())
+        const BodyId bodyId = this.bodyForMutation(entity, true);
+        if(!bodyId.valid())
             return false;
-        const BodyId bodyId = found.value().bodyId;
         if(!this.m_physicsWorld.applyAcceleration(bodyId, acceleration, wake))
             return false;
         if(wake)
@@ -1366,10 +1369,9 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public b8 applyAngularAcceleration(in EntityID entity, in VectorSingle angularAcceleration, in b8 wake){
-        const auto found = this.m_entityRecords.find(entity);
-        if(found == this.m_entityRecords.end() || !found.value().bodyId.valid())
+        const BodyId bodyId = this.bodyForMutation(entity, true);
+        if(!bodyId.valid())
             return false;
-        const BodyId bodyId = found.value().bodyId;
         if(!this.m_physicsWorld.applyAngularAcceleration(bodyId, angularAcceleration, wake))
             return false;
         if(wake)
@@ -1378,10 +1380,9 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public b8 applyVelocityChange(in EntityID entity, in VectorSingle deltaVelocity, in b8 wake){
-        const auto found = this.m_entityRecords.find(entity);
-        if(found == this.m_entityRecords.end() || !found.value().bodyId.valid())
+        const BodyId bodyId = this.bodyForMutation(entity, true);
+        if(!bodyId.valid())
             return false;
-        const BodyId bodyId = found.value().bodyId;
         if(!this.m_physicsWorld.applyVelocityChange(bodyId, deltaVelocity, wake))
             return false;
         this.syncEcsRigidBodyRuntimeState(entity, bodyId);
@@ -1389,10 +1390,9 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public b8 applyAngularVelocityChange(in EntityID entity, in VectorSingle deltaAngularVelocity, in b8 wake){
-        const auto found = this.m_entityRecords.find(entity);
-        if(found == this.m_entityRecords.end() || !found.value().bodyId.valid())
+        const BodyId bodyId = this.bodyForMutation(entity, true);
+        if(!bodyId.valid())
             return false;
-        const BodyId bodyId = found.value().bodyId;
         if(!this.m_physicsWorld.applyAngularVelocityChange(bodyId, deltaAngularVelocity, wake))
             return false;
         this.syncEcsRigidBodyRuntimeState(entity, bodyId);
@@ -1400,10 +1400,9 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public b8 applyForceAtLocalPoint(in EntityID entity, in VectorSingle force, in VectorSingle localPoint, in b8 wake){
-        const auto found = this.m_entityRecords.find(entity);
-        if(found == this.m_entityRecords.end() || !found.value().bodyId.valid())
+        const BodyId bodyId = this.bodyForMutation(entity, true);
+        if(!bodyId.valid())
             return false;
-        const BodyId bodyId = found.value().bodyId;
         if(!this.m_physicsWorld.applyForceAtLocalPoint(bodyId, force, localPoint, wake))
             return false;
         if(wake)
@@ -1419,10 +1418,9 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public b8 setKinematicTarget(in EntityID entity, in Transform3D targetTransform, in f32 dt){
-        const auto found = this.m_entityRecords.find(entity);
-        if(found == this.m_entityRecords.end() || found.value().attachedToParentBody || !found.value().bodyId.valid())
+        const BodyId bodyId = this.bodyForMutation(entity, false);
+        if(!bodyId.valid())
             return false;
-        const BodyId bodyId = found.value().bodyId;
         if(!this.m_physicsWorld.setKinematicTarget(bodyId, targetTransform, dt))
             return false;
         this.syncEcsRigidBodyRuntimeState(entity, bodyId);
@@ -1430,10 +1428,9 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public b8 setLinearVelocity(in EntityID entity, in VectorSingle velocity){
-        const auto found = this.m_entityRecords.find(entity);
-        if(found == this.m_entityRecords.end() || found.value().attachedToParentBody || !found.value().bodyId.valid())
+        const BodyId bodyId = this.bodyForMutation(entity, false);
+        if(!bodyId.valid())
             return false;
-        const BodyId bodyId = found.value().bodyId;
         if(!this.m_physicsWorld.setLinearVelocity(bodyId, velocity))
             return false;
         this.syncEcsRigidBodyRuntimeState(entity, bodyId);
@@ -1441,10 +1438,9 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public b8 setAngularVelocity(in EntityID entity, in VectorSingle velocity){
-        const auto found = this.m_entityRecords.find(entity);
-        if(found == this.m_entityRecords.end() || found.value().attachedToParentBody || !found.value().bodyId.valid())
+        const BodyId bodyId = this.bodyForMutation(entity, false);
+        if(!bodyId.valid())
             return false;
-        const BodyId bodyId = found.value().bodyId;
         if(!this.m_physicsWorld.setAngularVelocity(bodyId, velocity))
             return false;
         this.syncEcsRigidBodyRuntimeState(entity, bodyId);
@@ -1480,10 +1476,9 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public b8 setBodyAwake(in EntityID entity, in b8 awake){
-        const auto found = this.m_entityRecords.find(entity);
-        if(found == this.m_entityRecords.end() || found.value().attachedToParentBody || !found.value().bodyId.valid())
+        const BodyId bodyId = this.bodyForMutation(entity, false);
+        if(!bodyId.valid())
             return false;
-        const BodyId bodyId = found.value().bodyId;
         if(!this.m_physicsWorld.setBodyAwake(bodyId, awake))
             return false;
         this.syncEcsRigidBodyRuntimeState(entity, bodyId);
@@ -1502,10 +1497,9 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     private void finalizeSetBodyTransform(in EntityID entity, in BodyId bodyId, in Transform3D normXf);
 
     public b8 setBodyTransform(in EntityID entity, in VectorSingle position, in VectorSingle rotation){
-        const auto found = this.m_entityRecords.find(entity);
-        if(found == this.m_entityRecords.end() || found.value().attachedToParentBody || !found.value().bodyId.valid())
+        const BodyId bodyId = this.bodyForMutation(entity, false);
+        if(!bodyId.valid())
             return false;
-        const BodyId bodyId = found.value().bodyId;
         if(!this.m_physicsWorld.setBodyTransform(bodyId, position, rotation))
             return false;
         this.finalizeSetBodyTransform(entity, bodyId, Transform3D(position, SafeNormalizeQuat(rotation)));
@@ -1520,15 +1514,16 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public b8 addIgnoreCollisionPair(in EntityID entityA, in EntityID entityB){
-        return this.m_physicsWorld.addIgnoreCollisionPair(this.bodyForEntity(entityA), this.bodyForEntity(entityB));
+        return this.syncGpuResidentBodiesToWorldOnly() && this.m_physicsWorld.addIgnoreCollisionPair(this.bodyForEntity(entityA), this.bodyForEntity(entityB));
     }
 
     public b8 removeIgnoreCollisionPair(in EntityID entityA, in EntityID entityB){
-        return this.m_physicsWorld.removeIgnoreCollisionPair(this.bodyForEntity(entityA), this.bodyForEntity(entityB));
+        return this.syncGpuResidentBodiesToWorldOnly() && this.m_physicsWorld.removeIgnoreCollisionPair(this.bodyForEntity(entityA), this.bodyForEntity(entityB));
     }
 
     public void clearIgnoreCollisionPairs(){
-        this.m_physicsWorld.clearIgnoreCollisionPairs();
+        if(this.syncGpuResidentBodiesToWorldOnly())
+            this.m_physicsWorld.clearIgnoreCollisionPairs();
     }
 
     public VectorDouble worldOriginOffset()const{
@@ -1543,13 +1538,11 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public b8 setBodyPositionDouble(in EntityID entity, in VectorDouble worldPos){
-        const auto found = this.m_entityRecords.find(entity);
-        if(found == this.m_entityRecords.end() || found.value().attachedToParentBody || !found.value().bodyId.valid())
+        const BodyId bodyId = this.bodyForMutation(entity, false);
+        if(!bodyId.valid() || !this.m_physicsWorld.setBodyPositionDouble(bodyId, worldPos))
             return false;
-        const Expected<Transform3D> curXf = this.m_physicsWorld.tryGetBodyTransform(found.value().bodyId);
-        if(!curXf.has_value())
-            return false;
-        return this.setBodyTransformDouble(entity, worldPos, VectorSingle(curXf.value().rotation));
+        this.finalizeSetBodyTransform(entity, bodyId, this.m_physicsWorld.tryGetBodyTransform(bodyId).value());
+        return true;
     }
 
     public Expected<Transform3DDouble> getBodyTransformDouble(in EntityID entity)const{
@@ -1594,7 +1587,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public b8 updateMeshGeometryVertices(in MeshGeometryId id, in Span<f32x4> newVertices){
-        return this.m_physicsWorld.updateMeshGeometryVertices(id, newVertices);
+        return this.syncGpuResidentBodiesToWorldOnly() && this.m_physicsWorld.updateMeshGeometryVertices(id, newVertices);
     }
 
     public b8 updateEntityMeshColliderVertices(in EntityID entity, in Span<f32x4> localVertices);
@@ -1661,7 +1654,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         if(!vehicleEntity.valid() || !this.m_world.alive(vehicleEntity))
             return false;
         const Optional<mut VehicleComponent> vcOpt = this.m_world.borrowComponent<VehicleComponent>(vehicleEntity);
-        if(!vcOpt.has_value())
+        if(!vcOpt.has_value() || !this.syncGpuResidentBodiesToWorldOnly())
             return false;
         vcOpt.value().controller.detachTrailer(this.m_physicsWorld);
         return true;
@@ -1682,7 +1675,8 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     public void shiftOrigin(in VectorDouble delta);
 
     public b8 captureWorldSnapshot(mut Vector<u8> outBytes){
-        this.syncGpuResidentToWorld();
+        if(!this.syncGpuResidentToWorld())
+            return false;
         PhysicsSubsystemsBundle bundle;
         bundle.environment = this.m_environmentScratch;
         if(bundle.environment.fluids.empty() && bundle.environment.forceFields.empty() && (this.m_world.view<FluidVolumeComponent>().candidateCount() > 0u || this.m_world.view<ForceFieldComponent>().candidateCount() > 0u)){

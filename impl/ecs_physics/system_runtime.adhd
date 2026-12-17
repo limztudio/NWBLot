@@ -185,10 +185,9 @@ EcsClosestPointHit PhysicsSystem::closestPoint(in VectorSingle worldPoint, in f3
 }
 
 b8 PhysicsSystem::setBodyEnabled(in EntityID entity, in b8 enabled){
-    const auto found = this.m_entityRecords.find(entity);
-    if(found == this.m_entityRecords.end() || found.value().attachedToParentBody || !found.value().bodyId.valid())
+    const BodyId bodyId = this.bodyForMutation(entity, false);
+    if(!bodyId.valid())
         return false;
-    const BodyId bodyId = found.value().bodyId;
     if(!this.m_physicsWorld.setBodyEnabled(bodyId, enabled))
         return false;
     ClearStaticBodyPoseCacheIfMatches(bodyId, this.m_syncScratch.staticBodyPoseCache);
@@ -203,10 +202,9 @@ b8 PhysicsSystem::setBodyEnabled(in EntityID entity, in b8 enabled){
 }
 
 b8 PhysicsSystem::setBodyType(in EntityID entity, in BodyType newType){
-    const auto found = this.m_entityRecords.find(entity);
-    if(found == this.m_entityRecords.end() || found.value().attachedToParentBody || !found.value().bodyId.valid())
+    const BodyId bodyId = this.bodyForMutation(entity, false);
+    if(!bodyId.valid())
         return false;
-    const BodyId bodyId = found.value().bodyId;
     if(!this.m_physicsWorld.setBodyType(bodyId, newType))
         return false;
     ClearStaticBodyPoseCacheIfMatches(bodyId, this.m_syncScratch.staticBodyPoseCache);
@@ -240,20 +238,12 @@ void PhysicsSystem::finalizeSetBodyTransform(in EntityID entity, in BodyId bodyI
 }
 
 b8 PhysicsSystem::setBodyTransformDouble(in EntityID entity, in VectorDouble position, in VectorSingle rotation){
-    const auto found = this.m_entityRecords.find(entity);
-    if(found == this.m_entityRecords.end() || found.value().attachedToParentBody || !found.value().bodyId.valid())
+    const BodyId bodyId = this.bodyForMutation(entity, false);
+    if(!bodyId.valid())
         return false;
-    const BodyId bodyId = found.value().bodyId;
     if(!this.m_physicsWorld.setBodyTransformDouble(bodyId, position, rotation))
         return false;
-    const VectorDouble originOff = this.m_physicsWorld.worldOriginOffset();
-    const VectorSingle localPos(
-        cast<f32>(position.x - originOff.x),
-        cast<f32>(position.y - originOff.y),
-        cast<f32>(position.z - originOff.z),
-        0.0f
-    );
-    this.finalizeSetBodyTransform(entity, bodyId, Transform3D(localPos, SafeNormalizeQuat(rotation)));
+    this.finalizeSetBodyTransform(entity, bodyId, this.m_physicsWorld.tryGetBodyTransform(bodyId).value());
     return true;
 }
 
@@ -285,6 +275,8 @@ b8 PhysicsSystem::updateEntityMeshColliderVertices(in EntityID entity, in Span<f
     mut Vector<f32x4> transformedVerts = this.m_syncScratch.dynamicMeshVertsScratch;
     transformedVerts.clear();
     TransformEcsPointArray(localVertices, signedScale, localRot, hasRot, scaledOffset, transformedVerts);
+    if(!this.syncGpuResidentBodiesToWorldOnly())
+        return false;
     if(this.m_physicsWorld.updateShapeMeshVertices(shapeId, Span<f32x4>(transformedVerts.data(), transformedVerts.size())))
         return true;
     in Shape curShape = this.m_physicsWorld.m_shapes[shapeId.index];
@@ -341,14 +333,13 @@ b8 PhysicsSystem::attachVehicleTrailer(
     const VectorSingle trScale = Abs(ResolveEntityWorldScale(trailerEntity, this.m_world));
     const VectorSingle scaledChassis = VectorSetW(VectorSingle(localHitchChassis) * vehScale, 0.0f);
     const VectorSingle scaledTrailer = VectorSetW(VectorSingle(localHitchTrailer) * trScale, 0.0f);
-    return vcOpt.value().controller.attachTrailer(this.m_physicsWorld, trailerBodyId, scaledChassis, scaledTrailer, swingLimitRad);
+    return this.syncGpuResidentBodiesToWorldOnly() && vcOpt.value().controller.attachTrailer(this.m_physicsWorld, trailerBodyId, scaledChassis, scaledTrailer, swingLimitRad);
 }
 
 b8 PhysicsSystem::setGravityScale(in EntityID entity, in f32 gravityScale){
-    const auto found = this.m_entityRecords.find(entity);
-    if(found == this.m_entityRecords.end() || found.value().attachedToParentBody || !found.value().bodyId.valid())
+    const BodyId bodyId = this.bodyForMutation(entity, false);
+    if(!bodyId.valid())
         return false;
-    const BodyId bodyId = found.value().bodyId;
     if(!this.m_physicsWorld.setGravityScale(bodyId, gravityScale))
         return false;
     if(this.m_world.alive(entity)){
@@ -360,10 +351,9 @@ b8 PhysicsSystem::setGravityScale(in EntityID entity, in f32 gravityScale){
 }
 
 b8 PhysicsSystem::setBodyBullet(in EntityID entity, in b8 isBullet){
-    const auto found = this.m_entityRecords.find(entity);
-    if(found == this.m_entityRecords.end() || found.value().attachedToParentBody || !found.value().bodyId.valid())
+    const BodyId bodyId = this.bodyForMutation(entity, false);
+    if(!bodyId.valid())
         return false;
-    const BodyId bodyId = found.value().bodyId;
     if(!this.m_physicsWorld.setBodyBullet(bodyId, isBullet))
         return false;
     if(this.m_world.alive(entity)){
@@ -375,10 +365,9 @@ b8 PhysicsSystem::setBodyBullet(in EntityID entity, in b8 isBullet){
 }
 
 b8 PhysicsSystem::setBodyMaxAngularVelocity(in EntityID entity, in f32 maxAngularVelocity){
-    const auto found = this.m_entityRecords.find(entity);
-    if(found == this.m_entityRecords.end() || found.value().attachedToParentBody || !found.value().bodyId.valid())
+    const BodyId bodyId = this.bodyForMutation(entity, false);
+    if(!bodyId.valid())
         return false;
-    const BodyId bodyId = found.value().bodyId;
     if(!this.m_physicsWorld.setBodyMaxAngularVelocity(bodyId, maxAngularVelocity))
         return false;
     if(this.m_world.alive(entity)){

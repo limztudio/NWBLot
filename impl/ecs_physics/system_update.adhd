@@ -8,6 +8,58 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 HasPendingRigidBodyEdit(in RigidBodyComponent rb, in TransformComponent xf, in EcsPhysicsSyncScratch scratch){
+    if(rb.dirty)
+        return true;
+    if(rb.type != BodyType::Static || !rb.runtimeBodyId.valid())
+        return false;
+    Transform3D synced;
+    return TryGetBodySyncedCompareTransform(rb.runtimeBodyId, scratch.bodySyncedPoses, false, synced)
+        && !EcsTransformMatchesSynced(xf, synced);
+}
+
+b8 HasPendingColliderEdit(in ColliderComponent col, in TransformComponent xf, in EcsPhysicsSyncScratch scratch){
+    if(col.dirty)
+        return true;
+    if(!col.runtimeShapeId.valid() || col.runtimeShapeId.index >= scratch.colliderScaleCache.size())
+        return false;
+    in EcsColliderScaleCache cache = scratch.colliderScaleCache[col.runtimeShapeId.index];
+    return cache.valid && !cache.attachedToParentBody
+        && (cache.syncedExtraShapeCount != col.extraShapes.size() || !EcsVec3NearlyEqual(VectorSingle(cache.worldScale), VectorSingle(xf.scale), 1.0e-5f));
+}
+
+b8 HasPendingPhysicsWorldEdits(in EcsPhysicsSyncScratch scratch, mut World world){
+    if(
+        !scratch.mutationVersionsValid
+        || scratch.collisionLayerMatrixChanged
+        || scratch.lastRigidBodyMutationVersion != world.componentMutationVersion<RigidBodyComponent>()
+        || scratch.lastColliderMutationVersion != world.componentMutationVersion<ColliderComponent>()
+        || scratch.lastJointMutationVersion != world.componentMutationVersion<JointComponent>()
+        || scratch.lastPhysicsParentMutationVersion != world.componentMutationVersion<PhysicsParentComponent>()
+        || scratch.lastSceneParentMutationVersion != world.componentMutationVersion<SceneParentComponent>()
+        || scratch.lastLocalTransformMutationVersion != world.componentMutationVersion<LocalTransformComponent>()
+        || scratch.lastTransformMutationVersion != world.componentMutationVersion<TransformComponent>()
+    )
+        return true;
+
+    const auto bodies = world.view<RigidBodyComponent, TransformComponent>();
+    for(in auto row : bodies){
+        if(HasPendingRigidBodyEdit(Get<1>(row), Get<2>(row), scratch))
+            return true;
+    }
+    const auto colliders = world.view<ColliderComponent, TransformComponent>();
+    for(in auto row : colliders){
+        if(HasPendingColliderEdit(Get<1>(row), Get<2>(row), scratch))
+            return true;
+    }
+    const auto joints = world.view<JointComponent>();
+    for(in auto row : joints){
+        if(Get<1>(row).dirty)
+            return true;
+    }
+    return false;
+}
+
 Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, in f32 delta){
     if(this.m_gpuDispatcher.hasPendingFrameGraphTasks() && !this.m_gpuDispatcher.flushPendingFrameGraphTasksStandalone())
         return MakeUnexpected(CpuTaskAdmissionError::Aborting);
@@ -66,6 +118,12 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, in 
         world,
         this.m_syncScratch
     );
+    if(this.m_gpuDispatcher.isGpuResidentDirtyCpu() && HasPendingPhysicsWorldEdits(this.m_syncScratch, world)){
+        this.m_gpuDispatcher.syncGpuResidentToWorld(this.m_physicsWorld);
+        if(this.m_gpuDispatcher.isGpuResidentDirtyCpu())
+            return MakeUnexpected(CpuTaskAdmissionError::Aborting);
+        this.m_physicsWorld.ensureCpuBroadphaseSynced();
+    }
     SyncEcsEntitiesToPhysicsWorld(
         this.m_assetManager,
         this.m_collisionLayerMatrix,

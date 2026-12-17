@@ -368,8 +368,8 @@ b8 PhysicsSystem::applyExplosion(in ExplosionDef def){
         if(this.m_gpuDispatcher.applyExplosionDefGpu(this.m_physicsWorld, def))
             return true;
     }
-    if(this.m_gpuDispatcher.isGpuResidentDirtyCpu())
-        this.syncGpuResidentToWorld();
+    if(!this.syncGpuResidentBodiesToWorldOnly())
+        return false;
     this.m_physicsWorld.explode(def);
     return true;
 }

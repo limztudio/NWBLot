@@ -1028,10 +1028,13 @@ b8 PhysicsWorld::setMotionLocks(in BodyId bodyId, in MotionLockFlags motionLocks
 b8 PhysicsWorld::setBodyEnableSleep(in BodyId bodyId, in b8 enableSleep){
     if(!this.isValidBody(bodyId))
         return false;
+    if(((this.m_bodies[bodyId.index].flags & cast<u32>(BodyFlags::EnableSleep)) != 0u) == enableSleep)
+        return true;
     if(!enableSleep)
         this.wakeBody(bodyId);
     this.setBodyFlagBit(bodyId, cast<u32>(BodyFlags::EnableSleep), enableSleep);
     this.m_bodies[bodyId.index].sleepTime = 0.0f;
+    ++this.m_poseMutationVersion;
     return true;
 }
 

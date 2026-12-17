@@ -26,8 +26,7 @@ for architecture, configuration, custom build directories, and dry-run previews.
 The root discovers `pipeline/launch.py` as a normal runnable directory. Build
 and asset options use one argument list. The pipeline launcher configures when
 needed with `NWB_BUILD_PIPELINE=ON`, builds `nwb_pipeline` (`fin` under `dbg`/`opt`/`fin`, or `tooldbg` when debugging tools), and resolves all three
-tools from the matching configuration while cooking assets for the selected `--config`. Configure, build, and pipeline
-failures retain their nonzero exit status at the root launcher.
+tools from the matching configuration while cooking assets for the selected `--config`. A configure, build, or pipeline stage failure stops the workflow and returns exit code 1.
 
 `dependency_computer` computes transitive `.nwb` asset dependencies. When no explicit
 `--input` or `--input-list` is provided, it automatically discovers `project.nwb` in

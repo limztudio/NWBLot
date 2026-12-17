@@ -20,7 +20,7 @@ Common tools:
 - LLVM/Clang, including the LLVM linker and archive tools, with a C++23-or-newer standard library providing `std::expected`
 - Python 3.8 or newer for the repository and asset pipeline launchers
 - The host LLVM development headers and CMake package matching the C and C++ Clang version exactly for the default string obfuscation pass
-- Slang shader compilation support for the asset pipeline, which is enabled by default and provided by vendored `nwb::slangc` under `3rd_parties/slang/`
+- Slang shader compilation support for the asset pipeline, which is enabled by default and provided by the vendored `nwb::slang` library under `3rd_parties/slang/`
 - A Vulkan loader and a compatible Vulkan driver for rendering
 
 Windows hosts require Windows 10 version 1709 or newer. The launcher requires [IsWow64Process2](https://learn.microsoft.com/en-us/windows/win32/api/wow64apiset/nf-wow64apiset-iswow64process2) for native architecture discovery; frame creation uses current Per-Monitor v2 DPI APIs, including [SetProcessDpiAwarenessContext](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setprocessdpiawarenesscontext).

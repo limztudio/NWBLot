@@ -325,6 +325,77 @@ void TransformSoftBodyPairRestLength(
     inOutRestLength *= fallbackScale;
 }
 
+VectorSingle TransformRodVector(in VectorSingle v, in VectorSingle rot, in VectorSingle scale, in b8 toWorld){
+    if(toWorld)
+        return Vector3Rotate(v * scale, rot);
+    return Vector3InverseRotate(v, rot) * scale;
+}
+
+VectorSingle TransformRodFrame(
+    in VectorSingle orientation,
+    in VectorSingle rot,
+    in VectorSingle scale,
+    in b8 toWorld,
+    mut f32 outStretch,
+    mut VectorSingle angularVelocity
+){
+    const VectorSingle q = SafeNormalizeQuat(orientation);
+    const VectorSingle z = Vector3Rotate(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), q);
+    const VectorSingle x = Vector3Rotate(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), q);
+    const VectorSingle mappedZ = TransformRodVector(z, rot, scale, toWorld);
+    const VectorSingle mappedX = TransformRodVector(x, rot, scale, toWorld);
+    outStretch = Max(Length(mappedZ.xyz), 1.0e-8f);
+    const VectorSingle newZ = mappedZ / outStretch;
+    const f32 along = Dot(newZ.xyz, mappedX.xyz);
+    const VectorSingle crossSection = mappedX - along * newZ;
+    const f32 width = Max(Length(crossSection.xyz), 1.0e-8f);
+    const VectorSingle newX = crossSection / width;
+    const VectorSingle newY = Cross(newZ, newX);
+    if(LengthSq(angularVelocity.xyz) > 0.0f){
+        const VectorSingle dz = TransformRodVector(Cross(angularVelocity, z), rot, scale, toWorld);
+        const VectorSingle dx = TransformRodVector(Cross(angularVelocity, x), rot, scale, toWorld);
+        const VectorSingle tangentRate = (dz - newZ * Dot(newZ.xyz, dz.xyz)) / outStretch;
+        const f32 twistRate = Dot(newY.xyz, (dx - tangentRate * along).xyz) / width;
+        angularVelocity = Cross(newZ, tangentRate) + newZ * twistRate;
+    }
+    return QuatFromBasisCols(newX, newY, newZ);
+}
+
+void TransformSoftBodyRods(
+    in VectorSingle rot,
+    in VectorSingle scale,
+    in b8 toWorld,
+    in f32 newRadius,
+    mut SoftBody sb
+){
+    for(mut SoftBodyRodBendTwistConstraint bend : sb.rodBendTwistConstraints){
+        if(bend.rodA >= sb.rodElements.size() || bend.rodB >= sb.rodElements.size())
+            continue;
+        const VectorSingle qA = SafeNormalizeQuat(VectorSingle(sb.rodElements[bend.rodA].orientation));
+        const VectorSingle restB = QuaternionMultiply(qA, VectorSingle(bend.restDarboux));
+        f32 stretch = 1.0f;
+        VectorSingle zero(0.0f);
+        const VectorSingle newA = TransformRodFrame(qA, rot, scale, toWorld, stretch, zero);
+        const VectorSingle newB = TransformRodFrame(restB, rot, scale, toWorld, stretch, zero);
+        bend.restDarboux = f32x4(SafeNormalizeQuat(QuaternionMultiply(QuaternionConjugate(newA), newB)));
+        bend.lambda = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    }
+    for(mut SoftBodyRodElement element : sb.rodElements){
+        f32 stretch = 1.0f;
+        VectorSingle zero(0.0f);
+        element.prevOrientation = f32x4(TransformRodFrame(VectorSingle(element.prevOrientation), rot, scale, toWorld, stretch, zero));
+        VectorSingle omega(element.angularVelocity, 0.0f);
+        element.orientation = f32x4(TransformRodFrame(VectorSingle(element.orientation), rot, scale, toWorld, stretch, omega));
+        element.angularVelocity = f32x4(omega, 0.0f);
+        element.stretchShearLambda = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        const f32 length = element.restLength;
+        element.restLength = length * stretch;
+        const f32 prevInertia = sb.particleRadius * sb.particleRadius + length * length / 6.0f;
+        const f32 nextInertia = newRadius * newRadius + element.restLength * element.restLength / 6.0f;
+        element.invInertia *= prevInertia / Max(nextInertia, 1.0e-16f);
+    }
+}
+
 void TransformSoftBodyPoseInPlace(
     in VectorSingle pos,
     in VectorSingle rot,
@@ -345,7 +416,14 @@ void TransformSoftBodyPoseInPlace(
         uvScale = maxS;
     }
     const b8 isMirrored = (signedScale.x * signedScale.y * signedScale.z) < 0.0f;
-    const VectorSingle invScale = VectorSingle(1.0f) / signedScale;
+    const VectorSingle invScale = SafeReciprocalScaleVec(signedScale);
+    const f32 newRadius = Max(sb.particleRadius * linRatio, 1.0e-4f);
+    if(!sb.rodElements.empty()){
+        VectorSingle scale = signedScale;
+        if(!toWorld)
+            scale = invScale;
+        TransformSoftBodyRods(rot, scale, toWorld, newRadius, sb);
+    }
     const Span<SoftBodyParticle> ptSpan(sb.particles.data(), pCount);
 
     for(usize di = 0u; di < sb.distanceConstraints.size(); ++di){
@@ -480,7 +558,7 @@ void TransformSoftBodyPoseInPlace(
             );
         }
     }
-    sb.particleRadius = Max(sb.particleRadius * linRatio, 1.0e-4f);
+    sb.particleRadius = newRadius;
     if(sb.selfCollisionRadius > 0.0f)
         sb.selfCollisionRadius = Max(sb.selfCollisionRadius * linRatio, 1.0e-4f);
 }

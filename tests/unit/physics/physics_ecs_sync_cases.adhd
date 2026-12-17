@@ -1013,6 +1013,11 @@ void VerifyPhysicsEdgeCases_Wave3AEcsPhysicsSyncBridgesSnapshotEvents(){
             cfg.fixedDeltaTime = dt;
             cfg.subStepCount = 1u;
             cfg.enableWarmStarting = false;
+            cfg.enableSplitImpulse = true;
+            cfg.enableXpbdContacts = true;
+            cfg.enableStaticStaticSensorEvents = true;
+            cfg.enableKinematicStaticContacts = true;
+            cfg.contactCompliance = 0.0005f;
         }
 
         Entity bodyEnt = tw.world.createEntity();
@@ -1108,6 +1113,12 @@ void VerifyPhysicsEdgeCases_Wave3AEcsPhysicsSyncBridgesSnapshotEvents(){
         ASSERT_TRUE(tw.world.tick(dt).has_value());
         EXPECT_EQ(physSys.physicsWorld().activeBodyCount(), 4u);
         EXPECT_NEAR(charEnt.getComponent<CharacterControllerComponent>().controller.def.boxHalfExtents.y, 1.8f, 1.0e-4f);
+        in WorldDef syncedDef = physSys.physicsWorld().worldDef();
+        EXPECT_TRUE(syncedDef.enableSplitImpulse);
+        EXPECT_TRUE(syncedDef.enableXpbdContacts);
+        EXPECT_TRUE(syncedDef.enableStaticStaticSensorEvents);
+        EXPECT_TRUE(syncedDef.enableKinematicStaticContacts);
+        EXPECT_FLOAT_EQ(syncedDef.contactCompliance, 0.0005f);
         Vector<u8> fullSnap;
         ASSERT_TRUE(physSys.captureWorldSnapshot(fullSnap));
         const f32 charYAtSnap = charEnt.getComponent<CharacterControllerComponent>().controller.position.y;
@@ -1118,6 +1129,11 @@ void VerifyPhysicsEdgeCases_Wave3AEcsPhysicsSyncBridgesSnapshotEvents(){
             mut PhysicsWorldConfigComponent cfg = cfgEnt.getComponent<PhysicsWorldConfigComponent>();
             cfg.gravity = f32x4(0.0f, -20.0f, 0.0f, 0.0f);
             cfg.enableWarmStarting = true;
+            cfg.enableSplitImpulse = false;
+            cfg.enableXpbdContacts = false;
+            cfg.enableStaticStaticSensorEvents = false;
+            cfg.enableKinematicStaticContacts = false;
+            cfg.contactCompliance = 0.0f;
             cfg.dirty = true;
         }
         {
@@ -1135,6 +1151,11 @@ void VerifyPhysicsEdgeCases_Wave3AEcsPhysicsSyncBridgesSnapshotEvents(){
         in RigidBodyComponent restoredRb = bodyEnt.getComponent<RigidBodyComponent>();
         EXPECT_FLOAT_EQ(restoredCfg.gravity.y, -7.5f);
         EXPECT_FALSE(restoredCfg.enableWarmStarting);
+        EXPECT_TRUE(restoredCfg.enableSplitImpulse);
+        EXPECT_TRUE(restoredCfg.enableXpbdContacts);
+        EXPECT_TRUE(restoredCfg.enableStaticStaticSensorEvents);
+        EXPECT_TRUE(restoredCfg.enableKinematicStaticContacts);
+        EXPECT_FLOAT_EQ(restoredCfg.contactCompliance, 0.0005f);
         EXPECT_FLOAT_EQ(restoredRb.linearDamping, 0.25f);
         EXPECT_FLOAT_EQ(restoredRb.angularDamping, 0.35f);
         EXPECT_EQ(restoredRb.motionLocks, MotionLockFlags::LockLinearX);

@@ -133,6 +133,16 @@ The physics subsystem splits across `impl/ecs_physics/simulation` (`nwb_physics`
 
 The world configuration supports `auto`, `cpu_only`, and `gpu_preferred` backend modes. In `auto`, the dispatcher compares the awake-body count against the configured threshold (`s_DefaultGpuBodyThreshold`) and runs GPU collision/dispatch (`enableGpuCollision`, `gpuResidentMode`) when admitted and ready, falling back to CPU otherwise. `impl/assets_physics` provides physics materials, up to 32-layer collision matrices, `CompoundHullAsset`, convex hulls, collision meshes, and heightfields. Testbed integrates `PhysicsSystem` and `SoftBodyMeshSystem`, physics unit tests live in `tests/unit/physics` (`nwb_physics_tests` and `nwb_physics_cook_tests` when `NWB_BUILD_PIPELINE` is enabled), and GPU stress validation runs via `nwb_physics_stress_smoke`.
 
+The following `physics_world_config_component` fields control contacts. All four switches default to off. Enabling any of them selects the CPU solver. The values round-trip through cooked components and ECS snapshot restore.
+
+| Asset field | Effect |
+| --- | --- |
+| `enable_split_impulse` | Corrects penetration separately from the normal velocity bias. |
+| `enable_xpbd_contacts` | Enables extended position-based dynamics for contact constraints. |
+| `contact_compliance` | Sets XPBD contact compliance. Zero is rigid. Higher nonnegative values allow more deformation. |
+| `enable_static_static_sensor_events` | Reports overlaps between two static bodies when a sensor requests events. |
+| `enable_kinematic_static_contacts` | Allows contacts between kinematic and static bodies and between two kinematic bodies. |
+
 In the default Testbed scene the character moves as one dynamic rigid body. The [compound hull](CoolStuff/Testbed/assets/characters/female_collision.nwb) is cooked from the same mesh in its bind pose. The pieces move together and do not follow individual bones. In camera mode, press `Space` to pause, `R` to reset, and `.` to advance one physics step. Press `F` to launch a sphere toward the center of the view. In `opt` and `dbg`, press `F1` to inspect the collision shapes.
 
 For a `compound_hull` built from triangles, `vhacd_voxel_resolution` sets the number of cells along the longest mesh dimension. The cooker accepts 8–256, defaults to 64 and caps the total grid size. Finer grids help distinguish narrow gaps between nearby surfaces and increase cooking cost. Testbed uses 128 for the character.

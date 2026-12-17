@@ -1803,6 +1803,11 @@ Expected<PhysicsWorldConfigComponentCookEntry> ParsePhysicsWorldConfigComponentC
             if(key == "enable_global_ccd") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableGlobalCcd);
             if(key == "enable_per_point_friction") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enablePerPointFriction);
             if(key == "enable_double_precision_positions") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableDoublePrecisionPositions);
+            if(key == "enable_split_impulse") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableSplitImpulse);
+            if(key == "enable_xpbd_contacts") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableXpbdContacts);
+            if(key == "enable_static_static_sensor_events") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableStaticStaticSensorEvents);
+            if(key == "enable_kinematic_static_contacts") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableKinematicStaticContacts);
+            if(key == "contact_compliance") return ReadPhysicsF32Value(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.contactCompliance);
             if(key == "splash_impulse_threshold") return ReadPhysicsF32Value(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.splashImpulseThreshold);
             if(key == "broad_phase_layer_masks"){
                 if(!fieldVal.isList()){

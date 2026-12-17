@@ -103,6 +103,11 @@ void ResolvePhysicsConfigSettings(
                 wd.enableGlobalCcd = cfg.enableGlobalCcd;
                 wd.enablePerPointFriction = cfg.enablePerPointFriction;
                 wd.enableDoublePrecisionPositions = cfg.enableDoublePrecisionPositions;
+                wd.enableSplitImpulse = cfg.enableSplitImpulse;
+                wd.enableXpbdContacts = cfg.enableXpbdContacts;
+                wd.enableStaticStaticSensorEvents = cfg.enableStaticStaticSensorEvents;
+                wd.enableKinematicStaticContacts = cfg.enableKinematicStaticContacts;
+                wd.contactCompliance = cfg.contactCompliance;
                 wd.broadPhaseLayerMasks = cfg.broadPhaseLayerMasks;
                 const b8 wdOk = physicsWorld.setWorldDef(wd);
                 physicsWorld.setBackendMode(cfg.backendMode);

@@ -180,7 +180,7 @@ void VerifyPhysicsEdgeCases_BinaryPaddingMotorScaleAndFilterNoOp(){
     EXPECT_EQ(size_of<JointComponentPayloadBinary>(), 768u);
     EXPECT_EQ(offset_of<JointComponentPayloadBinary>(reserved1), 760u);
     EXPECT_EQ(size_of<PhysicsWorldConfigComponentPayloadBinary>(), 272u);
-    EXPECT_EQ(offset_of<PhysicsWorldConfigComponentPayloadBinary>(reserved2), 260u);
+    EXPECT_EQ(offset_of<PhysicsWorldConfigComponentPayloadBinary>(contactCompliance), 260u);
     EXPECT_EQ(offset_of<PhysicsWorldConfigComponentPayloadBinary>(reserved3), 264u);
 
     {
@@ -201,7 +201,7 @@ void VerifyPhysicsEdgeCases_BinaryPaddingMotorScaleAndFilterNoOp(){
 
         PhysicsWorldConfigComponentAsset cfgAsset(Name("physics/pad_cfg"));
         PhysicsWorldConfigComponentAsset cfgBad(Name("physics/pad_cfg"));
-        VerifyComponentPaddingRejection(cfgAsset, size_of<PhysicsWorldConfigComponentPayloadBinary>(), offset_of<PhysicsWorldConfigComponentPayloadBinary>(reserved2), cfgBad);
+        VerifyComponentPaddingRejection(cfgAsset, size_of<PhysicsWorldConfigComponentPayloadBinary>(), offset_of<PhysicsWorldConfigComponentPayloadBinary>(reserved3), cfgBad);
     }
 
     {

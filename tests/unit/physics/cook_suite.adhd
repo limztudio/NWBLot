@@ -442,7 +442,7 @@ void VerifyPhysicsCook_Wave4RigAssetsFractureAndSubsystemParity(){
 
         MetascriptDocument wcDoc(testArena); MetascriptValue wcVal(testArena);
         const StringView wcScript =
-            "physics_world_config_component asset;\nasset.broad_phase_layer_masks = [4294967295, 1];\nasset.splash_impulse_threshold = 3.5;\nasset.enable_double_precision_positions = 1;\n";
+            "physics_world_config_component asset;\nasset.broad_phase_layer_masks = [4294967295, 1];\nasset.splash_impulse_threshold = 3.5;\nasset.enable_double_precision_positions = 1;\nasset.enable_split_impulse = 1;\nasset.enable_xpbd_contacts = 1;\nasset.contact_compliance = 0.0005;\nasset.enable_static_static_sensor_events = 1;\nasset.enable_kinematic_static_contacts = 1;\n";
         ASSERT_TRUE(ParseAssetValueFromScript(wcScript, wcDoc, wcVal));
         const auto wcRes = ParsePhysicsWorldConfigComponentCookMetadata(vPath, metaFile, wcVal);
         ASSERT_TRUE(wcRes.has_value());
@@ -450,6 +450,15 @@ void VerifyPhysicsCook_Wave4RigAssetsFractureAndSubsystemParity(){
         EXPECT_EQ(wcRes.value().component.broadPhaseLayerMasks[1u], 1u);
         EXPECT_NEAR(wcRes.value().component.splashImpulseThreshold, 3.5f, 1.0e-5f);
         EXPECT_TRUE(wcRes.value().component.enableDoublePrecisionPositions);
+        EXPECT_TRUE(wcRes.value().component.enableSplitImpulse);
+        EXPECT_TRUE(wcRes.value().component.enableXpbdContacts);
+        EXPECT_TRUE(wcRes.value().component.enableStaticStaticSensorEvents);
+        EXPECT_TRUE(wcRes.value().component.enableKinematicStaticContacts);
+        EXPECT_FLOAT_EQ(wcRes.value().component.contactCompliance, 0.0005f);
+
+        ExpectCookParseFailure(metaFile, vPath, "physics_world_config_component asset; asset.contact_compliance = -0.1;", lambda[](in Name p, in Path f, in MetascriptValue v) -> b8{
+            return ParsePhysicsWorldConfigComponentCookMetadata(p, f, v).has_value();
+        }, testArena, logger);
 
         const StringView badWcScript =
             "physics_world_config_component asset;\nasset.broad_phase_layer_masks = [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1];\n";

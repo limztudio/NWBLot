@@ -553,12 +553,26 @@ void VerifyPhysicsEdgeCases_Wave4CodecsRigAssetsAndFractureComponent(){
         wcIn.broadPhaseLayerMasks[5u] = u32.max & ~(1u << 7u);
         wcIn.splashImpulseThreshold = 4.25f;
         wcIn.enableDoublePrecisionPositions = true;
+        wcIn.enableSplitImpulse = true;
+        wcIn.enableXpbdContacts = true;
+        wcIn.enableStaticStaticSensorEvents = true;
+        wcIn.enableKinematicStaticContacts = true;
+        wcIn.contactCompliance = 0.0005f;
         ASSERT_TRUE(compCodec.serializeWorldConfig(wcIn, payload));
         const Expected<PhysicsWorldConfigComponent> wcOut = compCodec.deserializeWorldConfig(payload);
         ASSERT_TRUE(wcOut.has_value());
         EXPECT_EQ(wcOut.value().broadPhaseLayerMasks[5u], u32.max & ~(1u << 7u));
         EXPECT_NEAR(wcOut.value().splashImpulseThreshold, 4.25f, 1.0e-5f);
         EXPECT_TRUE(wcOut.value().enableDoublePrecisionPositions);
+        EXPECT_TRUE(wcOut.value().enableSplitImpulse);
+        EXPECT_TRUE(wcOut.value().enableXpbdContacts);
+        EXPECT_TRUE(wcOut.value().enableStaticStaticSensorEvents);
+        EXPECT_TRUE(wcOut.value().enableKinematicStaticContacts);
+        EXPECT_FLOAT_EQ(wcOut.value().contactCompliance, 0.0005f);
+        wcIn.contactCompliance = -1.0f;
+        EXPECT_FALSE(compCodec.serializeWorldConfig(wcIn, payload));
+        wcIn.contactCompliance = 0.0f / 0.0f;
+        EXPECT_FALSE(compCodec.serializeWorldConfig(wcIn, payload));
     }
 
     {

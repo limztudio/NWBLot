@@ -305,6 +305,11 @@ class PhysicsWorldConfigComponent{
     public b8 enableGlobalCcd = false;
     public b8 enablePerPointFriction = false;
     public b8 enableDoublePrecisionPositions = false;
+    public b8 enableSplitImpulse = false;
+    public b8 enableXpbdContacts = false;
+    public b8 enableStaticStaticSensorEvents = false;
+    public b8 enableKinematicStaticContacts = false;
+    public f32 contactCompliance = 0.0f;
     public f32 splashImpulseThreshold = 1.5f;
     public Array<u32, 32u> broadPhaseLayerMasks;
     [transient]

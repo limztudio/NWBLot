@@ -523,7 +523,7 @@ class PhysicsWorldConfigComponentPayloadBinary{
     public u8 backendMode = 0u;
     public u8 reserved0 = 0u;
     public u16 reserved1 = 0u;
-    public u32 reserved2 = 0u;
+    public f32 contactCompliance = 0.0f;
     public u64 reserved3 = 0u;
 }
 

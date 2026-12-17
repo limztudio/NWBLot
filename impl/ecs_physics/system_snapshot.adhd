@@ -208,6 +208,11 @@ b8 PhysicsSystem::restoreWorldSnapshot(in Span<u8> bytes){
             cfg.enableGlobalCcd = restoredDef.enableGlobalCcd;
             cfg.enablePerPointFriction = restoredDef.enablePerPointFriction;
             cfg.enableDoublePrecisionPositions = restoredDef.enableDoublePrecisionPositions;
+            cfg.enableSplitImpulse = restoredDef.enableSplitImpulse;
+            cfg.enableXpbdContacts = restoredDef.enableXpbdContacts;
+            cfg.enableStaticStaticSensorEvents = restoredDef.enableStaticStaticSensorEvents;
+            cfg.enableKinematicStaticContacts = restoredDef.enableKinematicStaticContacts;
+            cfg.contactCompliance = restoredDef.contactCompliance;
             cfg.splashImpulseThreshold = restoredSplashThreshold;
             cfg.broadPhaseLayerMasks = restoredDef.broadPhaseLayerMasks;
             cfg.backendMode = restoredBackend;

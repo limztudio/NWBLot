@@ -104,6 +104,10 @@ const u32 s_WorldCfgFlagDeterministicMode = 0x00004000u;
 const u32 s_WorldCfgFlagEnableGlobalCcd = 0x00008000u;
 const u32 s_WorldCfgFlagEnablePerPointFriction = 0x00010000u;
 const u32 s_WorldCfgFlagEnableDoublePrecisionPositions = 0x00020000u;
+const u32 s_WorldCfgFlagEnableSplitImpulse = 0x00040000u;
+const u32 s_WorldCfgFlagEnableXpbdContacts = 0x00080000u;
+const u32 s_WorldCfgFlagEnableStaticStaticSensorEvents = 0x00100000u;
+const u32 s_WorldCfgFlagEnableKinematicStaticContacts = 0x00200000u;
 
 
 class PhysicsComponentBinaryCodec{
@@ -911,7 +915,7 @@ class PhysicsComponentBinaryCodec{
             return false;
         if(!IsFinite(VectorSingle(w.restitutionThreshold, w.hitEventThreshold, w.contactHertz, w.contactDampingRatio)))
             return false;
-        if(!IsFinite(VectorSingle(w.maxLinearVelocity, w.fixedDeltaTime, w.timeToSleep, 0.0f)))
+        if(!IsFinite(VectorSingle(w.maxLinearVelocity, w.fixedDeltaTime, w.timeToSleep, w.contactCompliance)) || w.contactCompliance < 0.0f)
             return false;
         if(!IsFinite(VectorSingle(w.splashImpulseThreshold)) || w.splashImpulseThreshold < 0.0f)
             return false;
@@ -1737,7 +1741,7 @@ class PhysicsComponentBinaryCodec{
     }
 
     public b8 appendWorldConfigValidated(in PhysicsWorldConfigComponent w, mut Vector<u8> outBinary)const{
-        static_assert(size_of<PhysicsWorldConfigComponentPayloadBinary>() == 272u && offset_of<PhysicsWorldConfigComponentPayloadBinary>(reserved2) == 260u && offset_of<PhysicsWorldConfigComponentPayloadBinary>(reserved3) == 264u);
+        static_assert(size_of<PhysicsWorldConfigComponentPayloadBinary>() == 272u && offset_of<PhysicsWorldConfigComponentPayloadBinary>(contactCompliance) == 260u && offset_of<PhysicsWorldConfigComponentPayloadBinary>(reserved3) == 264u);
         const usize reqBytes = size_of<PhysicsWorldConfigComponentPayloadBinary>();
         if(!CanAppendBytes(outBinary, reqBytes))
             return false;
@@ -1755,6 +1759,7 @@ class PhysicsComponentBinaryCodec{
         bin.fixedDeltaTime = w.fixedDeltaTime;
         bin.timeToSleep = w.timeToSleep;
         bin.splashImpulseThreshold = w.splashImpulseThreshold;
+        bin.contactCompliance = w.contactCompliance;
         bin.broadPhaseLayerMasks = w.broadPhaseLayerMasks;
         u32 flags = 0u;
         if(w.enableSleep) flags |= s_WorldCfgFlagEnableSleep;
@@ -1775,6 +1780,10 @@ class PhysicsComponentBinaryCodec{
         if(w.enableGlobalCcd) flags |= s_WorldCfgFlagEnableGlobalCcd;
         if(w.enablePerPointFriction) flags |= s_WorldCfgFlagEnablePerPointFriction;
         if(w.enableDoublePrecisionPositions) flags |= s_WorldCfgFlagEnableDoublePrecisionPositions;
+        if(w.enableSplitImpulse) flags |= s_WorldCfgFlagEnableSplitImpulse;
+        if(w.enableXpbdContacts) flags |= s_WorldCfgFlagEnableXpbdContacts;
+        if(w.enableStaticStaticSensorEvents) flags |= s_WorldCfgFlagEnableStaticStaticSensorEvents;
+        if(w.enableKinematicStaticContacts) flags |= s_WorldCfgFlagEnableKinematicStaticContacts;
         bin.flags = flags;
         bin.backendMode = cast<u8>(w.backendMode);
         outBinary.reserve(outBinary.size() + reqBytes);
@@ -1797,7 +1806,7 @@ class PhysicsComponentBinaryCodec{
             return MakeUnexpected(Failure());
         }
         in PhysicsWorldConfigComponentPayloadBinary bin = res.value();
-        if(bin.reserved0 != 0u || bin.reserved1 != 0u || bin.reserved2 != 0u || bin.reserved3 != 0u || (bin.flags & 0xfffc0000u) != 0u){
+        if(bin.reserved0 != 0u || bin.reserved1 != 0u || bin.reserved3 != 0u || (bin.flags & 0xffc00000u) != 0u){
             error("PhysicsWorldConfigComponentAsset::loadComponentPayload failed: unsupported flags or non-zero reserved bits");
             return MakeUnexpected(Failure());
         }
@@ -1815,6 +1824,7 @@ class PhysicsComponentBinaryCodec{
         w.fixedDeltaTime = bin.fixedDeltaTime;
         w.timeToSleep = bin.timeToSleep;
         w.splashImpulseThreshold = bin.splashImpulseThreshold;
+        w.contactCompliance = bin.contactCompliance;
         w.broadPhaseLayerMasks = bin.broadPhaseLayerMasks;
         w.backendMode = cast<PhysicsBackendMode>(bin.backendMode);
         w.enableSleep = (bin.flags & s_WorldCfgFlagEnableSleep) != 0u;
@@ -1835,6 +1845,10 @@ class PhysicsComponentBinaryCodec{
         w.enableGlobalCcd = (bin.flags & s_WorldCfgFlagEnableGlobalCcd) != 0u;
         w.enablePerPointFriction = (bin.flags & s_WorldCfgFlagEnablePerPointFriction) != 0u;
         w.enableDoublePrecisionPositions = (bin.flags & s_WorldCfgFlagEnableDoublePrecisionPositions) != 0u;
+        w.enableSplitImpulse = (bin.flags & s_WorldCfgFlagEnableSplitImpulse) != 0u;
+        w.enableXpbdContacts = (bin.flags & s_WorldCfgFlagEnableXpbdContacts) != 0u;
+        w.enableStaticStaticSensorEvents = (bin.flags & s_WorldCfgFlagEnableStaticStaticSensorEvents) != 0u;
+        w.enableKinematicStaticContacts = (bin.flags & s_WorldCfgFlagEnableKinematicStaticContacts) != 0u;
         w.dirty = true;
         if(!this.validWorldConfigData(w)){
             error("PhysicsWorldConfigComponentAsset::loadComponentPayload failed: invalid world config values");

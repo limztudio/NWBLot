@@ -280,11 +280,20 @@ void VerifyPhysicsEdgeCases_Wave6And7EcsAssetsAndDebugDrawEdgeCases(){
         deadEnt.addComponent<ColliderComponent>().primaryShape.shapeType = ShapeType::Sphere;
         ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
         const BodyId deadBodyId = deadRb.runtimeBodyId;
+        const ShapeId deadShapeId = deadEnt.getComponent<ColliderComponent>().runtimeShapeId;
         ASSERT_TRUE(deadBodyId.valid());
         tw.world.destroyEntity(deadEnt.id());
         ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
         EXPECT_FALSE(physSys.entityForBody(deadBodyId).valid());
         EXPECT_EQ(physSys.entityForBodyIncludingDestroyed(deadBodyId), deadEnt.id());
+        EXPECT_EQ(physSys.entityForShapeIncludingDestroyed(deadShapeId), deadEnt.id());
+        PhysicsWorld other;
+        BodyId foreignBody = deadBodyId;
+        foreignBody.worldIndex = other.m_worldIndex;
+        ShapeId foreignShape = deadShapeId;
+        foreignShape.worldIndex = other.m_worldIndex;
+        EXPECT_FALSE(physSys.entityForBodyIncludingDestroyed(foreignBody).valid());
+        EXPECT_FALSE(physSys.entityForShapeIncludingDestroyed(foreignShape).valid());
         ASSERT_TRUE(tw.world.tick(1.0f / 60.0f).has_value());
         EXPECT_FALSE(physSys.entityForBodyIncludingDestroyed(deadBodyId).valid());
 

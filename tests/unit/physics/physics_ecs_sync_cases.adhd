@@ -971,6 +971,10 @@ void VerifyPhysicsEdgeCases_Wave3AEcsPhysicsSyncBridgesSnapshotEvents(){
         ASSERT_TRUE(tw.world.tick(dt).has_value());
         const JointId brokenJId = jEnt.getComponent<JointComponent>().runtimeJointId;
         ASSERT_TRUE(brokenJId.valid());
+        PhysicsWorld other;
+        JointId foreignJoint = brokenJId;
+        foreignJoint.worldIndex = other.m_worldIndex;
+        EXPECT_FALSE(physSys.entityForJoint(foreignJoint).valid());
         EXPECT_TRUE(physSys.jointBreakEvents().empty());
 
         ASSERT_TRUE(physSys.applyVelocityChange(b.id(), VectorSingle(50.0f, 0.0f, 0.0f, 0.0f), true));
@@ -995,6 +999,7 @@ void VerifyPhysicsEdgeCases_Wave3AEcsPhysicsSyncBridgesSnapshotEvents(){
         EXPECT_EQ(physSys.entityForJoint(reusedJId), jEnt2.id());
         EXPECT_FALSE(physSys.entityForJoint(brokenJId).valid());
         EXPECT_EQ(physSys.entityForJointIncludingDestroyed(brokenJId), jEnt.id());
+        EXPECT_FALSE(physSys.entityForJointIncludingDestroyed(foreignJoint).valid());
     }
 
     {

@@ -293,7 +293,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     private EntityID resolveEcsEventBodyEntity(in BodyId bodyId, in b8 topoTrusted)const{
-        if(!bodyId.valid())
+        if(!bodyId.valid() || bodyId.worldIndex != this.m_physicsWorld.m_worldIndex)
             return s_InvalidEntityId;
         if(topoTrusted){
             if(bodyId.index < cast<u32>(this.m_bodyIndexToEntity.size())){
@@ -312,7 +312,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     private EntityID resolveEcsEventShapeEntity(in ShapeId shapeId, in b8 topoTrusted)const{
-        if(!shapeId.valid())
+        if(!shapeId.valid() || shapeId.worldIndex != this.m_physicsWorld.m_worldIndex)
             return s_InvalidEntityId;
         if(topoTrusted){
             if(shapeId.index < cast<u32>(this.m_shapeIndexToEntity.size())){
@@ -575,7 +575,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public EntityID entityForJoint(in JointId jointId)const{
-        if(!jointId.valid())
+        if(!jointId.valid() || jointId.worldIndex != this.m_physicsWorld.m_worldIndex)
             return s_InvalidEntityId;
         if(jointId.index >= cast<u32>(this.m_jointIndexToEntity.size()))
             return s_InvalidEntityId;
@@ -589,7 +589,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         const EntityID alive = this.entityForBody(bodyId);
         if(alive.valid())
             return alive;
-        if(!bodyId.valid() || this.m_syncScratch.destroyedBodyOwners.empty())
+        if(!bodyId.valid() || bodyId.worldIndex != this.m_physicsWorld.m_worldIndex || this.m_syncScratch.destroyedBodyOwners.empty())
             return s_InvalidEntityId;
         const auto found = this.m_syncScratch.destroyedBodyOwners.find(PackEcsSlotKey(bodyId.index, bodyId.generation));
         if(found == this.m_syncScratch.destroyedBodyOwners.end())
@@ -601,7 +601,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         const EntityID alive = this.entityForShape(shapeId);
         if(alive.valid())
             return alive;
-        if(!shapeId.valid() || this.m_syncScratch.destroyedShapeOwners.empty())
+        if(!shapeId.valid() || shapeId.worldIndex != this.m_physicsWorld.m_worldIndex || this.m_syncScratch.destroyedShapeOwners.empty())
             return s_InvalidEntityId;
         const auto found = this.m_syncScratch.destroyedShapeOwners.find(PackEcsSlotKey(shapeId.index, shapeId.generation));
         if(found == this.m_syncScratch.destroyedShapeOwners.end())
@@ -613,7 +613,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         const EntityID alive = this.entityForJoint(jointId);
         if(alive.valid())
             return alive;
-        if(!jointId.valid() || this.m_syncScratch.destroyedJointOwners.empty())
+        if(!jointId.valid() || jointId.worldIndex != this.m_physicsWorld.m_worldIndex || this.m_syncScratch.destroyedJointOwners.empty())
             return s_InvalidEntityId;
         const auto found = this.m_syncScratch.destroyedJointOwners.find(PackEcsSlotKey(jointId.index, jointId.generation));
         if(found == this.m_syncScratch.destroyedJointOwners.end())

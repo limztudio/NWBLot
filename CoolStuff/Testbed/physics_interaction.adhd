@@ -933,7 +933,7 @@ void DeleteSelectedTestbedEntity(
     mut EntityID inOutSelectedEntity,
     mut TestbedShowcaseRefs refs,
     mut Vector<EntityID> allEntities,
-    mut Vector<EntityID> postSnapEntities
+    mut TestbedPhysicsSnapshot snapshot
 ){
     if(!inOutSelectedEntity.valid())
         return;
@@ -944,14 +944,16 @@ void DeleteSelectedTestbedEntity(
         refs.vehicleEntity = s_InvalidEntityId;
     if(inOutSelectedEntity == refs.oscKinematicEntity)
         refs.oscKinematicEntity = s_InvalidEntityId;
+    b8 spawnedAfterSave = false;
     for(usize i = 0u; i < allEntities.size(); ++i){
-        if(allEntities[i] == inOutSelectedEntity)
+        if(allEntities[i] == inOutSelectedEntity){
             allEntities[i] = s_InvalidEntityId;
+            spawnedAfterSave = i >= snapshot.entityCount;
+            break;
+        }
     }
-    for(usize i = 0u; i < postSnapEntities.size(); ++i){
-        if(postSnapEntities[i] == inOutSelectedEntity)
-            postSnapEntities[i] = s_InvalidEntityId;
-    }
+    if(!spawnedAfterSave)
+        snapshot.clear();
     if(world.alive(inOutSelectedEntity))
         world.destroyEntity(inOutSelectedEntity);
     inOutSelectedEntity = s_InvalidEntityId;

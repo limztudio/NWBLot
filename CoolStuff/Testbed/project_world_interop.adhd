@@ -108,6 +108,25 @@ class TestbedPhysicsRuntimeParams{
     public b8 enableWarmStarting = true;
 }
 
+class TestbedPhysicsSnapshot{
+    public Vector<u8> bytes;
+    public usize entityCount = 0u;
+
+    public void clear(){
+        this.bytes.clear();
+        this.entityCount = 0u;
+    }
+
+    public void discardNewEntities(mut World world, mut Vector<EntityID> entities)const{
+        while(entities.size() > this.entityCount){
+            const EntityID entity = entities.back();
+            entities.pop_back();
+            if(entity.valid() && world.alive(entity))
+                world.destroyEntity(entity);
+        }
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

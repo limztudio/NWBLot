@@ -97,8 +97,9 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             ReleaseTestbedGrabWithWorld(this.m_world, this.m_grabState);
             this.m_selectedEntity = s_InvalidEntityId;
             this.m_softBodyCentroidCache = TestbedSoftBodyCentroidCache();
-            this.m_physicsSnapshotBytes.clear();
-            this.m_postSnapshotSpawnedEntities.clear();
+            this.m_physicsSnapshot.clear();
+            this.m_pendingSnapCapture = false;
+            this.m_pendingSnapRestore = false;
             this.setControlMode(TestbedControlMode::Camera);
             this.m_lastControlledEntity = s_InvalidEntityId;
             this.m_showcaseRefs = TestbedShowcaseRefs();
@@ -132,20 +133,24 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         }
         if(this.m_pendingSnapCapture){
             this.m_pendingSnapCapture = false;
-            if(CaptureTestbedPhysicsSnapshot(this.m_world, this.m_physicsSnapshotBytes))
-                this.m_postSnapshotSpawnedEntities.clear();
+            if(CaptureTestbedPhysicsSnapshot(this.m_world, this.m_physicsSnapshot.bytes))
+                this.m_physicsSnapshot.entityCount = this.m_physicsEntities.size();
             else
-                this.m_physicsSnapshotBytes.clear();
+                this.m_physicsSnapshot.clear();
         }
         if(this.m_pendingSnapRestore){
             this.m_pendingSnapRestore = false;
-            ReleaseTestbedGrabWithWorld(this.m_world, this.m_grabState);
-            DestroyPostSnapshotEntities(this.m_world, this.m_physicsEntities, this.m_postSnapshotSpawnedEntities);
-            if(RestoreTestbedPhysicsSnapshot(this.m_world, Span<u8>(this.m_physicsSnapshotBytes.data(), this.m_physicsSnapshotBytes.size()))){
-                this.m_physicsStepOnce = false;
-                this.m_hasCachedHudStats = false;
-                this.m_hasCachedPhaseLine = false;
-                SyncWorldModelRuntimes(this.m_world);
+            if(!this.m_physicsSnapshot.bytes.empty()){
+                ReleaseTestbedGrabWithWorld(this.m_world, this.m_grabState);
+                this.m_physicsSnapshot.discardNewEntities(this.m_world.deref(), this.m_physicsEntities);
+                if(this.m_selectedEntity.valid() && !this.m_world.deref().alive(this.m_selectedEntity))
+                    this.m_selectedEntity = s_InvalidEntityId;
+                if(RestoreTestbedPhysicsSnapshot(this.m_world, Span<u8>(this.m_physicsSnapshot.bytes))){
+                    this.m_physicsStepOnce = false;
+                    this.m_hasCachedHudStats = false;
+                    this.m_hasCachedPhaseLine = false;
+                    SyncWorldModelRuntimes(this.m_world);
+                }
             }
         }
         if(this.m_pendingParamsApply){
@@ -194,23 +199,16 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             this.m_pendingSpawn = false;
             SpawnTestbedItem(
                 this.m_pendingSpawnKind,
-                !this.m_physicsSnapshotBytes.empty(),
                 this.m_world,
                 this.m_showcaseRefs,
                 this.m_physicsEntities,
-                this.m_postSnapshotSpawnedEntities,
                 this.m_selectedEntity
             );
             SyncWorldModelRuntimes(this.m_world);
         }
         if(this.m_pendingShoot){
             this.m_pendingShoot = false;
-            ShootTestbedProjectileTracked(
-                !this.m_physicsSnapshotBytes.empty(),
-                this.m_world,
-                this.m_physicsEntities,
-                this.m_postSnapshotSpawnedEntities
-            );
+            ShootTestbedProjectileTracked(this.m_world, this.m_physicsEntities);
             SyncWorldModelRuntimes(this.m_world);
         }
         if(this.m_pendingExplosion){
@@ -236,7 +234,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                 FocusTestbedCameraOnEntity(this.m_selectedEntity, this.m_orbitYaw, this.m_orbitPitch, this.m_orbitDistance, this.m_world, this.m_softBodyCentroidCache);
             else if(act == 8u){
                 ReleaseTestbedGrabWithWorld(this.m_world, this.m_grabState);
-                DeleteSelectedTestbedEntity(this.m_world, this.m_selectedEntity, this.m_showcaseRefs, this.m_physicsEntities, this.m_postSnapshotSpawnedEntities);
+                DeleteSelectedTestbedEntity(this.m_world, this.m_selectedEntity, this.m_showcaseRefs, this.m_physicsEntities, this.m_physicsSnapshot);
                 this.m_uiWindow.requestContentRefit();
             }
         }
@@ -324,7 +322,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             else if(key == cast<i32>(Key::F5))
                 this.m_pendingSnapCapture = true;
             else if(key == cast<i32>(Key::F9)){
-                if(!this.m_physicsSnapshotBytes.empty())
+                if(!this.m_physicsSnapshot.bytes.empty())
                     this.m_pendingSnapRestore = true;
             }
             else if(key == cast<i32>(Key::Tab))
@@ -839,7 +837,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                 if(context.ui.button("physics_snap_capture", "Save", btnOpts))
                     this.m_pendingSnapCapture = true;
                 WidgetOptions loadBtnOpts = btnOpts;
-                loadBtnOpts.enabled = !this.m_physicsSnapshotBytes.empty();
+                loadBtnOpts.enabled = !this.m_physicsSnapshot.bytes.empty();
                 if(context.ui.button("physics_snap_restore", "Load", loadBtnOpts))
                     this.m_pendingSnapRestore = true;
                 if(context.ui.button("physics_scene_reset", "Reset", btnOpts))
@@ -1159,7 +1157,6 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
     private EntityID m_selectedEntity = s_InvalidEntityId;
     private TestbedSoftBodyCentroidCache m_softBodyCentroidCache = TestbedSoftBodyCentroidCache();
     private Vector<EntityID> m_physicsEntities;
-    private Vector<EntityID> m_postSnapshotSpawnedEntities;
     private TestbedShowcaseRefs m_showcaseRefs = TestbedShowcaseRefs();
     private TestbedPhysicsRuntimeParams m_runtimeParams = TestbedPhysicsRuntimeParams();
     private TestbedPhysicsSceneMode m_physicsSceneMode = TestbedPhysicsSceneMode::Default;
@@ -1201,7 +1198,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
     private f32x4 m_camRightCache(1.0f, 0.0f, 0.0f, 0.0f);
     private TestbedGrabState m_grabState = TestbedGrabState();
     private b8 m_physicsPreStepBound = false;
-    private Vector<u8> m_physicsSnapshotBytes;
+    private TestbedPhysicsSnapshot m_physicsSnapshot;
     private InstantiatedSceneEntities m_startupSceneEntities = InstantiatedSceneEntities();
     private b8 m_showPhysicsDebug = false;
     private PhysicsDebugDrawOptions m_physicsDebugOptions = PhysicsDebugDrawOptions();

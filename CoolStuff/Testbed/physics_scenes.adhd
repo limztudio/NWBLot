@@ -33,26 +33,6 @@ void DestroyPhysicsSceneEntities(mut NotNullUniquePtr<World> worldHandle, mut En
     configEntity = EntityID();
 }
 
-void DestroyPostSnapshotEntities(
-    mut NotNullUniquePtr<World> worldHandle,
-    mut Vector<EntityID> allEntities,
-    mut Vector<EntityID> postSnapEntities
-){
-    mut World world = worldHandle.deref();
-    for(usize i = 0u; i < postSnapEntities.size(); ++i){
-        const EntityID pe = postSnapEntities[i];
-        if(pe.valid() && world.alive(pe))
-            world.destroyEntity(pe);
-        for(usize ai = 0u; ai < allEntities.size(); ++ai){
-            if(allEntities[ai] == pe){
-                allEntities[ai] = s_InvalidEntityId;
-                break;
-            }
-        }
-    }
-    postSnapEntities.clear();
-}
-
 void ResetTestbedCameraForPhysicsScene(mut NotNullUniquePtr<World> worldHandle, in TestbedPhysicsSceneMode mode){
     mut World world = worldHandle.deref();
     const SceneCameraView cameraView = ResolveSceneCameraView(world);

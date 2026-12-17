@@ -1,0 +1,59 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <CoolStuff/Testbed/physics_controls.adhd>
+#include <tests/common/gtest_macros.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyTestbedPhysics_ReverseAndBrake(){
+    VehicleController controller;
+    controller.currentGear = 1;
+    const VectorSingle backward(0.0f, -1.0f, 0.0f, 0.0f);
+    const VectorSingle forward(0.0f, 1.0f, 0.0f, 0.0f);
+    controller.currentSpeedMps = 3.0f;
+    const VehicleInput slowDown = BuildTestbedVehicleInput(controller, backward, false);
+    EXPECT_GT(slowDown.brake, 0.0f);
+    EXPECT_FLOAT_EQ(slowDown.throttle, 0.0f);
+
+    controller.currentSpeedMps = 0.0f;
+    const VehicleInput reverse = BuildTestbedVehicleInput(controller, backward, false);
+    EXPECT_EQ(reverse.requestedGear, -1);
+    EXPECT_LT(reverse.throttle, 0.0f);
+    EXPECT_FLOAT_EQ(reverse.brake, 0.0f);
+    controller.currentGear = -1;
+    controller.currentSpeedMps = -3.0f;
+    const VehicleInput stopping = BuildTestbedVehicleInput(controller, forward, false);
+    EXPECT_GT(stopping.brake, 0.0f);
+    EXPECT_FLOAT_EQ(stopping.throttle, 0.0f);
+    controller.currentSpeedMps = 0.0f;
+    const VehicleInput accelerate = BuildTestbedVehicleInput(controller, forward, false);
+    EXPECT_GT(accelerate.throttle, 0.0f);
+    EXPECT_EQ(accelerate.requestedGear, 1);
+    EXPECT_FLOAT_EQ(accelerate.brake, 0.0f);
+
+    const VehicleInput right = BuildTestbedVehicleInput(controller, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), false);
+    const VehicleInput left = BuildTestbedVehicleInput(controller, VectorSingle(-1.0f, 0.0f, 0.0f, 0.0f), false);
+    EXPECT_GT(right.steer, 0.0f);
+    EXPECT_LT(left.steer, 0.0f);
+    const VehicleInput handbrake = BuildTestbedVehicleInput(controller, VectorSingle(0.0f), true);
+    EXPECT_FLOAT_EQ(handbrake.handbrake, 1.0f);
+    const VehicleInput released = BuildTestbedVehicleInput(controller, VectorSingle(0.0f), false);
+    EXPECT_FLOAT_EQ(released.handbrake, 0.0f);
+    EXPECT_FLOAT_EQ(released.brake, 0.0f);
+    EXPECT_FLOAT_EQ(released.throttle, 0.0f);
+    EXPECT_FLOAT_EQ(released.steer, 0.0f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(TestbedPhysics, ReverseAndBrake, VerifyTestbedPhysics_ReverseAndBrake)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

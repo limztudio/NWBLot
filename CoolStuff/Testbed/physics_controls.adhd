@@ -1,0 +1,38 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_physics/simulation/vehicle.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+VehicleInput BuildTestbedVehicleInput(in VehicleController controller, in VectorSingle controlAxes, in b8 actionPressed){
+    VehicleInput input;
+    input.requestedGear = controller.currentGear;
+    if(controlAxes.y > 0.05f){
+        if(controller.currentSpeedMps < -0.5f)
+            input.brake = controlAxes.y;
+        else{
+            input.requestedGear = 1;
+            input.throttle = controlAxes.y;
+        }
+    }
+    else if(controlAxes.y < -0.05f){
+        if(controller.currentSpeedMps > 0.5f)
+            input.brake = -controlAxes.y;
+        else{
+            input.requestedGear = -1;
+            input.throttle = controlAxes.y * 0.7f;
+        }
+    }
+    input.steer = controlAxes.x;
+    if(actionPressed)
+        input.handbrake = 1.0f;
+    return input;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

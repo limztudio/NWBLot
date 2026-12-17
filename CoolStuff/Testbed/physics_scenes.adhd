@@ -302,31 +302,7 @@ void StepTestbedShowcasePreStep(
     else if(controlMode == TestbedControlMode::Vehicle && refs.vehicleEntity.valid() && world.alive(refs.vehicleEntity) && world.hasComponent<VehicleComponent>(refs.vehicleEntity)){
         mut VehicleComponent vc = world.getComponent<VehicleComponent>(refs.vehicleEntity);
         if(vc.enabled){
-            f32 throttle = 0.0f;
-            f32 brake = 0.0f;
-            if(controlAxes.y > 0.05f){
-                vc.input.requestedGear = 1;
-                throttle = controlAxes.y;
-            }
-            else if(controlAxes.y < -0.05f){
-                if(vc.controller.currentSpeedMps > 0.8f && vc.controller.currentGear > 0){
-                    brake = -controlAxes.y;
-                }
-                else{
-                    vc.input.requestedGear = 0;
-                    throttle = -controlAxes.y * 0.7f;
-                }
-            }
-            else{
-                vc.input.requestedGear = 1;
-            }
-            vc.input.throttle = throttle;
-            vc.input.brake = brake;
-            vc.input.steer = -controlAxes.x * 0.55f;
-            f32 handbrake = 0.0f;
-            if(actionPressed)
-                handbrake = 1.0f;
-            vc.input.handbrake = handbrake;
+            vc.input = BuildTestbedVehicleInput(vc.controller, controlAxes, actionPressed);
         }
     }
 }

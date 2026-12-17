@@ -55,13 +55,6 @@ enum<u8> TestbedPhysicsBackendChoice{
     kCount
 }
 
-enum<u8> TestbedControlMode{
-    Camera = 0u,
-    Character = 1u,
-    Vehicle = 2u,
-    kCount
-}
-
 enum<u8> TestbedUiTab{
     Sim = 0u,
     Debug = 1u,
@@ -103,14 +96,6 @@ class TestbedPhysicsHudStats{
     public f32 narrowphaseMs = 0.0f;
     public f32 solveMs = 0.0f;
     public f32 ccdMs = 0.0f;
-}
-
-class TestbedShowcaseRefs{
-    public EntityID characterEntity = s_InvalidEntityId;
-    public EntityID vehicleEntity = s_InvalidEntityId;
-    public EntityID oscKinematicEntity = s_InvalidEntityId;
-    public f32 kinematicPhase = 0.0f;
-    public f32x4 kinematicBasePos(0.0f, 0.0f, 0.0f, 0.0f);
 }
 
 class TestbedPhysicsRuntimeParams{

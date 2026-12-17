@@ -72,7 +72,6 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             VectorSingle(this.m_camForwardCache),
             VectorSingle(this.m_camRightCache),
             world,
-            physicsWorld,
             this.m_showcaseRefs
         );
     }
@@ -100,6 +99,8 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             this.m_softBodyCentroidCache = TestbedSoftBodyCentroidCache();
             this.m_physicsSnapshotBytes.clear();
             this.m_postSnapshotSpawnedEntities.clear();
+            this.setControlMode(TestbedControlMode::Camera);
+            this.m_lastControlledEntity = s_InvalidEntityId;
             this.m_showcaseRefs = TestbedShowcaseRefs();
             DestroyPhysicsSceneEntities(this.m_world, this.m_physicsConfigEntity, this.m_physicsEntities);
             this.m_sceneSubsystems.destroyEntities(this.m_world.deref(), this.m_startupSceneEntities);
@@ -240,6 +241,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             }
         }
 
+        this.syncControlTarget();
         f32 tickDelta = safeDelta * this.m_physicsTimeScale;
         if(this.m_physicsPaused && this.m_physicsStepOnce){
             this.m_physicsStepOnce = false;
@@ -247,6 +249,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             tickDelta = 0.0f;
         }
         const b8 needsPreStep = this.m_physicsSceneMode == TestbedPhysicsSceneMode::Showcase
+            || this.m_controlMode != TestbedControlMode::Camera
             || (this.m_grabState.active && this.m_grabState.targetKind != TestbedGrabTargetKind::GizmoAxis);
         if(needsPreStep != this.m_physicsPreStepBound){
             if(needsPreStep)
@@ -431,21 +434,31 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         this.m_inputRegistered = false;
     }
 
-    private void cycleControlMode(){
-        if(this.m_controlMode == TestbedControlMode::Camera){
-            this.m_controlMode = TestbedControlMode::Character;
-            if(this.m_cameraMode == TestbedCameraMode::Fly)
-                this.m_cameraMode = TestbedCameraMode::Chase;
-        }
-        else if(this.m_controlMode == TestbedControlMode::Character){
-            this.m_controlMode = TestbedControlMode::Vehicle;
-        }
-        else{
-            this.m_controlMode = TestbedControlMode::Camera;
+    private void setControlMode(in TestbedControlMode mode){
+        this.m_controlMode = mode;
+        if(mode == TestbedControlMode::Camera)
             this.m_cameraMode = TestbedCameraMode::Fly;
-        }
+        else if(this.m_cameraMode == TestbedCameraMode::Fly)
+            this.m_cameraMode = TestbedCameraMode::Chase;
         this.m_controlMoveAxes = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
         this.m_controlActionPressed = false;
+    }
+
+    private void cycleControlMode(){
+        const TestbedControlMode next = this.m_showcaseRefs.nextControlMode(this.m_world.deref(), this.m_controlMode);
+        if(next != this.m_controlMode)
+            this.setControlMode(next);
+    }
+
+    private void syncControlTarget(){
+        mut World world = this.m_world.deref();
+        if(!this.m_showcaseRefs.canControl(world, this.m_controlMode))
+            this.setControlMode(TestbedControlMode::Camera);
+        const EntityID current = this.m_showcaseRefs.controlTarget(this.m_controlMode);
+        if(current != this.m_lastControlledEntity){
+            ReleaseTestbedControl(world, this.m_lastControlledEntity);
+            this.m_lastControlledEntity = current;
+        }
     }
 
     private EntityID resolveCameraTargetEntity()const{
@@ -834,7 +847,10 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                 declared = context.ui.endContainer() && declared;
 
                 declared = context.ui.beginRow("physics_mode_row") && declared;
-                if(context.ui.button("ctrl_mode_btn", this.controlModeLabel(), btnOpts))
+                WidgetOptions modeOptions = btnOpts;
+                modeOptions.enabled = this.m_controlMode != TestbedControlMode::Camera
+                    || this.m_showcaseRefs.nextControlMode(this.m_world.deref(), this.m_controlMode) != TestbedControlMode::Camera;
+                if(context.ui.button("ctrl_mode_btn", this.controlModeLabel(), modeOptions))
                     this.cycleControlMode();
                 if(context.ui.button("cam_mode_btn", this.cameraModeLabel(), btnOpts)){
                     if(this.m_cameraMode == TestbedCameraMode::Fly)
@@ -845,7 +861,9 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                         this.m_cameraMode = TestbedCameraMode::Fly;
                 }
                 declared = context.ui.endContainer() && declared;
-                StringView actionKeys = "Space Pause  |  . Step  |  R Reset  |  Tab Mode";
+                StringView actionKeys = "Space Pause  |  . Step  |  R Reset";
+                if(modeOptions.enabled)
+                    actionKeys = "Space Pause  |  . Step  |  R Reset  |  Tab Mode";
                 if(this.m_controlMode == TestbedControlMode::Character)
                     actionKeys = "Space Jump  |  . Step  |  R Reset  |  Tab Mode";
                 else if(this.m_controlMode == TestbedControlMode::Vehicle)
@@ -1150,6 +1168,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
     private TestbedPhysicsBackendChoice m_pendingBackendChoice = TestbedPhysicsBackendChoice::Auto;
     private TestbedUiTab m_activeTab = TestbedUiTab::Sim;
     private TestbedControlMode m_controlMode = TestbedControlMode::Camera;
+    private EntityID m_lastControlledEntity = s_InvalidEntityId;
     private TestbedCameraMode m_cameraMode = TestbedCameraMode::Fly;
     private TestbedSpawnKind m_pendingSpawnKind = TestbedSpawnKind::Box;
     private b8 m_pendingSceneSwitch = false;

@@ -252,7 +252,6 @@ void StepTestbedShowcasePreStep(
     in VectorSingle camForward,
     in VectorSingle camRight,
     mut World world,
-    mut PhysicsWorld pw,
     mut TestbedShowcaseRefs refs
 ){
     if(refs.oscKinematicEntity.valid() && world.alive(refs.oscKinematicEntity) && world.hasComponent<RigidBodyComponent>(refs.oscKinematicEntity)){
@@ -276,16 +275,15 @@ void StepTestbedShowcasePreStep(
         }
     }
 
-    if(controlMode == TestbedControlMode::Character && refs.characterEntity.valid() && world.alive(refs.characterEntity) && world.hasComponent<CharacterControllerComponent>(refs.characterEntity)){
+    if(!refs.canControl(world, controlMode))
+        return;
+    if(controlMode == TestbedControlMode::Character){
         mut CharacterControllerComponent cc = world.getComponent<CharacterControllerComponent>(refs.characterEntity);
-        if(cc.enabled)
-            ApplyTestbedCharacterInput(cc, controlAxes, actionPressed, camForward, camRight);
+        ApplyTestbedCharacterInput(cc, controlAxes, actionPressed, camForward, camRight);
     }
-    else if(controlMode == TestbedControlMode::Vehicle && refs.vehicleEntity.valid() && world.alive(refs.vehicleEntity) && world.hasComponent<VehicleComponent>(refs.vehicleEntity)){
+    else if(controlMode == TestbedControlMode::Vehicle){
         mut VehicleComponent vc = world.getComponent<VehicleComponent>(refs.vehicleEntity);
-        if(vc.enabled){
-            vc.input = BuildTestbedVehicleInput(vc.controller, controlAxes, actionPressed);
-        }
+        vc.input = BuildTestbedVehicleInput(vc.controller, controlAxes, actionPressed);
     }
 }
 

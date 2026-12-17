@@ -4,6 +4,7 @@
 
 #include <CoolStuff/Testbed/physics_controls.adhd>
 #include <impl/ecs_physics/simulation/solver.adhd>
+#include <tests/common/ecs_test_world.adhd>
 #include <tests/common/gtest_macros.adhd>
 
 
@@ -116,6 +117,43 @@ void VerifyTestbedPhysics_CharacterUsesSceneGravity(){
     EXPECT_GT(cc.controller.linearVelocity.y, 5.0f);
 }
 
+void VerifyTestbedPhysics_LiveControlTargets(){
+    EcsTestWorld tw;
+    TestbedShowcaseRefs refs;
+    EXPECT_EQ(refs.nextControlMode(tw.world, TestbedControlMode::Camera), TestbedControlMode::Camera);
+    Entity car = tw.world.createEntity();
+    refs.vehicleEntity = car.id();
+    car.addComponent<RigidBodyComponent>().type = BodyType::Dynamic;
+    mut VehicleComponent vc = car.addComponent<VehicleComponent>();
+    EXPECT_EQ(refs.nextControlMode(tw.world, TestbedControlMode::Camera), TestbedControlMode::Vehicle);
+    EXPECT_EQ(refs.nextControlMode(tw.world, TestbedControlMode::Vehicle), TestbedControlMode::Camera);
+    vc.input = BuildTestbedVehicleInput(vc.controller, VectorSingle(1.0f, 1.0f, 0.0f, 0.0f), true);
+    ReleaseTestbedControl(tw.world, refs.vehicleEntity);
+    EXPECT_FLOAT_EQ(vc.input.throttle, 0.0f);
+    EXPECT_FLOAT_EQ(vc.input.steer, 0.0f);
+    EXPECT_FLOAT_EQ(vc.input.handbrake, 0.0f);
+    car.getComponent<RigidBodyComponent>().isEnabled = false;
+    EXPECT_FALSE(refs.canControl(tw.world, TestbedControlMode::Vehicle));
+    car.getComponent<RigidBodyComponent>().isEnabled = true;
+    Entity actor = tw.world.createEntity();
+    refs.characterEntity = actor.id();
+    mut CharacterControllerComponent cc = actor.addComponent<CharacterControllerComponent>();
+    cc.controller.linearVelocity = f32x4(-3.0f, 4.0f, 2.0f, 0.0f);
+    EXPECT_EQ(refs.nextControlMode(tw.world, TestbedControlMode::Camera), TestbedControlMode::Character);
+    EXPECT_EQ(refs.nextControlMode(tw.world, TestbedControlMode::Character), TestbedControlMode::Vehicle);
+    ReleaseTestbedControl(tw.world, refs.characterEntity);
+    EXPECT_FLOAT_EQ(cc.controller.linearVelocity.x, 0.0f);
+    EXPECT_FLOAT_EQ(cc.controller.linearVelocity.y, 4.0f);
+    EXPECT_FLOAT_EQ(cc.controller.linearVelocity.z, 0.0f);
+    cc.enabled = false;
+    EXPECT_EQ(refs.nextControlMode(tw.world, TestbedControlMode::Camera), TestbedControlMode::Vehicle);
+    tw.world.destroyEntity(refs.vehicleEntity);
+    EXPECT_EQ(refs.nextControlMode(tw.world, TestbedControlMode::Camera), TestbedControlMode::Camera);
+    ReleaseTestbedControl(tw.world, refs.vehicleEntity);
+    cc.enabled = true;
+    EXPECT_EQ(refs.nextControlMode(tw.world, TestbedControlMode::Character), TestbedControlMode::Camera);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -123,6 +161,7 @@ void VerifyTestbedPhysics_CharacterUsesSceneGravity(){
 NWB_ADHD_GTEST(TestbedPhysics, ReverseAndBrake, VerifyTestbedPhysics_ReverseAndBrake)
 NWB_ADHD_GTEST(TestbedPhysics, VehicleRideAndDrive, VerifyTestbedPhysics_VehicleRideAndDrive)
 NWB_ADHD_GTEST(TestbedPhysics, CharacterUsesSceneGravity, VerifyTestbedPhysics_CharacterUsesSceneGravity)
+NWB_ADHD_GTEST(TestbedPhysics, LiveControlTargets, VerifyTestbedPhysics_LiveControlTargets)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

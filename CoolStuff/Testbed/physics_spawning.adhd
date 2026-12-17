@@ -9,6 +9,8 @@
 
 
 const Name s_TestbedBoxModelName = "project/meshes/physics_box/model";
+const Name s_TestbedChassisModelName = "project/meshes/physics_box/chassis";
+const Name s_TestbedWheelModelName = "project/meshes/physics_wheel/model";
 const Name s_TestbedSphereModelName = "project/meshes/physics_sphere/model";
 const Name s_TestbedWhiteMatName = "project/materials/mat_white_opaque";
 
@@ -173,7 +175,7 @@ void BindVehicleWheelVisuals(
         const f32 wid = wheel.wheelWidth;
         wXf.scale = f32x4(wid, rad * 2.0f, rad * 2.0f, 0.0f);
         mut ModelComponent wMdl = wheelEnt.addComponent<ModelComponent>();
-        wMdl.model = AssetRef<Model>(s_TestbedBoxModelName);
+        wMdl.model = AssetRef<Model>(s_TestbedWheelModelName);
         mut RendererComponent wRnd = wheelEnt.addComponent<RendererComponent>();
         wRnd.material = AssetRef<Material>(s_TestbedWhiteMatName);
         outEntities.push_back(wheelEnt.id());
@@ -232,7 +234,7 @@ EntityID SpawnTestbedRagdollEntity(mut World world, in VectorSingle pos, in f32 
 
 Entity SpawnTestbedVehicleEntity(mut World world, in VectorSingle pos, mut Vector<EntityID> outEntities){
     Entity ent = CreateRigidBodyTestbedEntity(world, pos, BodyType::Dynamic);
-    ent.addComponent<ModelComponent>().model = AssetRef<Model>(s_TestbedBoxModelName);
+    ent.addComponent<ModelComponent>().model = AssetRef<Model>(s_TestbedChassisModelName);
     ent.addComponent<RendererComponent>().material = AssetRef<Material>(s_TestbedWhiteMatName);
     ent.addComponent<ColliderComponent>();
     mut VehicleComponent vc = ent.addComponent<VehicleComponent>();

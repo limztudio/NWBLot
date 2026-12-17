@@ -20,5 +20,7 @@ asset.entities = [
 
 asset.assets = {
     "physics_box": "project/meshes/physics_box/model",
+    "physics_chassis": "project/meshes/physics_box/chassis",
+    "physics_wheel": "project/meshes/physics_wheel/model",
     "physics_sphere": "project/meshes/physics_sphere/model",
 };

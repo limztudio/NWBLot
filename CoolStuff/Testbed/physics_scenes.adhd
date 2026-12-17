@@ -53,30 +53,6 @@ void DestroyPostSnapshotEntities(
     postSnapEntities.clear();
 }
 
-void SetStartupGroundPlaneActive(
-    mut NotNullUniquePtr<World> worldHandle,
-    in InstantiatedSceneEntities startupEntities,
-    in b8 active
-){
-    mut World world = worldHandle.deref();
-    const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
-    for(usize i = 0u; i < startupEntities.entities.size(); ++i){
-        const EntityID e = startupEntities.entities[i];
-        if(!e.valid() || !world.alive(e))
-            continue;
-        if(!world.hasComponent<RigidBodyComponent>(e) || !world.hasComponent<ColliderComponent>(e))
-            continue;
-        const b8 applied = physicsSystem.has_value() && physicsSystem.value().setBodyEnabled(e, active);
-        if(!applied){
-            mut RigidBodyComponent rb = world.getComponent<RigidBodyComponent>(e);
-            rb.isEnabled = active;
-            rb.dirty = true;
-        }
-        if(world.hasComponent<RendererComponent>(e))
-            world.getComponent<RendererComponent>(e).visible = active;
-    }
-}
-
 void ResetTestbedCameraForPhysicsScene(mut NotNullUniquePtr<World> worldHandle, in TestbedPhysicsSceneMode mode){
     mut World world = worldHandle.deref();
     const SceneCameraView cameraView = ResolveSceneCameraView(world);

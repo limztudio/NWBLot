@@ -4,13 +4,15 @@
 
 #include "physics_interaction.adhd"
 #include "physics_scenes.adhd"
-#include "ui_skin_preview.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 const usize s_HudHistoryCapacity = 96u;
+const f32 s_OverviewMargin = 18.0f;
+const f32 s_OverviewWidth = 360.0f;
+const f32 s_OverviewHeight = 160.0f;
 
 
 [arena]
@@ -19,7 +21,6 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         this.m_context = context;
         this.m_world = TakeNotNullUnique<World>(world);
         this.m_sceneSubsystems = ActiveSceneSubsystems();
-        this.m_uiPreview = UiSkinPreview();
         this.m_physicsDebugOptions.maxLines = 32768u;
         this.m_historyStepMs.fill(0.0f);
         this.m_historyAwake.fill(0.0f);
@@ -40,13 +41,15 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
     public b8 onStartup()override{
         if(!this.m_sceneSubsystems.loadProjectStartScene(this.m_context.assetManager))
             return false;
-        if(!this.m_uiPreview.loadAssets(this.m_context, this.m_sceneSubsystems))
-            return false;
         BindActiveSceneSubsystemsToWorld(this.m_world, this.m_sceneSubsystems);
         if(!CreateStartupCameraAndLights(this.m_world))
             return false;
         if(!this.createDefaultScene())
             return false;
+        SetPhysicsInterpolateTransforms(this.m_world, this.m_physicsConfigEntity, this.m_physicsDebugOptions.useInterpolatedTransforms);
+        this.syncPhysicsDebugState();
+        AttachProjectUiPaintEntity(this.m_world, this);
+        [essential] info("ProjectTestbed: startup scene created ({})", "45-degree directional + point light, VHACD rigid-body character, tower + spheres on white ground plane");
         SyncWorldModelRuntimes(this.m_world);
         BindTestbedPhysicsPreStepCallback(this.m_world, this);
         this.registerInputHandler();
@@ -100,15 +103,13 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             this.m_postSnapshotSpawnedEntities.clear();
             this.m_showcaseRefs = TestbedShowcaseRefs();
             DestroyPhysicsSceneEntities(this.m_world, this.m_physicsConfigEntity, this.m_physicsEntities);
+            this.m_sceneSubsystems.destroyEntities(this.m_world.deref(), this.m_startupSceneEntities);
+            ClearPhysicsAccumulator(this.m_world);
             if(this.m_physicsSceneMode == TestbedPhysicsSceneMode::Stress){
-                ClearPhysicsAccumulator(this.m_world);
-                SetStartupGroundPlaneActive(this.m_world, this.m_startupSceneEntities, false);
                 CreateStressPhysicsScene(this.m_physicsBackendChoice, this.m_world, this.m_physicsConfigEntity, this.m_physicsEntities);
                 [essential] info("ProjectTestbed: switched physics scene to stress (240 dynamic bodies, 36 joints)");
             }
             else if(this.m_physicsSceneMode == TestbedPhysicsSceneMode::Showcase){
-                ClearPhysicsAccumulator(this.m_world);
-                SetStartupGroundPlaneActive(this.m_world, this.m_startupSceneEntities, false);
                 CreateShowcasePhysicsScene(this.m_physicsBackendChoice, this.m_world, this.m_physicsConfigEntity, this.m_physicsEntities, this.m_showcaseRefs);
                 this.m_showPhysicsDebug = true;
                 this.m_physicsDebugOptions.drawSubsystems = true;
@@ -116,9 +117,8 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                 [essential] info("ProjectTestbed: switched physics scene to showcase (all 7 subsystems + shapes + joints)");
             }
             else{
-                ClearPhysicsAccumulator(this.m_world);
-                SetStartupGroundPlaneActive(this.m_world, this.m_startupSceneEntities, true);
-                CreateDefaultPhysicsScene(this.m_physicsBackendChoice, this.m_world, this.m_physicsConfigEntity, this.m_physicsEntities);
+                if(!this.createDefaultScene())
+                    return false;
                 [essential] info("ProjectTestbed: switched physics scene to default");
             }
             if(this.m_physicsPaused)
@@ -392,24 +392,18 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                 this.m_uiWindow.requestContentRefit();
             this.m_lastDebugDrawStats = PhysicsDebugDrawStats();
         }
-        const UiSkinPreviewGalleryLayout galleryLayout = this.m_uiPreview.measureGalleryLayout(context);
-        this.drawUiControls(context, galleryLayout);
+        this.drawUiControls(context);
         this.syncPhysicsDebugState();
         this.paintSparklines(context);
-        this.m_uiPreview.paintWithLayout(context, galleryLayout);
     }
 
     private b8 createDefaultScene(){
         if(!InstantiateSceneSubsystemsEntities(this.m_sceneSubsystems, this.m_world, this.m_startupSceneEntities)){
-            error("ProjectTestbed initialization failed: failed to instantiate scene entities");
+            error("ProjectTestbed: failed to instantiate default scene entities");
             return false;
         }
 
         CreateDefaultPhysicsScene(this.m_physicsBackendChoice, this.m_world, this.m_physicsConfigEntity, this.m_physicsEntities);
-        SetPhysicsInterpolateTransforms(this.m_world, this.m_physicsConfigEntity, this.m_physicsDebugOptions.useInterpolatedTransforms);
-        this.syncPhysicsDebugState();
-        AttachProjectUiPaintEntity(this.m_world, this);
-        [essential] info("ProjectTestbed: startup scene created ({})", "45-degree directional + point light, female skinned character, rigid-body tower + spheres on white ground plane");
         return true;
     }
 
@@ -635,26 +629,14 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         return "Col: State";
     }
 
-    private void drawUiControls(mut UiPaintContext context, in UiSkinPreviewGalleryLayout galleryLayout){
+    private void drawUiControls(mut UiPaintContext context){
         WindowOptions options = WindowOptions();
-        Rect overviewBounds = Rect(s_GalleryMargin, s_GalleryMargin, s_OverviewWidth, s_OverviewHeight);
-        if(this.m_uiWindow.bounds.width > 0.0f && this.m_uiWindow.bounds.height > 0.0f)
-            overviewBounds = this.m_uiWindow.bounds;
-        if(!galleryLayout.valid)
-            return;
-        if(!CanShowTestbedOverviewWindow(galleryLayout.gallery, overviewBounds)){
-            overviewBounds = Rect(s_GalleryMargin, s_GalleryMargin, s_OverviewWidth, s_OverviewHeight);
-            this.m_uiWindow.bounds = overviewBounds;
-            this.m_uiWindow.requestContentRefit();
-            if(!CanShowTestbedOverviewWindow(galleryLayout.gallery, overviewBounds))
-                return;
-        }
-        options.initialBounds = overviewBounds;
+        options.initialBounds = Rect(s_OverviewMargin, s_OverviewMargin, s_OverviewWidth, s_OverviewHeight);
         options.contentHeightFirstUse = true;
         b8 debugTabRendered = false;
         b8 paramsTabRendered = false;
         b8 inspectTabRendered = false;
-        if(context.ui.beginWindow("testbed_window", s_WindowTitleText, options, this.m_uiWindow)){
+        if(context.ui.beginWindow("testbed_window", "NWB Testbed", options, this.m_uiWindow)){
             SeparatorOptions separator = SeparatorOptions();
             separator.thickness = 1.0f;
             TestbedPhysicsHudStats stats = QueryPhysicsStats(this.m_world);
@@ -1141,7 +1123,6 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
     private mut ProjectRuntimeContext m_context;
     private NotNullUniquePtr<World> m_world;
     private ActiveSceneSubsystems m_sceneSubsystems;
-    private UiSkinPreview m_uiPreview;
     private WindowState m_uiWindow = WindowState();
     private FlyCameraInput m_cameraInput = FlyCameraInput();
     private b8 m_inputRegistered = false;

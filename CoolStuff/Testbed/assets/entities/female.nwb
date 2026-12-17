@@ -1,6 +1,7 @@
 entity asset;
 
 transform_component transform;
+transform.position = [0.0, 0.002, 0.0];
 
 model_component model;
 model.asset = "project/characters/female/model";
@@ -8,8 +9,18 @@ model.asset = "project/characters/female/model";
 renderer_component renderer;
 renderer.material = "project/materials/mat_skinned_uv";
 
+rigid_body_component rigid_body;
+rigid_body.type = "dynamic";
+
+collider_component collider;
+collider.shape_type = "mesh";
+collider.is_box = 0;
+collider.compound_hull_asset = "project/characters/female_collision";
+
 asset.components = [
     transform,
     model,
-    renderer
+    renderer,
+    rigid_body,
+    collider
 ];

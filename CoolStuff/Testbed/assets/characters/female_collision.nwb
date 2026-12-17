@@ -1,0 +1,11 @@
+compound_hull asset;
+
+asset.source_mesh = "female.nwb";
+asset.source_submesh = "mesh";
+asset.vhacd_voxel_resolution = 128;
+asset.vhacd_max_hulls = 64;
+asset.vhacd_max_recursion_depth = 14;
+asset.vhacd_max_vertices_per_hull = 96;
+asset.vhacd_concavity_threshold = 0.003;
+asset.vhacd_enable_arbitrary_planes = 0;
+asset.hull_radius = 0.001;

@@ -133,6 +133,10 @@ The physics subsystem splits across `impl/ecs_physics/simulation` (`nwb_physics`
 
 The world configuration supports `auto`, `cpu_only`, and `gpu_preferred` backend modes. In `auto`, the dispatcher compares the awake-body count against the configured threshold (`s_DefaultGpuBodyThreshold`) and runs GPU collision/dispatch (`enableGpuCollision`, `gpuResidentMode`) when admitted and ready, falling back to CPU otherwise. `impl/assets_physics` provides physics materials, up to 32-layer collision matrices, `CompoundHullAsset`, convex hulls, collision meshes, and heightfields. Testbed integrates `PhysicsSystem` and `SoftBodyMeshSystem`, physics unit tests live in `tests/unit/physics` (`nwb_physics_tests` and `nwb_physics_cook_tests` when `NWB_BUILD_PIPELINE` is enabled), and GPU stress validation runs via `nwb_physics_stress_smoke`.
 
+In the default Testbed scene the character moves as one dynamic rigid body. The [compound hull](CoolStuff/Testbed/assets/characters/female_collision.nwb) is cooked from the same mesh in its bind pose. The pieces move together and do not follow individual bones. In camera mode, press `Space` to pause, `R` to reset, and `.` to advance one physics step. Press `F` to launch a sphere toward the center of the view. In `opt` and `dbg`, press `F1` to inspect the collision shapes.
+
+For a `compound_hull` built from triangles, `vhacd_voxel_resolution` sets the number of cells along the longest mesh dimension. The cooker accepts 8–256, defaults to 64 and caps the total grid size. Finer grids help distinguish narrow gaps between nearby surfaces and increase cooking cost. Testbed uses 128 for the character.
+
 ## Macro and namespace ownership
 
 Neutral `global/` utility, configuration, and diagnostic macros use `FOUNDATION_`, while engine-domain and shader feature macros use `NWB_`. Application-owned macro APIs use an application prefix, such as `TESTBED_`. External/compiler interoperability spellings and existing `g_*` shader resource aliases retain their current contracts. Utility types and functions retain their existing scopes.

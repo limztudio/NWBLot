@@ -654,13 +654,13 @@ b8 PhysicsWorld::setBodyMassData(in BodyId bodyId, in MassData massData){
         return false;
     const f32 massVal = massData.mass();
     const VectorSingle massCenter = massData.center();
+    in Mat3 inertia = massData.inertia;
+    const VectorSingle diag(inertia.row0.x, inertia.row1.y, inertia.row2.z, 0.0f);
+    const VectorSingle off(inertia.row0.y, inertia.row0.z, inertia.row1.z, 0.0f);
     if(
-        !IsFinite(VectorSingle(massVal))
-        || massVal <= 0.0f
-        || !IsFinite(massCenter.xyz)
-        || !IsFinite(VectorSingle(massData.inertia.row0).xyz)
-        || !IsFinite(VectorSingle(massData.inertia.row1).xyz)
-        || !IsFinite(VectorSingle(massData.inertia.row2).xyz)
+        !IsFinite(massCenter.xyz)
+        || off.x != inertia.row1.x || off.y != inertia.row2.x || off.z != inertia.row2.y
+        || !IsValidCustomMass(massVal, diag, off)
     )
         return false;
 

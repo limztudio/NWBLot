@@ -129,13 +129,7 @@ class PhysicsComponentBinaryCodec{
             || !IsFinite(VectorSingle(c.customInertiaDiag))
             || !IsFinite(VectorSingle(c.customInertiaOffDiag)))
             return false;
-        if(c.useCustomMass){
-            if(c.customMass <= 0.0f)
-                return false;
-            if(c.customInertiaDiag.x < 0.0f || c.customInertiaDiag.y < 0.0f || c.customInertiaDiag.z < 0.0f)
-                return false;
-        }
-        return true;
+        return !c.useCustomMass || IsValidCustomMass(c.customMass, VectorSingle(c.customInertiaDiag), VectorSingle(c.customInertiaOffDiag));
     }
 
     private b8 validCompoundSubShapeHeaderFields(

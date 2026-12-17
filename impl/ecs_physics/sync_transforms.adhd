@@ -483,8 +483,8 @@ VectorSingle ResolveEntityWorldScale(in EntityID entity, mut World world){
 MassData BuildCustomMassData(in RigidBodyComponent rb, in VectorSingle scale){
     MassData md;
     const VectorSingle scaledCom = VectorSetW(VectorSingle(rb.customCenterOfMass) * scale, 0.0f);
-    md.setCenterMass(scaledCom, Max(rb.customMass, 1.0e-5f));
-    const VectorSingle inertiaDiag = Max(VectorSingle(rb.customInertiaDiag.x, rb.customInertiaDiag.y, rb.customInertiaDiag.z, 0.0f), VectorSingle(0.0f));
+    md.setCenterMass(scaledCom, rb.customMass);
+    const VectorSingle inertiaDiag(rb.customInertiaDiag, 0.0f);
     const f32 ixx = inertiaDiag.x;
     const f32 iyy = inertiaDiag.y;
     const f32 izz = inertiaDiag.z;

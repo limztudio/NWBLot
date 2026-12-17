@@ -5,6 +5,7 @@
 #include <impl/assets_physics/physics_asset_binary_codec.adhd>
 #include <impl/assets_physics/runtime_components.adhd>
 #include <impl/ecs_physics/system.adhd>
+#include <impl/ecs_physics/sync_transforms.adhd>
 #include <tests/common/capturing_logger.adhd>
 #include <tests/common/ecs_test_world.adhd>
 #include <tests/common/gtest_macros.adhd>
@@ -519,6 +520,48 @@ void VerifyPhysicsEdgeCases_Wave4BCodecsAndImportersRoundTrip(){
     }
 }
 
+void VerifyPhysicsEdgeCases_InvalidCustomInertiaLeavesBodiesAsleep(){
+    PhysicsWorld world;
+    BodyDef def;
+    def.type = BodyType::Dynamic;
+    def.isAwake = false;
+    const BodyId body = world.createBody(def).value();
+    ASSERT_TRUE(world.createSphereShape(body, ShapeDef(), MakeSphereShape(VectorSingle(0.0f), 0.5f).value()).has_value());
+    const f32 originalMass = world.tryGetBodyMass(body).value();
+    MassData data;
+    data.setCenterMass(VectorSingle(0.0f), 1.0f);
+    data.inertia.row0.x = -1.0f;
+    EXPECT_FALSE(world.setBodyMassData(body, data));
+    data.inertia.row0.x = 1.0f;
+    data.inertia.row0.y = 0.5f;
+    EXPECT_FALSE(world.setBodyMassData(body, data));
+    data.inertia.row0.y = 1.5f;
+    data.inertia.row1.x = 1.5f;
+    EXPECT_FALSE(world.setBodyMassData(body, data));
+
+    RigidBodyComponent component;
+    component.useCustomMass = true;
+    component.customInertiaOffDiag = f32x4(0.75f, 0.75f, -0.75f, 0.0f);
+    const VectorSingle scale(1.0f, 1.0f, 1.0f, 0.0f);
+    PhysicsComponentBinaryCodec codec;
+    Vector<u8> payload;
+    EXPECT_FALSE(codec.serializeRigidBody(component, payload));
+    EXPECT_FALSE(world.setBodyMassData(body, BuildCustomMassData(component, scale)));
+    component.customInertiaOffDiag = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    component.customMass = 1.0e-39f;
+    EXPECT_FALSE(codec.serializeRigidBody(component, payload));
+    EXPECT_FALSE(world.setBodyMassData(body, BuildCustomMassData(component, scale)));
+    EXPECT_FALSE(world.isBodyAwake(body));
+    EXPECT_EQ(world.tryGetBodyMass(body).value(), originalMass);
+
+    component.customMass = 2.0f;
+    component.customInertiaOffDiag.x = 1.0f;
+    ASSERT_TRUE(codec.serializeRigidBody(component, payload));
+    ASSERT_TRUE(world.setBodyMassData(body, BuildCustomMassData(component, scale)));
+    EXPECT_TRUE(world.isBodyAwake(body));
+    EXPECT_EQ(world.tryGetBodyMass(body).value(), 2.0f);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -527,6 +570,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, InvalidAssetPathPreservesPhysicsComponentsOnRel
 NWB_ADHD_GTEST(PhysicsEdgeCases, ComponentAssetsBinaryRoundTripAndValidation, VerifyPhysicsEdgeCases_ComponentAssetsBinaryRoundTripAndValidation)
 NWB_ADHD_GTEST(PhysicsEdgeCases, BinaryPaddingMotorScaleAndFilterNoOp, VerifyPhysicsEdgeCases_BinaryPaddingMotorScaleAndFilterNoOp)
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave4BCodecsAndImportersRoundTrip, VerifyPhysicsEdgeCases_Wave4BCodecsAndImportersRoundTrip)
+NWB_ADHD_GTEST(PhysicsEdgeCases, InvalidCustomInertiaLeavesBodiesAsleep, VerifyPhysicsEdgeCases_InvalidCustomInertiaLeavesBodiesAsleep)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

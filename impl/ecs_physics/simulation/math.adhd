@@ -189,6 +189,23 @@ MatrixSingle Matrix3Transpose(in MatrixSingle m){
     return Transpose(MatrixSingle(VectorSingle(m[0u], 0.0f), VectorSingle(m[1u], 0.0f), VectorSingle(m[2u], 0.0f)));
 }
 
+b8 IsValidCustomMass(in f32 mass, in VectorSingle diagonal, in VectorSingle offDiagonal){
+    if(!IsFinite(VectorSingle(mass)) || mass <= 0.0f || !IsFinite(VectorSingle(1.0f / mass)))
+        return false;
+    if(!IsFinite(diagonal.xyz) || !IsFinite(offDiagonal.xyz) || !Vector3LessOrEqual(VectorSingle(0.0f), diagonal))
+        return false;
+    if(offDiagonal.x == 0.0f && offDiagonal.y == 0.0f && offDiagonal.z == 0.0f)
+        return true;
+
+    const VectorDouble off = ConvertVectorSingleToDouble(offDiagonal);
+    const VectorDouble minors = ConvertVectorSingleToDouble(VectorSingle(diagonal.xxyw)) * ConvertVectorSingleToDouble(VectorSingle(diagonal.yzzw)) - off * off;
+    if(minors.x < 0.0 || minors.y < 0.0 || minors.z < 0.0)
+        return false;
+    const VectorDouble diag = ConvertVectorSingleToDouble(diagonal);
+    const f64 determinant = diag.x * minors.z + off.x * (off.y * off.z - diag.z * off.x) + off.y * (off.x * off.z - diag.y * off.y);
+    return determinant >= 0.0;
+}
+
 void AddParallelAxisInertiaShift(
     mut VectorSingle row0,
     mut VectorSingle row1,

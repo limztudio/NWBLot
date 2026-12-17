@@ -276,6 +276,10 @@ class Filter{
     public u64 maskBits = u64.max;
     public i32 groupIndex = 0;
     public u8 broadPhaseLayer = 0u;
+
+    public b8 isValid()const{
+        return this.broadPhaseLayer < 32u;
+    }
 }
 
 class SurfaceMaterial{
@@ -291,6 +295,22 @@ class SurfaceMaterial{
     public MaterialCombineMode restitutionCombineMode = MaterialCombineMode::Max;
     public b8 hasSurfaceVelocity = false;
     public b8 hasAnisotropicFriction = false;
+
+    public b8 isValid()const{
+        return IsFinite(VectorSingle(this.friction, this.staticFriction, this.restitution, this.rollingResistance))
+            && IsFinite(VectorSingle(this.tangentSpeed))
+            && IsFinite(VectorSingle(this.surfaceVelocity))
+            && IsFinite(VectorSingle(this.anisotropicFriction))
+            && IsFinite(VectorSingle(this.frictionDirection))
+            && this.friction >= 0.0f
+            && (this.staticFriction == -1.0f || this.staticFriction >= 0.0f)
+            && this.restitution >= 0.0f
+            && this.rollingResistance >= 0.0f
+            && Vector3LessOrEqual(VectorSingle(0.0f), VectorSingle(this.anisotropicFriction))
+            && cast<u8>(this.frictionCombineMode) < cast<u8>(MaterialCombineMode::kCount)
+            && cast<u8>(this.restitutionCombineMode) < cast<u8>(MaterialCombineMode::kCount)
+        ;
+    }
 
     public void setSurfaceVelocity(in VectorSingle v){
         this.surfaceVelocity = f32x4(v, 0.0f);
@@ -365,6 +385,20 @@ class WorldDef{
     public WorldDef(){
         for(usize i = 0u; i < 32u; ++i)
             this.broadPhaseLayerMasks[i] = u32.max;
+    }
+
+    public b8 isValid()const{
+        return IsFinite(VectorSingle(this.gravity).xyz)
+            && IsFinite(VectorSingle(this.restitutionThreshold, this.hitEventThreshold, this.contactHertz, this.contactDampingRatio))
+            && IsFinite(VectorSingle(this.maxLinearVelocity, this.timeToSleep, this.contactCompliance, 0.0f))
+            && this.restitutionThreshold >= 0.0f
+            && this.hitEventThreshold >= 0.0f
+            && this.contactHertz > 0.0f
+            && this.contactDampingRatio >= 0.0f
+            && this.maxLinearVelocity > 0.0f
+            && this.timeToSleep > 0.0f
+            && this.contactCompliance >= 0.0f
+        ;
     }
 }
 

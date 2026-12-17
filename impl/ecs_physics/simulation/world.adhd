@@ -158,6 +158,8 @@ class PhysicsWorld{
             this.m_def.maxLinearVelocity = defaults.maxLinearVelocity;
         if(!IsFinite(VectorSingle(this.m_def.timeToSleep)) || this.m_def.timeToSleep <= 0.0f)
             this.m_def.timeToSleep = defaults.timeToSleep;
+        if(!IsFinite(VectorSingle(this.m_def.contactCompliance)) || this.m_def.contactCompliance < 0.0f)
+            this.m_def.contactCompliance = defaults.contactCompliance;
         this.initDefaultSets();
     }
 

@@ -9,20 +9,7 @@
 
 
 b8 PhysicsWorld::validateShapeDef(in ShapeDef def)const{
-    if(
-        !IsFinite(VectorSingle(def.density, def.material.friction, def.material.staticFriction, def.material.restitution))
-        || !IsFinite(VectorSingle(def.material.rollingResistance, def.material.tangentSpeed, 0.0f, 0.0f))
-        || !IsFinite(VectorSingle(def.material.surfaceVelocity))
-        || !IsFinite(VectorSingle(def.material.anisotropicFriction))
-        || !IsFinite(VectorSingle(def.material.frictionDirection).xyz)
-        || def.density < 0.0f
-        || def.material.friction < 0.0f
-        || def.material.restitution < 0.0f
-        || def.material.rollingResistance < 0.0f
-        || def.material.anisotropicFriction.x < 0.0f
-        || def.material.anisotropicFriction.y < 0.0f
-        || def.material.anisotropicFriction.z < 0.0f
-    )
+    if(!def.filter.isValid() || !def.material.isValid() || !IsFinite(VectorSingle(def.density)) || def.density < 0.0f)
         return false;
     if(!IsValidPositionVec3(VectorSingle(def.localTransform.position)) || !IsFinite(VectorSingle(def.localTransform.rotation)))
         return false;

@@ -222,8 +222,7 @@ class SoftBodyTetBindWeightBinary{
 
 class SoftBodyBinaryCodec{
     public b8 validSoftBodyData(in SoftBody sb, in b8 allowEmpty)const{
-        const PhysicsAssetBinaryCodec assetCodec = PhysicsAssetBinaryCodec();
-        if(!assetCodec.validSurfaceMaterial(sb.surfaceMaterial) || !assetCodec.validFilter(sb.collisionFilter))
+        if(!sb.surfaceMaterial.isValid() || !sb.collisionFilter.isValid())
             return false;
         if(
             !IsFinite(VectorSingle(sb.windVelocity))

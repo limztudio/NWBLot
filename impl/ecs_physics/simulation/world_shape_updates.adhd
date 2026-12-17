@@ -145,21 +145,7 @@ b8 PhysicsWorld::setShapeEnablePostSolveEvents(in ShapeId shapeId, in b8 enabled
 }
 
 b8 PhysicsWorld::setShapeMaterial(in ShapeId shapeId, in SurfaceMaterial material){
-    if(!this.isValidShape(shapeId))
-        return false;
-    if(
-        !IsFinite(VectorSingle(material.friction, material.staticFriction, material.restitution, material.rollingResistance))
-        || !IsFinite(VectorSingle(material.tangentSpeed))
-        || !IsFinite(VectorSingle(material.surfaceVelocity))
-        || !IsFinite(VectorSingle(material.anisotropicFriction))
-        || !IsFinite(VectorSingle(material.frictionDirection).xyz)
-        || material.friction < 0.0f
-        || material.restitution < 0.0f
-        || material.rollingResistance < 0.0f
-        || material.anisotropicFriction.x < 0.0f
-        || material.anisotropicFriction.y < 0.0f
-        || material.anisotropicFriction.z < 0.0f
-    )
+    if(!this.isValidShape(shapeId) || !material.isValid())
         return false;
 
     const u32 shapeIdx = shapeId.index;
@@ -204,7 +190,7 @@ b8 PhysicsWorld::setShapeMaterial(in ShapeId shapeId, in SurfaceMaterial materia
 }
 
 b8 PhysicsWorld::setShapeFilter(in ShapeId shapeId, in Filter filter){
-    if(!this.isValidShape(shapeId))
+    if(!this.isValidShape(shapeId) || !filter.isValid())
         return false;
 
     const u32 shapeIdx = shapeId.index;

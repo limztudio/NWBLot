@@ -401,7 +401,7 @@ class SnapshotByteReader{
     }
 
     public b8 readFilter(in Span<u8> data, mut Filter outF){
-        return this.readU64(data, outF.categoryBits) && this.readU64(data, outF.maskBits) && this.readI32(data, outF.groupIndex) && this.readU8(data, outF.broadPhaseLayer);
+        return this.readU64(data, outF.categoryBits) && this.readU64(data, outF.maskBits) && this.readI32(data, outF.groupIndex) && this.readU8(data, outF.broadPhaseLayer) && outF.isValid();
     }
 
     private b8 readHandleParts(in Span<u8> data, mut u32 outIndex, mut u16 outGen, mut u16 outWorldIdx){
@@ -446,11 +446,9 @@ class SnapshotByteReader{
             || !this.readB8(data, outM.hasAnisotropicFriction)
         )
             return false;
-        if(fMode >= cast<u8>(MaterialCombineMode::kCount) || rMode >= cast<u8>(MaterialCombineMode::kCount))
-            return false;
         outM.frictionCombineMode = cast<MaterialCombineMode>(fMode);
         outM.restitutionCombineMode = cast<MaterialCombineMode>(rMode);
-        return true;
+        return outM.isValid();
     }
 
     public b8 readCount(in Span<u8> data, in usize minBytesPerItem, mut u32 outCount){

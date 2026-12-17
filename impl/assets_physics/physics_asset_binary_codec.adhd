@@ -400,10 +400,6 @@ b8 ReadAssetRefList<T>(in Span<u8> binary, in u32 count, mut usize inOutCursor, 
 }
 
 class PhysicsAssetBinaryCodec{
-    public b8 validFilter(in Filter f)const{
-        return f.broadPhaseLayer < 32u;
-    }
-
     public PhysicsFilterBinary packFilter(in Filter f)const{
         PhysicsFilterBinary outFilter;
         outFilter.categoryBits = f.categoryBits;
@@ -463,28 +459,6 @@ class PhysicsAssetBinaryCodec{
         return true;
     }
 
-    public b8 validSurfaceMaterial(in SurfaceMaterial mat)const{
-        if(!IsFinite(VectorSingle(mat.surfaceVelocity))
-            || !IsFinite(VectorSingle(mat.anisotropicFriction))
-            || !IsFinite(VectorSingle(mat.frictionDirection)))
-            return false;
-        if(mat.anisotropicFriction.x < 0.0f || mat.anisotropicFriction.y < 0.0f || mat.anisotropicFriction.z < 0.0f)
-            return false;
-        if(!IsFinite(VectorSingle(mat.friction, mat.staticFriction, mat.restitution, mat.rollingResistance)))
-            return false;
-        if(!IsFinite(VectorSingle(mat.tangentSpeed)))
-            return false;
-        if(mat.friction < 0.0f || mat.restitution < 0.0f || mat.rollingResistance < 0.0f)
-            return false;
-        if(mat.staticFriction < 0.0f && mat.staticFriction != -1.0f)
-            return false;
-        if(cast<u8>(mat.frictionCombineMode) >= cast<u8>(MaterialCombineMode::kCount))
-            return false;
-        if(cast<u8>(mat.restitutionCombineMode) >= cast<u8>(MaterialCombineMode::kCount))
-            return false;
-        return true;
-    }
-
     public PhysicsSurfaceMaterialBinary packSurfaceMaterialFields(in SurfaceMaterial mat)const{
         PhysicsSurfaceMaterialBinary fields;
         fields.surfaceVelocity = f32x4(VectorSingle(mat.surfaceVelocity), 0.0f);
@@ -524,13 +498,13 @@ class PhysicsAssetBinaryCodec{
         mat.restitutionCombineMode = cast<MaterialCombineMode>(fields.restitutionCombineMode);
         mat.hasSurfaceVelocity = (fields.flags & s_SurfaceMaterialFlagHasSurfaceVelocity) != 0u;
         mat.hasAnisotropicFriction = (fields.flags & s_SurfaceMaterialFlagHasAnisotropicFriction) != 0u;
-        if(!this.validSurfaceMaterial(mat))
+        if(!mat.isValid())
             return MakeUnexpected(Failure());
         return mat;
     }
 
     public b8 validatePhysicsMaterial(in SurfaceMaterial mat, in Name virtualPath)const{
-        if(this.validSurfaceMaterial(mat))
+        if(mat.isValid())
             return true;
         error("PhysicsMaterialAsset::validatePayload failed: invalid surface material for '{}'", virtualPath.resolvedText());
         return false;
@@ -546,7 +520,7 @@ class PhysicsAssetBinaryCodec{
     }
 
     public b8 serializePhysicsMaterial(in SurfaceMaterial mat, mut Vector<u8> outBinary)const{
-        if(!this.validSurfaceMaterial(mat))
+        if(!mat.isValid())
             return false;
         return this.serializePhysicsMaterialUnchecked(mat, outBinary);
     }
@@ -958,7 +932,7 @@ class PhysicsAssetBinaryCodec{
         if(!this.validMeshShapeNonMaterialData(mesh))
             return false;
         for(usize mi = 0u; mi < mesh.materials.size(); ++mi){
-            if(!this.validSurfaceMaterial(mesh.materials[mi]))
+            if(!mesh.materials[mi].isValid())
                 return false;
         }
         return true;
@@ -1187,7 +1161,7 @@ class PhysicsAssetBinaryCodec{
         if(!ValidateAndComputeHeightfieldRange(Span<f32>(hf.heights.data(), hf.heights.size()), hf.originMaxY.y, hf.scaleMinMaxY.y, minY, maxY))
             return false;
         for(usize i = 0u; i < hf.materials.size(); ++i){
-            if(!this.validSurfaceMaterial(hf.materials[i]))
+            if(!hf.materials[i].isValid())
                 return false;
         }
         return this.validHeightfieldCellMaterialIndices(hf) && this.validHeightfieldCellHoles(hf) && this.validHeightfieldAccelerationData(hf);
@@ -1609,10 +1583,10 @@ class PhysicsAssetBinaryCodec{
     public b8 validChainShapeData(in ChainShape chain)const{
         if(!this.validChainShapeNonMaterialData(chain))
             return false;
-        if(!this.validSurfaceMaterial(chain.material))
+        if(!chain.material.isValid())
             return false;
         for(usize i = 0u; i < chain.materials.size(); ++i){
-            if(!this.validSurfaceMaterial(chain.materials[i]))
+            if(!chain.materials[i].isValid())
                 return false;
         }
         return true;
@@ -1830,7 +1804,7 @@ class PhysicsAssetBinaryCodec{
                 || !ValidPhysicsQuaternion(VectorSingle(ch.localTransform.rotation))
                 || !IsFinite(VectorSingle(ch.density))
                 || ch.density < 0.0f
-                || !this.validSurfaceMaterial(ch.material)
+                || !ch.material.isValid()
             )
                 return false;
 

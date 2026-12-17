@@ -735,12 +735,53 @@ void VerifyPhysicsEdgeCases_AuditV4ParityAndLifecycle(){
     }
 }
 
+void VerifyPhysicsEdgeCases_InvalidBodyAndShapeSettingsAreAtomic(){
+    WorldDef settings;
+    settings.contactCompliance = 0.0f / 0.0f;
+    PhysicsWorld world(settings);
+    EXPECT_FLOAT_EQ(world.contactCompliance(), 0.0f);
+    EXPECT_FALSE(world.setWorldDef(settings));
+    BodyDef def;
+    def.type = BodyType::kCount;
+    EXPECT_FALSE(world.createBody(def).has_value());
+    def.type = BodyType::Dynamic;
+    def.motionLocks = cast<MotionLockFlags>(0x40u);
+    EXPECT_FALSE(world.createBody(def).has_value());
+    EXPECT_EQ(world.activeBodyCount(), 0u);
+    def.motionLocks = MotionLockFlags::LockAngularY;
+    const BodyId body = world.createBody(def).value();
+    const SphereShape sphere = MakeSphereShape(VectorSingle(0.0f), 0.5f).value();
+    ShapeDef sd;
+    sd.filter.broadPhaseLayer = 32u;
+    EXPECT_FALSE(world.createSphereShape(body, sd, sphere).has_value());
+    sd.filter.broadPhaseLayer = 31u;
+    sd.material.staticFriction = -0.5f;
+    EXPECT_FALSE(world.createSphereShape(body, sd, sphere).has_value());
+    sd.material.staticFriction = -1.0f;
+    const ShapeId shape = world.createSphereShape(body, sd, sphere).value();
+    world.flushDirtyBodyMasses();
+    const u64 initialHash = ComputePhysicsWorldStateHash(world);
+    EXPECT_FALSE(world.setBodyType(body, BodyType::kCount));
+    EXPECT_FALSE(world.setMotionLocks(body, cast<MotionLockFlags>(0x80u)));
+    sd.filter.broadPhaseLayer = 32u;
+    EXPECT_FALSE(world.setBodyFilter(body, sd.filter));
+    EXPECT_FALSE(world.setShapeFilter(shape, sd.filter));
+    sd.material.frictionCombineMode = MaterialCombineMode::kCount;
+    EXPECT_FALSE(world.setShapeMaterial(shape, sd.material));
+    EXPECT_EQ(world.tryGetBodyType(body).value(), BodyType::Dynamic);
+    EXPECT_EQ(world.tryGetMotionLocks(body).value(), MotionLockFlags::LockAngularY);
+    EXPECT_EQ(world.tryGetShapeFilter(shape).value().broadPhaseLayer, 31u);
+    EXPECT_NE(initialHash, 0u);
+    EXPECT_EQ(ComputePhysicsWorldStateHash(world), initialHash);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 NWB_ADHD_GTEST(PhysicsEdgeCases, AuditFixesAndParityEdgeCases, VerifyPhysicsEdgeCases_AuditFixesAndParityEdgeCases)
 NWB_ADHD_GTEST(PhysicsEdgeCases, AuditV4ParityAndLifecycle, VerifyPhysicsEdgeCases_AuditV4ParityAndLifecycle)
+NWB_ADHD_GTEST(PhysicsEdgeCases, InvalidBodyAndShapeSettingsAreAtomic, VerifyPhysicsEdgeCases_InvalidBodyAndShapeSettingsAreAtomic)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

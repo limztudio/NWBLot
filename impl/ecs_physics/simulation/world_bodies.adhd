@@ -66,6 +66,8 @@ JointId PhysicsWorld::makeJointId(in u32 index)const{
 }
 
 Expected<BodyId> PhysicsWorld::createBody(in BodyDef def){
+    if(cast<u8>(def.type) >= cast<u8>(BodyType::kCount) || (cast<u32>(def.motionLocks) & ~cast<u32>(MotionLockFlags::All)) != 0u)
+        return MakeUnexpected(Failure());
     VectorSingle pos = VectorSingle(def.position);
     VectorDouble localDouble(0.0, 0.0, 0.0, 0.0);
     if(def.useDoublePrecisionPosition){
@@ -129,7 +131,7 @@ Expected<BodyId> PhysicsWorld::createBody(in BodyDef def){
     body.sleepTime = 0.0f;
     body.alive = true;
 
-    u32 flags = cast<u32>(def.motionLocks) & cast<u32>(MotionLockFlags::All);
+    u32 flags = cast<u32>(def.motionLocks);
     if(def.type == BodyType::Dynamic)
         flags |= cast<u32>(BodyFlags::Dynamic);
     if(def.enableSleep)
@@ -999,7 +1001,9 @@ b8 PhysicsWorld::setMotionLocks(in BodyId bodyId, in MotionLockFlags motionLocks
         return false;
     const u32 idx = bodyId.index;
     const u32 lockMask = cast<u32>(MotionLockFlags::All);
-    const u32 newLocks = cast<u32>(motionLocks) & lockMask;
+    const u32 newLocks = cast<u32>(motionLocks);
+    if((newLocks & ~lockMask) != 0u)
+        return false;
     const u32 oldLocks = this.m_bodies[idx].flags & lockMask;
     if(oldLocks == newLocks)
         return true;
@@ -1124,7 +1128,7 @@ b8 PhysicsWorld::setBodyEnablePostSolveEvents(in BodyId bodyId, in b8 enabled){
 }
 
 b8 PhysicsWorld::setBodyFilter(in BodyId bodyId, in Filter filter){
-    if(!this.isValidBody(bodyId))
+    if(!this.isValidBody(bodyId) || !filter.isValid())
         return false;
     u32 sIdx = this.m_bodies[bodyId.index].headShapeId;
     while(sIdx != s_NullIndex){
@@ -1320,7 +1324,7 @@ void PhysicsWorld::detachBodyFromIslandsAndSet(in u32 idx, mut u32 outOldSet, mu
 }
 
 b8 PhysicsWorld::setBodyType(in BodyId bodyId, in BodyType newType){
-    if(!this.isValidBody(bodyId))
+    if(!this.isValidBody(bodyId) || cast<u8>(newType) >= cast<u8>(BodyType::kCount))
         return false;
     const u32 idx = bodyId.index;
     const BodyType oldType = this.m_bodies[idx].type;

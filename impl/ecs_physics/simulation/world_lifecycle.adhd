@@ -944,18 +944,7 @@ void PhysicsWorld::setBroadPhaseLayerMask(in u8 layer, in u32 mask){
 }
 
 b8 PhysicsWorld::setWorldDef(in WorldDef def){
-    if(
-        !IsFinite(VectorSingle(def.gravity).xyz)
-        || !IsFinite(VectorSingle(def.restitutionThreshold, def.hitEventThreshold, def.contactHertz, def.contactDampingRatio))
-        || !IsFinite(VectorSingle(def.maxLinearVelocity, def.timeToSleep, def.contactCompliance, 0.0f))
-        || def.restitutionThreshold < 0.0f
-        || def.hitEventThreshold < 0.0f
-        || def.contactHertz <= 0.0f
-        || def.contactDampingRatio < 0.0f
-        || def.maxLinearVelocity <= 0.0f
-        || def.timeToSleep <= 0.0f
-        || def.contactCompliance < 0.0f
-    )
+    if(!def.isValid())
         return false;
     const WorldDef oldDef = this.m_def;
     this.m_def = def;

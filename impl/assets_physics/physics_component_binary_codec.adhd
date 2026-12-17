@@ -173,8 +173,7 @@ class PhysicsComponentBinaryCodec{
             return false;
         if(sub.radius < 0.0f || sub.topRadius < 0.0f || sub.cylinderHalfHeight <= 0.0f || sub.skinRadius < 0.0f || sub.density < 0.0f || sub.heightfieldThickness < 0.0f)
             return false;
-        const PhysicsAssetBinaryCodec assetCodec = PhysicsAssetBinaryCodec();
-        if(!assetCodec.validSurfaceMaterial(sub.material))
+        if(!sub.material.isValid())
             return false;
         if(sub.shapeType == ShapeType::Scaled){
             const VectorSingle absFactor = Abs(scaledFactor);
@@ -749,13 +748,12 @@ class PhysicsComponentBinaryCodec{
             return false;
         if(!this.validColliderEntryNonMaterialArrayFields(e, true))
             return false;
-        const PhysicsAssetBinaryCodec assetCodec = PhysicsAssetBinaryCodec();
         for(usize i = 0u; i < e.heightfieldMaterials.size(); ++i){
-            if(!assetCodec.validSurfaceMaterial(e.heightfieldMaterials[i]))
+            if(!e.heightfieldMaterials[i].isValid())
                 return false;
         }
         for(usize i = 0u; i < e.chainMaterials.size(); ++i){
-            if(!assetCodec.validSurfaceMaterial(e.chainMaterials[i]))
+            if(!e.chainMaterials[i].isValid())
                 return false;
         }
         return true;

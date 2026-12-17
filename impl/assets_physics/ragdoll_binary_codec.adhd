@@ -189,7 +189,6 @@ class RagdollBinaryCodec{
         in f32 hullRadius,
         in ShapeDef sd
     )const{
-        const PhysicsAssetBinaryCodec assetCodec = PhysicsAssetBinaryCodec();
         if(cast<u8>(shapeType) >= cast<u8>(RagdollBoneShapeType::kCount))
             return false;
         if(
@@ -198,8 +197,8 @@ class RagdollBinaryCodec{
             || !IsFinite(VectorSingle(sd.density, hullRadius, 0.0f, 0.0f))
             || sd.density < 0.0f
             || hullRadius < 0.0f
-            || !assetCodec.validSurfaceMaterial(sd.material)
-            || !assetCodec.validFilter(sd.filter)
+            || !sd.material.isValid()
+            || !sd.filter.isValid()
         )
             return false;
         if(shapeType == RagdollBoneShapeType::Capsule){

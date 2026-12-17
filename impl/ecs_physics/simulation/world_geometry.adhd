@@ -300,6 +300,8 @@ void PhysicsWorld::releaseShapeGeometry(mut Shape shape){
 }
 
 b8 PhysicsWorld::validateCompoundSubShapeNode(in CompoundSubShape ch, in u32 selfCompoundIdx)const{
+    if(!ch.filter.isValid() || !ch.material.isValid() || !IsFinite(VectorSingle(ch.density)) || ch.density < 0.0f)
+        return false;
     if(!IsValidPositionVec3(VectorSingle(ch.localTransform.position)) || !IsFinite(VectorSingle(ch.localTransform.rotation)))
         return false;
     if(LengthSq(VectorSingle(ch.localTransform.rotation)) <= s_NormalizeEpsilonSq)

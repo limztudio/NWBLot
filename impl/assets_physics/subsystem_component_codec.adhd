@@ -410,7 +410,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         in CharacterControllerDef d = c.def;
         if(cast<u8>(d.shapeType) >= cast<u8>(CharacterShapeType::kCount))
             return false;
-        if(!PhysicsAssetBinaryCodec().validFilter(d.filter))
+        if(!d.filter.isValid())
             return false;
         if(!IsFinite(VectorSingle(d.radius, d.halfHeight, d.skinWidth, d.maxSlopeAngleRad)))
             return false;
@@ -925,7 +925,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         in FluidVolume v = f.volume;
         if(cast<u8>(v.shape) >= cast<u8>(FluidVolumeShape::kCount))
             return false;
-        if(!PhysicsAssetBinaryCodec().validFilter(v.filter))
+        if(!v.filter.isValid())
             return false;
         if(!IsFinite(VectorSingle(v.surfaceNormalOffset))
             || !IsFinite(VectorSingle(v.bounds.lowerBound))
@@ -1223,7 +1223,7 @@ class SubsystemPhysicsComponentBinaryCodec{
             || cast<u8>(field.shape) >= cast<u8>(ForceFieldShape::kCount)
             || cast<u8>(field.falloffMode) >= cast<u8>(ForceFieldFalloffMode::kCount))
             return false;
-        if(!PhysicsAssetBinaryCodec().validFilter(field.filter))
+        if(!field.filter.isValid())
             return false;
         if(!IsFinite(VectorSingle(field.bounds.lowerBound))
             || !IsFinite(VectorSingle(field.bounds.upperBound))
@@ -1892,10 +1892,10 @@ class SubsystemPhysicsComponentBinaryCodec{
     public b8 validFractureData(in FractureComponent fc)const{
         if(cast<u8>(fc.pattern) >= cast<u8>(FracturePatternType::kCount) || fc.chunkCount < 2u)
             return false;
-        if(!PhysicsAssetBinaryCodec().validFilter(fc.collisionFilter))
+        if(!fc.collisionFilter.isValid())
             return false;
         const PhysicsAssetBinaryCodec assetCodec = PhysicsAssetBinaryCodec();
-        if(!assetCodec.validSurfaceMaterial(fc.material))
+        if(!fc.material.isValid())
             return false;
         if(fc.useCustomHull && !assetCodec.validHullShapeData(fc.customHull))
             return false;

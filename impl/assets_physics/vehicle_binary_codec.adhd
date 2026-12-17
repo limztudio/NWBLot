@@ -164,7 +164,7 @@ class VehicleBinaryCodec{
         in b8 allowEmptyWheels
     )const{
         if(
-            !PhysicsAssetBinaryCodec().validFilter(queryFilter)
+            !queryFilter.isValid()
             || cast<u8>(e.archetype) >= cast<u8>(VehicleArchetype::kCount)
             || cast<u8>(e.centerDifferentialMode) >= cast<u8>(VehicleDifferentialMode::kCount)
             || cast<u8>(e.axleDifferentialMode) >= cast<u8>(VehicleDifferentialMode::kCount)

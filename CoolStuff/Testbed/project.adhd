@@ -497,6 +497,20 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         this.m_controlActionPressed = false;
     }
 
+    private void toggleSelectedControl(in TestbedControlMode mode){
+        if(this.m_showcaseRefs.controlTarget(this.m_controlMode) == this.m_selectedEntity){
+            this.setControlMode(TestbedControlMode::Camera);
+            return;
+        }
+        if(!IsTestbedControlTarget(this.m_world.deref(), this.m_selectedEntity, mode))
+            return;
+        if(mode == TestbedControlMode::Character)
+            this.m_showcaseRefs.characterEntity = this.m_selectedEntity;
+        else if(mode == TestbedControlMode::Vehicle)
+            this.m_showcaseRefs.vehicleEntity = this.m_selectedEntity;
+        this.setControlMode(mode);
+    }
+
     private void cycleControlMode(){
         const TestbedControlMode next = this.m_showcaseRefs.nextControlMode(this.m_world.deref(), this.m_controlMode);
         if(next != this.m_controlMode)
@@ -1196,6 +1210,20 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                         declared = context.ui.endContainer() && declared;
                     }
 
+                    if(info.subsystemTag == 1u || info.subsystemTag == 2u){
+                        TestbedControlMode mode = TestbedControlMode::Character;
+                        StringView label = "Control character";
+                        if(info.subsystemTag == 2u){
+                            mode = TestbedControlMode::Vehicle;
+                            label = "Drive vehicle";
+                        }
+                        if(this.m_showcaseRefs.controlTarget(this.m_controlMode) == this.m_selectedEntity)
+                            label = "Return to camera";
+                        WidgetOptions controlOptions = btnOpts;
+                        controlOptions.enabled = IsTestbedControlTarget(this.m_world.deref(), this.m_selectedEntity, mode);
+                        if(context.ui.button("ins_control", label, controlOptions))
+                            this.toggleSelectedControl(mode);
+                    }
                     if(info.hasBody){
                         SliderOptions gsOpts = SliderOptions();
                         gsOpts.minimum = -2.0; gsOpts.maximum = 4.0; gsOpts.keyStep = 0.25;

@@ -134,7 +134,10 @@ void VerifyTestbedPhysics_LiveControlTargets(){
     EXPECT_FLOAT_EQ(vc.input.handbrake, 0.0f);
     car.getComponent<RigidBodyComponent>().isEnabled = false;
     EXPECT_FALSE(refs.canControl(tw.world, TestbedControlMode::Vehicle));
+    EXPECT_FALSE(IsTestbedControlTarget(tw.world, car.id(), TestbedControlMode::Vehicle));
     car.getComponent<RigidBodyComponent>().isEnabled = true;
+    EXPECT_TRUE(IsTestbedControlTarget(tw.world, car.id(), TestbedControlMode::Vehicle));
+    EXPECT_FALSE(IsTestbedControlTarget(tw.world, car.id(), TestbedControlMode::Character));
     Entity actor = tw.world.createEntity();
     refs.characterEntity = actor.id();
     mut CharacterControllerComponent cc = actor.addComponent<CharacterControllerComponent>();

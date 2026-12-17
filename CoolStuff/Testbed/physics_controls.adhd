@@ -15,6 +15,19 @@ enum<u8> TestbedControlMode{
     kCount
 }
 
+b8 IsTestbedControlTarget(in World world, in EntityID entity, in TestbedControlMode mode){
+    if(mode == TestbedControlMode::Camera)
+        return true;
+    if(!entity.valid() || !world.alive(entity))
+        return false;
+    if(mode == TestbedControlMode::Character)
+        return world.hasComponent<CharacterControllerComponent>(entity) && world.getComponent<CharacterControllerComponent>(entity).enabled;
+    if(mode != TestbedControlMode::Vehicle || !world.hasComponent<VehicleComponent>(entity) || !world.getComponent<VehicleComponent>(entity).enabled || !world.hasComponent<RigidBodyComponent>(entity))
+        return false;
+    in RigidBodyComponent rb = world.getComponent<RigidBodyComponent>(entity);
+    return rb.isEnabled && rb.type == BodyType::Dynamic;
+}
+
 class TestbedShowcaseRefs{
     public EntityID characterEntity = s_InvalidEntityId;
     public EntityID vehicleEntity = s_InvalidEntityId;
@@ -31,17 +44,7 @@ class TestbedShowcaseRefs{
     }
 
     public b8 canControl(in World world, in TestbedControlMode mode)const{
-        if(mode == TestbedControlMode::Camera)
-            return true;
-        const EntityID entity = this.controlTarget(mode);
-        if(!entity.valid() || !world.alive(entity))
-            return false;
-        if(mode == TestbedControlMode::Character)
-            return world.hasComponent<CharacterControllerComponent>(entity) && world.getComponent<CharacterControllerComponent>(entity).enabled;
-        if(!world.hasComponent<VehicleComponent>(entity) || !world.getComponent<VehicleComponent>(entity).enabled || !world.hasComponent<RigidBodyComponent>(entity))
-            return false;
-        in RigidBodyComponent rb = world.getComponent<RigidBodyComponent>(entity);
-        return rb.isEnabled && rb.type == BodyType::Dynamic;
+        return IsTestbedControlTarget(world, this.controlTarget(mode), mode);
     }
 
     public TestbedControlMode nextControlMode(in World world, in TestbedControlMode mode)const{

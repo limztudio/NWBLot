@@ -253,8 +253,12 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                 ApplySelectedEntityUpwardImpulse(this.m_world, this.m_selectedEntity);
             else if(act == 6u)
                 ApplySelectedEntityZeroVelocity(this.m_world, this.m_selectedEntity);
-            else if(act == 7u)
+            else if(act == 7u && this.m_selectedEntity.valid() && this.m_world.deref().alive(this.m_selectedEntity)){
+                if(this.m_showcaseRefs.controlTarget(this.m_controlMode) != this.m_selectedEntity)
+                    this.setControlMode(TestbedControlMode::Camera);
+                this.m_cameraMode = TestbedCameraMode::Orbit;
                 FocusTestbedCameraOnEntity(this.m_selectedEntity, this.m_orbitYaw, this.m_orbitPitch, this.m_orbitDistance, this.m_world, this.m_softBodyCentroidCache);
+            }
             else if(act == 8u){
                 ReleaseTestbedGrabWithWorld(this.m_world, this.m_grabState);
                 DeleteSelectedTestbedEntity(this.m_world, this.m_selectedEntity, this.m_showcaseRefs, this.m_physicsEntities, this.m_physicsSnapshot);
@@ -503,6 +507,8 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         mut World world = this.m_world.deref();
         if(!this.m_showcaseRefs.canControl(world, this.m_controlMode))
             this.setControlMode(TestbedControlMode::Camera);
+        if(this.m_cameraMode != TestbedCameraMode::Fly && !this.hasCameraTarget())
+            this.m_cameraMode = TestbedCameraMode::Fly;
         const EntityID current = this.m_showcaseRefs.controlTarget(this.m_controlMode);
         if(current != this.m_lastControlledEntity){
             ReleaseTestbedControl(world, this.m_lastControlledEntity);
@@ -520,6 +526,11 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         if(this.m_showcaseRefs.characterEntity.valid())
             return this.m_showcaseRefs.characterEntity;
         return this.m_showcaseRefs.vehicleEntity;
+    }
+
+    private b8 hasCameraTarget(){
+        const EntityID target = this.resolveCameraTargetEntity();
+        return target.valid() && this.m_world.deref().alive(target);
     }
 
     private void updateMainCamera(in f32 delta){
@@ -901,7 +912,9 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                     || this.m_showcaseRefs.nextControlMode(this.m_world.deref(), this.m_controlMode) != TestbedControlMode::Camera;
                 if(context.ui.button("ctrl_mode_btn", this.controlModeLabel(), modeOptions))
                     this.cycleControlMode();
-                if(context.ui.button("cam_mode_btn", this.cameraModeLabel(), btnOpts)){
+                WidgetOptions cameraOptions = btnOpts;
+                cameraOptions.enabled = this.hasCameraTarget();
+                if(context.ui.button("cam_mode_btn", this.cameraModeLabel(), cameraOptions)){
                     if(this.m_cameraMode == TestbedCameraMode::Fly)
                         this.m_cameraMode = TestbedCameraMode::Chase;
                     else if(this.m_cameraMode == TestbedCameraMode::Chase)

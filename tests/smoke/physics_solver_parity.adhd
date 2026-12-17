@@ -718,8 +718,57 @@ b8 RunGpuQueryFilterParity(mut PhysicsGpuDispatcher gpuDispatcher){
     return true;
 }
 
+b8 RunGpuQueryFeatureParity(mut PhysicsGpuDispatcher gpuDispatcher){
+    PhysicsWorld world;
+    world.shiftOrigin(VectorDouble(1.0e9, 0.0, 0.0, 0.0));
+    const BodyId body = world.createBody(BodyDef()).value();
+    const SphereShape sphere = MakeSphereShape(VectorSingle(0.0f), 0.5f).value();
+    Array<CompoundSubShape, 2u> leaves;
+    leaves[0u].setSphere(sphere);
+    leaves[1u].setSphere(sphere);
+    leaves[1u].localTransform.position = f32x4(2.0f, 0.0f, 0.0f, 0.0f);
+    const ShapeId compound = world.createCompoundShape(body, ShapeDef(), Span<CompoundSubShape>(leaves.data(), 2u)).value();
+    ChainDef chainDef;
+    chainDef.radius = 0.25f;
+    chainDef.points.push_back(f32x4(4.0f, 0.0f, 0.0f, 0.0f));
+    chainDef.points.push_back(f32x4(6.0f, 0.0f, 0.0f, 0.0f));
+    chainDef.points.push_back(f32x4(8.0f, 0.0f, 0.0f, 0.0f));
+    const ShapeId chain = world.createChainShape(body, chainDef).value();
+    Array<RayCastDoubleInput, 2u> rays;
+    Array<ShapeCastDoubleInput, 2u> casts;
+    Array<ShapeProxy, 2u> probes;
+    rays[0u].origin = f64x4(1.0e9 + 2.0, 2.0, 0.0, 0.0);
+    rays[1u].origin = f64x4(1.0e9 + 7.0, 2.0, 0.0, 0.0);
+    for(usize i = 0u; i < 2u; ++i){
+        rays[i].translation = f32x4(0.0f, -4.0f, 0.0f, 0.0f);
+        casts[i].originTransform.position = rays[i].origin;
+        casts[i].translation = rays[i].translation;
+        probes[i] = MakeSphereProxy(sphere);
+    }
+    Vector<RayCastDoubleHit> rayHits;
+    Vector<ShapeCastDoubleHit> castHits;
+    if(!gpuDispatcher.rayCastBatchGpuDouble(world, Span<RayCastDoubleInput>(rays.data(), 2u), rayHits)
+        || !gpuDispatcher.castShapeBatchGpuDouble(world, Span<ShapeProxy>(probes.data(), 2u), Span<ShapeCastDoubleInput>(casts.data(), 2u), castHits)
+        || rayHits.size() != 2u || castHits.size() != 2u)
+        return false;
+    for(usize i = 0u; i < 2u; ++i){
+        const RayCastDoubleHit ray = world.rayCastClosestDouble(rays[i]);
+        const ShapeCastDoubleHit castHit = world.shapeCastClosestDouble(probes[i], casts[i]);
+        if(!ray.hit || !castHit.hit || !(rayHits[i].shapeId == ray.shapeId) || !(castHits[i].shapeId == castHit.shapeId)
+            || rayHits[i].subShapeIndex != ray.subShapeIndex || castHits[i].subShapeIndex != castHit.subShapeIndex
+            || rayHits[i].segmentIndex != ray.segmentIndex || castHits[i].segmentIndex != castHit.segmentIndex){
+            error("PhysicsStressSmoke: ray and shape feature mismatch {} ray {}/{} vs {}/{} cast {}/{} vs {}/{}", i,
+                rayHits[i].subShapeIndex, rayHits[i].segmentIndex, ray.subShapeIndex, ray.segmentIndex,
+                castHits[i].subShapeIndex, castHits[i].segmentIndex, castHit.subShapeIndex, castHit.segmentIndex);
+            return false;
+        }
+    }
+    return rayHits[0u].shapeId == compound && rayHits[0u].subShapeIndex == 1u
+        && rayHits[1u].shapeId == chain && rayHits[1u].segmentIndex == 1u;
+}
+
 b8 RunGpuParitySpatialQueriesSubtest(mut PhysicsGpuDispatcher gpuDispatcher){
-    if(!RunGpuQueryFilterParity(gpuDispatcher))
+    if(!RunGpuQueryFilterParity(gpuDispatcher) || !RunGpuQueryFeatureParity(gpuDispatcher))
         return false;
     PhysicsWorld qWorld;
     qWorld.setBackendMode(PhysicsBackendMode::CpuOnly);

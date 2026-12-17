@@ -440,6 +440,7 @@ void PhysicsGpuDispatcherState::invalidateWorldCaches(){
     this.m_batchExportTargetSetScratch.clear();
     this.m_queryDoubleGpuToInputScratch.clear();
     this.m_queryDoubleRawResultsScratch.clear();
+    this.m_queryFallbackFeatureIndices.clear();
     this.m_queryDoubleProxiesScratch.clear();
     this.m_queryDoubleInputsScratch.clear();
 }

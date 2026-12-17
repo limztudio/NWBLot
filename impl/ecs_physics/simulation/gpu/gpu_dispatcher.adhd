@@ -488,6 +488,7 @@ class PhysicsGpuDispatcherState{
     private HashSet<u32> m_batchExportTargetSetScratch;
     private Vector<usize> m_queryDoubleGpuToInputScratch;
     private Vector<GpuPhysicsSpatialQueryResult> m_queryDoubleRawResultsScratch;
+    private Vector<u32x2u> m_queryFallbackFeatureIndices;
     private Vector<ShapeProxy> m_queryDoubleProxiesScratch;
     private Vector<ShapeCastInput> m_queryDoubleInputsScratch;
 
@@ -1474,6 +1475,7 @@ class PhysicsGpuDispatcherState{
         in b8 useMultiHitBuffer,
         in b8 hasResidentFallback,
         in ShapeQueryFilterCallback nonResFilter,
+        mut u32x2u outFeatureIndices,
         mut Vector<GpuPhysicsSpatialQueryResult> outMultiHits
     ){
         const u32 qType = q.params.x;
@@ -1579,6 +1581,7 @@ class PhysicsGpuDispatcherState{
                         bestBodyId = hBodyId;
                         bestTriIdx = rHit.triangleIndex;
                         bestBary = rHit.barycentrics;
+                        outFeatureIndices = u32x2u(rHit.subShapeIndex, rHit.segmentIndex);
                     }
                 }
             }
@@ -1594,6 +1597,7 @@ class PhysicsGpuDispatcherState{
                         bestBodyId = world.m_shapes[bestShapeIdx].bodyId;
                     bestTriIdx = rcHit.triangleIndex;
                     bestBary = rcHit.barycentrics;
+                    outFeatureIndices = u32x2u(rcHit.subShapeIndex, rcHit.segmentIndex);
                     totalHits = 1u;
                 }
             }
@@ -1609,7 +1613,7 @@ class PhysicsGpuDispatcherState{
                     qLayerMask,
                     initMaxFrac,
                     qReqNodeFlags,
-                    lambda[in worldRef, in resEntriesSpan, in resOutBodiesSpan, in qFilter, in hitSensors, in rawIgnoreBodyId, in rawIgnoreShapeId, in ignoreShapeObj, in useCustomFilter, in orig, in rayTrans, in maxFrac, in cullBackFaces, in queryIndex, in maxHitsPerQuery, in isMultiHit, mut writtenMultiHits, mut outMultiHits, mut totalHits, mut hasBest, mut bestFrac, mut bestPt, mut bestN, mut bestShapeIdx, mut bestBodyId, mut bestTriIdx, mut bestBary](in u32 proxyId, in u32 entryIdx, in f32 curMaxFrac) -> f32{
+                    lambda[in worldRef, in resEntriesSpan, in resOutBodiesSpan, in qFilter, in hitSensors, in rawIgnoreBodyId, in rawIgnoreShapeId, in ignoreShapeObj, in useCustomFilter, in orig, in rayTrans, in maxFrac, in cullBackFaces, in queryIndex, in maxHitsPerQuery, in isMultiHit, mut writtenMultiHits, mut outMultiHits, mut totalHits, mut hasBest, mut bestFrac, mut bestPt, mut bestN, mut bestShapeIdx, mut bestBodyId, mut bestTriIdx, mut bestBary, mut outFeatureIndices](in u32 proxyId, in u32 entryIdx, in f32 curMaxFrac) -> f32{
                         in ResidentFallbackShapeEntry entry = resEntriesSpan[entryIdx];
                         if(!ShouldTestResidentFallbackShape(worldRef, entry.shapeId, entry.bodyId, qFilter, hitSensors, rawIgnoreBodyId, rawIgnoreShapeId, ignoreShapeObj, useCustomFilter))
                             return curMaxFrac;
@@ -1639,6 +1643,7 @@ class PhysicsGpuDispatcherState{
                                 bestBodyId = entry.bodyId;
                                 bestTriIdx = rHit.triangleIndex;
                                 bestBary = rHit.barycentrics;
+                                outFeatureIndices = u32x2u(rHit.subShapeIndex, rHit.segmentIndex);
                             }
                         }
                         if(!isMultiHit && hasBest)
@@ -2152,6 +2157,7 @@ class PhysicsGpuDispatcherState{
                         bestBodyId = hBodyId;
                         bestTriIdx = scHit.triangleIndex;
                         bestBary = scHit.barycentrics;
+                        outFeatureIndices = u32x2u(scHit.subShapeIndex, scHit.segmentIndex);
                     }
                 }
             }
@@ -2167,6 +2173,7 @@ class PhysicsGpuDispatcherState{
                         bestBodyId = world.m_shapes[bestShapeIdx].bodyId;
                     bestTriIdx = scHit.triangleIndex;
                     bestBary = scHit.barycentrics;
+                    outFeatureIndices = u32x2u(scHit.subShapeIndex, scHit.segmentIndex);
                     totalHits = 1u;
                 }
             }
@@ -2178,7 +2185,7 @@ class PhysicsGpuDispatcherState{
                         qMask,
                         qLayerMask,
                         qReqNodeFlags,
-                        lambda[in worldRef, in resEntriesSpan, in resOutBodiesSpan, in qFilter, in hitSensors, in rawIgnoreBodyId, in rawIgnoreShapeId, in ignoreShapeObj, in useCustomFilter, in isGenericShape, in orig, in castRadius, in rayTrans, in effectiveResView, in startRot, in useCastRot, in normEndRot, in maxFrac, in dirLen, in queryIndex, in maxHitsPerQuery, mut writtenMultiHits, mut outMultiHits, mut totalHits, mut hasBest, mut bestFrac, mut bestPt, mut bestN, mut bestShapeIdx, mut bestBodyId, mut bestTriIdx, mut bestBary](in u32 proxyId, in u32 entryIdx) -> b8{
+                        lambda[in worldRef, in resEntriesSpan, in resOutBodiesSpan, in qFilter, in hitSensors, in rawIgnoreBodyId, in rawIgnoreShapeId, in ignoreShapeObj, in useCustomFilter, in isGenericShape, in orig, in castRadius, in rayTrans, in effectiveResView, in startRot, in useCastRot, in normEndRot, in maxFrac, in dirLen, in queryIndex, in maxHitsPerQuery, mut writtenMultiHits, mut outMultiHits, mut totalHits, mut hasBest, mut bestFrac, mut bestPt, mut bestN, mut bestShapeIdx, mut bestBodyId, mut bestTriIdx, mut bestBary, mut outFeatureIndices](in u32 proxyId, in u32 entryIdx) -> b8{
                             in ResidentFallbackShapeEntry entry = resEntriesSpan[entryIdx];
                             if(!ShouldTestResidentFallbackShape(worldRef, entry.shapeId, entry.bodyId, qFilter, hitSensors, rawIgnoreBodyId, rawIgnoreShapeId, ignoreShapeObj, useCustomFilter))
                                 return true;
@@ -2208,6 +2215,7 @@ class PhysicsGpuDispatcherState{
                                     bestBodyId = entry.bodyId;
                                     bestTriIdx = scHit.triangleIndex;
                                     bestBary = scHit.barycentrics;
+                                    outFeatureIndices = u32x2u(scHit.subShapeIndex, scHit.segmentIndex);
                                 }
                             }
                             return true;
@@ -2227,7 +2235,7 @@ class PhysicsGpuDispatcherState{
                         qLayerMask,
                         initMaxFrac,
                         qReqNodeFlags,
-                        lambda[in worldRef, in resEntriesSpan, in resOutBodiesSpan, in qFilter, in hitSensors, in rawIgnoreBodyId, in rawIgnoreShapeId, in ignoreShapeObj, in useCustomFilter, in isGenericShape, in orig, in castRadius, in rayTrans, in effectiveResView, in startRot, in useCastRot, in normEndRot, mut totalHits, mut hasBest, mut bestFrac, mut bestPt, mut bestN, mut bestShapeIdx, mut bestBodyId, mut bestTriIdx, mut bestBary](in u32 proxyId, in u32 entryIdx, in f32 curMaxFrac) -> f32{
+                        lambda[in worldRef, in resEntriesSpan, in resOutBodiesSpan, in qFilter, in hitSensors, in rawIgnoreBodyId, in rawIgnoreShapeId, in ignoreShapeObj, in useCustomFilter, in isGenericShape, in orig, in castRadius, in rayTrans, in effectiveResView, in startRot, in useCastRot, in normEndRot, mut totalHits, mut hasBest, mut bestFrac, mut bestPt, mut bestN, mut bestShapeIdx, mut bestBodyId, mut bestTriIdx, mut bestBary, mut outFeatureIndices](in u32 proxyId, in u32 entryIdx, in f32 curMaxFrac) -> f32{
                             in ResidentFallbackShapeEntry entry = resEntriesSpan[entryIdx];
                             if(!ShouldTestResidentFallbackShape(worldRef, entry.shapeId, entry.bodyId, qFilter, hitSensors, rawIgnoreBodyId, rawIgnoreShapeId, ignoreShapeObj, useCustomFilter))
                                 return curMaxFrac;
@@ -2250,6 +2258,7 @@ class PhysicsGpuDispatcherState{
                                     bestBodyId = entry.bodyId;
                                     bestTriIdx = scHit.triangleIndex;
                                     bestBary = scHit.barycentrics;
+                                    outFeatureIndices = u32x2u(scHit.subShapeIndex, scHit.segmentIndex);
                                 }
                             }
                             if(hasBest)
@@ -2491,6 +2500,7 @@ class PhysicsGpuDispatcherState{
                 this.clearCompletedComputeTokens(device, this.m_lastComputeToken);
         }
 
+        this.m_queryFallbackFeatureIndices.clear();
         b8 anyCpuFallback = pending.forceCpuFallbackAll;
         if(!anyCpuFallback){
             for(u32 qi = 0u; qi < pending.queryCount; ++qi){
@@ -2613,6 +2623,7 @@ class PhysicsGpuDispatcherState{
                 b8 cpuHasRot = false;
                 if(cast<usize>(qi) < pending.cpuQueryHasRotation.size())
                     cpuHasRot = (pending.cpuQueryHasRotation[qi] != 0u);
+                u32x2u featureIndices(s_NullIndex, s_NullIndex);
                 outResults[qi] = this.resolveSpatialQueryCpuFallback(
                     world,
                     pending.queries[qi],
@@ -2629,8 +2640,14 @@ class PhysicsGpuDispatcherState{
                     useMultiHit,
                     hasResidentFallback,
                     nonResFilter,
+                    featureIndices,
                     outMultiHits
                 );
+                if(featureIndices.x != s_NullIndex || featureIndices.y != s_NullIndex){
+                    if(this.m_queryFallbackFeatureIndices.empty())
+                        this.m_queryFallbackFeatureIndices.resize(pending.queryCount, u32x2u(s_NullIndex, s_NullIndex));
+                    this.m_queryFallbackFeatureIndices[qi] = featureIndices;
+                }
             }
             else{
                 const b8 hit = (rawFlags & s_GpuQueryResultFlagHit) != 0u;
@@ -2851,6 +2868,28 @@ class PhysicsGpuDispatcherState{
         return this.collectBatchSpatialQueries(world, pending, outResults, outMultiHits);
     }
 
+    private void unpackDoubleCastHits<THit>(in PhysicsWorld world, in VectorDouble originOffset, mut Vector<THit> outHits)const{
+        for(usize gi = 0u; gi < this.m_queryDoubleGpuToInputScratch.size() && gi < this.m_queryDoubleRawResultsScratch.size(); ++gi){
+            in GpuPhysicsSpatialQueryResult result = this.m_queryDoubleRawResultsScratch[gi];
+            if((result.hitIds.w & s_GpuQueryResultFlagHit) == 0u)
+                continue;
+            mut THit hit = outHits[this.m_queryDoubleGpuToInputScratch[gi]];
+            hit.shapeId = world.makeShapeId(result.hitIds.x);
+            if(!hit.shapeId.valid())
+                continue;
+            hit.hit = true;
+            hit.fraction = result.hitPointFraction.w;
+            hit.point = f64x4(ConvertVectorSingleToDouble(VectorSingle(result.hitPointFraction, 0.0f)) + originOffset);
+            hit.normal = f32x4(VectorSingle(result.hitNormalDist), 0.0f);
+            hit.triangleIndex = result.hitTriangleIndex;
+            hit.barycentrics = f32x2u(result.hitBary.x, result.hitBary.y);
+            if(gi < this.m_queryFallbackFeatureIndices.size()){
+                hit.subShapeIndex = this.m_queryFallbackFeatureIndices[gi].x;
+                hit.segmentIndex = this.m_queryFallbackFeatureIndices[gi].y;
+            }
+        }
+    }
+
     public b8 rayCastBatchGpuDouble(
         in PhysicsWorld world,
         in Span<RayCastDoubleInput> inputs,
@@ -2920,21 +2959,7 @@ class PhysicsGpuDispatcherState{
         if(!this.dispatchBatchSpatialQueriesEx(world, Span<GpuPhysicsSpatialQuery>(this.m_queryBatchQueriesScratch), auxSpan, Span<Filter>(cpuFilters), 0u, this.m_queryDoubleRawResultsScratch, this.m_queryFallbackMultiHitScratch))
             return false;
 
-        for(usize gi = 0u; gi < this.m_queryDoubleGpuToInputScratch.size() && gi < this.m_queryDoubleRawResultsScratch.size(); ++gi){
-            in GpuPhysicsSpatialQueryResult r = this.m_queryDoubleRawResultsScratch[gi];
-            if((r.hitIds.w & s_GpuQueryResultFlagHit) == 0u)
-                continue;
-            mut RayCastDoubleHit h = outHits[this.m_queryDoubleGpuToInputScratch[gi]];
-            h.hit = true;
-            if(r.hitIds.x < world.m_shapes.size())
-                h.shapeId = world.makeShapeId(r.hitIds.x);
-            h.fraction = r.hitPointFraction.w;
-            const VectorDouble hitPt = VectorDouble(cast<f64>(r.hitPointFraction.x), cast<f64>(r.hitPointFraction.y), cast<f64>(r.hitPointFraction.z), 0.0) + originOffset;
-            h.point = f64x4(hitPt.x, hitPt.y, hitPt.z, 0.0);
-            h.normal = f32x4(r.hitNormalDist.x, r.hitNormalDist.y, r.hitNormalDist.z, 0.0f);
-            h.triangleIndex = r.hitTriangleIndex;
-            h.barycentrics = f32x2u(r.hitBary.x, r.hitBary.y);
-        }
+        this.unpackDoubleCastHits(world, originOffset, outHits);
         return true;
     }
 
@@ -2990,21 +3015,7 @@ class PhysicsGpuDispatcherState{
         if(!this.castShapeBatchGpu(world, Span<ShapeProxy>(this.m_queryDoubleProxiesScratch), Span<ShapeCastInput>(this.m_queryDoubleInputsScratch), this.m_queryDoubleRawResultsScratch))
             return false;
 
-        for(usize gi = 0u; gi < this.m_queryDoubleGpuToInputScratch.size() && gi < this.m_queryDoubleRawResultsScratch.size(); ++gi){
-            in GpuPhysicsSpatialQueryResult r = this.m_queryDoubleRawResultsScratch[gi];
-            if((r.hitIds.w & s_GpuQueryResultFlagHit) == 0u)
-                continue;
-            mut ShapeCastDoubleHit h = outHits[this.m_queryDoubleGpuToInputScratch[gi]];
-            h.hit = true;
-            if(r.hitIds.x < world.m_shapes.size())
-                h.shapeId = world.makeShapeId(r.hitIds.x);
-            h.fraction = r.hitPointFraction.w;
-            const VectorDouble hitPt = VectorDouble(cast<f64>(r.hitPointFraction.x), cast<f64>(r.hitPointFraction.y), cast<f64>(r.hitPointFraction.z), 0.0) + originOffset;
-            h.point = f64x4(hitPt.x, hitPt.y, hitPt.z, 0.0);
-            h.normal = f32x4(r.hitNormalDist.x, r.hitNormalDist.y, r.hitNormalDist.z, 0.0f);
-            h.triangleIndex = r.hitTriangleIndex;
-            h.barycentrics = f32x2u(r.hitBary.x, r.hitBary.y);
-        }
+        this.unpackDoubleCastHits(world, originOffset, outHits);
         return true;
     }
 

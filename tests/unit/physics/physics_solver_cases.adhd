@@ -865,7 +865,11 @@ void VerifyPhysicsEdgeCases_Wave1CoreFixesAndFeatures(){
         PhysicsWorld restoredWorld;
         ASSERT_TRUE(RestorePhysicsWorldSnapshot(Span<u8>(snapBytes.data(), snapBytes.size()), restoredWorld));
         StepPhysicsWorld(restoredWorld, dt, 4u);
-        const Transform3D postRestoreXf = restoredWorld.tryGetBodyTransform(dynId).value();
+        EXPECT_FALSE(restoredWorld.isValidBody(dynId));
+        const BodyId restoredId = restoredWorld.makeBodyId(dynId.index);
+        ASSERT_TRUE(restoredWorld.isValidBody(restoredId));
+        EXPECT_EQ(restoredId.generation, dynId.generation);
+        const Transform3D postRestoreXf = restoredWorld.tryGetBodyTransform(restoredId).value();
         EXPECT_GT(postRestoreXf.position.y, 0.25f);
     }
 

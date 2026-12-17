@@ -340,7 +340,7 @@ b8 SerializePhysicsSubsystemsSnapshot(in PhysicsSubsystemsBundle bundle, mut Vec
     return true;
 }
 
-b8 RestorePhysicsSubsystemsSnapshot(in Span<u8> bytes, mut PhysicsSubsystemsBundle bundle){
+b8 RestorePhysicsSubsystemsSnapshot(in Span<u8> bytes, in PhysicsWorld world, mut PhysicsSubsystemsBundle bundle){
     SnapshotByteReader r;
     usize payloadEnd = 0u;
     if(!VerifySnapshotChecksumAndInitReader(bytes, 24u, r, payloadEnd))
@@ -350,6 +350,7 @@ b8 RestorePhysicsSubsystemsSnapshot(in Span<u8> bytes, mut PhysicsSubsystemsBund
         return false;
     if(r.cursor != payloadEnd)
         return false;
+    RemapPhysicsSubsystemsBundleWorldIndex(world.m_worldIndex, tmp);
     PreservePhysicsSubsystemsCallbacks(bundle, tmp);
     bundle = tmp;
     return true;

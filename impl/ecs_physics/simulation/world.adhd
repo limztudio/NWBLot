@@ -11,7 +11,7 @@
 [arena]
 class PhysicsWorld{
     public WorldDef m_def;
-    public u16 m_worldIndex = 1u;
+    public u16 m_worldIndex = 0u;
     public Vector<Body> m_bodies;
     public Vector<u32> m_freeBodyIds;
     public Vector<Shape> m_shapes;
@@ -169,6 +169,7 @@ class PhysicsWorld{
         }
         this.m_nonDefaultBroadPhaseLayerMaskCount = nonDefMasks;
         this.m_worldGeneration = AllocateWrappingIdentity<PhysicsWorld>();
+        this.m_worldIndex = cast<u16>(1u + (this.m_worldGeneration - 1u) % cast<u64>(u16.max));
         this.m_solverSets.resize(3u);
         this.m_solverSets[s_StaticSetIndex].setIndex = s_StaticSetIndex;
         this.m_solverSets[s_DisabledSetIndex].setIndex = s_DisabledSetIndex;

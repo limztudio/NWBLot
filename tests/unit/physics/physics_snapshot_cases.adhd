@@ -1066,7 +1066,7 @@ void VerifyPhysicsEdgeCases_Wave2BVehicleRagdollCharacterArticulationSnapshot(){
 
         Vector<u8> badSub = subBytes;
         badSub[badSub.size() / 2u] ^= 0x5au;
-        EXPECT_FALSE(RestorePhysicsSubsystemsSnapshot(Span<u8>(badSub), bundle));
+        EXPECT_FALSE(RestorePhysicsSubsystemsSnapshot(Span<u8>(badSub), snapW, bundle));
         EXPECT_EQ(ComputePhysicsSubsystemsStateHash(bundle), subHashBefore);
 
         Vector<u8> badFull = fullBytes;
@@ -1091,6 +1091,10 @@ void VerifyPhysicsEdgeCases_Wave2BVehicleRagdollCharacterArticulationSnapshot(){
         PhysicsWorld snapW2;
         PhysicsSubsystemsBundle bundle2;
         ASSERT_TRUE(RestoreFullPhysicsSnapshot(Span<u8>(fullBytes), snapW2, bundle2));
+        EXPECT_FALSE(snapW2.isValidBody(chId));
+        EXPECT_TRUE(snapW.isValidBody(chId));
+        EXPECT_TRUE(snapW2.isValidBody(bundle2.vehicles[0u].chassisBodyId));
+        EXPECT_FALSE(snapW.isValidBody(bundle2.vehicles[0u].chassisBodyId));
 
         bundle.environment.step(snapW, dt);
         bundle.softBodies[0u].step(snapW, dt);

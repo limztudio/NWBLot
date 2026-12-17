@@ -105,8 +105,6 @@ void PhysicsWorld::clear(){
     this.m_shapelessDynamicBodyCount = 0u;
     this.m_dynamicMeshShapeCount = 0u;
     this.m_customSolverIterBodyCount = 0u;
-    this.m_ignoredBodyPairCounts.clear();
-    this.m_worldGeneration = AllocateWrappingIdentity<PhysicsWorld>();
     this.m_lastStats = WorldStepStats();
     this.m_customFilterCallback.reset();
     this.m_preSolveCallback.reset();

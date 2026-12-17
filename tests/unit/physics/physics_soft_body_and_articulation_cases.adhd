@@ -599,7 +599,7 @@ void VerifyPhysicsEdgeCases_Wave2B2ASoftBodyFixesAndFeatures(){
         Vector<u8> snapBytes;
         ASSERT_TRUE(SerializePhysicsSubsystemsSnapshot(snapIn, snapBytes));
         PhysicsSubsystemsBundle snapOut = PhysicsSubsystemsBundle();
-        ASSERT_TRUE(RestorePhysicsSubsystemsSnapshot(Span<u8>(snapBytes.data(), snapBytes.size()), snapOut));
+        ASSERT_TRUE(RestorePhysicsSubsystemsSnapshot(Span<u8>(snapBytes), envWorld, snapOut));
         ASSERT_EQ(snapOut.softBodies.size(), cast<usize>(1u));
         EXPECT_NEAR(snapOut.softBodies[0u].shapeMatchingCompliance, 0.0125f, 1.0e-5f);
         ASSERT_EQ(snapOut.softBodies[0u].distanceConstraints.size(), cast<usize>(1u));
@@ -918,7 +918,8 @@ void VerifyPhysicsEdgeCases_Wave2B2BArticulationFixesAndFeatures(){
         Vector<u8> snapBytes;
         ASSERT_TRUE(SerializePhysicsSubsystemsSnapshot(snapIn, snapBytes));
         PhysicsSubsystemsBundle snapOut = PhysicsSubsystemsBundle();
-        ASSERT_TRUE(RestorePhysicsSubsystemsSnapshot(Span<u8>(snapBytes.data(), snapBytes.size()), snapOut));
+        PhysicsWorld targetWorld;
+        ASSERT_TRUE(RestorePhysicsSubsystemsSnapshot(Span<u8>(snapBytes), targetWorld, snapOut));
         ASSERT_EQ(snapOut.articulations.size(), cast<usize>(1u));
         EXPECT_TRUE(snapOut.articulations[0u].linkDefs[0u].floatingRoot);
         EXPECT_NEAR(snapOut.articulations[0u].linkDefs[1u].maxVelocity3.x, 3.5f, 1.0e-5f);

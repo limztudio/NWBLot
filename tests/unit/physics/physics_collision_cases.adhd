@@ -1052,8 +1052,10 @@ void VerifyPhysicsEdgeCases_Wave4FiltersBroadPhaseLayersAndReferenceJoints(){
         ASSERT_TRUE(RestorePhysicsWorldSnapshot(Span<u8>(snapBytes.data(), snapBytes.size()), pw2));
         EXPECT_FALSE(pw2.canBroadPhaseLayersCollide(5u, 7u));
         EXPECT_TRUE(pw2.canBroadPhaseLayersCollide(5u, 5u));
-        const Expected<Filter> rfA = pw2.tryGetShapeFilter(sA);
-        const Expected<Filter> rfB = pw2.tryGetShapeFilter(sB);
+        EXPECT_FALSE(pw2.isValidShape(sA));
+        EXPECT_FALSE(pw2.isValidShape(sB));
+        const Expected<Filter> rfA = pw2.tryGetShapeFilter(pw2.makeShapeId(sA.index));
+        const Expected<Filter> rfB = pw2.tryGetShapeFilter(pw2.makeShapeId(sB.index));
         ASSERT_TRUE(rfA.has_value());
         ASSERT_TRUE(rfB.has_value());
         EXPECT_EQ(rfA.value().categoryBits, 1ull << 62u);
@@ -1177,6 +1179,58 @@ void VerifyPhysicsEdgeCases_Wave4FiltersBroadPhaseLayersAndReferenceJoints(){
     }
 }
 
+void VerifyPhysicsEdgeCases_WorldHandleIsolation(){
+    PhysicsWorld source;
+    const WorldDef worldDef = WorldDef();
+    PhysicsWorld target(worldDef);
+    BodyDef dynamicDef;
+    dynamicDef.type = BodyType::Dynamic;
+    const HullShape box = MakeBoxHull(0.5f, 0.5f, 0.5f, 0.0f).value();
+    const HullGeometryId geometry = source.createHullGeometry(box).value();
+    const BodyId body = source.createBody(dynamicDef).value();
+    const ShapeId shape = source.createHullShapeFromGeometry(body, ShapeDef(), geometry).value();
+    JointDef jointDef;
+    jointDef.settings.type = JointType::Distance;
+    jointDef.bodyIdA = body;
+    jointDef.bodyIdB = source.createBody(BodyDef()).value();
+    const JointId joint = source.createJoint(jointDef).value();
+    const PhysicsQuerySnapshot snapshot = source.captureQuerySnapshot();
+    EXPECT_TRUE(snapshot.testPoint(shape, VectorSingle(0.0f)));
+
+    const HullGeometryId newGeometry = target.createHullGeometry(box).value();
+    const BodyId newBody = target.createBody(dynamicDef).value();
+    const ShapeId newShape = target.createHullShapeFromGeometry(newBody, ShapeDef(), newGeometry).value();
+    JointDef newJointDef = jointDef;
+    newJointDef.bodyIdA = newBody;
+    newJointDef.bodyIdB = target.createBody(BodyDef()).value();
+    const JointId newJoint = target.createJoint(newJointDef).value();
+    ASSERT_EQ(newBody.index, body.index);
+    ASSERT_EQ(newShape.index, shape.index);
+    ASSERT_EQ(newJoint.index, joint.index);
+    ASSERT_EQ(newGeometry.index, geometry.index);
+    EXPECT_FALSE(target.isValidBody(body));
+    EXPECT_FALSE(target.isValidShape(shape));
+    EXPECT_FALSE(target.isValidJoint(joint));
+    EXPECT_FALSE(target.isHullGeometryValid(geometry));
+    EXPECT_FALSE(target.destroyBody(body));
+    EXPECT_TRUE(target.isValidBody(newBody));
+    EXPECT_FALSE(snapshot.testPoint(newShape, VectorSingle(0.0f)));
+
+    source.clear();
+    const HullGeometryId replacement = source.createHullGeometry(box).value();
+    const BodyId replacementBody = source.createBody(dynamicDef).value();
+    ASSERT_TRUE(source.createHullShapeFromGeometry(replacementBody, ShapeDef(), replacement).has_value());
+    JointDef replacementDef = jointDef;
+    replacementDef.bodyIdA = replacementBody;
+    replacementDef.bodyIdB = source.createBody(BodyDef()).value();
+    ASSERT_TRUE(source.createJoint(replacementDef).has_value());
+    EXPECT_FALSE(source.isValidJoint(joint));
+    EXPECT_FALSE(source.isValidBody(body));
+    EXPECT_FALSE(source.isValidShape(shape));
+    EXPECT_FALSE(source.isHullGeometryValid(geometry));
+    EXPECT_TRUE(snapshot.testPoint(shape, VectorSingle(0.0f)));
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1189,6 +1243,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, CoreCollisionLocksJointsAndEvents, VerifyPhysic
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave2CoreShapesSolverSnapshot, VerifyPhysicsEdgeCases_Wave2CoreShapesSolverSnapshot)
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave54ContactsPathsClustersAndQueries, VerifyPhysicsEdgeCases_Wave54ContactsPathsClustersAndQueries)
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave4FiltersBroadPhaseLayersAndReferenceJoints, VerifyPhysicsEdgeCases_Wave4FiltersBroadPhaseLayersAndReferenceJoints)
+NWB_ADHD_GTEST(PhysicsEdgeCases, WorldHandleIsolation, VerifyPhysicsEdgeCases_WorldHandleIsolation)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

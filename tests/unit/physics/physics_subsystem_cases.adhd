@@ -496,8 +496,9 @@ void VerifyPhysicsEdgeCases_Wave4SubsystemsPartBEdgeCases(){
         Vector<u8> snapBytes;
         ASSERT_TRUE(SerializePhysicsSubsystemsSnapshot(bIn, snapBytes));
 
+        PhysicsWorld targetWorld;
         PhysicsSubsystemsBundle bOut;
-        ASSERT_TRUE(RestorePhysicsSubsystemsSnapshot(Span<u8>(snapBytes.data(), snapBytes.size()), bOut));
+        ASSERT_TRUE(RestorePhysicsSubsystemsSnapshot(Span<u8>(snapBytes), targetWorld, bOut));
         EXPECT_EQ(ComputePhysicsSubsystemsStateHash(bOut), origHash);
         ASSERT_EQ(bOut.fractureClusters.size(), 1u);
         EXPECT_EQ(bOut.vehicles[0u].engine.archetype, VehicleArchetype::Motorcycle);
@@ -506,7 +507,7 @@ void VerifyPhysicsEdgeCases_Wave4SubsystemsPartBEdgeCases(){
         Vector<u8> v1Tampered = snapBytes;
         v1Tampered[4u] = 1u;
         PhysicsSubsystemsBundle bReject;
-        EXPECT_FALSE(RestorePhysicsSubsystemsSnapshot(Span<u8>(v1Tampered.data(), v1Tampered.size()), bReject));
+        EXPECT_FALSE(RestorePhysicsSubsystemsSnapshot(Span<u8>(v1Tampered), targetWorld, bReject));
     }
 }
 
@@ -1002,7 +1003,9 @@ void VerifyPhysicsEdgeCases_Wave2ASubsystemsFixesAndFeatures(){
         Vector<u8> snapBytes;
         ASSERT_TRUE(SerializePhysicsSubsystemsSnapshot(snapIn, snapBytes));
         PhysicsSubsystemsBundle snapOut = PhysicsSubsystemsBundle();
-        ASSERT_TRUE(RestorePhysicsSubsystemsSnapshot(Span<u8>(snapBytes.data(), snapBytes.size()), snapOut));
+        ASSERT_TRUE(RestorePhysicsSubsystemsSnapshot(Span<u8>(snapBytes), vw, snapOut));
+        ASSERT_EQ(snapOut.vehicles.size(), cast<usize>(1u));
+        EXPECT_TRUE(snapOut.vehicles[0u].chassisBodyId == veh.chassisBodyId);
         ASSERT_EQ(snapOut.environment.fluids.size(), cast<usize>(1u));
         EXPECT_FALSE(snapOut.environment.fluids[0u].openWaveBoundaries);
         ASSERT_EQ(snapOut.environment.forceFields.size(), cast<usize>(1u));
@@ -1012,7 +1015,6 @@ void VerifyPhysicsEdgeCases_Wave2ASubsystemsFixesAndFeatures(){
         EXPECT_NEAR(snapOut.characters[0u].def.swimLinearDamping, 3.5f, 1.0e-5f);
         EXPECT_FALSE(snapOut.characters[0u].def.enableAirborneStepUp);
         EXPECT_TRUE(snapOut.characters[0u].isSwimming);
-        ASSERT_EQ(snapOut.vehicles.size(), cast<usize>(1u));
         EXPECT_NEAR(snapOut.vehicles[0u].engine.axleTorqueSplits[4u], 0.7f, 1.0e-5f);
         EXPECT_NEAR(snapOut.vehicles[0u].engine.engineBrakingTorque, 180.0f, 1.0e-5f);
         EXPECT_EQ(snapOut.vehicles[0u].wheelDefs[0u].wheelCastMode, VehicleWheelCastMode::MultiRay);

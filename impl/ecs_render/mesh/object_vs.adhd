@@ -52,6 +52,32 @@ class MeshObjectVertexPipeline{
     }
 }
 
+class NwbMeshObjectPositionVertexInput{
+    [semantic("POSITION0")] public f32x4 position = f32x4(0.0f);
+}
+
+class NwbMeshPositionRasterVertex{
+    [semantic("SV_Position")] public f32x4 position = f32x4(0.0f);
+    [semantic("TEXCOORD1")] public f32x4 worldPosition = f32x4(0.0f);
+}
+
+[gpu_pipeline]
+class MeshObjectPositionVertexPipeline{
+    public NwbMeshPositionRasterVertex vertex(in NwbMeshObjectPositionVertexInput input, in NwbMeshDrawPushConstants push){
+        NwbMeshPositionRasterVertex output;
+        if(input.position.w == 0.0f){
+            output.position = s_ShaderMeshCulledClipPosition;
+            output.worldPosition = f32x4(0.0f);
+            return output;
+        }
+        const VectorSingle worldPosition = NwbMeshTransformPosition(VectorSingle(input.position.x, input.position.y, input.position.z, 0.0f), NwbMeshLoadPushConstantInstance(push));
+        const VectorSingle clipPosition = NwbMeshTransformWorldToClip(NwbMeshFrameViewHeapSlot(push), worldPosition);
+        output.position = f32x4(clipPosition.x, clipPosition.y, clipPosition.z, clipPosition.w);
+        output.worldPosition = f32x4(worldPosition.x, worldPosition.y, worldPosition.z, worldPosition.w);
+        return output;
+    }
+}
+
 #undef NWB_MESH_SHADER_EMULATION_COMPUTE
 #undef NWB_MESH_EMULATION_INDEXED_OUTPUT
 #undef NWB_CSG_ENABLED

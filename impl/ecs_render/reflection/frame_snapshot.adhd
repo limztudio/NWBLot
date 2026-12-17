@@ -16,26 +16,44 @@
 
 class ReflectionFrameSnapshot{
     public ReflectionFrameParameters parameters;
+    public ReflectionFrameParameters glassParameters;
     public TextureHandle opaqueRadiance;
     public TextureHandle glassRadiance;
     public BufferHandle queue;
+    public BufferHandle opticalInitialHits;
+    public BufferHandle shadeRecords;
     public BufferHandle counters;
     public BufferHandle indirectArgs;
     public BufferHandle frameParameters;
+    public BufferHandle glassQueue;
+    public BufferHandle glassOpticalInitialHits;
+    public BufferHandle glassShadeRecords;
+    public BufferHandle glassCounters;
+    public BufferHandle glassIndirectArgs;
+    public BufferHandle glassFrameParameters;
+    public BufferHandle classifyPixels;
+    public BufferHandle classifyArgs;
     public Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant> fastHardwareVariant;
     public Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant> opticalFastHardwareVariant;
+    public Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant> opticalStreamHardwareVariant;
     public Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant> hardwareVariant;
     public b8 hardwarePipelineReady = false;
+    public b8 shadePipelineReady = false;
     public ReflectionDepthPyramidSnapshot depthPyramid;
     public RayTracingSceneGraphResources scene;
     public ReflectionStatisticsReadbackSnapshot statistics = ReflectionStatisticsReadbackSnapshot();
     public ReflectionPostprocessSnapshot postprocess = ReflectionPostprocessSnapshot();
     public ReflectionFeedbackSnapshot feedback = ReflectionFeedbackSnapshot();
     public GpuConstant<ReflectionFrameParameters> frameParametersDescriptor;
+    public GpuConstant<ReflectionFrameParameters> glassFrameParametersDescriptor;
+    public GpuBuffer<u32> classifyPixelsDescriptor;
+    public GpuBuffer<u32> classifyArgsDescriptor;
     public b8 classifyPipelineReady = false;
     public b8 buildArgsPipelineReady = false;
     public b8 buildOpticalArgsPipelineReady = false;
+    public b8 buildStreamOpticalArgsPipelineReady = false;
     public b8 buildCsgOpticalArgsPipelineReady = false;
+    public b8 buildShadeArgsPipelineReady = false;
     public b8 buildArgsCsgVariant = false;
 
     public b8 hasHardwareWork()const{
@@ -46,8 +64,27 @@ class ReflectionFrameSnapshot{
         return this.fastHardwareVariant.has_value() && this.hardwarePipelineReady && this.buildOpticalArgsPipelineReady;
     }
 
-    public b8 usesThreeStageCsgOpticalHardware()const{
-        return this.usesSplitOpticalHardware() && this.opticalFastHardwareVariant.has_value() && this.buildCsgOpticalArgsPipelineReady;
+    public b8 usesSplitCsgOpticalHardware()const{
+        return this.usesSplitOpticalHardware()
+            && this.opticalFastHardwareVariant.has_value()
+            && this.opticalStreamHardwareVariant.has_value()
+            && this.shadePipelineReady
+            && this.buildStreamOpticalArgsPipelineReady
+            && this.buildCsgOpticalArgsPipelineReady
+            && this.buildShadeArgsPipelineReady;
+    }
+
+    public ReflectionFrameSnapshot withGlassScratch()const{
+        ReflectionFrameSnapshot glass = this;
+        glass.parameters = this.glassParameters;
+        glass.queue = this.glassQueue;
+        glass.opticalInitialHits = this.glassOpticalInitialHits;
+        glass.shadeRecords = this.glassShadeRecords;
+        glass.counters = this.glassCounters;
+        glass.indirectArgs = this.glassIndirectArgs;
+        glass.frameParameters = this.glassFrameParameters;
+        glass.frameParametersDescriptor = this.glassFrameParametersDescriptor;
+        return glass;
     }
 
     public b8 valid()const{
@@ -56,9 +93,21 @@ class ReflectionFrameSnapshot{
             && this.opaqueRadiance.valid()
             && this.glassRadiance.valid()
             && this.queue.valid()
+            && this.opticalInitialHits.valid()
+            && this.shadeRecords.valid()
             && this.counters.valid()
             && this.indirectArgs.valid()
             && this.frameParameters.valid()
+            && this.glassQueue.valid()
+            && this.glassOpticalInitialHits.valid()
+            && this.glassShadeRecords.valid()
+            && this.glassCounters.valid()
+            && this.glassIndirectArgs.valid()
+            && this.glassFrameParameters.valid()
+            && this.classifyPixels.valid()
+            && this.classifyArgs.valid()
+            && this.classifyPixelsDescriptor.valid()
+            && this.classifyArgsDescriptor.valid()
             && this.classifyPipelineReady
             && this.buildArgsPipelineReady
             && this.depthPyramid.valid();

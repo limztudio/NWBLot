@@ -55,7 +55,6 @@ class TransparentCsgIntervalProducerResult{
 
 
 class OpaqueCsgIntervalStageTasks{
-    public GpuTaskId receiverSpanTask = GpuTaskId();
     public GpuTaskId intervalCombineTask = GpuTaskId();
     public GpuTaskId intervalSampleComputeEmulationTask = GpuTaskId();
     public GpuTaskId intervalSampleTask = GpuTaskId();

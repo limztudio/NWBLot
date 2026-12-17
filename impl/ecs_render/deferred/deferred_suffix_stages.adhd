@@ -97,84 +97,108 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
     if(!ValidDeferredOutputLayer(this.m_graph, outputLayer, inputs.presentationFrame))
         return MakeUnexpected(Failure());
 
-    GpuGraphResourceDesc colorDesc = TextureResourceDesc(s_RenderNameRenderDeferredCompositeCompositeColor, "Composite Color");
-    colorDesc.setInitialState(ResourceStates::Unknown);
-    const auto compositeColorResult = this.m_graph.importTexture(inputs.targets.compositeColor, colorDesc);
     const GpuGraphResourceId compositeBindlessSlots = inputs.currentBindlessSlots;
-    if(!compositeColorResult.has_value() || !compositeBindlessSlots.valid()){
+    if(!compositeBindlessSlots.valid()){
         warning("RendererSystem: could not import deferred-composite graph resources");
         return MakeUnexpected(Failure());
     }
-    const GpuGraphResourceId compositeColor = compositeColorResult.value();
 
-    const Array<GpuTaskResourceUse, 11u> compositeResourceUses(
-        ReadUse(inputs.opaqueColor),
-        ReadUse(inputs.reflectionGraph.opaqueRadiance),
-        ReadUse(inputs.reflectionGraph.glassRadiance),
-        ReadUse(inputs.avboitAccumColor),
-        ReadUse(inputs.avboitAccumExtinction),
-        ReadUse(inputs.avboitForegroundColor),
-        ReadUse(inputs.avboitForegroundExtinction),
-        ReadUse(inputs.refractionResolve),
-        ReadUse(inputs.refractionDepth),
-        ReadUse(compositeBindlessSlots, ResourceStates::ConstantBuffer),
-        WriteUse(compositeColor, ResourceStates::UnorderedAccess)
-    );
-    GpuTaskSchedulingHint compositeScheduling;
-    compositeScheduling.cost = GpuTaskCostHint::Medium;
-    compositeScheduling.avoidQueueCrossing = inputs.useLaggedLightingHistory;
-    compositeScheduling.forceSubmissionBoundary = false;
-    compositeScheduling.allowPacketMerge = true;
-    compositeScheduling.mergeWithPrevious = true;
-    const Array<GpuTaskId, 4u> compositeDependencies(inputs.lightingTask, inputs.avboitFinalTask, inputs.refractionResolveTask, inputs.reflectionGraph.completion);
-    GpuTaskDesc compositeDesc;
-    compositeDesc
-        .setIdentity(Name(s_RenderNameRenderDeferredComposite))
-        .setMarkerLabel(s_DeferredCompositeLabel)
-        .setScheduling(compositeScheduling)
-        .setDependencies(compositeDependencies)
-        .setResourceUses(compositeResourceUses)
-    ;
-    const auto compositeTaskResult = this.m_deferredSystem.declareDeferredCompositeTask(compositeDesc, inputs.reflectionCompositeInputs, this.m_graph, inputs.targets, compositeTimingTicket);
-    if(!compositeTaskResult.has_value()){
-        result.compositeTask = GpuTaskId();
-        warning("RendererSystem: could not declare deferred-composite graph task");
-        return MakeUnexpected(Failure());
-    }
-    result.compositeTask = compositeTaskResult.value();
+    in TextureDesc backBufferDescInfo = inputs.presentationFrame.backBuffer.texture.deref().getDescription();
+    const b8 hasDebugLines = CanEnableDebugRuntime() && this.m_debugLineProvider.has_value() && this.m_debugLineProvider.value().hasDebugLines();
+    const b8 hasAfterCompositeFeatures = HasPreparedRendererFeaturesForStage(this.m_renderFeatures, RendererFeatureStage::AfterComposite);
+    const b8 directCompositePresent = !hasDebugLines && !hasAfterCompositeFeatures && backBufferDescInfo.width == inputs.targets.width && backBufferDescInfo.height == inputs.targets.height;
 
-    GpuTaskId prePresentCompositeTask = result.compositeTask;
-    if(CanEnableDebugRuntime() && this.m_debugLineProvider.has_value() && this.m_debugLineProvider.value().hasDebugLines()){
-        const auto debugLinesTaskResult = this.m_deferredSystem.declareDeferredDebugLinesTasks(
-            compositeColor,
-            inputs.depth,
-            result.compositeTask,
-            MatrixSingle(inputs.viewProj),
-            this.m_graph,
-            inputs.targets,
-            this.m_debugLineProvider.value()
-        );
-        if(!debugLinesTaskResult.has_value()){
-            warning("RendererSystem: could not declare deferred debug-lines graph tasks");
+    GpuGraphResourceId compositeColor;
+    GpuTaskId prePresentCompositeTask;
+    if(!directCompositePresent){
+        GpuGraphResourceDesc colorDesc = TextureResourceDesc(s_RenderNameRenderDeferredCompositeCompositeColor, "Composite Color");
+        colorDesc.setInitialState(ResourceStates::Unknown);
+        const auto compositeColorResult = this.m_graph.importTexture(inputs.targets.compositeColor, colorDesc);
+        if(!compositeColorResult.has_value()){
+            warning("RendererSystem: could not import deferred-composite graph resources");
             return MakeUnexpected(Failure());
         }
-        if(debugLinesTaskResult.value().has_value())
-            prePresentCompositeTask = debugLinesTaskResult.value().value();
-    }
+        compositeColor = compositeColorResult.value();
 
-    RendererFeatureFrameResources compositeFeatureResources = inputs.featureResources;
-    compositeFeatureResources.compositeColor = compositeColor;
-    const auto postCompositeFeatureResult = DeclareRendererFeatureStagePasses(
-        RendererFeatureStage::AfterComposite,
-        prePresentCompositeTask,
-        compositeFeatureResources,
-        this.m_renderFeatures,
-        this.m_graph,
-        this.m_graphics
-    );
-    if(!postCompositeFeatureResult.has_value())
-        return MakeUnexpected(Failure());
-    prePresentCompositeTask = postCompositeFeatureResult.value();
+        const Array<GpuTaskResourceUse, 11u> compositeResourceUses(
+            ReadUse(inputs.opaqueColor),
+            ReadUse(inputs.reflectionGraph.opaqueRadiance),
+            ReadUse(inputs.reflectionGraph.glassRadiance),
+            ReadUse(inputs.avboitAccumColor),
+            ReadUse(inputs.avboitAccumExtinction),
+            ReadUse(inputs.avboitForegroundColor),
+            ReadUse(inputs.avboitForegroundExtinction),
+            ReadUse(inputs.refractionResolve),
+            ReadUse(inputs.refractionDepth),
+            ReadUse(compositeBindlessSlots, ResourceStates::ConstantBuffer),
+            WriteUse(compositeColor, ResourceStates::UnorderedAccess)
+        );
+        GpuTaskSchedulingHint compositeScheduling;
+        compositeScheduling.cost = GpuTaskCostHint::Medium;
+        compositeScheduling.avoidQueueCrossing = inputs.useLaggedLightingHistory;
+        compositeScheduling.forceSubmissionBoundary = false;
+        compositeScheduling.allowPacketMerge = true;
+        compositeScheduling.mergeWithPrevious = true;
+        FixedVector<GpuTaskId, 5u> compositeDependencies;
+        compositeDependencies.push_back(inputs.lightingTask);
+        compositeDependencies.push_back(inputs.avboitFinalTask);
+        compositeDependencies.push_back(inputs.refractionResolveTask);
+        compositeDependencies.push_back(inputs.reflectionGraph.completion);
+        if(inputs.reflectionGraph.opaqueCompletion.valid() && inputs.reflectionGraph.opaqueCompletion != inputs.reflectionGraph.completion)
+            compositeDependencies.push_back(inputs.reflectionGraph.opaqueCompletion);
+        GpuTaskDesc compositeDesc;
+        compositeDesc
+            .setIdentity(Name(s_RenderNameRenderDeferredComposite))
+            .setMarkerLabel(s_DeferredCompositeLabel)
+            .setScheduling(compositeScheduling)
+            .setDependencies(compositeDependencies)
+            .setResourceUses(compositeResourceUses)
+        ;
+        const auto compositeTaskResult = this.m_deferredSystem.declareDeferredCompositeTask(compositeDesc, inputs.reflectionCompositeInputs, this.m_graph, inputs.targets, compositeTimingTicket);
+        if(!compositeTaskResult.has_value()){
+            result.compositeTask = GpuTaskId();
+            warning("RendererSystem: could not declare deferred-composite graph task");
+            return MakeUnexpected(Failure());
+        }
+        result.compositeTask = compositeTaskResult.value();
+
+        prePresentCompositeTask = result.compositeTask;
+        if(hasDebugLines){
+            const auto debugLinesTaskResult = this.m_deferredSystem.declareDeferredDebugLinesTasks(
+                compositeColor,
+                inputs.depth,
+                result.compositeTask,
+                MatrixSingle(inputs.viewProj),
+                this.m_graph,
+                inputs.targets,
+                this.m_debugLineProvider.value()
+            );
+            if(!debugLinesTaskResult.has_value()){
+                warning("RendererSystem: could not declare deferred debug-lines graph tasks");
+                return MakeUnexpected(Failure());
+            }
+            if(debugLinesTaskResult.value().has_value())
+                prePresentCompositeTask = debugLinesTaskResult.value().value();
+        }
+
+        RendererFeatureFrameResources compositeFeatureResources = inputs.featureResources;
+        compositeFeatureResources.compositeColor = compositeColor;
+        const auto postCompositeFeatureResult = DeclareRendererFeatureStagePasses(
+            RendererFeatureStage::AfterComposite,
+            prePresentCompositeTask,
+            compositeFeatureResources,
+            this.m_renderFeatures,
+            this.m_graph,
+            this.m_graphics
+        );
+        if(!postCompositeFeatureResult.has_value())
+            return MakeUnexpected(Failure());
+        prePresentCompositeTask = postCompositeFeatureResult.value();
+    }
+    else{
+        result.compositeTask = GpuTaskId();
+        compositeTimingTicket.discard();
+    }
 
     in AcquiredPresentationFrame presentationFrame = inputs.presentationFrame;
     in FramebufferDesc presentationFramebufferDesc = inputs.presentationFramebufferDesc;
@@ -199,7 +223,20 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
     const GpuGraphResourceId backbuffer = backbufferResult.value();
 
     FixedVector<GpuTaskResourceUse, s_PresentMaxResourceUseCount> presentResourceUses;
-    presentResourceUses.push_back(ReadUse(compositeColor));
+    if(directCompositePresent){
+        presentResourceUses.push_back(ReadUse(inputs.opaqueColor));
+        presentResourceUses.push_back(ReadUse(inputs.reflectionGraph.opaqueRadiance));
+        presentResourceUses.push_back(ReadUse(inputs.reflectionGraph.glassRadiance));
+        presentResourceUses.push_back(ReadUse(inputs.avboitAccumColor));
+        presentResourceUses.push_back(ReadUse(inputs.avboitAccumExtinction));
+        presentResourceUses.push_back(ReadUse(inputs.avboitForegroundColor));
+        presentResourceUses.push_back(ReadUse(inputs.avboitForegroundExtinction));
+        presentResourceUses.push_back(ReadUse(inputs.refractionResolve));
+        presentResourceUses.push_back(ReadUse(inputs.refractionDepth));
+    }
+    else{
+        presentResourceUses.push_back(ReadUse(compositeColor));
+    }
     presentResourceUses.push_back(ReadUse(compositeBindlessSlots, ResourceStates::ConstantBuffer));
     presentResourceUses.push_back(WriteTextureUse(backbuffer, presentationFramebufferDesc.colorAttachments[0u].subresources, ResourceStates::RenderTarget));
     FixedVector<GpuTaskResourceVersionUse, 1u> outputVersions;
@@ -217,7 +254,17 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
     presentScheduling.allowPacketMerge = true;
     presentScheduling.mergeWithPrevious = !inputs.useLaggedLightingHistory;
     FixedVector<GpuTaskId, s_PresentMaxDependencyCount> presentDependencies;
-    presentDependencies.push_back(prePresentCompositeTask);
+    if(directCompositePresent){
+        presentDependencies.push_back(inputs.lightingTask);
+        presentDependencies.push_back(inputs.avboitFinalTask);
+        presentDependencies.push_back(inputs.refractionResolveTask);
+        presentDependencies.push_back(inputs.reflectionGraph.completion);
+        if(inputs.reflectionGraph.opaqueCompletion.valid() && inputs.reflectionGraph.opaqueCompletion != inputs.reflectionGraph.completion)
+            presentDependencies.push_back(inputs.reflectionGraph.opaqueCompletion);
+    }
+    else{
+        presentDependencies.push_back(prePresentCompositeTask);
+    }
     if(inputs.useLaggedLightingHistory){
         presentDependencies.push_back(inputs.surfelGiTask);
         if(inputs.hardwareCausticsTask.valid())
@@ -240,6 +287,7 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
     mut RendererDeferredSystem deferredSystemRef = this.m_deferredSystem;
     mut GraphicsRuntime graphicsRef = this.m_graphics;
     mut DeferredFrameTargets presentTargetsRef = inputs.targets;
+    const ReflectionCompositeInputs reflectionCompositeInputsCopy = inputs.reflectionCompositeInputs;
     const AcquiredPresentationFrame presentationFrameCopy = presentationFrame;
     const GpuDescriptorHandle outputLayerSampledImage = outputLayer.sampledImage;
     in GpuTaskId shadowVisibilityTaskRef = shadowVisibilityTask;
@@ -248,9 +296,11 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
             mut deferredSystemRef,
             mut graphicsRef,
             mut presentTargetsRef,
+            in reflectionCompositeInputsCopy,
             in presentationFrameCopy,
             in backbuffer,
             in outputLayerSampledImage,
+            in directCompositePresent,
             mut asyncFinalTiming,
             in shadowVisibilityTaskRef
         ](mut GpuGraphicsCommandContext cmdContext, in GpuTaskRecordContext context) -> b8{
@@ -270,7 +320,11 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
                 if(!FinishSplitGpuTimingMarker(asyncFinalTiming))
                     return false;
             }
-            const b8 recorded = deferredSystemRef.renderDeferredPresent(cmdContext.commandList(), presentTargetsRef, presentationFrameCopy, outputLayerSampledImage);
+            b8 recorded = false;
+            if(directCompositePresent)
+                recorded = deferredSystemRef.renderDeferredDirectPresent(cmdContext.commandList(), presentTargetsRef, reflectionCompositeInputsCopy, presentationFrameCopy, outputLayerSampledImage);
+            else
+                recorded = deferredSystemRef.renderDeferredPresent(cmdContext.commandList(), presentTargetsRef, presentationFrameCopy, outputLayerSampledImage);
             if(shadowUsesCompute && recorded && asyncFinalTiming.has_value()){
                 asyncFinalTiming.value().finishTiming(cmdContext.commandList());
                 asyncFinalTiming.reset();

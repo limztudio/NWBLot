@@ -3,6 +3,7 @@
 
 
 #include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
+#include <impl/ecs_render/kernel/task_timing_telemetry_labels.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -22,6 +23,31 @@ GpuTaskTimingMetadata ReflectionPacketTiming(){
     GpuTaskTimingMetadata timing;
     timing.policy = GpuTaskTimingPolicy::PacketOnly;
     return timing;
+}
+
+GpuTaskSchedulingHint ReflectionAsyncComputeScheduling(in GpuTaskCostHint cost, in b8 mergeWithPrevious){
+    GpuTaskSchedulingHint scheduling;
+    scheduling.cost = cost;
+    scheduling.forceSubmissionBoundary = false;
+    scheduling.allowPacketMerge = true;
+    scheduling.mergeWithPrevious = mergeWithPrevious;
+    scheduling.allowMergeAcrossConsumerFrontier = true;
+    scheduling.overlapPreferred = true;
+    scheduling.avoidQueueCrossing = false;
+    ConfigureComputeEffectRoutingHint(mergeWithPrevious, scheduling);
+    return scheduling;
+}
+
+GpuTaskSchedulingHint ReflectionGraphicsComputeScheduling(in GpuTaskCostHint cost, in b8 mergeWithPrevious){
+    GpuTaskSchedulingHint scheduling;
+    scheduling.cost = cost;
+    scheduling.forceSubmissionBoundary = false;
+    scheduling.allowPacketMerge = true;
+    scheduling.mergeWithPrevious = mergeWithPrevious;
+    scheduling.allowMergeAcrossConsumerFrontier = true;
+    scheduling.overlapPreferred = false;
+    scheduling.avoidQueueCrossing = true;
+    return scheduling;
 }
 
 

@@ -27,9 +27,11 @@ const GpuTimingScopeDefinition s_TimingScopeLightSpaceShadowMapOpaque("render.sh
 const GpuTimingScopeDefinition s_TimingScopeLightSpaceShadowMapTransparent("render.shadow.light_space_map_transparent");
 const GpuTimingScopeDefinition s_TimingScopeLightSpaceShadowFallbackOpaque("render.shadow.light_space_fallback_opaque");
 const GpuTimingScopeDefinition s_TimingScopeLightSpaceShadowFallbackOpaqueFast("render.shadow.light_space_fallback_opaque_fast");
+const GpuTimingScopeDefinition s_TimingScopeLightSpaceShadowFallbackOpaqueStream("render.shadow.light_space_fallback_opaque_stream");
 const GpuTimingScopeDefinition s_TimingScopeLightSpaceShadowFallbackOpaqueDeferred("render.shadow.light_space_fallback_opaque_deferred");
 const GpuTimingScopeDefinition s_TimingScopeLightSpaceShadowFallbackTransparent("render.shadow.light_space_fallback_transparent");
 const GpuTimingScopeDefinition s_TimingScopeLightSpaceShadowFallbackTransparentFast("render.shadow.light_space_fallback_transparent_fast");
+const GpuTimingScopeDefinition s_TimingScopeLightSpaceShadowFallbackTransparentStream("render.shadow.light_space_fallback_transparent_stream");
 const GpuTimingScopeDefinition s_TimingScopeLightSpaceShadowFallbackTransparentDeferred("render.shadow.light_space_fallback_transparent_deferred");
 const GpuTimingScopeDefinition s_TimingScopeShadowOpaqueTrace("render.shadow_opaque_trace");
 const GpuTimingScopeDefinition s_TimingScopeShadowGeometryDownsample("render.shadow_geometry_downsample");
@@ -49,6 +51,8 @@ const GpuTimingScopeDefinition s_TimingScopeCausticPhotonsDeferred("render.caust
 const GpuTimingScopeDefinition s_TimingScopeCausticResolve("render.caustic_resolve");
 const GpuTimingScopeDefinition s_TimingScopeRefractionResolve("render.avboit.refraction_resolve");
 const GpuTimingScopeDefinition s_TimingScopeRefractionResolveFast("render.avboit.refraction_resolve_fast");
+const GpuTimingScopeDefinition s_TimingScopeRefractionResolveFastTir("render.avboit.refraction_resolve_fast_tir");
+const GpuTimingScopeDefinition s_TimingScopeRefractionResolveAnalytic("render.avboit.refraction_resolve_analytic");
 const GpuTimingScopeDefinition s_TimingScopeRefractionResolveStream("render.avboit.refraction_resolve_stream");
 const GpuTimingScopeDefinition s_TimingScopeRefractionResolveDeferred("render.avboit.refraction_resolve_deferred");
 const GpuTimingScopeDefinition s_TimingScopeRefractionResolveFinish("render.avboit.refraction_resolve_finish");
@@ -74,7 +78,6 @@ const GpuTimingScopeDefinition s_TimingScopeAvboitRefractionCapture("render.avbo
 const GpuTimingScopeDefinition s_TimingScopeAvboitClear("render.avboit_clear");
 const GpuTimingScopeDefinition s_TimingScopeAvboitOccupancy("render.avboit_occupancy");
 const GpuTimingScopeDefinition s_TimingScopeAvboitDepthWarp("render.avboit_depth_warp");
-const GpuTimingScopeDefinition s_TimingScopeAvboitExtinction("render.avboit_extinction");
 const GpuTimingScopeDefinition s_TimingScopeAvboitIntegration("render.avboit_integration");
 const GpuTimingScopeDefinition s_TimingScopeAvboitAccumulate("render.avboit_accumulate");
 const GpuTimingScopeDefinition s_TimingScopeSurfelSpawn("render.surfel_spawn");
@@ -93,7 +96,9 @@ const GpuTimingScopeDefinition s_TimingScopeReflectionBuildArgs("render.reflecti
 const GpuTimingScopeDefinition s_TimingScopeReflectionHardware("render.reflection_hardware");
 const GpuTimingScopeDefinition s_TimingScopeReflectionHardwareFast("render.reflection_hardware_fast");
 const GpuTimingScopeDefinition s_TimingScopeReflectionHardwareOpticalFast("render.reflection_hardware_optical_fast");
+const GpuTimingScopeDefinition s_TimingScopeReflectionHardwareOpticalStream("render.reflection_hardware_optical_stream");
 const GpuTimingScopeDefinition s_TimingScopeReflectionHardwareDeferred("render.reflection_hardware_deferred");
+const GpuTimingScopeDefinition s_TimingScopeReflectionHardwareShade("render.reflection_hardware_shade");
 const GpuTimingScopeDefinition s_TimingScopeReflectionTemporal("render.reflection_temporal");
 const GpuTimingScopeDefinition s_TimingScopeReflectionSpatial("render.reflection_spatial");
 

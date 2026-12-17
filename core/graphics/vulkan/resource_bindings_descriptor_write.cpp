@@ -220,7 +220,7 @@ b8 DescriptorBufferManager::writeDescriptor(const DescriptorWriteItem& item, con
                 NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Descriptor buffer write rejected: Texture lacks native descriptor usage."));
                 return false;
             }
-            const auto imageView = texture.getView(item.subresources, item.dimension, item.format);
+            const auto imageView = texture.getView(item.subresources, item.dimension, item.format, item.type == ResourceType::TextureSrv);
             if(!imageView)
                 return false;
             imageInfo.imageView = *imageView;

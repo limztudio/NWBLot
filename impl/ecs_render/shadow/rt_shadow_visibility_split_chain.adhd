@@ -333,7 +333,8 @@ b8 SoftShadowSplitTaskChainBuilder::declare(in SoftShadowSplitTaskChainInputs in
     tailScheduling.allowPacketMerge = true;
     tailScheduling.mergeWithPrevious = true;
     tailScheduling.allowMergeAcrossConsumerFrontier = inputs.route.csgShadow;
-    ConfigureComputeEffectRoutingHint(true, tailScheduling);
+    tailScheduling.overlapPreferred = false;
+    tailScheduling.avoidQueueCrossing = true;
     if(!this.declareOpaqueTasks(inputs, uses, shadowTraceDependency, tailScheduling, tasks))
         return false;
     return this.declareTransparentTasks(inputs, uses, tailScheduling, csgShadowContext, tasks);
@@ -345,19 +346,23 @@ Expected<SoftShadowLightSpaceMaps> SoftShadowSplitTaskChainBuilder::declareLight
         return MakeUnexpected(Failure());
     in LightSpaceShadowSnapshot lightSpaceSnapshot = inputs.rayTracingPlan.lightSpace.deref().snapshot;
     in SoftShadowSplitRoute route = inputs.route;
-    if((lightSpaceSnapshot.csgFlags & s_ShaderCsgShadowFlagCurrentReceiverCaps) != 0u){
-        const GpuTaskGraphDeclarationReadView declarations(this.m_graph);
-        const GpuGraphResourceId receiverView = declarations.findImportedBuffer(lightSpaceSnapshot.receiverView);
-        const GpuGraphResourceId receiverCapState = declarations.findImportedBuffer(lightSpaceSnapshot.receiverCsgSampleState);
-        const GpuGraphResourceId receiverCapDepth = declarations.findImportedTexture(inputs.targets.csgRemovedIntervalDepth);
-        const GpuGraphResourceId receiverCapData = declarations.findImportedTexture(inputs.targets.csgRemovedIntervalData);
-        const GpuGraphResourceId receiverCapCount = declarations.findImportedTexture(inputs.targets.csgRemovedIntervalCount);
+    const b8 currentReceiverCaps = (lightSpaceSnapshot.csgFlags & s_ShaderCsgShadowFlagCurrentReceiverCaps) != 0u;
+    if(currentReceiverCaps){
+        const GpuTaskGraphDeclarationReadView receiverDeclarations(this.m_graph);
+        if(!receiverDeclarations.valid())
+            return MakeUnexpected(Failure());
+        const GpuGraphResourceId receiverView = receiverDeclarations.findImportedBuffer(lightSpaceSnapshot.receiverView);
+        const GpuGraphResourceId receiverCapState = receiverDeclarations.findImportedBuffer(lightSpaceSnapshot.receiverCsgSampleState);
+        const GpuGraphResourceId receiverCapDepth = receiverDeclarations.findImportedTexture(inputs.targets.csgRemovedIntervalDepth);
+        const GpuGraphResourceId receiverCapData = receiverDeclarations.findImportedTexture(inputs.targets.csgRemovedIntervalData);
+        const GpuGraphResourceId receiverCapCount = receiverDeclarations.findImportedTexture(inputs.targets.csgRemovedIntervalCount);
         if(!receiverView.valid() || !receiverCapState.valid() || !receiverCapDepth.valid() || !receiverCapData.valid() || !receiverCapCount.valid()){
             warning("RendererSystem: could not find the current light-space shadow receiver cap resources");
             return MakeUnexpected(Failure());
         }
         const TextureSubresourceSet layers(0u, 1u, 0u, inputs.targets.csgRemovedIntervalLayerCount);
-        const Array<GpuTaskResourceUse, 5u> receiverReads(ReadUse(receiverView, ResourceStates::ConstantBuffer),
+        const Array<GpuTaskResourceUse, 5u> receiverReads(
+            ReadUse(receiverView, ResourceStates::ConstantBuffer),
             ReadUse(receiverCapState, ResourceStates::ConstantBuffer),
             ReadTextureUse(receiverCapDepth, layers, ResourceStates::UnorderedAccess),
             ReadTextureUse(receiverCapData, layers, ResourceStates::UnorderedAccess),
@@ -414,7 +419,7 @@ Expected<SoftShadowLightSpaceMaps> SoftShadowSplitTaskChainBuilder::declareLight
         uses.transparentTrace.push_back(ReadUse(resource, ResourceStates::ShaderResource));
     }
     auto mapsResult = DeclareLightSpaceShadowMaps(
-        LightSpaceShadowGraphInputs(this.m_graphics, this.m_raytracingSystem.kernelPipelineCache(), this.m_raytracingSystem.graphicsPipelineCache(), inputs.shadowPrepared, inputs.rayTracingPlan.lightSpace, inputs.prefixTask, lightSpaceReads, inputs.traceResourceSetUses),
+        LightSpaceShadowGraphInputs(this.m_graphics, this.m_raytracingSystem.kernelPipelineCache(), this.m_raytracingSystem.graphicsPipelineCache(), inputs.shadowPrepared, inputs.rayTracingPlan.lightSpace, inputs.lightSpacePrefixTask, lightSpaceReads, inputs.traceResourceSetUses),
         this.m_graph
     );
     if(!mapsResult.has_value()){
@@ -422,22 +427,32 @@ Expected<SoftShadowLightSpaceMaps> SoftShadowSplitTaskChainBuilder::declareLight
         return MakeUnexpected(Failure());
     }
     in LightSpaceShadowGraph maps = mapsResult.value();
+    SoftShadowLightSpaceMaps result;
+    const b8 directHwOpaque = lightSpaceSnapshot.directHwOpaqueCsg;
     const Array<GpuGraphResourceId, 3u> mapBuffers(maps.counts, maps.events, maps.views);
     for(in GpuGraphResourceId resource : mapBuffers){
-        uses.opaque.push_back(ReadUse(resource, ResourceStates::ShaderResource));
+        if(!resource.valid())
+            continue;
+        if(!directHwOpaque)
+            uses.opaque.push_back(ReadUse(resource, ResourceStates::ShaderResource));
         uses.transparentTrace.push_back(ReadUse(resource, ResourceStates::ShaderResource));
     }
-    SoftShadowLightSpaceMaps result;
     if(maps.csgContext.valid()){
         result.csgShadowContext = maps.csgContext;
         uses.opaque.push_back(ReadWriteUse(maps.csgContext, ResourceStates::UnorderedAccess));
         uses.transparentTrace.push_back(ReadWriteUse(maps.csgContext, ResourceStates::UnorderedAccess));
-        uses.opaque.push_back(ReadUse(maps.csgOpaqueDepth, ResourceStates::ShaderResource));
-        uses.transparentTrace.push_back(ReadUse(maps.csgOpaqueDepth, ResourceStates::ShaderResource));
+        if(maps.csgOpaqueDepth.valid()){
+            if(!directHwOpaque)
+                uses.opaque.push_back(ReadUse(maps.csgOpaqueDepth, ResourceStates::ShaderResource));
+            uses.transparentTrace.push_back(ReadUse(maps.csgOpaqueDepth, ResourceStates::ShaderResource));
+        }
     }
-    const TextureSubresourceSet layers(0u, 1u, 0u, lightSpaceSnapshot.plan.viewCount);
-    uses.opaque.push_back(ReadTextureUse(maps.depth, layers, ResourceStates::ShaderResource));
-    uses.transparentTrace.push_back(ReadTextureUse(maps.depth, layers, ResourceStates::ShaderResource));
+    if(maps.depth.valid()){
+        const TextureSubresourceSet layers(0u, 1u, 0u, lightSpaceSnapshot.plan.viewCount);
+        if(!directHwOpaque)
+            uses.opaque.push_back(ReadTextureUse(maps.depth, layers, ResourceStates::ShaderResource));
+        uses.transparentTrace.push_back(ReadTextureUse(maps.depth, layers, ResourceStates::ShaderResource));
+    }
     result.shadowTraceDependency = maps.ready;
     return result;
 }
@@ -455,14 +470,19 @@ b8 SoftShadowSplitTaskChainBuilder::declareOpaqueTasks(
     opaqueScheduling.cost = GpuTaskCostHint::Large;
     opaqueScheduling.forceSubmissionBoundary = false;
     opaqueScheduling.allowPacketMerge = true;
-    opaqueScheduling.mergeWithPrevious = false;
-    ConfigureComputeEffectRoutingHint(false, opaqueScheduling);
+    opaqueScheduling.mergeWithPrevious = true;
+    opaqueScheduling.overlapPreferred = false;
+    opaqueScheduling.avoidQueueCrossing = true;
+    FixedVector<GpuTaskId, 2u> opaqueDependencies;
+    opaqueDependencies.push_back(shadowTraceDependency);
+    if(inputs.prefixTask.valid() && inputs.prefixTask != shadowTraceDependency)
+        opaqueDependencies.push_back(inputs.prefixTask);
     GpuTaskDesc opaqueDesc;
     opaqueDesc
         .setIdentity(Name(s_ShadowPassOpaque))
         .setMarkerLabel(s_ShadowVisibilityOpaqueLabel)
         .setScheduling(opaqueScheduling)
-        .setDependency(shadowTraceDependency)
+        .setDependencies(opaqueDependencies)
         .setExternalDependencies(inputs.historyWriterDrainDependencies)
         .setResourceUses(uses.opaque)
     ;

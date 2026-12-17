@@ -206,6 +206,7 @@ struct SlangUniformityInfo{
     HashMap<const MethodDecl*, u64, MetaArena> reassignedParamMasks;
     HashMap<const MethodDecl*, u8, MetaArena> escapedFunctions;
     HashMap<const MethodDecl*, u8, MetaArena> returnsUniform;
+    HashMap<const MethodDecl*, u8, MetaArena> returnsUniformIfArgsUniform;
     HashMap<const MethodDecl*, u8, MetaArena> uniformThisMethods;
     HashMap<SlangUniformFieldKey, u8, MetaArena, SlangUniformFieldKeyHash> uniformLocalFields;
     HashMap<SlangUniformFieldKey, u8, MetaArena, SlangUniformFieldKeyHash> uniformParamFields;
@@ -218,6 +219,7 @@ struct SlangUniformityInfo{
         , reassignedParamMasks(arena)
         , escapedFunctions(arena)
         , returnsUniform(arena)
+        , returnsUniformIfArgsUniform(arena)
         , uniformThisMethods(arena)
         , uniformLocalFields(arena)
         , uniformParamFields(arena)

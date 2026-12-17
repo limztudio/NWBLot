@@ -148,6 +148,14 @@ RayTracingSceneGraphResources RendererRayTracingSystem::snapshotSceneGraphResour
     if(this.m_lightSpaceShadow.m_csg.snapshot.hasCsg){
         resources.csgTraceContextBuffer = state.sceneBvh.m_csgTraceContext.buffer;
         resources.csgTraceBoundsBuffers = Span<BufferHandle>(this.m_lightSpaceShadow.m_csg.dynamicBounds);
+        b8 allExactBoxes = true;
+        for(in NwbCsgCutter cutter : this.m_lightSpaceShadow.m_csg.snapshot.cutters){
+            if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) == 0u){
+                allExactBoxes = false;
+                break;
+            }
+        }
+        resources.csgAllExactBoxes = allExactBoxes;
     }
     resources.materialContextSlotsDescriptor = state.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.handle;
     resources.hardwareAvailable = true;

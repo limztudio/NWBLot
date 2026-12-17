@@ -70,7 +70,13 @@ NwbGiTraceHit NwbGiHwTraceClosest(
     in f32 tMin,
     in f32 tMax,
     mut GpuBuffer<u32> counterBuffer,
-    in b8 primaryKnownCertified
+    in b8 primaryKnownCertified,
+    in b8 hasFastHint,
+    in b8 fastHintHit,
+    in u32 fastHintInst,
+    in f32 fastHintT,
+    in u32 fastHintPrim,
+    in f32x2u fastHintBary
 ){
     NwbGiGeometryHit geometry = NwbGiEmptyGeometryHit(tMax);
     RayDesc ray;
@@ -158,9 +164,6 @@ NwbGiTraceHit NwbGiHwTraceClosest(
         ambiguous.csgAmbiguous = true;
         return ambiguous;
     }
-    const u32 unifiedMask = s_ShaderRtShadowBaseInstanceMask | s_ShaderRtCsgInstanceMask;
-    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, unifiedMask, ray);
-    while(query.Proceed()){}
     MatrixSingle worldToObject = MatrixIdentity();
     b8 certified = primaryKnownCertified;
     b8 fastHit = false;
@@ -168,15 +171,29 @@ NwbGiTraceHit NwbGiHwTraceClosest(
     u32 fastPrimitive = 0u;
     f32 fastT = tMax;
     f32x2u fastBary = f32x2u(0.0f);
+    const u32 unifiedMask = s_ShaderRtShadowBaseInstanceMask | s_ShaderRtCsgInstanceMask;
     b8 hitIsCsg = false;
-    if(query.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
+    if(hasFastHint && fastHintHit && (slots.instanceMaterial[fastHintInst].flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
         fastHit = true;
-        fastInstance = query.CommittedInstanceID();
-        fastPrimitive = query.CommittedPrimitiveIndex();
-        fastT = query.CommittedRayT();
-        fastBary = query.CommittedTriangleBarycentrics();
-        worldToObject = MatrixSingle(query.CommittedWorldToObject3x4());
-        hitIsCsg = (slots.instanceMaterial[fastInstance].flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
+        fastInstance = fastHintInst;
+        fastPrimitive = fastHintPrim;
+        fastT = fastHintT;
+        fastBary = fastHintBary;
+        worldToObject = NwbCsgRayWorldToObject(NwbCsgRayLoadInstance(csgContextSlot, fastHintInst));
+        hitIsCsg = true;
+    }
+    else{
+        query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, unifiedMask, ray);
+        while(query.Proceed()){}
+        if(query.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
+            fastHit = true;
+            fastInstance = query.CommittedInstanceID();
+            fastPrimitive = query.CommittedPrimitiveIndex();
+            fastT = query.CommittedRayT();
+            fastBary = query.CommittedTriangleBarycentrics();
+            worldToObject = MatrixSingle(query.CommittedWorldToObject3x4());
+            hitIsCsg = (slots.instanceMaterial[fastInstance].flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
+        }
     }
     b8 assignCapNormal = false;
     b8 assignTriNormal = false;
@@ -220,7 +237,6 @@ NwbGiTraceHit NwbGiHwTraceClosest(
             u32 behindPrim = s_ShaderCsgRayInvalidIndex;
             f32 behindT = tMax;
             f32x2u behindBary = f32x2u(0.0f);
-            f32x3x4u behindW2O = f32x3x4u(0.0f);
             u32 remainingQueries = s_CsgStreamingUnlimitedQueries;
             NwbCsgRayResolveStreamingWithBehindHw(
                 tlas,
@@ -255,8 +271,7 @@ NwbGiTraceHit NwbGiHwTraceClosest(
                 behindInst,
                 behindPrim,
                 behindT,
-                behindBary,
-                behindW2O
+                behindBary
             );
             if(certified){
                 if(useBoundary){
@@ -281,7 +296,11 @@ NwbGiTraceHit NwbGiHwTraceClosest(
                     fastPrimitive = behindPrim;
                     fastT = behindT;
                     fastBary = behindBary;
-                    worldToObject = MatrixSingle(behindW2O);
+                    const NwbRtInstanceMaterial bMat = slots.instanceMaterial[behindInst];
+                    if((bMat.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u)
+                        worldToObject = NwbCsgRayWorldToObject(NwbCsgRayLoadInstance(csgContextSlot, behindInst));
+                    else
+                        worldToObject = MatrixSingle(NwbMeshInstanceWorldToObject(slots.meshInstances[bMat.meshInstanceIndex]));
                 }
                 else if(!keepFastHit){
                     fastHit = false;
@@ -345,6 +364,11 @@ NwbGiTraceHit NwbGiHwTraceClosest(
         ){
             NwbGiTraceHit ambiguous;
             ambiguous.csgAmbiguous = true;
+            ambiguous.fastHit = true;
+            ambiguous.fastInstance = hitInstance;
+            ambiguous.fastT = committedT;
+            ambiguous.fastPrimitive = query.CommittedPrimitiveIndex();
+            ambiguous.fastBary = query.CommittedTriangleBarycentrics();
             return ambiguous;
         }
         geometry.hit = true;
@@ -449,9 +473,12 @@ b8 NwbGiHwTraceOccludedFast(
     in f32 tMin,
     in f32 tMax,
     mut GpuBuffer<u32> counterBuffer,
-    mut b8 outAmbiguous
+    in b8 shadowNonCsgClear,
+    mut b8 outAmbiguous,
+    mut b8 outNonCsgClear
 ){
     outAmbiguous = false;
+    outNonCsgClear = shadowNonCsgClear;
     const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(slots.csgContext.slot);
     if(!NwbCsgRaySupportsGlobalFastPath(csgHeader)){
         outAmbiguous = true;
@@ -472,11 +499,13 @@ b8 NwbGiHwTraceOccludedFast(
         return query.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
     }
 #if NWB_GI_CSG_STREAM
-    RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> baseQuery;
-    baseQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtShadowBaseInstanceMask, ray);
-    while(baseQuery.Proceed()){}
-    if(baseQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
-        return true;
+    if(!shadowNonCsgClear){
+        RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> baseQuery;
+        baseQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtShadowBaseInstanceMask, ray);
+        while(baseQuery.Proceed()){}
+        if(baseQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
+            return true;
+    }
     u32 cursor = 0u;
     u32 instanceIndex = 0u;
     [loop] while(NwbCsgRayNextReceiver(slots.csgContext.slot, csgHeader, origin, direction, tMin, tMax, cursor, instanceIndex)){
@@ -494,6 +523,7 @@ b8 NwbGiHwTraceOccludedFast(
     query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, unifiedMask, ray);
     while(query.Proceed()){}
     if(query.CommittedStatus() != COMMITTED_TRIANGLE_HIT){
+        outNonCsgClear = true;
         if(!NwbCsgRayMissCertified(slots.csgContext.slot, csgHeader, origin, direction, tMin, tMax))
             outAmbiguous = true;
         return false;
@@ -523,9 +553,29 @@ b8 NwbGiHwTraceOccludedFast(
 
 class NwbGiHwTraceBackend : INwbGiTraceBackend{
     public GpuAccelStruct tlas;
+#if NWB_GI_CSG_STREAM
+    private b8 m_hasFastHint = false;
+    private b8 m_fastHintHit = false;
+    private u32 m_fastHintInst = 0u;
+    private f32 m_fastHintT = 0.0f;
+    private u32 m_fastHintPrim = 0u;
+    private f32x2u m_fastHintBary = f32x2u(0.0f);
+    private b8 m_shadowNonCsgClear = false;
+#endif
 
     public NwbGiTraceHit traceClosest(in NwbRayTraceMaterialContextSlots materialSlots, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax, mut GpuBuffer<u32> counter, in b8 primaryKnownCertified)override{
-        return NwbGiHwTraceClosest(this.tlas, materialSlots, origin, direction, tMin, tMax, counter, primaryKnownCertified);
+#if NWB_GI_CSG_STREAM
+        const b8 hasHint = this.m_hasFastHint;
+        const b8 hintHit = this.m_fastHintHit;
+        const u32 hintInst = this.m_fastHintInst;
+        const f32 hintT = this.m_fastHintT;
+        const u32 hintPrim = this.m_fastHintPrim;
+        const f32x2u hintBary = this.m_fastHintBary;
+        this.m_hasFastHint = false;
+        return NwbGiHwTraceClosest(this.tlas, materialSlots, origin, direction, tMin, tMax, counter, primaryKnownCertified, hasHint, hintHit, hintInst, hintT, hintPrim, hintBary);
+#else
+        return NwbGiHwTraceClosest(this.tlas, materialSlots, origin, direction, tMin, tMax, counter, primaryKnownCertified, false, false, 0u, 0.0f, 0u, f32x2u(0.0f));
+#endif
     }
 
     public b8 traceOccluded(in NwbRayTraceMaterialContextSlots materialSlots, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax, mut GpuBuffer<u32> counter)override{
@@ -533,8 +583,27 @@ class NwbGiHwTraceBackend : INwbGiTraceBackend{
     }
 
 #if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
-    public b8 traceOccludedFast(in NwbRayTraceMaterialContextSlots materialSlots, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax, mut GpuBuffer<u32> counter, mut b8 outAmbiguous)override{
-        return NwbGiHwTraceOccludedFast(this.tlas, materialSlots, origin, direction, tMin, tMax, counter, outAmbiguous);
+    public b8 traceOccludedFast(in NwbRayTraceMaterialContextSlots materialSlots, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax, mut GpuBuffer<u32> counter, mut b8 outAmbiguous, mut b8 outNonCsgClear)override{
+        b8 shadowNonCsgClear = false;
+#if NWB_GI_CSG_STREAM
+        shadowNonCsgClear = this.m_shadowNonCsgClear;
+        this.m_shadowNonCsgClear = false;
+#endif
+        return NwbGiHwTraceOccludedFast(this.tlas, materialSlots, origin, direction, tMin, tMax, counter, shadowNonCsgClear, outAmbiguous, outNonCsgClear);
+    }
+#endif
+#if NWB_GI_CSG_STREAM
+    public void setFastPrimaryHint(in b8 hit, in u32 instanceIndex, in f32 t, in u32 primitive, in f32x2u bary)override{
+        this.m_hasFastHint = hit;
+        this.m_fastHintHit = hit;
+        this.m_fastHintInst = instanceIndex;
+        this.m_fastHintT = t;
+        this.m_fastHintPrim = primitive;
+        this.m_fastHintBary = bary;
+    }
+
+    public void setShadowNonCsgClear(in b8 clear)override{
+        this.m_shadowNonCsgClear = clear;
     }
 #endif
 }

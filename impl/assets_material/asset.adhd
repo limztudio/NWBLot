@@ -36,7 +36,7 @@ class Material{
     private b8 m_refractive = false;
     private AssetRef<PixelShader> m_avboitAccumulatePixelShader;
     private AssetRef<PixelShader> m_avboitOccupancyPixelShader;
-    private AssetRef<PixelShader> m_avboitExtinctionPixelShader;
+    private AssetRef<PixelShader> m_avboitRefractionCapturePixelShader;
 
     public b8 loadBinary(in Span<u8> binary);
     public b8 validatePayload()const;
@@ -48,7 +48,7 @@ class Material{
     public void setSurfaceDispatchId(in u32 surfaceDispatchId){ this.m_surfaceDispatchId = surfaceDispatchId; }
     public void setAvboitAccumulatePixelShader(in AssetRef<PixelShader> shaderAsset){ this.m_avboitAccumulatePixelShader = shaderAsset; }
     public void setAvboitOccupancyPixelShader(in AssetRef<PixelShader> shaderAsset){ this.m_avboitOccupancyPixelShader = shaderAsset; }
-    public void setAvboitExtinctionPixelShader(in AssetRef<PixelShader> shaderAsset){ this.m_avboitExtinctionPixelShader = shaderAsset; }
+    public void setAvboitRefractionCapturePixelShader(in AssetRef<PixelShader> shaderAsset){ this.m_avboitRefractionCapturePixelShader = shaderAsset; }
     public void setTransparent(in b8 transparent){ this.m_transparent = transparent; }
     public void setTwoSided(in b8 twoSided){ this.m_twoSided = twoSided; }
     public void setRefractive(in b8 refractive){ this.m_refractive = refractive; }
@@ -83,7 +83,7 @@ class Material{
     public u32 stageShaderCount()const{ return this.m_stageShaderCount; }
     public in AssetRef<PixelShader> avboitAccumulatePixelShader()const{ return this.m_avboitAccumulatePixelShader; }
     public in AssetRef<PixelShader> avboitOccupancyPixelShader()const{ return this.m_avboitOccupancyPixelShader; }
-    public in AssetRef<PixelShader> avboitExtinctionPixelShader()const{ return this.m_avboitExtinctionPixelShader; }
+    public in AssetRef<PixelShader> avboitRefractionCapturePixelShader()const{ return this.m_avboitRefractionCapturePixelShader; }
     public b8 transparent()const{ return this.m_transparent; }
     public b8 twoSided()const{ return this.m_twoSided; }
     public b8 refractive()const{ return this.m_refractive; }

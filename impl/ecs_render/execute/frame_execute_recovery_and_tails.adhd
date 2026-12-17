@@ -62,7 +62,7 @@ void RestorePostGbufferPacketCpuState(
     rayTracingState.restoreShadowPacketCpuState(snapshot.rayTracing);
     rayTracingState.restoreCausticPacketCpuState(snapshot.rayTracing);
     rayTracingState.restoreSurfelGiPacketCpuState(snapshot.rayTracing);
-    avboitSystem.restoreTargetClearState(snapshot.avboitTargetsNeedClear);
+    avboitSystem.restoreTargetClearState(snapshot.avboitTargetsNeedClear, snapshot.avboitExtinctionBuffersNeedClear);
 }
 
 b8 FrameExecuteRecovery::discardUnacceptedGraphPackets(){

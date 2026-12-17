@@ -260,6 +260,7 @@ Expected<u32> RendererRayTracingSystem::renderShadowVisibility(
 
         const u32 frameIndex = this.m_rayTracingState.softShadow.m_softShadowFrameIndex++;
         producedFrameIndex = frameIndex;
+        const u32 softSampleCount = SelectSoftShadowOpaqueSampleCount(this.softShadowTemporalHistoryUsable(), s_ShaderSwShadowSoftTemporalSpp, s_ShaderSwShadowSoftSpp);
 
         {
             GpuTimingMeasure opaqueTraceTiming(this.m_graphics.gpuTiming(), s_TimingScopeShadowOpaqueTrace, this.m_graphics.getDevice(), commandList);
@@ -268,7 +269,7 @@ Expected<u32> RendererRayTracingSystem::renderShadowVisibility(
                 targets.width,
                 targets.height,
                 frameIndex,
-                SelectSoftShadowOpaqueSampleCount(this.softShadowTemporalHistoryUsable(), s_ShaderSwShadowSoftTemporalSpp, s_ShaderSwShadowSoftSpp),
+                softSampleCount,
                 targets.shadowReceiverFactor
             );
             DeclareShadowRayqueryKernelResources(cmdCtx, targets, targets.bindless.shadowSoftHalfAStorage.slot);
@@ -292,7 +293,7 @@ Expected<u32> RendererRayTracingSystem::renderShadowVisibility(
         if(lightSpace.has_value() && lightSpace.value().ready){
             if(!LightSpaceShadowRecorder().resolve(
                 lightSpace.value(),
-                frameIndex, SelectSoftShadowOpaqueSampleCount(this.softShadowTemporalHistoryUsable(), s_ShaderSwShadowSoftTemporalSpp, s_ShaderSwShadowSoftSpp),
+                frameIndex, softSampleCount,
                 targets.shadowSoftHalfA, targets.bindless.shadowSoftHalfAStorage, false,
                 this.m_graphics, this.m_kernelPipelineCache,
                 commandList, this.m_graphics.gpuTiming()

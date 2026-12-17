@@ -46,33 +46,39 @@ class AvboitDepthWarpStageInputs{
 
 class AvboitIntegrationStageInputs{
     public mut AvboitFrameTargets targets;
+    public GpuGraphResourceId coverage;
+    public GpuGraphResourceId depthWarp;
     public GpuGraphResourceId extinction;
     public GpuGraphResourceId control;
     public GpuGraphResourceId extinctionOverflow;
     public GpuGraphResourceId transmittance;
     public GpuGraphResourceId currentBindlessSlots;
-    public GpuTaskId extinctionTask;
+    public GpuTaskId depthWarpTask;
     public mut GpuTimingSubmissionTicket integrationTimingTicket;
     public mut RendererTaskTimingFeedback timingFeedback;
 
     public AvboitIntegrationStageInputs(
+        in GpuGraphResourceId coverage,
+        in GpuGraphResourceId depthWarp,
         in GpuGraphResourceId extinction,
         in GpuGraphResourceId control,
         in GpuGraphResourceId extinctionOverflow,
         in GpuGraphResourceId transmittance,
         in GpuGraphResourceId currentBindlessSlots,
-        in GpuTaskId extinctionTask,
+        in GpuTaskId depthWarpTask,
         mut AvboitFrameTargets targets,
         mut GpuTimingSubmissionTicket integrationTimingTicket,
         mut RendererTaskTimingFeedback timingFeedback
     ){
         this.targets = targets;
+        this.coverage = coverage;
+        this.depthWarp = depthWarp;
         this.extinction = extinction;
         this.control = control;
         this.extinctionOverflow = extinctionOverflow;
         this.transmittance = transmittance;
         this.currentBindlessSlots = currentBindlessSlots;
-        this.extinctionTask = extinctionTask;
+        this.depthWarpTask = depthWarpTask;
         this.integrationTimingTicket = integrationTimingTicket;
         this.timingFeedback = timingFeedback;
     }

@@ -216,7 +216,7 @@ b8 NwbLightSpaceNearestBlocker(
     if(count > s_ShaderLightSpaceEventsPerTexel)
         return false;
     for(u32 index = 0u; index < count; ++index){
-        const NwbLightSpaceEvent event = NwbLightSpaceLoadEvent(events, pixelIndex, index);
+        const NwbLightSpaceEvent event = NwbLightSpaceLoadEvent(events, view, pixel, index);
         if(!IsFinite(event.depth) || (event.instanceAndFacing & s_ShaderLightSpaceEventInstanceMask) >= instanceCount)
             return false;
         if(event.depth < receiverDepth - s_ShadowRayMinDistance)
@@ -522,7 +522,8 @@ b8 NwbLightSpaceBlockerDistance(
         for(i32 x = -1; x <= 1; ++x){
             if(compact && x != 0 && y != 0)
                 continue;
-            const b8 optionalEstimate = compact && (x != 0 || y != 0);
+            const b8 outerTap = (x != 0 || y != 0);
+            const b8 optionalEstimate = compact && outerTap;
             const VectorSingle query = VectorSingle(origin.xyz, 0.0f) + radius * (cast<f32>(x) * tangent + cast<f32>(y) * bitangent);
             LightSpaceViewGpu view;
             u32x2u pixel = u32x2u(0u);
@@ -544,7 +545,7 @@ b8 NwbLightSpaceBlockerDistance(
             f32 depthError = 0.0f;
             b8 highError = false;
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
-            if(optionalEstimate){
+            if(outerTap){
                 if(!NwbLightSpaceReceiverEstimateDepth(view, pixel, origin, receiverNormal, comparisonDepth))
                     continue;
             }
@@ -675,7 +676,11 @@ void NwbLightSpaceResolveDispatch(
         VectorSingle position = VectorSingle(0.0f);
         VectorSingle normal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
         VectorSingle positionError = VectorSingle(0.0f);
-        const b8 receiverValid = NwbLightSpaceLoadReceiver<true>(deferred, receiverView, receiverCsgSampleState, params.width, params.height, receiverFactor, params.csgFlags, pixel, fullExtent, background, position, normal, positionError);
+#if NWB_LIGHT_SPACE_OCCLUDER == 0
+        const b8 receiverValid = NwbLightSpaceLoadReceiver<true, true>(deferred, receiverView, receiverCsgSampleState, csgContext.slot, params.width, params.height, receiverFactor, params.csgFlags, pixel, fullExtent, background, position, normal, positionError);
+#else
+        const b8 receiverValid = NwbLightSpaceLoadReceiver<true, false>(deferred, receiverView, receiverCsgSampleState, csgContext.slot, params.width, params.height, receiverFactor, params.csgFlags, pixel, fullExtent, background, position, normal, positionError);
+#endif
         const u32 sampleCount = Clamp(params.sampleCount, 1u, s_ShaderSwShadowTransparentSpp);
         const u32 lightCount = Min(NwbLightSpaceSceneLightCount(deferred), s_ShaderMaxSceneLights);
         const GpuBuffer<NwbSceneLight> lights = NwbLightSpaceSceneLights(deferred);
@@ -684,12 +689,13 @@ void NwbLightSpaceResolveDispatch(
 #if NWB_LIGHT_SPACE_OCCLUDER == 1
         compose = compose && (params.csgFlags & s_ShaderCsgShadowFlagNoOrdinaryTransparent) == 0u;
         const b8 skipClassReceiverBounds = (params.csgFlags & s_ShaderCsgShadowFlagNoOrdinaryTransparent) != 0u;
-#else
-        const b8 skipClassReceiverBounds = NwbCsgShadowHardwareCompose(params.csgFlags);
-#endif
         NwbCsgRayContextHeader csgHeader;
         if(NwbCsgShadowEnabled(params.csgFlags))
             csgHeader = NwbCsgRayLoadHeader(csgContext.slot);
+#else
+        const b8 skipClassReceiverBounds = NwbCsgShadowHardwareCompose(params.csgFlags);
+        const NwbCsgRayContextHeader csgHeader = NwbCsgRayContextHeader();
+#endif
 #else
         const NwbCsgRayContextHeader csgHeader = NwbCsgRayContextHeader();
 #endif
@@ -711,6 +717,7 @@ void NwbLightSpaceResolveDispatch(
 #endif
             VectorHalf result = VectorHalf(1.0h);
             b8 requiresFallback = false;
+            u32 failedMask = 0u;
 #if NWB_LIGHT_SPACE_CSG_ENABLED
             if(!receiverValid){
                 result = NwbCsgShadowRayFailure(csgContext, s_ShaderCsgRayFailureUnsupported);
@@ -747,38 +754,45 @@ void NwbLightSpaceResolveDispatch(
                 else{
 #if NWB_LIGHT_SPACE_CSG_ENABLED
                     b8 preEmptyClassBounds = false;
-                    if(skipClassReceiverBounds && NwbCsgRaySupportsGlobalFastPath(csgHeader)){
-                        b8 hasClassBounds = false;
-                        b8 classEmpty = false;
-                        VectorSingle clsMin = VectorSingle(0.0f);
-                        VectorSingle clsMax = VectorSingle(0.0f);
+                    if(skipClassReceiverBounds){
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
-                        if((csgHeader.headerFlags & s_ShaderCsgRayHeaderOpaqueReceiverBoundsValid) != 0u){
-                            hasClassBounds = true;
-                            classEmpty = (csgHeader.headerFlags & s_ShaderCsgRayHeaderNoOpaqueReceivers) != 0u;
-                            clsMin = VectorSingle(csgHeader.opaqueReceiverMinX, csgHeader.opaqueReceiverMinY, csgHeader.opaqueReceiverMinZ, 0.0f);
-                            clsMax = VectorSingle(csgHeader.opaqueReceiverMaxX, csgHeader.opaqueReceiverMaxY, csgHeader.opaqueReceiverMaxZ, 0.0f);
-                        }
+                        const NwbCsgRayContextHeader preClsHeader = NwbCsgRayLoadHeader(csgContext.slot);
 #else
-                        if((csgHeader.headerFlags & s_ShaderCsgRayHeaderTransparentReceiverBoundsValid) != 0u){
-                            hasClassBounds = true;
-                            classEmpty = (csgHeader.headerFlags & s_ShaderCsgRayHeaderNoTransparentReceivers) != 0u;
-                            clsMin = VectorSingle(csgHeader.transparentReceiverMinX, csgHeader.transparentReceiverMinY, csgHeader.transparentReceiverMinZ, 0.0f);
-                            clsMax = VectorSingle(csgHeader.transparentReceiverMaxX, csgHeader.transparentReceiverMaxY, csgHeader.transparentReceiverMaxZ, 0.0f);
-                        }
+                        const NwbCsgRayContextHeader preClsHeader = csgHeader;
 #endif
-                        if(hasClassBounds){
-                            if(classEmpty){
-                                preEmptyClassBounds = true;
+                        if(NwbCsgRaySupportsGlobalFastPath(preClsHeader)){
+                            b8 hasClassBounds = false;
+                            b8 classEmpty = false;
+                            VectorSingle clsMin = VectorSingle(0.0f);
+                            VectorSingle clsMax = VectorSingle(0.0f);
+#if NWB_LIGHT_SPACE_OCCLUDER == 0
+                            if((preClsHeader.headerFlags & s_ShaderCsgRayHeaderOpaqueReceiverBoundsValid) != 0u){
+                                hasClassBounds = true;
+                                classEmpty = (preClsHeader.headerFlags & s_ShaderCsgRayHeaderNoOpaqueReceivers) != 0u;
+                                clsMin = VectorSingle(preClsHeader.opaqueReceiverMinX, preClsHeader.opaqueReceiverMinY, preClsHeader.opaqueReceiverMinZ, 0.0f);
+                                clsMax = VectorSingle(preClsHeader.opaqueReceiverMaxX, preClsHeader.opaqueReceiverMaxY, preClsHeader.opaqueReceiverMaxZ, 0.0f);
                             }
-                            else{
-                                const VectorSingle clsCenter = (clsMin + clsMax) * 0.5f;
-                                const VectorSingle clsHalf = (clsMax - clsMin) * 0.5f;
-                                const f32 clsRadius = Length(clsHalf.xyz);
-                                const f32 maxProjDist = Max(Dot((clsCenter - origin).xyz, preCenterDir.xyz) + clsRadius, 0.0f);
-                                const f32 conePad = Min(maxProjDist, preMaxDist) * preConeSinHalf + 1.0e-3f;
-                                f32 preEntry = 0.0f;
-                                preEmptyClassBounds = !NwbBvhRayConservativeAabb(origin, preCenterDir, 0.0f, preMaxDist, clsMin - VectorSingle(conePad), clsMax + VectorSingle(conePad), preEntry);
+#else
+                            if((preClsHeader.headerFlags & s_ShaderCsgRayHeaderTransparentReceiverBoundsValid) != 0u){
+                                hasClassBounds = true;
+                                classEmpty = (preClsHeader.headerFlags & s_ShaderCsgRayHeaderNoTransparentReceivers) != 0u;
+                                clsMin = VectorSingle(preClsHeader.transparentReceiverMinX, preClsHeader.transparentReceiverMinY, preClsHeader.transparentReceiverMinZ, 0.0f);
+                                clsMax = VectorSingle(preClsHeader.transparentReceiverMaxX, preClsHeader.transparentReceiverMaxY, preClsHeader.transparentReceiverMaxZ, 0.0f);
+                            }
+#endif
+                            if(hasClassBounds){
+                                if(classEmpty){
+                                    preEmptyClassBounds = true;
+                                }
+                                else{
+                                    const VectorSingle clsCenter = (clsMin + clsMax) * 0.5f;
+                                    const VectorSingle clsHalf = (clsMax - clsMin) * 0.5f;
+                                    const f32 clsRadius = Length(clsHalf.xyz);
+                                    const f32 maxProjDist = Max(Dot((clsCenter - origin).xyz, preCenterDir.xyz) + clsRadius, 0.0f);
+                                    const f32 conePad = Min(maxProjDist, preMaxDist) * preConeSinHalf + 1.0e-3f;
+                                    f32 preEntry = 0.0f;
+                                    preEmptyClassBounds = !NwbBvhRayConservativeAabb(origin, preCenterDir, 0.0f, preMaxDist, clsMin - VectorSingle(conePad), clsMax + VectorSingle(conePad), preEntry);
+                                }
                             }
                         }
                     }
@@ -800,6 +814,9 @@ void NwbLightSpaceResolveDispatch(
                 if(mapReady && soft)
                     mapReady = NwbLightSpaceBlockerDistance(views, contextSlots, counts, events, depthTex, csgContext, csgHeader, csgOpaqueDepth, viewSet, params.csgFlags, params.instanceCount, origin, normal, positionError, light, centerView, blockerDistance, hasCenterVisibility, centerVisibility);
                 result = VectorHalf(0.0h);
+#if NWB_LIGHT_SPACE_CSG_ENABLED
+                const b8 allowSampleMask = !compose && sampleCount <= 8u;
+#endif
                 for(u32 sampleIndex = 0u; sampleIndex < sampleCount; ++sampleIndex){
                     const VectorSingle jitter = NwbLightSpaceSampleJitter(params.frameIndex, pixel, sampleIndex);
                     VectorSingle direction = VectorSingle(0.0f);
@@ -821,14 +838,16 @@ void NwbLightSpaceResolveDispatch(
                             b8 emptyClassBounds = false;
                             if(skipClassReceiverBounds){
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
-                                emptyClassBounds = !NwbCsgRayHitsOpaqueReceivers(csgHeader, origin, direction, minimum, maximum);
+                                const NwbCsgRayContextHeader clsHeader = NwbCsgRayLoadHeader(csgContext.slot);
+                                emptyClassBounds = !NwbCsgRayHitsOpaqueReceivers(clsHeader, origin, direction, minimum, maximum);
 #else
-                                emptyClassBounds = !NwbCsgRayHitsTransparentReceivers(csgHeader, origin, direction, minimum, maximum);
+                                const NwbCsgRayContextHeader clsHeader = csgHeader;
+                                emptyClassBounds = !NwbCsgRayHitsTransparentReceivers(clsHeader, origin, direction, minimum, maximum);
 #endif
-                                if(!emptyClassBounds && NwbCsgRaySupportsActiveReceiverBounds(csgHeader)){
+                                if(!emptyClassBounds && NwbCsgRaySupportsActiveReceiverBounds(clsHeader)){
                                     b8 anyActiveHit = false;
-                                    [loop] for(u32 rIdx = 0u; rIdx < csgHeader.activeReceiverCount; ++rIdx){
-                                        const u32 candInst = NwbCsgRayActiveInstance(csgContext.slot, csgHeader, rIdx);
+                                    [loop] for(u32 rIdx = 0u; rIdx < clsHeader.activeReceiverCount; ++rIdx){
+                                        const u32 candInst = NwbCsgRayActiveInstance(csgContext.slot, clsHeader, rIdx);
                                         const b8 candTrans = (contextSlots.instanceMaterial[candInst].flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
                                         if(candTrans)
@@ -839,7 +858,7 @@ void NwbLightSpaceResolveDispatch(
 #endif
                                         VectorSingle rMin = VectorSingle(0.0f);
                                         VectorSingle rMax = VectorSingle(0.0f);
-                                        NwbCsgRayLoadActiveReceiverBounds(csgContext.slot, csgHeader, rIdx, rMin, rMax);
+                                        NwbCsgRayLoadActiveReceiverBounds(csgContext.slot, clsHeader, rIdx, rMin, rMax);
                                         f32 rEntry = 0.0f;
                                         if(NwbBvhRayConservativeAabb(origin, direction, minimum, maximum, rMin, rMax, rEntry)){
                                             anyActiveHit = true;
@@ -854,6 +873,10 @@ void NwbLightSpaceResolveDispatch(
                             }
                             else{
                                 requiresFallback = true;
+                                if(allowSampleMask){
+                                    failedMask |= (1u << sampleIndex);
+                                    continue;
+                                }
                                 break;
                             }
 #else
@@ -870,8 +893,11 @@ void NwbLightSpaceResolveDispatch(
 
 #if NWB_LIGHT_SPACE_CSG_ENABLED
             if(requiresFallback){
+                const u32 allSampleMask = (1u << sampleCount) - 1u;
                 if(compose)
                     outputStorage[outputPixel] = f32x4(existing.x, existing.y, existing.z, 0.0f);
+                else if(failedMask != 0u && failedMask < allSampleMask)
+                    outputStorage[outputPixel] = f32x4(cast<f32>(result.x), cast<f32>(result.y), cast<f32>(result.z), -cast<f32>(failedMask));
                 else
                     outputStorage[outputPixel] = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
                 anyRequiresFallback = true;

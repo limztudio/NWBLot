@@ -120,12 +120,17 @@ class RefractionResolveHwScreenFallbackPipeline{
         }
 
         NwbRefractionEntry continuationEntry = entry;
+        VectorSingle contDirection = VectorSingle(rec.continuationDirection, 0.0f);
+        VectorHalf contAtten = VectorHalf(rec.contAtten);
         if(rec.volumeExited){
             continuationEntry.position = f32x4(rec.continuationOrigin.x, rec.continuationOrigin.y, rec.continuationOrigin.z, 0.0f);
             const VectorSingle cameraPosition = VectorSingle(viewData.cameraPosition);
             continuationEntry.cameraDistance = Length((VectorSingle(rec.continuationOrigin, 0.0f) - cameraPosition).xyz);
         }
-        const VectorSingle contDirection = VectorSingle(rec.continuationDirection, 0.0f);
+        else{
+            contDirection = VectorSingle(Refract(VectorSingle(entry.incident).xyz, VectorSingle(entry.normal).xyz, 1.0f / cast<f32>(entry.ior)).xyz, 0.0f);
+            contAtten = NwbRefractionFallbackAttenuation(VectorHalf(entry.tint), entry.ior, entry.cosine);
+        }
         u32x2u samplePixel = pixel;
         b8 displaced = false;
         if(Dot(contDirection.xyz, contDirection.xyz) > s_RefractionDirectionLengthSquaredMin)
@@ -148,7 +153,7 @@ class RefractionResolveHwScreenFallbackPipeline{
             true,
             requireMatchingPrimary
         );
-        const VectorHalf resolvedColor = VectorHalf((backgroundRadiance * VectorHalf(rec.contAtten)).xyz, 1.0h);
+        const VectorHalf resolvedColor = VectorHalf((backgroundRadiance * contAtten).xyz, 1.0h);
         outputImage.store(pixel, f32x4(cast<f32>(resolvedColor.x), cast<f32>(resolvedColor.y), cast<f32>(resolvedColor.z), 1.0f));
     }
 }

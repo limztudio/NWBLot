@@ -118,7 +118,7 @@ b8 PrepareCompiledTimingQueries(const GpuTaskGraph::DeclarationReadView& declara
             return false;
     }
     for(GpuTimingRecorder::ScopeRequest& scopeRequest : scopeRequests)
-        scopeRequest.queryCount *= s_MaxFramesInFlight;
+        scopeRequest.queryCount *= (s_MaxFramesInFlight * 4u);
     return timingRecorder->requestScopeQueriesBatch(Span<const GpuTimingRecorder::ScopeRequest>(scopeRequests.data(), scopeRequests.size()));
 }
 

@@ -37,6 +37,7 @@ class RayTracingOpticalSceneGather{
     public b8 hasBounds = false;
     public b8 boundsCompleteExceptRuntime = true;
     public b8 unspecifiedBoundariesOnly = true;
+    public b8 hasUnspecifiedBoundaries = false;
 
     public RayTracingOpticalSceneGather(){}
 
@@ -52,6 +53,7 @@ class RayTracingOpticalSceneGather{
         this.hasBounds = false;
         this.boundsCompleteExceptRuntime = true;
         this.unspecifiedBoundariesOnly = true;
+        this.hasUnspecifiedBoundaries = false;
     }
 
     public void append(in EntityID entity, in RendererComponent renderer, in b8 transparent, in VectorSingle boundsMin, in VectorSingle boundsMax, in b8 boundsValid){
@@ -65,7 +67,8 @@ class RayTracingOpticalSceneGather{
             this.header,
             this.hasBounds,
             this.boundsCompleteExceptRuntime,
-            this.unspecifiedBoundariesOnly
+            this.unspecifiedBoundariesOnly,
+            this.hasUnspecifiedBoundaries
         );
         this.instances.push_back(instance);
     }

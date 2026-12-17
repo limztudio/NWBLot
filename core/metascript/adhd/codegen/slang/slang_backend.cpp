@@ -33,12 +33,14 @@ b8 SlangBackend::Emit(
     MetaArena& arena,
     MString& outSlang,
     MVector<ParseError>& errors,
-    CompiledSlangMetadata* const outMetadata
+    CompiledSlangMetadata* const outMetadata,
+    const b8 strictHalfRounding,
+    const b8 strictRawBufferBounds
 ){
     if(!CheckPortability(unit, symbols, arena, errors))
         return false;
 
-    SlangDeclEmitter declEmitter(arena, symbols);
+    SlangDeclEmitter declEmitter(arena, symbols, strictHalfRounding, strictRawBufferBounds);
     outSlang = declEmitter.emitSlang(unit, namespacePath, outMetadata);
     return true;
 }

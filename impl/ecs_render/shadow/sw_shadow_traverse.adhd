@@ -166,7 +166,7 @@ b8 NwbSwShadowMeshBlockedOpaque(
             VectorSingle v1 = VectorSingle(0.0f);
             VectorSingle v2 = VectorSingle(0.0f);
             NwbSwShadowLoadTrianglePositions(material, NwbBvhLeafPrimitive(node), v0, v1, v2);
-            if(NwbSwShadowRayTriangleWoop(woopRay, tMin, tMax, v0, v1, v2).hit)
+            if(NwbSwShadowRayTriangleWoopAnyHit(woopRay, tMin, tMax, v0, v1, v2))
                 return true;
             if(stackPointer == 0u)
                 return false;

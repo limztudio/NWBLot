@@ -38,6 +38,7 @@ const f32 s_RefractionScreenStepToleranceScale = 1.5f;
 class NwbRefractionEntry{
     public u32 primaryEntityId = 0u;
     public b8 frontBoundary = false;
+    public b8 capBoundary = false;
     public f32 cameraDistance = 0.0f;
     public f32x4 position = f32x4(0.0f);
     public f32x4 incident = f32x4(0.0f);
@@ -203,6 +204,7 @@ b8 NwbRefractionLoadEntry(
     const f32x2u packedIdentity = f32x2u(packedSample.x, packedSample.y);
     entry.primaryEntityId = NwbAvboitUnpackRefractionEntityId(packedIdentity);
     entry.frontBoundary = NwbAvboitUnpackRefractionFrontBoundary(packedIdentity);
+    entry.capBoundary = NwbAvboitUnpackRefractionCapBoundary(packedIdentity);
     const VectorSingle tintSample = VectorSingle(refractionTintCoverage.loadUniform(texel));
     const VectorSingle position = NwbRefractionReconstruct(view, width, height, pixel, depth);
     entry.position = f32x4(position.x, position.y, position.z, 0.0f);

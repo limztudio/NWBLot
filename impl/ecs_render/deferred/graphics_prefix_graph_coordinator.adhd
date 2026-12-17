@@ -86,7 +86,6 @@ class GraphicsPrefixGraphCoordinator : NoCopy{
     public GpuTaskId m_graphicsPrefixOpaqueCsgReceiverComputeEmulationTask;
     public GpuTaskId m_graphicsPrefixOpaqueCsgIntervalSampleComputeEmulationTask;
     public GpuTaskId m_graphicsPrefixGbufferTask;
-    public GpuTaskId m_graphicsPrefixCsgReceiverSpanTask;
     public GpuTaskId m_graphicsPrefixCsgIntervalCombineTask;
     public GpuTaskId m_graphicsPrefixCsgIntervalSampleTask;
     public GpuTaskId m_graphicsPrefixTask;

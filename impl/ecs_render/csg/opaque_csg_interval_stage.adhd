@@ -49,13 +49,11 @@ class OpaqueCsgIntervalStage : NoCopy{
     private mut RendererMaterialSystem m_materialSystem;
     private mut Optional<GpuTimingMeasure> m_intervalSampleComputeEmulationTiming;
     private OpaqueCsgIntervalRecordInputs m_computeIntervalInputs;
-    private in GraphicsPrefixTimingTicket m_receiverSpanTimingTicket;
     private in GraphicsPrefixTimingTicket m_intervalCombineTimingTicket;
     private OpaqueCsgIntervalSampleGraphTask m_intervalSamplePayload;
     private OpaqueCsgIntervalSampleComputeEmulationGraphTask m_intervalSampleComputeEmulationPayload;
 
     public OpaqueCsgIntervalStage(
-        in borrow GraphicsPrefixTimingTicket receiverSpanTicket,
         in borrow GraphicsPrefixTimingTicket intervalCombineTicket,
         in borrow GraphicsPrefixTimingTicket intervalSampleTicket,
         in borrow b8 meshReady,
@@ -70,8 +68,7 @@ class OpaqueCsgIntervalStage : NoCopy{
         this.m_graph = graph;
         this.m_materialSystem = materials;
         this.m_intervalSampleComputeEmulationTiming = computeTiming;
-        this.m_computeIntervalInputs = OpaqueCsgIntervalRecordInputs(materials, csg, targets, receiverSpanTicket, meshReady, shadingReady);
-        this.m_receiverSpanTimingTicket = receiverSpanTicket;
+        this.m_computeIntervalInputs = OpaqueCsgIntervalRecordInputs(materials, csg, targets, intervalCombineTicket, meshReady, shadingReady);
         this.m_intervalCombineTimingTicket = intervalCombineTicket;
         this.m_intervalSamplePayload = OpaqueCsgIntervalSampleGraphTask(graphics, materials, csg, targets, intervalSampleTicket, meshReady, shadingReady);
         this.m_intervalSampleComputeEmulationPayload = OpaqueCsgIntervalSampleComputeEmulationGraphTask(targets, intervalSampleTicket, meshReady, shadingReady, graphics, materials, computeTiming);

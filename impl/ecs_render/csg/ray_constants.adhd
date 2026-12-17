@@ -24,6 +24,10 @@ const u32 s_ShaderCsgRayReceiverActive = 1u;
 const u32 s_ShaderCsgRayReceiverUnsupported = 2u;
 const u32 s_ShaderCsgRayReceiverAllClosed = 4u;
 const u32 s_ShaderCsgRayReceiverTransparent = 8u;
+const u32 s_ShaderCsgRayReceiverIsolated = 16u;
+const u32 s_ShaderCsgRayReceiverActiveIndexShift = 16u;
+const u32 s_ShaderCsgRayReceiverActiveIndexMask = 0xffu;
+const u32 s_ShaderCsgRayReceiverActiveIndexInvalid = 0xffu;
 const u32 s_ShaderCsgRayMaxCutters = 8u;
 
 const u32 s_ShaderCsgRayMembershipWordBits = 32u;
@@ -51,13 +55,17 @@ const u32 s_ShaderCsgRayHeaderNoTransparentCutters = 1024u;
 const u32 s_ShaderCsgRayHeaderNoOpaqueReceivers = 2048u;
 const u32 s_ShaderCsgRayHeaderNoTransparentReceivers = 4096u;
 const u32 s_ShaderCsgRayHeaderReceiverMasksValid = 8192u;
+const u32 s_ShaderCsgRayHeaderSingleSharedOpaqueCutter = 16384u;
+const u32 s_ShaderCsgRayHeaderAllOpaqueClosed = 32768u;
+const u32 s_ShaderCsgRayHeaderSharedOpaqueCutterShift = 16u;
+const u32 s_ShaderCsgRayHeaderSharedOpaqueCutterMask = 0xffffu;
 const u32 s_ShaderCsgRayActiveReceiverBoundsBytes = 32u;
 const u32 s_ShaderCsgRayActiveReceiverBoundsLimit = 64u;
 const u32 s_CsgReceiverMaskBits = 32u;
 const u32 s_CsgReceiverMaskMinCount = 4u;
 const u32 s_CsgReceiverXMaskOffset = 12u;
 const u32 s_CsgReceiverZMaskOffset = 28u;
-const f32 s_CsgReceiverMaskPadScale = 8.0f;
+const f32 s_CsgReceiverMaskPadScale = 12.0f;
 
 
 u32 NwbCsgReceiverBin(in f32 point, in f32 lower, in f32 upper, in u32 count){

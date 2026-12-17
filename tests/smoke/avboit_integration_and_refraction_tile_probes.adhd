@@ -44,6 +44,8 @@ const u32 s_RefractionTileProbeReadbackWords = s_RefractionTileProbeArgumentWord
 type IntegrationProbeExtinctionWords = Array<u32, s_AvboitIntegrationProbeWordCount>;
 type IntegrationProbePixelWords = Array<u32, s_AvboitIntegrationProbePixelCount>;
 type IntegrationProbeControlWords = Array<u32, s_AvboitProbeControlWordCount>;
+type IntegrationProbeCoverageWords = Array<u32, 1u>;
+type IntegrationProbeDepthWarpWords = Array<u32, s_AvboitIntegrationProbeSliceCount>;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -115,10 +117,14 @@ class GpuProbeProgress{
 }
 
 class AvboitIntegrationInitTask{
+    public BufferHandle coverage = BufferHandle();
+    public BufferHandle depthWarp = BufferHandle();
     public BufferHandle extinction = BufferHandle();
     public BufferHandle overflow = BufferHandle();
     public BufferHandle control = BufferHandle();
     public TextureHandle volume = TextureHandle();
+    public Array<u32, 1u> coverageWords = IntegrationProbeCoverageWords();
+    public Array<u32, s_AvboitIntegrationProbeSliceCount> depthWarpWords = IntegrationProbeDepthWarpWords();
     public Array<u32, s_AvboitIntegrationProbeWordCount> words = IntegrationProbeExtinctionWords();
     public Array<u32, s_AvboitIntegrationProbePixelCount> overflowSlices = IntegrationProbePixelWords();
     public Array<u32, s_AvboitProbeControlWordCount> controlWords = IntegrationProbeControlWords();
@@ -135,7 +141,9 @@ class AvboitIntegrationInitTask{
         if(context.hasCommandIrCapture())
             return false;
         if(
-            !commands.tryWriteBuffer(this.extinction.deref(), this.words)
+            !commands.tryWriteBuffer(this.coverage.deref(), this.coverageWords)
+            || !commands.tryWriteBuffer(this.depthWarp.deref(), this.depthWarpWords)
+            || !commands.tryWriteBuffer(this.extinction.deref(), this.words)
             || !commands.tryWriteBuffer(this.overflow.deref(), this.overflowSlices)
             || !commands.tryWriteBuffer(this.control.deref(), this.controlWords)
         )
@@ -169,6 +177,8 @@ class AvboitIntegrationReadbackTask{
 }
 
 class AvboitIntegrationProbeTask{
+    public BufferHandle coverage = BufferHandle();
+    public BufferHandle depthWarp = BufferHandle();
     public BufferHandle extinction = BufferHandle();
     public BufferHandle overflow = BufferHandle();
     public BufferHandle control = BufferHandle();
@@ -176,6 +186,8 @@ class AvboitIntegrationProbeTask{
     public TextureHandle volume = TextureHandle();
     public StagingTextureHandle readback = StagingTextureHandle();
     public ResourceStates volumeInitialState = ResourceStates::Unknown;
+    public Array<u32, 1u> coverageWords = IntegrationProbeCoverageWords();
+    public Array<u32, s_AvboitIntegrationProbeSliceCount> depthWarpWords = IntegrationProbeDepthWarpWords();
     public Array<u32, s_AvboitIntegrationProbeWordCount> words = IntegrationProbeExtinctionWords();
     public Array<u32, s_AvboitIntegrationProbePixelCount> overflowSlices = IntegrationProbePixelWords();
     public Array<u32, s_AvboitProbeControlWordCount> controlWords = IntegrationProbeControlWords();
@@ -383,13 +395,15 @@ Expected<GpuTaskId> DeclareTrackedProbeTask<TaskT>(
 Expected<GpuTaskId> DeclareAvboitIntegrationProbe(in AvboitIntegrationProbeTask payload, mut GpuTaskGraph graph){
     const Name probeName = s_SmokeNameAvboitIntegrationProbe;
     payload.progress.stage = "buffer imports";
-    const Array<ProbeBufferImport, 4u> buffers(
+    const Array<ProbeBufferImport, 6u> buffers(
+        ProbeBufferImport(payload.coverage, "Integration probe coverage", ResourceStates::CopyDest, GpuTaskResourceAccess::ReadWrite),
+        ProbeBufferImport(payload.depthWarp, "Integration probe depth warp", ResourceStates::CopyDest, GpuTaskResourceAccess::ReadWrite),
         ProbeBufferImport(payload.extinction, "Integration probe extinction", ResourceStates::CopyDest, GpuTaskResourceAccess::ReadWrite),
         ProbeBufferImport(payload.overflow, "Integration probe overflow", ResourceStates::CopyDest, GpuTaskResourceAccess::ReadWrite),
         ProbeBufferImport(payload.control, "Integration probe control", ResourceStates::CopyDest, GpuTaskResourceAccess::ReadWrite),
         ProbeBufferImport(payload.slots, "Integration probe heap slots", ResourceStates::ConstantBuffer, GpuTaskResourceAccess::Read)
     );
-    Array<GpuTaskResourceUse, 4u> importedBuffers;
+    Array<GpuTaskResourceUse, 6u> importedBuffers;
     if(!ImportProbeBufferUses(buffers, graph, importedBuffers))
         return MakeUnexpected(Failure());
     payload.progress.stage = "volume and staging imports";
@@ -402,22 +416,30 @@ Expected<GpuTaskId> DeclareAvboitIntegrationProbe(in AvboitIntegrationProbeTask 
     if(!volume.has_value() || !readback.has_value())
         return MakeUnexpected(Failure());
 
-    const auto extinctionId = importedBuffers[0u].resource;
-    const auto overflowId = importedBuffers[1u].resource;
-    const auto controlId = importedBuffers[2u].resource;
-    const auto slotsId = importedBuffers[3u].resource;
+    const auto coverageId = importedBuffers[0u].resource;
+    const auto depthWarpId = importedBuffers[1u].resource;
+    const auto extinctionId = importedBuffers[2u].resource;
+    const auto overflowId = importedBuffers[3u].resource;
+    const auto controlId = importedBuffers[4u].resource;
+    const auto slotsId = importedBuffers[5u].resource;
     const auto volumeId = volume.value();
     const auto readbackId = readback.value();
 
     AvboitIntegrationInitTask initTask(payload.progress);
+    initTask.coverage = payload.coverage;
+    initTask.depthWarp = payload.depthWarp;
     initTask.extinction = payload.extinction;
     initTask.overflow = payload.overflow;
     initTask.control = payload.control;
     initTask.volume = payload.volume;
+    initTask.coverageWords = payload.coverageWords;
+    initTask.depthWarpWords = payload.depthWarpWords;
     initTask.words = payload.words;
     initTask.overflowSlices = payload.overflowSlices;
     initTask.controlWords = payload.controlWords;
-    const Array<GpuTaskResourceUse, 4u> initUses(
+    const Array<GpuTaskResourceUse, 6u> initUses(
+        ProbeWriteUse(coverageId, ResourceStates::CopyDest),
+        ProbeWriteUse(depthWarpId, ResourceStates::CopyDest),
         ProbeWriteUse(extinctionId, ResourceStates::CopyDest),
         ProbeWriteUse(overflowId, ResourceStates::CopyDest),
         ProbeWriteUse(controlId, ResourceStates::CopyDest),
@@ -427,7 +449,9 @@ Expected<GpuTaskId> DeclareAvboitIntegrationProbe(in AvboitIntegrationProbeTask 
     if(!initId.has_value())
         return MakeUnexpected(Failure());
 
-    const Array<GpuTaskResourceUse, 5u> dispatchUses(
+    const Array<GpuTaskResourceUse, 7u> dispatchUses(
+        ProbeReadUse(coverageId, ResourceStates::ShaderResource),
+        ProbeReadUse(depthWarpId, ResourceStates::ShaderResource),
         ProbeReadUse(extinctionId, ResourceStates::ShaderResource),
         ProbeReadUse(overflowId, ResourceStates::ShaderResource),
         ProbeReadUse(controlId, ResourceStates::ShaderResource),
@@ -668,6 +692,8 @@ b8 RunAvboitIntegrationProbe(in ActiveSceneSubsystems sceneSubsystems, mut Proje
         return false;
     pipelineCache.beginFrame();
 
+    const auto coverage = CreateGpuProbeWordBuffer(graphics, s_SmokeNameAvboitIntegrationCoverage, 1u, false);
+    const auto depthWarp = CreateGpuProbeWordBuffer(graphics, s_SmokeNameAvboitIntegrationDepthWarp, s_AvboitIntegrationProbeSliceCount, false);
     const auto extinction = CreateGpuProbeWordBuffer(graphics, s_SmokeNameAvboitIntegrationExtinction, s_AvboitIntegrationProbeWordCount, false);
     const auto overflow = CreateGpuProbeWordBuffer(graphics, s_SmokeNameAvboitIntegrationOverflow, s_AvboitIntegrationProbePixelCount, false);
     const auto control = CreateGpuProbeWordBuffer(graphics, s_SmokeNameAvboitIntegrationControl, s_AvboitProbeControlWordCount, false);
@@ -685,18 +711,22 @@ b8 RunAvboitIntegrationProbe(in ActiveSceneSubsystems sceneSubsystems, mut Proje
     ;
     const auto volume = graphics.createTexture(textureDesc);
     const auto readback = device.createStagingTexture(textureDesc, CpuAccessMode::Read);
-    if(!extinction.has_value() || !overflow.has_value() || !control.has_value() || !volume.has_value() || !readback.has_value())
+    if(!coverage.has_value() || !depthWarp.has_value() || !extinction.has_value() || !overflow.has_value() || !control.has_value() || !volume.has_value() || !readback.has_value())
         return false;
 
     GpuProbeDescriptors descriptors(graphics);
+    const auto covBuf = descriptors.tracker.registerRWBuffer<u32>(heap, coverage.value());
+    const auto warpBuf = descriptors.tracker.registerRWBuffer<u32>(heap, depthWarp.value());
     const auto extBuf = descriptors.tracker.registerRWBuffer<u32>(heap, extinction.value());
     const auto ovfBuf = descriptors.tracker.registerRWBuffer<u32>(heap, overflow.value());
     const auto ctrlBuf = descriptors.tracker.registerRWBuffer<u32>(heap, control.value());
     const auto volTex = descriptors.tracker.registerRWTexture3D<f32>(heap, volume.value(), textureDesc.format, TextureSubresourceSet(), TextureDimension::Texture3D);
-    if(!extBuf.has_value() || !ovfBuf.has_value() || !ctrlBuf.has_value() || !volTex.has_value())
+    if(!covBuf.has_value() || !warpBuf.has_value() || !extBuf.has_value() || !ovfBuf.has_value() || !ctrlBuf.has_value() || !volTex.has_value())
         return false;
 
     DeferredBindlessResourceSlots slots;
+    slots.avboitCoverage = covBuf.value();
+    slots.avboitDepthWarp = warpBuf.value();
     slots.avboitExtinction = extBuf.value();
     slots.avboitExtinctionOverflow = ovfBuf.value();
     slots.avboitControl = ctrlBuf.value();
@@ -708,6 +738,8 @@ b8 RunAvboitIntegrationProbe(in ActiveSceneSubsystems sceneSubsystems, mut Proje
 
     GpuProbeProgress progress;
     AvboitIntegrationProbeTask payload(graphics, pipelineCache, progress);
+    payload.coverage = coverage.value();
+    payload.depthWarp = depthWarp.value();
     payload.extinction = extinction.value();
     payload.overflow = overflow.value();
     payload.control = control.value();
@@ -720,7 +752,7 @@ b8 RunAvboitIntegrationProbe(in ActiveSceneSubsystems sceneSubsystems, mut Proje
         s_AvboitIntegrationProbeWidth,
         s_AvboitIntegrationProbeHeight
     );
-    payload.push.nwbAvboitVolume = u32x4(0u, s_AvboitIntegrationProbeSliceCount, s_AvboitIntegrationProbeWordCount, 0u);
+    payload.push.nwbAvboitVolume = u32x4(s_AvboitIntegrationProbeSliceCount, s_AvboitIntegrationProbeSliceCount, s_AvboitIntegrationProbeWordCount, 1u);
     payload.push.nwbAvboitParams = f32x4(VectorSetByIndex(VectorZero(), cast<f32>(s_AvboitIntegrationProbeFixedScale), s_ShaderAvboitPushParamsExtinctionFixedScale));
     payload.push.nwbAvboitHeapSlots.x = slotsConst.slot;
     for(u32 phase = 0u; phase < s_AvboitIntegrationProbePhaseCount; ++phase){
@@ -728,6 +760,9 @@ b8 RunAvboitIntegrationProbe(in ActiveSceneSubsystems sceneSubsystems, mut Proje
         payload.volumeInitialState = ResourceStates::Unknown;
         if(phase != 0u)
             payload.volumeInitialState = ResourceStates::CopyDest;
+        payload.coverageWords[0u] = (1u << phaseState.activeSlices) - 1u;
+        for(u32 v = 0u; v < s_AvboitIntegrationProbeSliceCount; ++v)
+            payload.depthWarpWords[v] = Min(v, phaseState.activeSlices - 1u);
         payload.words = phaseState.words;
         payload.overflowSlices = phaseState.overflowSlices;
         payload.controlWords.fill(0u);

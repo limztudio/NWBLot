@@ -93,6 +93,63 @@ b8 NwbCsgShadowRayBoundaryOptics(
     return IsFinite(absorption3) && IsFinite(cast<f32>(transmission));
 }
 
+class NwbCsgShadowClosedOptics{
+    public f16x3 absorption = f16x3(0.0h);
+    public f16 interfaceTransmission = 1.0h;
+    public f32 chord = 0.0f;
+    public b8 hasAbsorption = false;
+}
+
+b8 NwbCsgShadowIntegrateRetainedSpan(
+    in u32 contextSlot,
+    in u32 materialSlot,
+    in u32 instanceHeapSlot,
+    in u32 materialTypedHeapSlot,
+    in u32 instanceIndex,
+    in NwbCsgRayBoundary nearBoundary,
+    in NwbCsgRayBoundary farBoundary,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minimum,
+    in f32 maximum,
+    mut NwbCsgShadowClosedOptics optics
+){
+    const f32 lower = Max(nearBoundary.distance, minimum);
+    const f32 upper = Min(farBoundary.distance, maximum);
+    if(upper <= lower)
+        return true;
+    if(!IsFinite(lower) || !IsFinite(upper))
+        return false;
+
+    optics.chord += upper - lower;
+    const b8 nearInterface = nearBoundary.distance > minimum && nearBoundary.distance < maximum;
+    const b8 farInterface = farBoundary.distance > minimum && farBoundary.distance < maximum;
+    const b8 nearSurface = nearBoundary.cutter != s_ShaderCsgRayInvalidIndex || nearBoundary.primitive != s_ShaderCsgRayInvalidIndex;
+    VectorHalf absorption = VectorHalf(0.0h);
+    f16 transmission = 1.0h;
+    if(nearSurface && (!optics.hasAbsorption || nearInterface)){
+        if(!NwbCsgShadowRayBoundaryOptics(contextSlot, materialSlot, instanceHeapSlot, materialTypedHeapSlot, instanceIndex, nearBoundary, origin, direction, absorption, transmission))
+            return false;
+        if(!optics.hasAbsorption){
+            optics.absorption = f16x3(absorption.x, absorption.y, absorption.z);
+            optics.hasAbsorption = true;
+        }
+        if(nearInterface)
+            optics.interfaceTransmission = optics.interfaceTransmission * transmission;
+    }
+    if(!optics.hasAbsorption || farInterface){
+        if(!NwbCsgShadowRayBoundaryOptics(contextSlot, materialSlot, instanceHeapSlot, materialTypedHeapSlot, instanceIndex, farBoundary, origin, direction, absorption, transmission))
+            return false;
+        if(!optics.hasAbsorption){
+            optics.absorption = f16x3(absorption.x, absorption.y, absorption.z);
+            optics.hasAbsorption = true;
+        }
+        if(farInterface)
+            optics.interfaceTransmission = optics.interfaceTransmission * transmission;
+    }
+    return IsFinite(optics.chord);
+}
+
 class NwbCsgShadowOpenOptics{
     public f32x3u absorptionCoeff = f32x3u(0.0f);
     public f16 interfaceTransmittance = 1.0h;

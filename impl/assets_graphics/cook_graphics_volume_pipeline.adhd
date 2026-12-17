@@ -761,10 +761,10 @@ b8 PrepareGraphicsMaterials(mut CookVolumePrepareContext context, mut GraphicsVo
     const Expected<Vector<ShaderCookEntry>> occupancy = BuildMaterialPassPixelShaderEntries(s_NameNone, MaterialPixelPass::Occupancy, RenderMaterialShaderPassSpec(MaterialPixelPass::Occupancy), materials);
     if(!occupancy.has_value())
         return false;
-    const Expected<Vector<ShaderCookEntry>> extinction = BuildMaterialPassPixelShaderEntries(s_NameNone, MaterialPixelPass::Extinction, RenderMaterialShaderPassSpec(MaterialPixelPass::Extinction), materials);
-    if(!extinction.has_value())
+    const Expected<Vector<ShaderCookEntry>> refractionCapture = BuildMaterialPassPixelShaderEntries(s_NameNone, MaterialPixelPass::RefractionCapture, RenderMaterialShaderPassSpec(MaterialPixelPass::RefractionCapture), materials);
+    if(!refractionCapture.has_value())
         return false;
-    const Expected<usize> count = TryAccumulateGeneratedShaderEntryCapacity(metadata.shaderEntries.size(), surface.value().size(), accumulate.value().size(), occupancy.value().size(), extinction.value().size());
+    const Expected<usize> count = TryAccumulateGeneratedShaderEntryCapacity(metadata.shaderEntries.size(), surface.value().size(), accumulate.value().size(), occupancy.value().size(), refractionCapture.value().size());
     if(!count.has_value())
         return false;
     metadata.shaderEntries.reserve(count.value());
@@ -773,7 +773,7 @@ b8 PrepareGraphicsMaterials(mut CookVolumePrepareContext context, mut GraphicsVo
         !AppendProgrammaticShaderEntries(Span<ShaderCookEntry>(surface.value()), metadata)
         || !AppendProgrammaticShaderEntries(Span<ShaderCookEntry>(accumulate.value()), metadata)
         || !AppendProgrammaticShaderEntries(Span<ShaderCookEntry>(occupancy.value()), metadata)
-        || !AppendProgrammaticShaderEntries(Span<ShaderCookEntry>(extinction.value()), metadata)
+        || !AppendProgrammaticShaderEntries(Span<ShaderCookEntry>(refractionCapture.value()), metadata)
     )
         return false;
     if(!metadata.prepareShaders(context.resolvedPaths, materials))

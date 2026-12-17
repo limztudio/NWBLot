@@ -419,7 +419,7 @@ b8 SurfelGiResourceBuilder::prepare(in SurfelGiResourceInputs inputs, mut Surfel
             result.traceStreamResourceUses.push_back(ReadUse(result.surfelTraceDeferredArgs, ResourceStates::IndirectArgument | ResourceStates::ShaderResource));
             result.traceStreamResourceUses.push_back(ReadUse(result.surfelTraceDeferredList, ResourceStates::ShaderResource));
             result.traceStreamResourceUses.push_back(ReadUse(result.surfelTracePartialState, ResourceStates::ShaderResource));
-            result.traceStreamResourceUses.push_back(WriteUse(result.surfelTraceStreamRayResults, ResourceStates::UnorderedAccess));
+            result.traceStreamResourceUses.push_back(ReadWriteUse(result.surfelTraceStreamRayResults, ResourceStates::UnorderedAccess));
             result.traceStreamResourceUses.push_back(WriteUse(result.surfelTraceFallbackRayList, ResourceStates::UnorderedAccess));
             result.traceStreamResourceUses.push_back(ReadWriteUse(result.surfelTraceFallbackArgs, ResourceStates::UnorderedAccess));
 
@@ -444,6 +444,7 @@ b8 SurfelGiResourceBuilder::prepare(in SurfelGiResourceInputs inputs, mut Surfel
             result.traceResourceUses.push_back(WriteUse(result.surfelTraceDeferredList, ResourceStates::UnorderedAccess));
             result.traceResourceUses.push_back(WriteUse(result.surfelTracePartialState, ResourceStates::UnorderedAccess));
             result.traceResourceUses.push_back(ReadWriteUse(result.surfelTraceFinalizeArgs, ResourceStates::UnorderedAccess));
+            result.traceResourceUses.push_back(WriteUse(result.surfelTraceStreamRayResults, ResourceStates::UnorderedAccess));
         }
         result.traceResourceUses.push_back(ReadUse(result.surfelTraceIndirectArgs, ResourceStates::IndirectArgument));
     }

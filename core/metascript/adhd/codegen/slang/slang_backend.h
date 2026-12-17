@@ -43,7 +43,9 @@ namespace SlangBackend{
     MetaArena& arena,
     MString& outSlang,
     MVector<ParseError>& errors,
-    CompiledSlangMetadata* outMetadata = nullptr
+    CompiledSlangMetadata* outMetadata = nullptr,
+    b8 strictHalfRounding = true,
+    b8 strictRawBufferBounds = true
 );
 
 

@@ -5,7 +5,6 @@
 #include "constants.adhd"
 #include "impl/ecs_render/scene/binding_slots.adhd"
 #include "impl/ecs_render/mesh/runtime_constants.adhd"
-#include "impl/ecs_render/refraction/ior.adhd"
 #include "common.adhd"
 #include "impl/ecs_render/scene/lighting.adhd"
 #include "impl/ecs_render/mesh/gbuffer_io.adhd"
@@ -39,15 +38,9 @@ class NwbAvboitAccumulatePixelOutput{
 NwbAvboitAccumulatePixelOutput NwbAvboitAccumulatePsMain<TProvider : INwbMaterialSurfaceProvider>(in TProvider provider, in NwbMeshPixelInput input, in NwbAvboitDrawPushConstants push){
     const DeferredBindlessResourceSlots resources = NwbAvboitDeferredBindlessResources(push);
     const NwbMeshMaterialContext materialContext = NwbAvboitMaterialContext(push);
-    const b8 refractionCapture = NwbAvboitRefractionCapture(push);
     const i32x3u fullTexel = i32x3u(cast<i32>(input.position.x), cast<i32>(input.position.y), 0);
     f32 refractionDepth = s_SceneBackgroundDepth;
-    if(refractionCapture){
-        const f32 opaqueDepth = resources.gbufferDepth.load(fullTexel).x;
-        if(input.position.z > opaqueDepth)
-            discard;
-    }
-    else if(NwbAvboitRefractionEnabled(push)){
+    if(NwbAvboitRefractionEnabled(push)){
         refractionDepth = resources.refractionDepth.load(fullTexel).x;
         if(refractionDepth < s_SceneBackgroundDepth){
             const f32x4 idSample = resources.refractionInstance.load(fullTexel);
@@ -66,31 +59,9 @@ NwbAvboitAccumulatePixelOutput NwbAvboitAccumulatePsMain<TProvider : INwbMateria
     const NwbMeshSurface surface = provider.evaluate(surfaceInputs);
 
     const f16 alpha = Clamp(surface.renderCoverage, 0.0h, 1.0h);
-    const VectorSingle surfaceNormal = NwbSafeNormalize(VectorSingle(surface.normal.x, surface.normal.y, surface.normal.z, 0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
-
-    if(refractionCapture){
-        const f32 ior = cast<f32>(surface.refractionIor);
-        if(!NwbRefractionIorEligible(ior))
-            discard;
-
-        NwbAvboitAccumulatePixelOutput capture;
-        capture.accumColor = f32x4(surfaceNormal.x, surfaceNormal.y, surfaceNormal.z, ior);
-        const VectorHalf absorptionTint = Clamp(VectorHalf(surface.shadowAbsorptionTint.x, surface.shadowAbsorptionTint.y, surface.shadowAbsorptionTint.z, 0.0h), VectorHalf(0.0h), VectorHalf(1.0h));
-        capture.accumExtinction = f32x4(cast<f32>(absorptionTint.x), cast<f32>(absorptionTint.y), cast<f32>(absorptionTint.z), cast<f32>(alpha));
-#if NWB_CSG_ENABLED
-        const b8 frontBoundary = false;
-#else
-        const b8 frontBoundary = input.frontFace;
-#endif
-        const f32x2u identity = NwbAvboitPackRefractionIdentity(NwbMeshLoadInstance(materialContext).entityId, frontBoundary);
-        capture.foregroundColor = f32x4(identity.x, identity.y, 0.0f, 0.0f);
-        const VectorHalf reflection = VectorHalf(NwbPackMeshSurfaceReflection(VectorHalf(surface.specularF0.x, surface.specularF0.y, surface.specularF0.z, 0.0h), surface.roughness));
-        capture.foregroundExtinction = f32x4(cast<f32>(reflection.x), cast<f32>(reflection.y), cast<f32>(reflection.z), cast<f32>(reflection.w));
-        return capture;
-    }
-
     if(alpha <= 0.0h)
         discard;
+    const VectorSingle surfaceNormal = NwbSafeNormalize(VectorSingle(surface.normal.x, surface.normal.y, surface.normal.z, 0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
     const f16 volumeTransmittance = NwbAvboitLinearBiasedTransmittance(push, VectorSingle(input.position), input.position.z);
     const f16 weightedAlpha = alpha * volumeTransmittance;
 

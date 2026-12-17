@@ -17,7 +17,6 @@ class FrameExecuteTimingState : NoCopy{
     public GpuTimingSubmissionTicket graphicsPrefixSceneShadingSetupTimingTicket;
     public GpuTimingSubmissionTicket graphicsPrefixDeferredClearTimingTicket;
     public GpuTimingSubmissionTicket graphicsPrefixGbufferTimingTicket;
-    public GpuTimingSubmissionTicket graphicsPrefixCsgReceiverSpanTimingTicket;
     public GpuTimingSubmissionTicket graphicsPrefixCsgIntervalCombineTimingTicket;
     public GpuTimingSubmissionTicket graphicsPrefixCsgIntervalSampleTimingTicket;
     public GpuTimingSubmissionTicket graphicsPrefixNormalizeTimingTicket;
@@ -44,7 +43,6 @@ class FrameExecuteTimingState : NoCopy{
     public Optional<GpuTimingMeasure> causticResolveTiming;
     public GpuTimingSubmissionTicket avboitPreTimingTicket;
     public GpuTimingSubmissionTicket avboitDepthWarpTimingTicket;
-    public GpuTimingSubmissionTicket avboitExtinctionTimingTicket;
     public GpuTimingSubmissionTicket avboitIntegrationTimingTicket;
     public GpuTimingSubmissionTicket avboitAccumulationTimingTicket;
     public Optional<GpuTimingMeasure> avboitClearTiming;
@@ -53,7 +51,6 @@ class FrameExecuteTimingState : NoCopy{
     public GraphClearTimingRecordState transparentCsgIntervalClearTimingState;
     public Optional<GpuTimingMeasure> transparentCsgIntervalsTiming;
     public Optional<GpuTimingMeasure> avboitOccupancyComputeEmulationTiming;
-    public Optional<GpuTimingMeasure> avboitExtinctionComputeEmulationTiming;
     public Optional<GpuTimingMeasure> avboitAccumulationComputeEmulationTiming;
     public GpuTimingSubmissionTicket deferredLightingTimingTicket;
     public GpuTimingSubmissionTicket deferredCompositeTimingTicket;
@@ -67,7 +64,6 @@ class FrameExecuteTimingState : NoCopy{
         this.graphicsPrefixSceneShadingSetupTimingTicket = GpuTimingSubmissionTicket(graphics.gpuTiming());
         this.graphicsPrefixDeferredClearTimingTicket = GpuTimingSubmissionTicket(graphics.gpuTiming());
         this.graphicsPrefixGbufferTimingTicket = GpuTimingSubmissionTicket(graphics.gpuTiming());
-        this.graphicsPrefixCsgReceiverSpanTimingTicket = GpuTimingSubmissionTicket(graphics.gpuTiming());
         this.graphicsPrefixCsgIntervalCombineTimingTicket = GpuTimingSubmissionTicket(graphics.gpuTiming());
         this.graphicsPrefixCsgIntervalSampleTimingTicket = GpuTimingSubmissionTicket(graphics.gpuTiming());
         this.graphicsPrefixNormalizeTimingTicket = GpuTimingSubmissionTicket(graphics.gpuTiming());
@@ -79,7 +75,6 @@ class FrameExecuteTimingState : NoCopy{
         this.hardwareCausticsTimingTicket = GpuTimingSubmissionTicket(graphics.gpuTiming());
         this.avboitPreTimingTicket = GpuTimingSubmissionTicket(graphics.gpuTiming());
         this.avboitDepthWarpTimingTicket = GpuTimingSubmissionTicket(graphics.gpuTiming());
-        this.avboitExtinctionTimingTicket = GpuTimingSubmissionTicket(graphics.gpuTiming());
         this.avboitIntegrationTimingTicket = GpuTimingSubmissionTicket(graphics.gpuTiming());
         this.avboitAccumulationTimingTicket = GpuTimingSubmissionTicket(graphics.gpuTiming());
         this.avboitClearTimingState = GraphClearTimingRecordState(graphics, this.avboitClearTiming, this.avboitPreTimingTicket, s_TimingScopeAvboitClear);
@@ -92,10 +87,9 @@ class FrameExecuteTimingState : NoCopy{
         this.graphicsPrefixOwnedTimingTickets[1u] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixSceneShadingSetupTimingTicket);
         this.graphicsPrefixOwnedTimingTickets[2u] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixDeferredClearTimingTicket);
         this.graphicsPrefixOwnedTimingTickets[3u] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixGbufferTimingTicket);
-        this.graphicsPrefixOwnedTimingTickets[4u] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixCsgReceiverSpanTimingTicket);
-        this.graphicsPrefixOwnedTimingTickets[5u] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixCsgIntervalCombineTimingTicket);
-        this.graphicsPrefixOwnedTimingTickets[6u] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixCsgIntervalSampleTimingTicket);
-        this.graphicsPrefixOwnedTimingTickets[7u] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixNormalizeTimingTicket);
+        this.graphicsPrefixOwnedTimingTickets[4u] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixCsgIntervalCombineTimingTicket);
+        this.graphicsPrefixOwnedTimingTickets[5u] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixCsgIntervalSampleTimingTicket);
+        this.graphicsPrefixOwnedTimingTickets[6u] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixNormalizeTimingTicket);
         this.graphicsPrefixTimingTickets = this.graphicsPrefixOwnedTimingTickets;
     }
 
@@ -113,7 +107,6 @@ class FrameExecuteTimingState : NoCopy{
         this.surfelGiTimingTicket.discard();
         this.avboitPreTimingTicket.discard();
         this.avboitDepthWarpTimingTicket.discard();
-        this.avboitExtinctionTimingTicket.discard();
         this.avboitIntegrationTimingTicket.discard();
         this.avboitAccumulationTimingTicket.discard();
         this.deferredLightingTimingTicket.discard();
@@ -129,7 +122,6 @@ class FrameExecuteTimingState : NoCopy{
         DiscardGpuTimingMeasure(this.causticResolveTiming);
         DiscardGpuTimingMeasure(this.transparentCsgIntervalsTiming);
         DiscardGpuTimingMeasure(this.avboitOccupancyComputeEmulationTiming);
-        DiscardGpuTimingMeasure(this.avboitExtinctionComputeEmulationTiming);
         DiscardGpuTimingMeasure(this.avboitAccumulationComputeEmulationTiming);
         DiscardGpuTimingMeasure(this.opaqueRegularSharedComputeEmulationTiming);
         DiscardGpuTimingMeasure(this.opaqueCsgIntervalSampleComputeEmulationTiming);
@@ -186,16 +178,19 @@ class FrameExecuteTimingState : NoCopy{
         RendererAvboitTaskGraphTimingTickets avboitTimingTickets(
             this.avboitPreTimingTicket,
             this.avboitDepthWarpTimingTicket,
-            this.avboitExtinctionTimingTicket,
             this.avboitIntegrationTimingTicket,
             this.avboitAccumulationTimingTicket
         );
         ready = ready
             && renderer.m_avboitSystem.appendTaskGraphTimingTickets(avboitValidation, ticketCount, tickets.size(), appendTicket, avboitTimingTickets)
-            && appendTicket(renderer.m_deferredLightingTask, this.deferredLightingTimingTicket)
-            && appendTicket(renderer.m_deferredCompositeTask, this.deferredCompositeTimingTicket)
-            && appendTicket(renderer.m_deferredPresentTask, this.deferredPresentTimingTicket)
-        ;
+            && appendTicket(renderer.m_deferredLightingTask, this.deferredLightingTimingTicket);
+        if(ready){
+            if(renderer.m_deferredCompositeTask.valid())
+                ready = appendTicket(renderer.m_deferredCompositeTask, this.deferredCompositeTimingTicket);
+            else
+                this.deferredCompositeTimingTicket.discard();
+        }
+        ready = ready && appendTicket(renderer.m_deferredPresentTask, this.deferredPresentTimingTicket);
         if(!ready)
             return MakeUnexpected(Failure());
         return ticketCount;

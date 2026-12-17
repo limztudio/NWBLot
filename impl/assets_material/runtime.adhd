@@ -42,7 +42,7 @@ b8 Material::loadBinary(in Span<u8> binary){
         candidate.m_surfaceDispatchId,
         candidate.m_avboitAccumulatePixelShader,
         candidate.m_avboitOccupancyPixelShader,
-        candidate.m_avboitExtinctionPixelShader
+        candidate.m_avboitRefractionCapturePixelShader
     ))
         return false;
 
@@ -60,7 +60,7 @@ b8 Material::validatePayload(in StringView failureContext)const{
         this.m_transparent,
         this.m_avboitAccumulatePixelShader,
         this.m_avboitOccupancyPixelShader,
-        this.m_avboitExtinctionPixelShader,
+        this.m_avboitRefractionCapturePixelShader,
         this.m_typedLayoutHash,
         this.m_typedLayoutBlocks,
         this.m_typedLayoutFields,

@@ -127,6 +127,7 @@ class SoftShadowSplitTaskChainInputs{
     public GpuGraphResourceId lights;
     public GpuGraphResourceId materialContextSlots;
     public GpuTaskId prefixTask;
+    public GpuTaskId lightSpacePrefixTask;
 
     public SoftShadowSplitTaskChainInputs(
         in borrow DeferredLightingGraphResources deferredLightingResources,
@@ -143,6 +144,7 @@ class SoftShadowSplitTaskChainInputs{
         in GpuGraphResourceId lights,
         in GpuGraphResourceId materialContextSlots,
         in GpuTaskId prefixTask,
+        in GpuTaskId lightSpacePrefixTask,
         mut DeferredFrameTargets targets,
         mut GpuTimingSubmissionTicket timingTicket,
         mut Optional<GpuTimingMeasure> asyncTiming,
@@ -176,6 +178,7 @@ class SoftShadowSplitTaskChainInputs{
         this.lights = lights;
         this.materialContextSlots = materialContextSlots;
         this.prefixTask = prefixTask;
+        this.lightSpacePrefixTask = lightSpacePrefixTask;
     }
 }
 

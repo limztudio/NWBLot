@@ -30,6 +30,10 @@ const u32 s_ShaderLightSpaceCullMaxGroupsX = 65535u;
 const u32 s_ShaderLightSpaceMeshletsPerDraw = 32u;
 const u32 s_ShaderLightSpaceShadeGroupSize = 64u;
 const u32 s_ShaderLightSpaceShadeMaxGroupsX = 65535u;
+const u32 s_ShaderLightSpacePackedPrimitiveMask = 0xfffffu;
+const u32 s_ShaderLightSpacePackedInstanceShift = 20u;
+const u32 s_ShaderLightSpacePackedInstanceLimit = 4095u;
+const u32 s_ShaderLightSpacePackedInstanceSentinel = 0xffffffffu;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

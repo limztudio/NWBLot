@@ -538,7 +538,8 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
                     traceDeferredListHandle,
                     traceDeferredArgsHandle,
                     tracePartialStateHandle,
-                    traceFinalizeArgsHandle
+                    traceFinalizeArgsHandle,
+                    traceStreamRayResultsHandle
                 );
             }
             else{
@@ -585,7 +586,8 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
                 traceDeferredListHandle,
                 traceDeferredArgsHandle,
                 tracePartialStateHandle,
-                traceFinalizeArgsHandle
+                traceFinalizeArgsHandle,
+                traceStreamRayResultsHandle
             );
         }
         else{

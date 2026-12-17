@@ -739,13 +739,13 @@ void VerifyMaterialAvboitShaderGenerator_MissingInterfaceRejectsTransparentEntry
 
     EXPECT_FALSE(EmitAvboitAccumulateShaders(root, testArena, scratch, entries));
     EXPECT_FALSE(EmitAvboitOccupancyShaders(root, testArena, scratch, entries));
-    EXPECT_FALSE(EmitAvboitExtinctionShaders(root, testArena, scratch, entries));
+    EXPECT_FALSE(EmitAvboitRefractionCaptureShaders(root, testArena, scratch, entries));
     EXPECT_TRUE(entries[0u].avboitAccumulatePixelShaderName.empty());
     EXPECT_TRUE(entries[0u].avboitOccupancyPixelShaderName.empty());
-    EXPECT_TRUE(entries[0u].avboitExtinctionPixelShaderName.empty());
+    EXPECT_TRUE(entries[0u].avboitRefractionCapturePixelShaderName.empty());
     EXPECT_TRUE(entries[1u].avboitAccumulatePixelShaderName.empty());
     EXPECT_TRUE(entries[1u].avboitOccupancyPixelShaderName.empty());
-    EXPECT_TRUE(entries[1u].avboitExtinctionPixelShaderName.empty());
+    EXPECT_TRUE(entries[1u].avboitRefractionCapturePixelShaderName.empty());
     EXPECT_EQ(logger.errorCount(), 3u);
     EXPECT_TRUE(SawCapturedError(logger, "project/materials/transparent"));
     EXPECT_FALSE(SawCapturedError(logger, "project/materials/opaque"));

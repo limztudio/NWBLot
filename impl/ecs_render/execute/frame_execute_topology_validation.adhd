@@ -219,7 +219,7 @@ Expected<DeferredFrameTopologyResult> DeferredFrameTopologyValidator::validate(
         || !this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixSceneShadingSetupTask.valid()
         || !this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixDeferredClearTask.valid()
         || !this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixGbufferTask.valid()
-        || (hasOpaqueCsgFrameWork && (!this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgReceiverSpanTask.valid() || !this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalCombineTask.valid()
+        || (hasOpaqueCsgFrameWork && (!this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalCombineTask.valid()
             || !this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalSampleTask.valid()))
         || !this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixTask.valid()
         || !deferredCompiledPlan.findTask(this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixMeshViewSetupTask).valid()
@@ -227,8 +227,7 @@ Expected<DeferredFrameTopologyResult> DeferredFrameTopologyValidator::validate(
         || !deferredCompiledPlan.findTask(this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixDeferredClearTask).valid()
         || !deferredCompiledPlan.findTask(this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixGbufferTask).valid()
         || (hasOpaqueCsgFrameWork && (
-            !deferredCompiledPlan.findTask(this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgReceiverSpanTask).valid()
-            || !deferredCompiledPlan.findTask(this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalCombineTask).valid()
+            !deferredCompiledPlan.findTask(this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalCombineTask).valid()
             || !deferredCompiledPlan.findTask(this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalSampleTask).valid()
         ))
         || !deferredCompiledPlan.findTask(this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixTask).valid()
@@ -287,7 +286,6 @@ Expected<DeferredFrameTopologyResult> DeferredFrameTopologyValidator::validate(
         ))
         || !avboitValidation.valid()
         || !this.m_pipeline.m_deferredLightingTask.valid()
-        || !this.m_pipeline.m_deferredCompositeTask.valid()
         || !this.m_pipeline.m_deferredPresentTask.valid()
         || !this.m_pipeline.m_deferredFrameTimingEndTask.valid()
         || (this.m_pipeline.m_deferredPresentationOverlayRequired != this.m_pipeline.m_deferredPresentationOverlayTask.valid())
@@ -304,7 +302,7 @@ Expected<DeferredFrameTopologyResult> DeferredFrameTopologyValidator::validate(
         || (laggedLightingHistoryWriterWaitPending && !this.m_pipeline.m_deferredLightingHistoryWriterDrainCompletion.valid())
         || !deferredCompiledPlan.findTask(this.m_pipeline.m_deferredLightingTask).valid()
         || !laggedLightingHistorySlotsUploadMergedIntoLightingPacket
-        || !deferredCompiledPlan.findTask(this.m_pipeline.m_deferredCompositeTask).valid()
+        || (this.m_pipeline.m_deferredCompositeTask.valid() && !deferredCompiledPlan.findTask(this.m_pipeline.m_deferredCompositeTask).valid())
         || !deferredCompiledPlan.findTask(this.m_pipeline.m_deferredPresentTask).valid()
         || !deferredCompiledPlan.findTask(this.m_pipeline.m_deferredFrameTimingEndTask).valid()
         || (this.m_pipeline.m_deferredPresentationOverlayRequired && !deferredCompiledPlan.findTask(this.m_pipeline.m_deferredPresentationOverlayTask).valid())
@@ -314,7 +312,7 @@ Expected<DeferredFrameTopologyResult> DeferredFrameTopologyValidator::validate(
         || !deferredTaskGraphView.validResource(presentationEndpoint.value().backBuffer)
         || !deferredCompiledPlan.findTask(this.m_pipeline.m_deferredFrameRecoveryTask).valid()
         || !deferredLightingQueue.has_value()
-        || !deferredCompositeQueue.has_value()
+        || (this.m_pipeline.m_deferredCompositeTask.valid() && !deferredCompositeQueue.has_value())
         || !deferredPresentQueue.has_value()
         || (this.m_pipeline.m_deferredPresentationOverlayRequired && !deferredPresentationOverlayQueue.has_value())
         || !terminalPresentationQueue.has_value()
@@ -326,7 +324,7 @@ Expected<DeferredFrameTopologyResult> DeferredFrameTopologyValidator::validate(
         || terminalPresentationQueue.value().id != primaryGraphicsQueue
         || (laggedAsyncLightingSchedule && !surfelGiSnapshotCopyAndTimingPacketsAreDistinct)
         || !HasQueueCapabilityMask(cast<u8>(deferredLightingQueue.value().capabilities), cast<u8>(GpuQueueCapability::Compute))
-        || !HasQueueCapabilityMask(cast<u8>(deferredCompositeQueue.value().capabilities), cast<u8>(GpuQueueCapability::Compute))
+        || (this.m_pipeline.m_deferredCompositeTask.valid() && deferredCompositeQueue.has_value() && !HasQueueCapabilityMask(cast<u8>(deferredCompositeQueue.value().capabilities), cast<u8>(GpuQueueCapability::Compute)))
         || deferredPresentQueue.value().queueClass != CommandQueue::Graphics
         || (this.m_pipeline.m_deferredPresentationOverlayRequired && deferredPresentationOverlayQueue.value().queueClass != CommandQueue::Graphics)
         || terminalPresentationQueue.value().queueClass != CommandQueue::Graphics
@@ -390,7 +388,6 @@ void GraphicsPrefixTimingResolver::resolve(
         pipeline.m_graphicsPrefixGraph.m_graphicsPrefixSceneShadingSetupTask,
         pipeline.m_graphicsPrefixGraph.m_graphicsPrefixDeferredClearTask,
         pipeline.m_graphicsPrefixGraph.m_graphicsPrefixGbufferTask,
-        GraphicsPrefixTaskOrFallback(pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgReceiverSpanTask, pipeline.m_graphicsPrefixGraph.m_graphicsPrefixGbufferTask),
         GraphicsPrefixTaskOrFallback(pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalCombineTask, pipeline.m_graphicsPrefixGraph.m_graphicsPrefixGbufferTask),
         GraphicsPrefixTaskOrFallback(pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalSampleTask, pipeline.m_graphicsPrefixGraph.m_graphicsPrefixGbufferTask),
         pipeline.m_graphicsPrefixGraph.m_graphicsPrefixTask

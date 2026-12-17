@@ -65,10 +65,6 @@ f32 NwbAvboitExtinctionFixedScale(in NwbAvboitDrawPushConstants push){
     return NwbAvboitPushExtinctionFixedScale(push.avboit);
 }
 
-b8 NwbAvboitRefractionCapture(in NwbAvboitDrawPushConstants push){
-    return NwbAvboitPushRefractionCapture(push.avboit);
-}
-
 b8 NwbAvboitRefractionEnabled(in NwbAvboitDrawPushConstants push){
     return NwbAvboitPushRefractionEnabled(push.avboit);
 }

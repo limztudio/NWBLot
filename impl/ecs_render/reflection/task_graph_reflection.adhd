@@ -19,6 +19,8 @@ class ReflectionGraphInputs{
     public Span<GpuTaskResourceUse> surfaceReads;
     public Span<GpuTaskResourceUse> hardwareReads;
     public Span<GpuTaskResourceSetUse> hardwareSetReads;
+    public GpuTaskId postGbufferTask;
+    public GpuTaskId refractionCaptureTask;
     public in b8 hardwarePreparationReady;
     public mut b8 hardwareDispatchLogged;
     public mut b8 fallbackDispatchLogged;

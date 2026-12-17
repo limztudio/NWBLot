@@ -169,6 +169,7 @@ b8 ShadowVisibilityGraphCoordinator::declareDeferredShadowVisibilityTask(
     in GpuGraphResourceSetId traceGeometrySet,
     in GpuGraphResourceSetId traceMaterialSampledTextureSet,
     in GpuTaskId prefixTask,
+    in GpuTaskId lightSpacePrefixTask,
     in GpuExternalCompletionId laggedLightingHistoryWriterDrainCompletion,
     mut DeferredFrameTargets deferredTargets,
     mut GpuTimingSubmissionTicket timingTicket,
@@ -200,7 +201,7 @@ b8 ShadowVisibilityGraphCoordinator::declareDeferredShadowVisibilityTask(
     this.m_deferredShadowVisibilityTask = GpuTaskId();
     if(
         !deferredTargets.valid() || !deferredTargets.bindless.valid() || !worldPosition.valid() || !normal.valid() || !depth.valid()
-        || !shadowVisibility.valid() || !currentBindlessSlots.valid() || !sceneShading.valid() || !lights.valid() || !prefixTask.valid()
+        || !shadowVisibility.valid() || !currentBindlessSlots.valid() || !sceneShading.valid() || !lights.valid() || !prefixTask.valid() || !lightSpacePrefixTask.valid()
         || (hardwareTransparentTrace && !hardwareSceneReads.valid())
     )
         return false;
@@ -276,7 +277,7 @@ b8 ShadowVisibilityGraphCoordinator::declareDeferredShadowVisibilityTask(
             traceGeometrySetUse,
             historyDependencies,
             currentBindlessSlots, sceneShading, lights,
-            materialContextSlots, prefixTask,
+            materialContextSlots, prefixTask, lightSpacePrefixTask,
             deferredTargets, timingTicket,
             asyncTiming, shadowVisibilityTiming, opaqueResolveTiming,
             transparentResolveTiming, opaqueProduced, transparentTraceProduced,
@@ -303,7 +304,8 @@ b8 ShadowVisibilityGraphCoordinator::declareDeferredShadowVisibilityTask(
         primitiveScheduling.cost = GpuTaskCostHint::Tiny;
         primitiveScheduling.forceSubmissionBoundary = false;
         primitiveScheduling.allowPacketMerge = true;
-        ConfigureComputeEffectRoutingHint(false, primitiveScheduling);
+        primitiveScheduling.overlapPreferred = false;
+        primitiveScheduling.avoidQueueCrossing = true;
 
         if(graphOwnedAdaptivePlan.compact){
             GpuTaskSchedulingHint counterClearScheduling = primitiveScheduling;
@@ -332,7 +334,8 @@ b8 ShadowVisibilityGraphCoordinator::declareDeferredShadowVisibilityTask(
     allLitClearScheduling.allowPacketMerge = true;
     allLitClearScheduling.mergeWithPrevious = adaptivePrimitivePrecedesVisibility;
     allLitClearScheduling.allowParallelRecording = true;
-    ConfigureComputeEffectRoutingHint(adaptivePrimitivePrecedesVisibility, allLitClearScheduling);
+    allLitClearScheduling.overlapPreferred = false;
+    allLitClearScheduling.avoidQueueCrossing = true;
     GpuTaskDesc allLitClearDesc;
     allLitClearDesc
         .setIdentity(Name(s_ShadowPassAllLitClear))
@@ -360,7 +363,8 @@ b8 ShadowVisibilityGraphCoordinator::declareDeferredShadowVisibilityTask(
     scheduling.forceSubmissionBoundary = false;
     scheduling.allowPacketMerge = true;
     scheduling.mergeWithPrevious = true;
-    ConfigureComputeEffectRoutingHint(true, scheduling);
+    scheduling.overlapPreferred = false;
+    scheduling.avoidQueueCrossing = true;
     GpuTaskDesc desc;
     desc
         .setIdentity(Name(s_ShadowVisibilityPass))

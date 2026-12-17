@@ -38,12 +38,6 @@ b8 GbufferGraphTask::record(mut CommandList commands)const{
     if(regularDrawResourcesReady && this.regularSharedComputeEmulationDrawsGraphOwned && (!this.regularSharedComputeEmulationTiming.has_value() || this.regularSharedComputeEmulationTiming.value().has_value()))
         return false;
 
-    const b8 csgSampleStateReady = csgResourcesReady;
-    if(deferredResourcesReady && csgSampleStateReady && csgFrameData.hasWork()){
-        if(!this.csgSystem.dispatchCsgIntervalPeels(commands, this.targets, csgFrameData, this.csgResources, this.frameBindings))
-            return false;
-    }
-
     RenderPassParameters renderPassParameters;
     renderPassParameters.colorClearValues[s_ShaderMeshGbufferBaseColorLocation] = s_ClearColor;
     renderPassParameters.colorClearValues[s_ShaderMeshGbufferNormalLocation] = s_GBufferNormalClearColor;
@@ -88,7 +82,7 @@ b8 GbufferGraphTask::record(mut CommandList commands)const{
             this.csgReceiverComputeEmulationOutputStatesGraphOwned
         );
         csgReceiverSurfaceDrawContext.setFramebuffer(this.targets.framebuffer).setCsgResources(this.csgResources);
-        if(csgSampleStateReady && csgReceiverSurfaceDrawResourcesReady && !opaqueDrawItems.csgReceiverSurface.empty()){
+        if(csgResourcesReady && csgReceiverSurfaceDrawResourcesReady && !opaqueDrawItems.csgReceiverSurface.empty()){
             GpuTimingMeasure timing(this.graphics.gpuTiming(), s_TimingScopeOpaqueCsgReceiverSurface, this.graphics.getDevice(), commands);
 
             this.materialSystem.drawRecorder().renderMaterialPassDrawItems(csgReceiverSurfaceDrawContext, opaqueDrawItems.csgReceiverSurface);

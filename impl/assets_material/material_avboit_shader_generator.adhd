@@ -144,7 +144,7 @@ Expected<Vector<ShaderCookEntry>> BuildMaterialPassPixelShaderEntries(
         else if(pass == MaterialPixelPass::Occupancy)
             entry.avboitOccupancyPixelShaderName.assign(StringView(update.rawShaderName));
         else
-            entry.avboitExtinctionPixelShaderName.assign(StringView(update.rawShaderName));
+            entry.avboitRefractionCapturePixelShaderName.assign(StringView(update.rawShaderName));
     }
     return generated;
 }

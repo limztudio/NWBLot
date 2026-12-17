@@ -99,53 +99,26 @@ NwbBvhNode NwbLightSpaceSceneRoot(
     return scene;
 }
 
-void NwbLightSpaceSortEvents(in u32 pixelIndex, in u32 count, mut GpuBuffer<u32> events){
-    if(count <= 1u)
-        return;
+b8 NwbLightSpaceEventBefore(in NwbLightSpaceEvent candidate, in NwbLightSpaceEvent current){
+    const u32 candInst = candidate.instanceAndFacing & s_ShaderLightSpaceEventInstanceMask;
+    const u32 curInst = current.instanceAndFacing & s_ShaderLightSpaceEventInstanceMask;
+    return candInst < curInst
+        || (candInst == curInst && (candidate.depth > current.depth || (candidate.depth == current.depth && candidate.primitive < current.primitive)));
+}
 
-    [loop] for(u32 index = 1u; index < count; ++index){
-        const u32 srcBase = NwbLightSpaceEventWordBase(pixelIndex, index);
-        const u32 depthBits = events[srcBase];
-        const f32 depth = AsFloat(depthBits);
-        const u32 instanceAndFacing = events[srcBase + 1u];
-        const u32 inst = instanceAndFacing & s_ShaderLightSpaceEventInstanceMask;
-        const u32 prim = events[srcBase + 2u];
+void NwbLightSpaceSortEvents(mut GpuBuffer<u32> events, in LightSpaceViewGpu view, in u32x2u pixel, in u32 count){
+    for(u32 index = 1u; index < count; ++index){
+        const NwbLightSpaceEvent key = NwbLightSpaceLoadEventMut(events, view, pixel, index);
         u32 destination = index;
-        b8 shifted = false;
-        u32 absorptionRG = 0u;
-        u32 absorptionBInterface = 0u;
-        [loop] while(destination > 0u){
-            const u32 prevBase = NwbLightSpaceEventWordBase(pixelIndex, destination - 1u);
-            const u32 prevDepthBits = events[prevBase];
-            const u32 prevInstanceAndFacing = events[prevBase + 1u];
-            const u32 prevInst = prevInstanceAndFacing & s_ShaderLightSpaceEventInstanceMask;
-            const f32 prevDepth = AsFloat(prevDepthBits);
-            const u32 prevPrim = events[prevBase + 2u];
-            const b8 before = inst < prevInst
-                || (inst == prevInst && (depth > prevDepth || (depth == prevDepth && prim < prevPrim)));
-            if(!before)
+        while(destination > 0u){
+            const NwbLightSpaceEvent prev = NwbLightSpaceLoadEventMut(events, view, pixel, destination - 1u);
+            if(!NwbLightSpaceEventBefore(key, prev))
                 break;
-            if(!shifted){
-                absorptionRG = events[srcBase + 3u];
-                absorptionBInterface = events[srcBase + 4u];
-                shifted = true;
-            }
-            const u32 dstBase = NwbLightSpaceEventWordBase(pixelIndex, destination);
-            events[dstBase] = prevDepthBits;
-            events[dstBase + 1u] = prevInstanceAndFacing;
-            events[dstBase + 2u] = prevPrim;
-            events[dstBase + 3u] = events[prevBase + 3u];
-            events[dstBase + 4u] = events[prevBase + 4u];
+            NwbLightSpaceStoreEvent(events, view, pixel, destination, prev);
             --destination;
         }
-        if(shifted){
-            const u32 dstBase = NwbLightSpaceEventWordBase(pixelIndex, destination);
-            events[dstBase] = depthBits;
-            events[dstBase + 1u] = instanceAndFacing;
-            events[dstBase + 2u] = prim;
-            events[dstBase + 3u] = absorptionRG;
-            events[dstBase + 4u] = absorptionBInterface;
-        }
+        if(destination != index)
+            NwbLightSpaceStoreEvent(events, view, pixel, destination, key);
     }
 }
 

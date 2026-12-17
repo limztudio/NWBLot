@@ -81,17 +81,19 @@ class LightSpaceFallbackPipeline{
         VectorSingle position = VectorSingle(0.0f);
         VectorSingle normal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
         VectorSingle positionError = VectorSingle(0.0f);
-        const b8 receiverValid = NwbLightSpaceLoadReceiver<false>(deferred, receiverView, receiverCsgSampleState, params.width, params.height, receiverFactor, params.csgFlags, pixel, fullExtent, unusedBackground, position, normal, positionError);
+        const b8 receiverValid = NwbLightSpaceLoadReceiver<false, false>(deferred, receiverView, receiverCsgSampleState, csgContext.slot, params.width, params.height, receiverFactor, params.csgFlags, pixel, fullExtent, unusedBackground, position, normal, positionError);
         const u32 sampleCount = Clamp(params.sampleCount, 1u, s_ShaderSwShadowTransparentSpp);
         const u32 lightCount = Min(NwbLightSpaceSceneLightCount(deferred), s_ShaderMaxSceneLights);
         const GpuBuffer<NwbSceneLight> lights = NwbLightSpaceSceneLights(deferred);
+        const u32 allSampleMask = (1u << sampleCount) - 1u;
 
         [loop] for(u32 index = 0u; index < lightCount; ++index){
             const NwbSceneLight light = lights[index];
             if(light.params.z < 0.0f)
                 continue;
             const u32x3u outputPixel = u32x3u(pixel.x, pixel.y, cast<u32>(light.params.z));
-            if(outputStorage[outputPixel].w != 0.0f)
+            const VectorSingle existing = VectorSingle(outputStorage[outputPixel]);
+            if(existing.w > 0.0f)
                 continue;
 
 #if NWB_LIGHT_SPACE_CSG_ENABLED
@@ -102,8 +104,15 @@ class LightSpaceFallbackPipeline{
             }
 #endif
 
+            u32 activeMask = allSampleMask;
             VectorHalf result = VectorHalf(0.0h);
+            if(existing.w < 0.0f){
+                activeMask = cast<u32>(-existing.w + 0.5f);
+                result = VectorHalf(cast<f16>(existing.x), cast<f16>(existing.y), cast<f16>(existing.z), 0.0h);
+            }
             [loop] for(u32 sampleIndex = 0u; sampleIndex < sampleCount; ++sampleIndex){
+                if((activeMask & (1u << sampleIndex)) == 0u)
+                    continue;
                 const VectorSingle jitter = NwbLightSpaceSampleJitter(params.frameIndex, pixel, sampleIndex);
 #if NWB_LIGHT_SPACE_CSG_ENABLED
                 VectorHalf visibility = VectorHalf(1.0h);

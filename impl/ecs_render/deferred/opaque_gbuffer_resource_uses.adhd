@@ -65,9 +65,6 @@ void AppendOpaqueGbufferResourceUses(in DeferredGraphResourceImportResult resour
         uses.push_back(ReadUse(resources.currentBindlessSlots, ResourceStates::ConstantBuffer));
     }
     if(inputs.hasOpaqueCsgFrameWork){
-        uses.push_back(WriteTextureUse(resources.csgCapBackNormal, inputs.csgPeelSubresources, ResourceStates::UnorderedAccess));
-        uses.push_back(WriteTextureUse(resources.csgIntervalDepth, inputs.csgPeelSubresources, ResourceStates::UnorderedAccess));
-        uses.push_back(ReadWriteTextureUse(resources.csgIntervalId, inputs.csgPeelSubresources, ResourceStates::UnorderedAccess));
         uses.push_back(WriteTextureUse(resources.csgReceiverEventData, inputs.csgReceiverEventDataSubresources, ResourceStates::UnorderedAccess));
         uses.push_back(ReadWriteTextureUse(resources.csgReceiverEventCount, inputs.csgReceiverEventCountSubresources, ResourceStates::UnorderedAccess));
     }

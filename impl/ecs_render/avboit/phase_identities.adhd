@@ -19,10 +19,6 @@ const Name s_AvboitClearExtinctionIdentity = "render.avboit.clear.extinction";
 const Name s_AvboitClearExtinctionOverflowIdentity = "render.avboit.clear.extinction_overflow";
 const Name s_AvboitClearTransmittanceIdentity = "render.avboit.clear.transmittance";
 
-const Name s_AvboitExtinctionGeometryIdentity = "render.avboit.extinction.material_geometry";
-const StringView s_AvboitExtinctionGeometryLabel = "AVBOIT Extinction Material Geometry";
-const Name s_AvboitExtinctionSampledIdentity = "render.avboit.extinction.material_sampled_textures";
-const StringView s_AvboitExtinctionSampledLabel = "AVBOIT Extinction Material Sampled Textures";
 const Name s_AvboitAccumulationGeometryIdentity = "render.avboit.accumulation.material_geometry";
 const StringView s_AvboitAccumulationGeometryLabel = "AVBOIT Accumulation Material Geometry";
 const Name s_AvboitAccumulationSampledIdentity = "render.avboit.accumulation.material_sampled_textures";
@@ -31,16 +27,6 @@ const Name s_AvboitOccupancyGeometryIdentity = "render.avboit.occupancy.material
 const StringView s_AvboitOccupancyGeometryLabel = "AVBOIT Occupancy Material Geometry";
 const Name s_AvboitOccupancySampledIdentity = "render.avboit.occupancy.material_sampled_textures";
 const StringView s_AvboitOccupancySampledLabel = "AVBOIT Occupancy Material Sampled Textures";
-const Name s_AvboitExtinctionInstanceUploadIdentity = "render.avboit.extinction.material_instances_upload";
-const StringView s_AvboitExtinctionInstanceUploadLabel = "AVBOIT Extinction Material Instances Upload";
-const Name s_AvboitExtinctionTypedUploadIdentity = "render.avboit.extinction.material_typed_upload";
-const StringView s_AvboitExtinctionTypedUploadLabel = "AVBOIT Extinction Material Typed Upload";
-const Name s_AvboitExtinctionReceiverUploadIdentity = "render.avboit.extinction.csg_receiver_ranges_upload";
-const StringView s_AvboitExtinctionReceiverUploadLabel = "AVBOIT Extinction CSG Receiver Ranges Upload";
-const Name s_AvboitExtinctionCutterUploadIdentity = "render.avboit.extinction.csg_cutters_upload";
-const StringView s_AvboitExtinctionCutterUploadLabel = "AVBOIT Extinction CSG Cutters Upload";
-const Name s_AvboitExtinctionClipUploadIdentity = "render.avboit.extinction.csg_clip_context_slots_upload";
-const StringView s_AvboitExtinctionClipUploadLabel = "AVBOIT Extinction CSG Clip Context Slots Upload";
 const Name s_AvboitAccumulationInstanceUploadIdentity = "render.avboit.accumulation.material_instances_upload";
 const StringView s_AvboitAccumulationInstanceUploadLabel = "AVBOIT Accumulation Material Instances Upload";
 const Name s_AvboitAccumulationTypedUploadIdentity = "render.avboit.accumulation.material_typed_upload";
@@ -68,8 +54,7 @@ const StringView s_AvboitOccupancyClipUploadLabel = "AVBOIT Occupancy CSG Clip C
 
 enum<u8> AvboitGeometryPhase{
     Occupancy = 0u,
-    Extinction = 1u,
-    Accumulation = 2u
+    Accumulation = 1u
 }
 
 class AvboitGeometryPhaseIdentities{
@@ -99,12 +84,6 @@ class AvboitMaterialUploadIdentities{
 AvboitGeometryPhaseIdentities ResolveAvboitGeometryPhaseIdentities(in AvboitGeometryPhase phase){
     AvboitGeometryPhaseIdentities identities;
     switch(phase){
-    case AvboitGeometryPhase::Extinction:
-        identities.geometryIdentity = s_AvboitExtinctionGeometryIdentity;
-        identities.geometryLabel = s_AvboitExtinctionGeometryLabel;
-        identities.sampledIdentity = s_AvboitExtinctionSampledIdentity;
-        identities.sampledLabel = s_AvboitExtinctionSampledLabel;
-        return identities;
     case AvboitGeometryPhase::Accumulation:
         identities.geometryIdentity = s_AvboitAccumulationGeometryIdentity;
         identities.geometryLabel = s_AvboitAccumulationGeometryLabel;
@@ -124,18 +103,6 @@ AvboitGeometryPhaseIdentities ResolveAvboitGeometryPhaseIdentities(in AvboitGeom
 AvboitMaterialUploadIdentities ResolveAvboitMaterialUploadIdentities(in AvboitGeometryPhase phase){
     AvboitMaterialUploadIdentities identities;
     switch(phase){
-    case AvboitGeometryPhase::Extinction:
-        identities.instanceIdentity = s_AvboitExtinctionInstanceUploadIdentity;
-        identities.instanceLabel = s_AvboitExtinctionInstanceUploadLabel;
-        identities.typedIdentity = s_AvboitExtinctionTypedUploadIdentity;
-        identities.typedLabel = s_AvboitExtinctionTypedUploadLabel;
-        identities.receiverIdentity = s_AvboitExtinctionReceiverUploadIdentity;
-        identities.receiverLabel = s_AvboitExtinctionReceiverUploadLabel;
-        identities.cutterIdentity = s_AvboitExtinctionCutterUploadIdentity;
-        identities.cutterLabel = s_AvboitExtinctionCutterUploadLabel;
-        identities.clipIdentity = s_AvboitExtinctionClipUploadIdentity;
-        identities.clipLabel = s_AvboitExtinctionClipUploadLabel;
-        return identities;
     case AvboitGeometryPhase::Accumulation:
         identities.instanceIdentity = s_AvboitAccumulationInstanceUploadIdentity;
         identities.instanceLabel = s_AvboitAccumulationInstanceUploadLabel;

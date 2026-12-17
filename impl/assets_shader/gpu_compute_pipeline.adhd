@@ -39,6 +39,7 @@ class GpuKernelPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
     private Futex m_mutex;
     private BindingLayoutHandle m_computePushLayout;
     private HashMap<Name, Vector<CachedComputePipeline>> m_pipelines;
+    private HashMap<Name, u32> m_shaderPreferredWaveSizes;
     private Optional<Func<64u, Expected<ComputePipelineHandle>(in Name, in StringView, in b8, in ShaderLoadOptions)>> m_autoAcquire;
     private GpuSpillParamAllocator m_spillAllocator;
     private u64 m_shaderInvalidationListenerId = 0u;
@@ -98,6 +99,11 @@ class GpuKernelPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
     public void setAutoAcquire(in Func<64u, Expected<ComputePipelineHandle>(in Name, in StringView, in b8, in ShaderLoadOptions)> acquireFn){
         const FutexGuard lock = AcquireFutex(this.m_mutex);
         this.m_autoAcquire = Optional<Func<64u, Expected<ComputePipelineHandle>(in Name, in StringView, in b8, in ShaderLoadOptions)>>(acquireFn);
+    }
+
+    public void setShaderPreferredWaveSize(in Name shaderAssetId, in u32 preferredWaveSize){
+        const FutexGuard lock = AcquireFutex(this.m_mutex);
+        this.m_shaderPreferredWaveSizes[shaderAssetId] = preferredWaveSize;
     }
 
     public b8 ensureBindingLayout(){
@@ -228,9 +234,15 @@ class GpuKernelPipelineCache : IGpuSpillSubmissionRecorder, NoCopy{
         if(!heap.isInitialized() || (includeAccelStruct && !heap.hasAccelStructLayout()))
             return MakeUnexpected(Failure());
 
+        u32 preferredWave = this.m_preferredWaveSize;
+        {
+            const FutexGuard lock = AcquireFutex(this.m_mutex);
+            if(this.m_shaderPreferredWaveSizes.contains(shaderAssetId))
+                preferredWave = this.m_shaderPreferredWaveSizes.at(shaderAssetId);
+        }
         ShaderLoadOptions effectiveOptions = loadOptions;
-        if(this.m_preferredWaveSize != 0u)
-            effectiveOptions.requiredWaveSize = ResolveComputeWaveSize(loadOptions.requiredWaveSize, this.m_preferredWaveSize, device.getWaveLaneCounts());
+        if(preferredWave != 0u)
+            effectiveOptions.requiredWaveSize = ResolveComputeWaveSize(loadOptions.requiredWaveSize, preferredWave, device.getWaveLaneCounts());
         ShaderHandle shader;
         if(!Load<ComputeShader, PathResolverT>(
             shaderAssetId,

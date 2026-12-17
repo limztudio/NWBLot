@@ -83,7 +83,7 @@ const StringView s_GeneratedAvboitAccumulatePsProjectM = "generated/avboit_accum
 
 const StringView s_GeneratedAvboitOccupancyPsProjectMa = "generated/avboit_occupancy_ps/project/materials/test_material";
 
-const StringView s_GeneratedAvboitExtinctionPsProjectM = "generated/avboit_extinction_ps/project/materials/test_material";
+const StringView s_GeneratedAvboitRefractionCaptu = "generated/avboit_refraction_capture_ps/project/materials/test_material";
 
 const StringView s_FirstMetadataName = "tests/metadata_extension/first";
 const usize s_AvboitPixelShaderEntryBytes = size_of<u32>() + size_of<NameHash>();

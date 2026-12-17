@@ -16,7 +16,6 @@ class RendererAvboitTaskGraphStageState{
     public GpuTaskId m_transparentCsgIntervalClearFirstTask = GpuTaskId();
     public GpuTaskId m_transparentCsgIntervalClearTask = GpuTaskId();
     public GpuTaskId m_preTask = GpuTaskId();
-    public GpuTaskId m_csgReceiverSpanTask = GpuTaskId();
     public GpuTaskId m_csgIntervalCombineTask = GpuTaskId();
     public GpuTaskId m_occupancyStreamTask = GpuTaskId();
     public GpuTaskId m_occupancyComputeEmulationTask = GpuTaskId();
@@ -25,12 +24,6 @@ class RendererAvboitTaskGraphStageState{
     public usize m_occupancySharedComputeEmulationTaskCount = 0u;
     public GpuTaskId m_occupancyTask = GpuTaskId();
     public GpuTaskId m_depthWarpTask = GpuTaskId();
-    public GpuTaskId m_extinctionStreamTask = GpuTaskId();
-    public GpuTaskId m_extinctionComputeEmulationTask = GpuTaskId();
-    public GpuTaskId m_extinctionReusedGeometryProducer = GpuTaskId();
-    public Array<GpuTaskId, s_SharedComputeEmulationMaximumPhaseCount> m_extinctionSharedComputeEmulationTasks;
-    public usize m_extinctionSharedComputeEmulationTaskCount = 0u;
-    public GpuTaskId m_extinctionTask = GpuTaskId();
     public GpuTaskId m_integrationTask = GpuTaskId();
     public GpuTaskId m_accumulationStreamTask = GpuTaskId();
     public GpuTaskId m_accumulationComputeEmulationTask = GpuTaskId();
@@ -46,7 +39,6 @@ class RendererAvboitTaskGraphStageState{
         this.m_transparentCsgIntervalClearFirstTask = GpuTaskId();
         this.m_transparentCsgIntervalClearTask = GpuTaskId();
         this.m_preTask = GpuTaskId();
-        this.m_csgReceiverSpanTask = GpuTaskId();
         this.m_csgIntervalCombineTask = GpuTaskId();
         this.m_occupancyStreamTask = GpuTaskId();
         this.m_occupancyComputeEmulationTask = GpuTaskId();
@@ -56,13 +48,6 @@ class RendererAvboitTaskGraphStageState{
         this.m_occupancySharedComputeEmulationTaskCount = 0u;
         this.m_occupancyTask = GpuTaskId();
         this.m_depthWarpTask = GpuTaskId();
-        this.m_extinctionStreamTask = GpuTaskId();
-        this.m_extinctionComputeEmulationTask = GpuTaskId();
-        this.m_extinctionReusedGeometryProducer = GpuTaskId();
-        for(usize i = 0u; i < s_SharedComputeEmulationMaximumPhaseCount; ++i)
-            this.m_extinctionSharedComputeEmulationTasks[i] = GpuTaskId();
-        this.m_extinctionSharedComputeEmulationTaskCount = 0u;
-        this.m_extinctionTask = GpuTaskId();
         this.m_integrationTask = GpuTaskId();
         this.m_accumulationStreamTask = GpuTaskId();
         this.m_accumulationComputeEmulationTask = GpuTaskId();
@@ -119,20 +104,18 @@ GpuTaskId SelectAvboitTransparencyCompletionTask(in GpuTaskId accumulationFinali
 b8 IsAvboitTransparentTaskShapeValid(
     in b8 hasTransparentRenderers,
     in b8 depthWarpValid,
-    in b8 extinctionValid,
     in b8 integrationValid,
     in b8 accumulationValid,
     in b8 accumulationFinalizeValid
 ){
     if(hasTransparentRenderers)
-        return depthWarpValid && extinctionValid && integrationValid && accumulationValid && accumulationFinalizeValid;
-    return !depthWarpValid && !extinctionValid && !integrationValid && !accumulationValid && !accumulationFinalizeValid;
+        return depthWarpValid && integrationValid && accumulationValid && accumulationFinalizeValid;
+    return !depthWarpValid && !integrationValid && !accumulationValid && !accumulationFinalizeValid;
 }
 
 Expected<usize> TryResolveAvboitRequiredTimingBindingCount(
     in b8 validationValid,
     in b8 hasTransparentTasks,
-    in b8 hasExtinctionComputeEmulation,
     in b8 hasAccumulationComputeEmulation,
     in usize bindingCount,
     in usize bindingCapacity
@@ -142,8 +125,6 @@ Expected<usize> TryResolveAvboitRequiredTimingBindingCount(
     usize requiredBindingCount = 1u;
     if(hasTransparentTasks){
         requiredBindingCount += s_AvboitTransparentTimingTicketCount;
-        if(hasExtinctionComputeEmulation)
-            requiredBindingCount += 1u;
         if(hasAccumulationComputeEmulation)
             requiredBindingCount += 1u;
     }

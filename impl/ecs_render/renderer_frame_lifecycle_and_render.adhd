@@ -224,10 +224,12 @@ void RendererFramePipeline::render(in FramebufferPtr framebuffer){
 
     const RayTracingFrameCpuStateSnapshot rayTracingCpuState = this.m_rayTracingState.captureFrameCpuState();
     const b8 avboitTargetsNeedClear = this.m_avboitSystem.captureTargetClearState();
+    const b8 avboitExtinctionBuffersNeedClear = this.m_avboitSystem.extinctionBuffersNeedClear();
     const b8 deferredBindlessSlotsUploaded = deferredTargets.bindless.slotsUploaded;
     FrameExecuteCpuSnapshot executeCpuRestoreSnapshot = FrameExecuteCpuSnapshot();
     executeCpuRestoreSnapshot.rayTracing = rayTracingCpuState;
     executeCpuRestoreSnapshot.avboitTargetsNeedClear = avboitTargetsNeedClear;
+    executeCpuRestoreSnapshot.avboitExtinctionBuffersNeedClear = avboitExtinctionBuffersNeedClear;
     executeCpuRestoreSnapshot.deferredBindlessSlotsUploaded = deferredBindlessSlotsUploaded;
     const QueueSubmissionToken surfelCounterReadbackCompletionToken = rayTracingCpuState.surfelCountReadbackSubmissionToken;
 
@@ -268,10 +270,8 @@ void RendererFramePipeline::render(in FramebufferPtr framebuffer){
         timing.transparentCsgIntervalClearTimingState,
         timing.transparentCsgIntervalsTiming,
         timing.avboitOccupancyComputeEmulationTiming,
-        timing.avboitExtinctionComputeEmulationTiming,
         timing.avboitAccumulationComputeEmulationTiming,
         timing.avboitDepthWarpTimingTicket,
-        timing.avboitExtinctionTimingTicket,
         timing.avboitIntegrationTimingTicket,
         timing.avboitAccumulationTimingTicket,
         timing.shadowVisibilityTimingTicket,
@@ -378,8 +378,10 @@ void RendererFramePipeline::render(in FramebufferPtr framebuffer){
     const QueueSubmissionToken avboitPreSubmissionToken = this.m_deferredLightingSubmissionTransaction.taskToken(deferredCompiledPlan, avboitValidation.stage().firstTask);
     const QueueSubmissionToken avboitCompletionSubmissionToken = this.m_deferredLightingSubmissionTransaction.taskToken(deferredCompiledPlan, avboitValidation.stage().completionTask);
     const QueueSubmissionToken deferredLightingSubmissionToken = this.m_deferredLightingSubmissionTransaction.taskToken(deferredCompiledPlan, this.m_deferredLightingTask);
-    const QueueSubmissionToken deferredCompositeSubmissionToken = this.m_deferredLightingSubmissionTransaction.taskToken(deferredCompiledPlan, this.m_deferredCompositeTask);
     const QueueSubmissionToken deferredPresentSubmissionToken = this.m_deferredLightingSubmissionTransaction.taskToken(deferredCompiledPlan, this.m_deferredPresentTask);
+    QueueSubmissionToken deferredCompositeSubmissionToken = deferredPresentSubmissionToken;
+    if(this.m_deferredCompositeTask.valid())
+        deferredCompositeSubmissionToken = this.m_deferredLightingSubmissionTransaction.taskToken(deferredCompiledPlan, this.m_deferredCompositeTask);
     const QueueSubmissionToken finalPresentationSubmissionToken = this.m_deferredLightingSubmissionTransaction.taskToken(deferredCompiledPlan, terminalPresentationTask);
 
     b8 presentationSignalReady = true;
@@ -446,7 +448,9 @@ void RendererFramePipeline::render(in FramebufferPtr framebuffer){
                 if(!surfelGiSubmissionToken.valid())
                     this.m_rayTracingState.restoreSurfelGiPacketCpuState(rayTracingCpuState);
                 if(!avboitPreSubmissionToken.valid())
-                    this.m_avboitSystem.restoreTargetClearState(avboitTargetsNeedClear);
+                    this.m_avboitSystem.restoreTargetClearState(avboitTargetsNeedClear, avboitExtinctionBuffersNeedClear);
+                else if(!avboitCompletionSubmissionToken.valid())
+                    this.m_avboitSystem.forceExtinctionClear();
             }
         }
 

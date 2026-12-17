@@ -44,7 +44,6 @@ class FrameGraphTransparentCsgTasks : NoCopy{
         in FrameGraphTransparentCsgTaskInputs inputs,
         mut ObjectGeometryCacheGraph objectGeometry,
         mut AvboitPreGraphTaskPayload prePayload,
-        mut TransparentCsgIntervalRecordInputs receiverSpanPayload,
         mut TransparentCsgIntervalRecordInputs intervalCombinePayload
     );
 }

@@ -32,6 +32,7 @@ class LightSpacePlan{
     public u32 lightCount = 0u;
     public u32 viewCount = 0u;
     public u32 textureResolution = 0u;
+    public u32 pointResolution = 0u;
     public u32 totalPixels = 0u;
 }
 

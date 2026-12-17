@@ -49,9 +49,10 @@ class FrameGraphRefractionResolveInputs{
     public GpuGraphResourceSetId hardwareTraceGeometrySet;
     public GpuGraphResourceSetId traceMaterialSampledTextureSet;
     public GpuTaskId traceContextUploadTask;
-    public GpuTaskId reflectionCompletionTask;
+    public GpuTaskId opaqueReflectionCompletionTask;
+    public GpuTaskId lightingTask;
+    public GpuTaskId refractionCaptureTask;
     public GpuTaskId avboitFinalTask;
-    public GpuTaskId surfelGiTask;
     public in b8 hardwarePreparationReady;
     public mut b8 refractionHardwareLogged;
     public mut b8 refractionScreenLogged;

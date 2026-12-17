@@ -25,7 +25,6 @@ class FrameGraphReflectionResolveInputs{
     public b8 reflectionSceneAvailable = false;
     public b8 useLaggedLightingHistory = false;
     public GpuGraphResourceId specularRoughness;
-    public GpuGraphResourceId refractionSpecularRoughness;
     public GpuGraphResourceId normal;
     public GpuGraphResourceId depth;
     public GpuGraphResourceId worldPosition;
@@ -39,6 +38,8 @@ class FrameGraphReflectionResolveInputs{
     public GpuGraphResourceSetId hardwareTraceGeometrySet;
     public GpuGraphResourceSetId traceMaterialSampledTextureSet;
     public GpuTaskId traceContextUploadTask;
+    public GpuTaskId postGbufferTask;
+    public GpuTaskId refractionCaptureTask;
     public GpuTaskId lightingTask;
     public in b8 hardwarePreparationReady;
     public mut b8 hardwareDispatchLogged;

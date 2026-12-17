@@ -897,6 +897,105 @@ void VerifyGpuBarrier_AllowsIndependentConcurrentReadStateSources(){
     EXPECT_EQ(sameFamilyDeps[0u].producer, sameFamilyGraphicsPacket);
 }
 
+Expected<GpuTaskId> GpuBarrier_AddSeededReadTask(
+    in Name identity,
+    in StringView label,
+    in GpuGraphResourceId resource,
+    in GpuTaskCommandRequirements commands,
+    in ResourceStates state,
+    in borrow GpuTaskId dependency,
+    mut GpuTaskGraph graph
+){
+    GpuTaskSchedulingHint scheduling = GpuTaskSchedulingHint();
+    scheduling.forceSubmissionBoundary = true;
+    scheduling.allowPacketMerge = false;
+    Array<GpuTaskResourceUse, 1> uses = Array<GpuTaskResourceUse, 1>();
+    uses[0u] = GpuBarrier_MakeResourceUse(resource, state, GpuTaskResourceAccess::Read);
+    GpuTaskDesc desc = GpuTaskDesc();
+    desc.setIdentity(identity);
+    desc.setMarkerLabel(label);
+    desc.setScheduling(scheduling);
+    desc.setResourceUses(uses);
+    if(dependency.valid())
+        desc.setDependency(dependency);
+    return graph.addTask(desc, commands);
+}
+
+void VerifyGpuBarrier_ConcurrentCompatibleReadStateSeedSkipsSameStateBarrier(){
+    TestScratchArena operationScratch = TestScratchArena(s_TaskGpuScratch);
+    TestArena testArena = TestArena();
+    GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
+
+    const auto bufferResult = AddResourceMetadata(
+        graph,
+        GpuGraphResourceType::Buffer,
+        s_BarrierPlanningSeededBuffer,
+        "Seeded Concurrent Read Buffer",
+        ResourceStates::Common,
+        ResourceQueueSharing::GraphicsAndAsyncCompute
+    );
+    ASSERT_TRUE(bufferResult.has_value());
+    const GpuGraphResourceId buffer = bufferResult.value();
+
+    const GpuTaskId noDep = GpuTaskId();
+    const auto firstGraphicsResult = GpuBarrier_AddSeededReadTask(
+        s_BarrierPlanningSeededGraphicsShaderRead,
+        "Seed Source Shader Read",
+        buffer,
+        GraphicsCommands(),
+        ResourceStates::ShaderResource,
+        noDep,
+        graph
+    );
+    ASSERT_TRUE(firstGraphicsResult.has_value());
+    const GpuTaskId firstGraphics = firstGraphicsResult.value();
+
+    const auto indexGraphicsResult = GpuBarrier_AddSeededReadTask(
+        s_BarrierPlanningSeededGraphicsIndexRead,
+        "Graphics Index Read",
+        buffer,
+        GraphicsCommands(),
+        ResourceStates::ShaderResource | ResourceStates::IndexBuffer,
+        firstGraphics,
+        graph
+    );
+    ASSERT_TRUE(indexGraphicsResult.has_value());
+    const GpuTaskId indexGraphics = indexGraphicsResult.value();
+
+    const auto computeResult = GpuBarrier_AddSeededReadTask(
+        s_BarrierPlanningSeededComputeShaderRead,
+        "Async Compute Shader Read",
+        buffer,
+        ComputeCommands(),
+        ResourceStates::ShaderResource,
+        indexGraphics,
+        graph
+    );
+    ASSERT_TRUE(computeResult.has_value());
+    const GpuTaskId computeTask = computeResult.value();
+
+    Array<GpuPhysicalQueueInfo, 2> queues = Array<GpuPhysicalQueueInfo, 2>();
+    queues[0u] = GraphicsQueue();
+    queues[1u] = DedicatedComputeQueue();
+    const GpuPhysicalQueueTopology topology = MakeTopology(queues);
+    GpuTaskGraphAnalysis analysis = GpuTaskGraphAnalysis(testArena.arena);
+    GpuTaskGraphQueueAssignments assignments = GpuTaskGraphQueueAssignments(testArena.arena);
+    GpuCompiledGraph compiledGraph = GpuCompiledGraph(testArena.arena);
+    ASSERT_TRUE(CompileWithSeparatedCommandQueues(analysis, assignments, compiledGraph, operationScratch, graph, topology));
+
+    const GpuCompiledGraphReadView compiledPlan = GpuCompiledGraphReadView(compiledGraph);
+    const GpuSubmissionPacketId firstPacket = compiledPlan.packetForTask(firstGraphics);
+    const GpuCompiledTaskView computeView = compiledPlan.findTask(computeTask);
+    const Optional<GpuCompiledTask> compiledCompute = TaskPlan(computeView);
+    ASSERT_TRUE(firstPacket.valid());
+    ASSERT_TRUE(compiledCompute.has_value());
+    ASSERT_EQ(compiledCompute.value().prologueStateSeedCount, 1u);
+    const Span<GpuPacketStateSeed> seeds = PrologueStateSeeds(computeView);
+    ASSERT_EQ(seeds.size(), 1u);
+    EXPECT_EQ(seeds[0u].sourcePacket, firstPacket);
+    EXPECT_EQ(compiledCompute.value().prologueBarrierCount, 0u);
+}
+
 void VerifyGpuBarrier_IndependentIntervalsKeepSeparateInitialStates(){
     TestScratchArena operationScratch = TestScratchArena(s_TaskGpuScratch);
 
@@ -1437,6 +1536,7 @@ NWB_ADHD_GTEST(GpuTaskGraph, PlansCompositeUavDependencies, VerifyGpuBarrier_Pla
 NWB_ADHD_GTEST(GpuTaskGraph, TracksFinalOverlappingIntraTaskTextureStateForConsumersAndExports, VerifyGpuBarrier_TracksFinalOverlappingIntraTaskTextureStateForConsumersAndExports)
 NWB_ADHD_GTEST(GpuTaskGraph, PlansGraphInitialStateForUncoveredLaterTextureSubresourcesWithinTask, VerifyGpuBarrier_PlansGraphInitialStateForUncoveredLaterTextureSubresourcesWithinTask)
 NWB_ADHD_GTEST(GpuTaskGraph, AllowsIndependentConcurrentReadStateSources, VerifyGpuBarrier_AllowsIndependentConcurrentReadStateSources)
+NWB_ADHD_GTEST(GpuTaskGraph, ConcurrentCompatibleReadStateSeedSkipsSameStateBarrier, VerifyGpuBarrier_ConcurrentCompatibleReadStateSeedSkipsSameStateBarrier)
 NWB_ADHD_GTEST(GpuTaskGraphBufferRange, IndependentIntervalsKeepSeparateInitialStates, VerifyGpuBarrier_IndependentIntervalsKeepSeparateInitialStates)
 NWB_ADHD_GTEST(GpuTaskGraphBufferRange, WideConsumerCollectsOlderPrefixAndTailAfterPartialOverwrite, VerifyGpuBarrier_WideConsumerCollectsOlderPrefixAndTailAfterPartialOverwrite)
 NWB_ADHD_GTEST(GpuTaskGraphBufferRange, SameTaskOverlappingDeclarationsSeedOnlyNewBytes, VerifyGpuBarrier_SameTaskOverlappingDeclarationsSeedOnlyNewBytes)

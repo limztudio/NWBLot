@@ -25,12 +25,12 @@ b8 HasValidMaterialAvboitPixelShaderContract(
     in b8 transparent,
     in AssetRef<PixelShader> accumulatePixelShader,
     in AssetRef<PixelShader> occupancyPixelShader,
-    in AssetRef<PixelShader> extinctionPixelShader
+    in AssetRef<PixelShader> refractionCapturePixelShader
 ){
     if(transparent)
-        return accumulatePixelShader.valid() && occupancyPixelShader.valid() && extinctionPixelShader.valid();
+        return accumulatePixelShader.valid() && occupancyPixelShader.valid() && refractionCapturePixelShader.valid();
 
-    return !accumulatePixelShader.valid() && !occupancyPixelShader.valid() && !extinctionPixelShader.valid();
+    return !accumulatePixelShader.valid() && !occupancyPixelShader.valid() && !refractionCapturePixelShader.valid();
 }
 
 
@@ -112,7 +112,7 @@ b8 ValidateMaterialEnvelopeData(
     in b8 transparent,
     in AssetRef<PixelShader> avboitAccumulatePixelShader,
     in AssetRef<PixelShader> avboitOccupancyPixelShader,
-    in AssetRef<PixelShader> avboitExtinctionPixelShader,
+    in AssetRef<PixelShader> avboitRefractionCapturePixelShader,
     in u64 typedLayoutHash,
     in Span<MaterialTypedLayoutBlock> typedLayoutBlocks,
     in Span<MaterialTypedLayoutField> typedLayoutFields,
@@ -132,7 +132,7 @@ b8 ValidateMaterialEnvelopeData(
         error("{} failed: shader variant is empty", failureContext);
         return false;
     }
-    if(!HasValidMaterialAvboitPixelShaderContract(transparent, avboitAccumulatePixelShader, avboitOccupancyPixelShader, avboitExtinctionPixelShader)){
+    if(!HasValidMaterialAvboitPixelShaderContract(transparent, avboitAccumulatePixelShader, avboitOccupancyPixelShader, avboitRefractionCapturePixelShader)){
         error("{} failed: AVBOIT pixel shaders must be present if and only if the material is transparent", failureContext);
         return false;
     }
@@ -163,7 +163,7 @@ b8 ValidateMaterialPayloadData(
     in b8 transparent,
     in AssetRef<PixelShader> avboitAccumulatePixelShader,
     in AssetRef<PixelShader> avboitOccupancyPixelShader,
-    in AssetRef<PixelShader> avboitExtinctionPixelShader,
+    in AssetRef<PixelShader> avboitRefractionCapturePixelShader,
     in u64 typedLayoutHash,
     in Span<MaterialTypedLayoutBlock> typedLayoutBlocks,
     in Span<MaterialTypedLayoutField> typedLayoutFields,
@@ -178,7 +178,7 @@ b8 ValidateMaterialPayloadData(
         transparent,
         avboitAccumulatePixelShader,
         avboitOccupancyPixelShader,
-        avboitExtinctionPixelShader,
+        avboitRefractionCapturePixelShader,
         typedLayoutHash,
         typedLayoutBlocks,
         typedLayoutFields,

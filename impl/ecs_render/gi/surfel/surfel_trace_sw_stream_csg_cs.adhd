@@ -6,6 +6,7 @@
 #define NWB_GI_CSG_FAST 0
 #define NWB_GI_CSG_STREAM 1
 #define NWB_SURFEL_RAY_LIST 1
+#define NWB_CSG_EXACT_BOX_ONLY 1
 
 #include "impl/ecs_render/gi/gi_sw_trace.adhd"
 #include "surfel_trace_common.adhd"
@@ -59,6 +60,7 @@ class SurfelTraceSwStreamCsgPipeline{
     }
 }
 
+#undef NWB_CSG_EXACT_BOX_ONLY
 #undef NWB_SURFEL_RAY_LIST
 #undef NWB_GI_CSG_STREAM
 #undef NWB_GI_CSG_FAST

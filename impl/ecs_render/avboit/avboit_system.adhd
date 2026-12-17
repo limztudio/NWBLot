@@ -29,20 +29,17 @@
 class RendererAvboitTaskGraphTimingTickets{
     public mut GpuTimingSubmissionTicket pre;
     public mut GpuTimingSubmissionTicket depthWarp;
-    public mut GpuTimingSubmissionTicket extinction;
     public mut GpuTimingSubmissionTicket integration;
     public mut GpuTimingSubmissionTicket accumulation;
 
     public RendererAvboitTaskGraphTimingTickets(
         mut GpuTimingSubmissionTicket inPre,
         mut GpuTimingSubmissionTicket inDepthWarp,
-        mut GpuTimingSubmissionTicket inExtinction,
         mut GpuTimingSubmissionTicket inIntegration,
         mut GpuTimingSubmissionTicket inAccumulation
     ){
         this.pre = inPre;
         this.depthWarp = inDepthWarp;
-        this.extinction = inExtinction;
         this.integration = inIntegration;
         this.accumulation = inAccumulation;
     }
@@ -93,12 +90,26 @@ class RendererAvboitSystem : NoCopy{
         return this.m_avboitState.m_targetsNeedClear;
     }
 
+    public b8 extinctionBuffersNeedClear()const{
+        return this.m_avboitState.m_extinctionBuffersNeedClear;
+    }
+
     public void restoreTargetClearState(in b8 targetsNeedClear){
         this.m_avboitState.m_targetsNeedClear = targetsNeedClear;
     }
 
+    public void restoreTargetClearState(in b8 targetsNeedClear, in b8 extinctionBuffersNeedClear){
+        this.m_avboitState.m_targetsNeedClear = targetsNeedClear;
+        this.m_avboitState.m_extinctionBuffersNeedClear = extinctionBuffersNeedClear;
+    }
+
+    public void forceExtinctionClear(){
+        this.m_avboitState.m_extinctionBuffersNeedClear = true;
+    }
+
     public void markFrameTargetUsage(in b8 hasTransparentRenderers){
         this.m_avboitState.m_targetsNeedClear = hasTransparentRenderers;
+        this.m_avboitState.m_extinctionBuffersNeedClear = false;
     }
 
     public void invalidateResources(){

@@ -11,7 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_SurfelUpsampleSharedTileSide = 5u;
+const u32 s_SurfelUpsampleSharedTileSide = 9u;
 const u32 s_SurfelUpsampleSharedTileTexels = s_SurfelUpsampleSharedTileSide * s_SurfelUpsampleSharedTileSide;
 const u32 s_SurfelUpsampleFullWorldSide = s_ShaderSurfelUpsampleGroupSize + 1u;
 const u32 s_SurfelUpsampleFullWorldTexels = s_SurfelUpsampleFullWorldSide * s_SurfelUpsampleFullWorldSide;
@@ -43,9 +43,11 @@ class SurfelUpsamplePipeline{
         const u32 factor = Max(constantsBuffer.loadUniform().resolveFactor, 2u);
         const u32 minHalfBaseX = (groupId.x * s_ShaderSurfelUpsampleGroupSize) / factor;
         const u32 minHalfBaseY = (groupId.y * s_ShaderSurfelUpsampleGroupSize) / factor;
-        if(lane < s_SurfelUpsampleSharedTileTexels){
-            const u32 offX = lane % s_SurfelUpsampleSharedTileSide;
-            const u32 offY = lane / s_SurfelUpsampleSharedTileSide;
+        const u32 coarseSide = s_ShaderSurfelUpsampleGroupSize / factor + 1u;
+        const u32 coarseTexels = coarseSide * coarseSide;
+        if(lane < coarseTexels){
+            const u32 offX = lane % coarseSide;
+            const u32 offY = lane / coarseSide;
             const i32 tapX = Clamp(cast<i32>(minHalfBaseX + offX), 0, cast<i32>(halfWidth) - 1);
             const i32 tapY = Clamp(cast<i32>(minHalfBaseY + offY), 0, cast<i32>(halfHeight) - 1);
             const VectorSingle tapLoad = VectorSingle(halfIrradiance.loadUniform(i32x3u(tapX, tapY, 0)));
@@ -115,9 +117,8 @@ class SurfelUpsamplePipeline{
         const VectorSingle centerWorld = VectorSingle(cast<f32>(centerWorldSample.x), cast<f32>(centerWorldSample.y), cast<f32>(centerWorldSample.z), 0.0f);
         const VectorSingle dxWorld = VectorSingle(cast<f32>(rightWorldSample.x), cast<f32>(rightWorldSample.y), cast<f32>(rightWorldSample.z), 0.0f) - centerWorld;
         const VectorSingle dyWorld = VectorSingle(cast<f32>(downWorldSample.x), cast<f32>(downWorldSample.y), cast<f32>(downWorldSample.z), 0.0f) - centerWorld;
-        const f32 spacing = Max(Max(Length(dxWorld.xyz), Length(dyWorld.xyz)), s_ShaderSurfelUpsampleWorldSpacingMin);
-        const f32 sigmaWorld = spacing * s_ShaderSurfelUpsampleWorldSigmaScale;
-        const f32 invTwoSigmaWorldSq = 1.0f / (2.0f * sigmaWorld * sigmaWorld);
+        const f32 spacingSq = Max(Max(Dot(dxWorld.xyz, dxWorld.xyz), Dot(dyWorld.xyz, dyWorld.xyz)), s_ShaderSurfelUpsampleWorldSpacingMin * s_ShaderSurfelUpsampleWorldSpacingMin);
+        const f32 invTwoSigmaWorldSq = 0.5f / (spacingSq * s_ShaderSurfelUpsampleWorldSigmaScale * s_ShaderSurfelUpsampleWorldSigmaScale);
 
         const f32 srcX = cast<f32>(pixel.x) / cast<f32>(factor);
         const f32 srcY = cast<f32>(pixel.y) / cast<f32>(factor);
@@ -137,7 +138,7 @@ class SurfelUpsamplePipeline{
                 {
                     const i32 relX = (baseTexelX + i) - cast<i32>(minHalfBaseX);
                     const i32 relY = (baseTexelY + j) - cast<i32>(minHalfBaseY);
-                    const u32 cacheIndex = cast<u32>(relY) * s_SurfelUpsampleSharedTileSide + cast<u32>(relX);
+                    const u32 cacheIndex = cast<u32>(relY) * coarseSide + cast<u32>(relX);
                     const f16x4 cachedNormal = g_NwbSurfelUpsampleNormal[cacheIndex];
                     if(cachedNormal.w <= 0.0h)
                         continue;

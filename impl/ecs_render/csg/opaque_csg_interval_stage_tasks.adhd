@@ -104,22 +104,13 @@ void OpaqueCsgIntervalStage::capturePayloads(
 
 Expected<OpaqueCsgIntervalStageTasks> OpaqueCsgIntervalStage::declare(in OpaqueCsgIntervalStageInputs inputs, mut ObjectGeometryCacheGraph objectGeometry){
 
-    FixedVector<GpuTaskResourceUse, s_CsgReceiverSpanResourceUseCapacity> csgReceiverSpanResourceUses;
     FixedVector<GpuTaskResourceUse, s_CsgIntervalCombineResourceUseCapacity> csgIntervalCombineResourceUses;
-    csgReceiverSpanResourceUses.push_back(ReadTextureUse(inputs.resources.csgReceiverEventData, inputs.resources.csgReceiverEventDataSubresources, ResourceStates::UnorderedAccess));
-    csgReceiverSpanResourceUses.push_back(ReadTextureUse(inputs.resources.csgReceiverEventCount, inputs.resources.csgReceiverEventCountSubresources, ResourceStates::UnorderedAccess));
+    csgIntervalCombineResourceUses.push_back(ReadTextureUse(inputs.resources.csgReceiverEventData, inputs.resources.csgReceiverEventDataSubresources, ResourceStates::UnorderedAccess));
+    csgIntervalCombineResourceUses.push_back(ReadTextureUse(inputs.resources.csgReceiverEventCount, inputs.resources.csgReceiverEventCountSubresources, ResourceStates::UnorderedAccess));
     if(inputs.hasCsgFrameGpuWork){
-        csgReceiverSpanResourceUses.push_back(ReadUse(inputs.resources.csgClipContextSlots, ResourceStates::ConstantBuffer));
-        csgReceiverSpanResourceUses.push_back(ReadUse(inputs.resources.currentBindlessSlots, ResourceStates::ConstantBuffer));
-    }
-    csgReceiverSpanResourceUses.push_back(WriteTextureUse(inputs.resources.csgReceiverSpanData, inputs.resources.csgReceiverSpanDataSubresources, ResourceStates::UnorderedAccess));
-    csgReceiverSpanResourceUses.push_back(WriteTextureUse(inputs.resources.csgReceiverSpanCount, inputs.resources.csgReceiverSpanCountSubresources, ResourceStates::UnorderedAccess));
-    csgIntervalCombineResourceUses.push_back(ReadTextureUse(inputs.resources.csgCapBackNormal, inputs.resources.csgPeelSubresources, ResourceStates::UnorderedAccess));
-    csgIntervalCombineResourceUses.push_back(ReadTextureUse(inputs.resources.csgIntervalDepth, inputs.resources.csgPeelSubresources, ResourceStates::UnorderedAccess));
-    csgIntervalCombineResourceUses.push_back(ReadTextureUse(inputs.resources.csgIntervalId, inputs.resources.csgPeelSubresources, ResourceStates::UnorderedAccess));
-    csgIntervalCombineResourceUses.push_back(ReadTextureUse(inputs.resources.csgReceiverSpanData, inputs.resources.csgReceiverSpanDataSubresources, ResourceStates::UnorderedAccess));
-    csgIntervalCombineResourceUses.push_back(ReadTextureUse(inputs.resources.csgReceiverSpanCount, inputs.resources.csgReceiverSpanCountSubresources, ResourceStates::UnorderedAccess));
-    if(inputs.hasCsgFrameGpuWork){
+        csgIntervalCombineResourceUses.push_back(ReadUse(inputs.resources.meshView, ResourceStates::ConstantBuffer));
+        csgIntervalCombineResourceUses.push_back(ReadBufferUse(inputs.resources.csgReceiverRanges, inputs.csgReceiverRange));
+        csgIntervalCombineResourceUses.push_back(ReadBufferUse(inputs.resources.csgCutters, inputs.csgCutterRange));
         csgIntervalCombineResourceUses.push_back(ReadUse(inputs.resources.csgClipContextSlots, ResourceStates::ConstantBuffer));
         csgIntervalCombineResourceUses.push_back(ReadUse(inputs.resources.currentBindlessSlots, ResourceStates::ConstantBuffer));
     }
@@ -130,55 +121,16 @@ Expected<OpaqueCsgIntervalStageTasks> OpaqueCsgIntervalStage::declare(in OpaqueC
 
     OpaqueCsgIntervalStageTasks tasks;
     GpuGraphResourceSetId opaqueCsgIntervalSampleComputeEmulationOutputSet;
-    GpuTaskSchedulingHint csgReceiverSpanScheduling;
-    csgReceiverSpanScheduling.cost = GpuTaskCostHint::Medium;
-    csgReceiverSpanScheduling.forceSubmissionBoundary = false;
-    csgReceiverSpanScheduling.allowPacketMerge = true;
-    csgReceiverSpanScheduling.mergeWithPrevious = true;
-    GpuTaskDesc csgReceiverSpanDesc;
-    csgReceiverSpanDesc
-        .setIdentity(Name(s_RenderNameRenderGraphicsPrefixCsgReceiverSpan))
-        .setMarkerLabel("Opaque CSG Receiver Span")
-        .setScheduling(csgReceiverSpanScheduling)
-        .setDependency(inputs.dependencyTask)
-        .setResourceUses(csgReceiverSpanResourceUses)
-    ;
     const SharedPool computeInputsPool = SharedPool();
     const auto computeInputsResult = computeInputsPool.make<OpaqueCsgIntervalRecordInputs>(this.m_computeIntervalInputs);
     if(!computeInputsResult.has_value()){
-        tasks.receiverSpanTask = GpuTaskId();
+        tasks.intervalCombineTask = GpuTaskId();
         warning("RendererSystem: could not retain opaque CSG interval compute inputs");
         return MakeUnexpected(Failure());
     }
     const Shared<OpaqueCsgIntervalRecordInputs> computeInputsShared = computeInputsResult.value();
     mut RendererCsgSystem csgSystem = this.m_computeIntervalInputs.csgSystem;
     mut DeferredFrameTargets csgTargets = this.m_computeIntervalInputs.targets;
-    GpuGraphComputePass receiverSpanPass(
-        csgReceiverSpanDesc,
-        this.m_graph,
-        csgSystem.graphics(),
-        csgSystem.kernelPipelineCache()
-    );
-    receiverSpanPass.setRebindableTimingTicket(this.m_receiverSpanTimingTicket);
-    receiverSpanPass.endRenderPassAfterLaunch();
-    const auto receiverSpanTaskResult = receiverSpanPass.submitBatch(
-        lambda[in computeInputsShared, mut csgSystem, mut csgTargets](mut GpuKernelCommandContext cmdContext, in GpuTaskRecordContext context) -> b8{
-            in OpaqueCsgIntervalRecordInputs computeInputs = computeInputsShared.deref();
-            if(!computeInputs.csgIntervalSnapshot.captured)
-                return false;
-            const OpaqueIntervalReadiness readiness = ResolveOpaqueIntervalReadiness(computeInputs);
-            if(readiness.state.csgResourcesReady && readiness.csgFrameData.hasWork() && readiness.state.csgReceiverSurfaceDrawResourcesReady){
-                if(!csgSystem.dispatchCsgReceiverSpanBuild(cmdContext.commandList(), csgTargets, readiness.csgFrameData, computeInputs.csgResources))
-                    return false;
-            }
-            return true;
-        });
-    if(!receiverSpanTaskResult.has_value()){
-        tasks.receiverSpanTask = GpuTaskId();
-        warning("RendererSystem: could not declare opaque CSG receiver-span task");
-        return MakeUnexpected(Failure());
-    }
-    tasks.receiverSpanTask = receiverSpanTaskResult.value();
 
     GpuTaskSchedulingHint csgIntervalCombineScheduling;
     csgIntervalCombineScheduling.cost = GpuTaskCostHint::Medium;
@@ -190,7 +142,7 @@ Expected<OpaqueCsgIntervalStageTasks> OpaqueCsgIntervalStage::declare(in OpaqueC
         .setIdentity(Name(s_RenderNameRenderGraphicsPrefixCsgIntervalCombine))
         .setMarkerLabel("Opaque CSG Interval Combine")
         .setScheduling(csgIntervalCombineScheduling)
-        .setDependency(tasks.receiverSpanTask)
+        .setDependency(inputs.dependencyTask)
         .setResourceUses(csgIntervalCombineResourceUses)
     ;
     GpuGraphComputePass intervalCombinePass(
@@ -208,7 +160,7 @@ Expected<OpaqueCsgIntervalStageTasks> OpaqueCsgIntervalStage::declare(in OpaqueC
                 return false;
             const OpaqueIntervalReadiness readiness = ResolveOpaqueIntervalReadiness(computeInputs);
             if(readiness.state.csgResourcesReady && readiness.csgFrameData.hasWork() && readiness.state.csgReceiverSurfaceDrawResourcesReady){
-                if(!csgSystem.dispatchCsgIntervalCombine(cmdContext.commandList(), csgTargets, readiness.csgFrameData, computeInputs.csgResources))
+                if(!csgSystem.dispatchCsgIntervalCombine(cmdContext.commandList(), csgTargets, readiness.csgFrameData, computeInputs.csgResources, computeInputs.frameBindings))
                     return false;
             }
             return true;

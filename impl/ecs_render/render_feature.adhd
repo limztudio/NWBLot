@@ -77,6 +77,14 @@ class RendererFeatureEntry{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 HasPreparedRendererFeaturesForStage(in Span<RendererFeatureEntry> features, in RendererFeatureStage stage){
+    for(in RendererFeatureEntry entry : features){
+        if(entry.feature.has_value() && entry.framePrepared && entry.feature.value().stage() == stage)
+            return true;
+    }
+    return false;
+}
+
 Expected<GpuTaskId> DeclareRendererFeatureStagePasses(
     in RendererFeatureStage stage,
     in GpuTaskId initialDependency,

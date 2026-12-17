@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const usize s_GraphicsPrefixTimingTaskCount = 8u;
+const usize s_GraphicsPrefixTimingTaskCount = 7u;
 const usize s_DeferredTimingTicketCapacity = 15u + s_AvboitTaskGraphTimingTicketCapacity;
 const usize s_FrameExecuteLifecycleCallbackCapacity = 4u;
 
@@ -21,7 +21,6 @@ enum<u8> DeferredGraphicsPrefixTimingSlot{
     SceneShadingSetup,
     DeferredClear,
     Gbuffer,
-    CsgReceiverSpanBuild,
     CsgIntervalCombine,
     CsgIntervalSample,
     Normalize,

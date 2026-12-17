@@ -30,7 +30,7 @@ enum<u8> MaterialPixelPass{
     Surface = 0,
     Accumulate = 1,
     Occupancy = 2,
-    Extinction = 3,
+    RefractionCapture = 3,
     kCount
 }
 

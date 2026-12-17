@@ -88,6 +88,7 @@ class PrefixSceneUploadBuilder : NoCopy{
         scheduling.cost = GpuTaskCostHint::Medium;
         scheduling.forceSubmissionBoundary = false;
         scheduling.allowPacketMerge = true;
+        scheduling.mergeWithPrevious = true;
         GpuTaskDesc setupDesc;
         setupDesc.setIdentity(s_RenderNameRenderGraphicsPrefixMeshViewSetup).setMarkerLabel("Mesh View Setup").setScheduling(scheduling);
         setupDesc.setDependency(inputs.shadowPrepareTask);

@@ -17,6 +17,14 @@
 #define NWB_OPTICAL_CSG_FAST 0
 #endif
 
+#ifndef NWB_OPTICAL_CSG_CERT_ONLY
+#define NWB_OPTICAL_CSG_CERT_ONLY 0
+#endif
+
+#ifndef NWB_OPTICAL_DEFERRED_SHADE
+#define NWB_OPTICAL_DEFERRED_SHADE 0
+#endif
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -31,12 +39,6 @@
 #if NWB_OPTICAL_CSG_FAST
 #include "impl/ecs_render/csg/ray_geometry.adhd"
 #endif
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-const f32 s_OpticalFacingEpsilon = 1.0e-6f;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -65,12 +67,34 @@ class NwbOpticalTraceResult{
 #if NWB_OPTICAL_CSG_FAST
     public b8 csgDeferred = false;
 #endif
+#if NWB_OPTICAL_DEFERRED_SHADE
+    public b8 shadeDeferred = false;
+    public f32x3u shadePosition = f32x3u(0.0f);
+    public f32x3u shadeDirection = f32x3u(0.0f);
+    public u32 shadeInstance = 0u;
+    public b8 shadeFrontFace = false;
+    public b8 shadeIsCap = false;
+    public u32 shadePrimitive = 0u;
+    public f32x2u shadeBarycentrics = f32x2u(0.0f);
+    public f32x3u shadeCapNormal = f32x3u(0.0f);
+    public f16x4 shadeThroughput = f16x4(0.0h);
+#endif
     public u32 bootstrapEventCount = 0u;
     public u32 tirCount = 0u;
     public u32 termination = 0u;
     public b8 transparentPath = false;
     public b8 surfaceHit = false;
 }
+
+#if NWB_OPTICAL_CSG_CERT_ONLY || NWB_OPTICAL_CSG_FAST
+class NwbOpticalInitialHit{
+    public u32 instance = 0u;
+    public u32 primitive = 0u;
+    public f32 distance = 0.0f;
+    public f32x2u barycentrics = f32x2u(0.0f);
+    public b8 frontFace = false;
+}
+#endif
 
 class NwbOpticalMedium{
     public u32 instance = 0u;

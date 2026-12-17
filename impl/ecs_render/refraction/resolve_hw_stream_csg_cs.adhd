@@ -7,7 +7,9 @@
 #define NWB_REFRACTION_CSG_FAST 0
 #define NWB_REFRACTION_CSG_STREAM 1
 #define NWB_CSG_EXACT_BOX_ONLY 1
+#define NWB_CSG_STREAM_SHARED_EDGE_DEDUP 0
 
+#include "impl/ecs_render/raytrace/optical_dispatch.adhd"
 #include "resolve_hw_common.adhd"
 
 
@@ -32,7 +34,8 @@ class RefractionResolveHwStreamCsgPipeline{
         in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
         in GpuConstant<NwbSceneShadingBuffer> sceneShading,
         in GpuBuffer<NwbSceneLight> lightList,
-        in GpuBuffer<u32> streamArgs,
+        in GpuBuffer<u32> streamItemList,
+        in GpuBuffer<u32> streamItemArgs,
         in u32 width,
         in u32 height,
         in u32 flags,
@@ -41,60 +44,62 @@ class RefractionResolveHwStreamCsgPipeline{
         in GpuAccelStruct tlas,
         mut GpuBuffer<u32> deferredPixels,
         mut GpuBuffer<u32> deferredArgs,
+        mut GpuBuffer<u32> deferredItemArgs,
         out GpuRWTexture2D<f32x4> outputImage
     ){
-        const u32 streamCount = Min(streamArgs[3u], pixelCapacity);
+        const u32 streamCount = Min(streamItemArgs[s_ShaderRefractionDenseArgumentWordOffset + 3u], pixelCapacity);
         const u32 rayIndex = NwbOpticalDispatchRay(streamCount, s_ShaderRefractionDeferredGroupSize, s_RefractionSparseGroups, GpuGroupId3().x, GpuLocalIndex3().x);
+        u32 itemIndex = s_ShaderCsgRayInvalidIndex;
         u32 outcome = s_ShaderRefractionOutcomeResolved;
         u32 packed = 0u;
-        NwbRefractionShadeRecord shadeRecord;
-        NwbRefractionFallbackRecord fallbackRecord;
+        NwbRefractionOutputWords outWords;
         if(rayIndex < streamCount){
-            const NwbRefractionStreamState streamState = NwbRefractionLoadStreamState(deferredPixels, rayIndex);
-            packed = streamState.packedPixel;
-            const u32x2u pixel = u32x2u(packed & 0xffffu, packed >> 16u);
-            if(pixel.x < width && pixel.y < height){
-                const NwbMeshViewBuffer viewData = view.loadUniform();
-                const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
-                NwbRefractionEntry entry;
-                if(NwbRefractionLoadEntry(viewData, refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, entry)){
-                    const VectorHalf resolved = NwbRefractionResolveHardware(
-                        tlas,
-                        viewData,
-                        view.slot,
-                        materialContext,
-                        refractionDepth,
-                        refractionInstance,
-                        avboitAccumColor,
-                        avboitAccumExtinction,
-                        avboitForegroundExtinction,
-                        opaqueColor,
-                        opaqueReflection,
-                        gbufferDepth,
-                        gbufferWorldPosition,
-                        sceneShading,
-                        lightList,
-                        width,
-                        height,
-                        flags,
-                        certifiedInstanceIndex,
-                        pixel,
-                        entry,
-                        streamState,
-                        shadeRecord,
-                        fallbackRecord,
-                        outcome
-                    );
-                    if(outcome == s_ShaderRefractionOutcomeResolved)
-                        outputImage.store(pixel, f32x4(cast<f32>(resolved.x), cast<f32>(resolved.y), cast<f32>(resolved.z), cast<f32>(resolved.w)));
-                }
-                else{
-                    outputImage.store(pixel, f32x4(0.0f));
+            itemIndex = streamItemList[rayIndex];
+            if(itemIndex < pixelCapacity){
+                const NwbRefractionStreamState streamState = NwbRefractionLoadStreamState(deferredPixels, itemIndex);
+                packed = streamState.packedPixel;
+                const u32x2u pixel = u32x2u(packed & 0xffffu, packed >> 16u);
+                if(pixel.x < width && pixel.y < height){
+                    const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
+                    NwbRefractionEntry entry;
+                    if(NwbRefractionLoadEntry(view.loadUniform(), refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, entry)){
+                        const VectorHalf resolved = NwbRefractionResolveHardware(
+                            tlas,
+                            view,
+                            view.slot,
+                            materialContext,
+                            refractionDepth,
+                            refractionInstance,
+                            avboitAccumColor,
+                            avboitAccumExtinction,
+                            avboitForegroundExtinction,
+                            opaqueColor,
+                            opaqueReflection,
+                            gbufferDepth,
+                            gbufferWorldPosition,
+                            sceneShading,
+                            lightList,
+                            width,
+                            height,
+                            flags,
+                            certifiedInstanceIndex,
+                            pixel,
+                            entry,
+                            streamState,
+                            outWords,
+                            outcome
+                        );
+                        if(outcome == s_ShaderRefractionOutcomeResolved)
+                            outputImage.store(pixel, f32x4(cast<f32>(resolved.x), cast<f32>(resolved.y), cast<f32>(resolved.z), cast<f32>(resolved.w)));
+                    }
+                    else{
+                        outputImage.store(pixel, f32x4(0.0f));
+                    }
                 }
             }
         }
 
-        const b8 isDeferCsg = outcome == s_ShaderRefractionOutcomeDeferNextCsg;
+        const b8 isDeferCsg = outcome == s_ShaderRefractionOutcomeDeferNextCsg && itemIndex < pixelCapacity;
         const b8 isShade = outcome == s_ShaderRefractionOutcomeShade;
         const b8 isFallback = outcome == s_ShaderRefractionOutcomeScreenFallback;
         const u32 deferCount = WaveActiveCountBits(isDeferCsg);
@@ -108,36 +113,34 @@ class RefractionResolveHwStreamCsgPipeline{
         u32 shadeBase = 0u;
         u32 fallbackBase = 0u;
         if(WaveIsFirstLane()){
-            deferBase = NwbRefractionReserveGroupQueue(deferredArgs, 0u, deferCount, pixelCapacity);
-            shadeBase = NwbRefractionReserveGroupQueue(deferredArgs, s_ShaderRefractionShadeArgsWordOffset, shadeCount, pixelCapacity);
-            fallbackBase = NwbRefractionReserveGroupQueue(deferredArgs, s_ShaderRefractionFallbackArgsWordOffset, fallbackCount, pixelCapacity);
+            deferBase = NwbRefractionReserveGroupQueue(deferredItemArgs, s_ShaderRefractionDeferredItemArgsWordOffset, deferCount, pixelCapacity, true);
+            shadeBase = NwbRefractionReserveGroupQueue(deferredArgs, s_ShaderRefractionShadeArgsWordOffset, shadeCount, pixelCapacity, false);
+            fallbackBase = NwbRefractionReserveGroupQueue(deferredArgs, s_ShaderRefractionFallbackArgsWordOffset, fallbackCount, pixelCapacity, false);
         }
         deferBase = WaveReadLaneFirst(deferBase);
         shadeBase = WaveReadLaneFirst(shadeBase);
         fallbackBase = WaveReadLaneFirst(fallbackBase);
 
         if(isDeferCsg){
+            NwbRefractionStorePackedStreamState(deferredPixels, itemIndex, packed, outWords);
             const u32 dstIndex = deferBase + deferOffset;
             if(dstIndex < pixelCapacity)
-                deferredPixels[pixelCapacity * s_ShaderRefractionDeferredPixelOffsetWords + dstIndex] = packed;
+                deferredPixels[pixelCapacity * s_ShaderRefractionDeferredPixelOffsetWords + dstIndex] = itemIndex;
         }
         if(isShade){
             const u32 dstIndex = shadeBase + shadeOffset;
-            if(dstIndex < pixelCapacity){
-                shadeRecord.packedPixel = packed;
-                NwbRefractionStoreShadeRecord(deferredPixels, pixelCapacity, dstIndex, shadeRecord);
-            }
+            if(dstIndex < pixelCapacity)
+                NwbRefractionStorePackedShadeRecord(deferredPixels, pixelCapacity, dstIndex, packed, outWords);
         }
         if(isFallback){
             const u32 dstIndex = fallbackBase + fallbackOffset;
-            if(dstIndex < pixelCapacity){
-                fallbackRecord.packedPixel = packed;
-                NwbRefractionStoreFallbackRecord(deferredPixels, pixelCapacity, dstIndex, fallbackRecord);
-            }
+            if(dstIndex < pixelCapacity)
+                NwbRefractionStorePackedFallbackRecord(deferredPixels, pixelCapacity, dstIndex, packed, outWords);
         }
     }
 }
 
+#undef NWB_CSG_STREAM_SHARED_EDGE_DEDUP
 #undef NWB_CSG_EXACT_BOX_ONLY
 #undef NWB_REFRACTION_CSG_STREAM
 #undef NWB_REFRACTION_CSG_FAST

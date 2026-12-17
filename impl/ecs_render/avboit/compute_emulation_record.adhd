@@ -136,8 +136,6 @@ FramebufferHandle SelectAvboitTargetFramebuffer(in AvboitFrameTargets targets, i
 AvboitComputeEmulationRecordTrait GetAvboitComputeEmulationRecordTrait(in MaterialPipelinePass pass){
     if(pass == MaterialPipelinePass::AvboitAccumulate)
         return AvboitComputeEmulationRecordTrait(s_TimingScopeAvboitAccumulate, AvboitTargetFramebufferKind::Accumulation);
-    if(pass == MaterialPipelinePass::AvboitExtinction)
-        return AvboitComputeEmulationRecordTrait(s_TimingScopeAvboitExtinction, AvboitTargetFramebufferKind::Low);
     assert(pass == MaterialPipelinePass::AvboitOccupancy);
     return AvboitComputeEmulationRecordTrait(s_TimingScopeAvboitOccupancy, AvboitTargetFramebufferKind::Low);
 }

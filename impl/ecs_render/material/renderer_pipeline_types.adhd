@@ -23,7 +23,7 @@ class MaterialSurfaceInfo{
     public AssetRef<MeshShader> meshShader;
     public AssetRef<PixelShader> avboitAccumulatePixelShader;
     public AssetRef<PixelShader> avboitOccupancyPixelShader;
-    public AssetRef<PixelShader> avboitExtinctionPixelShader;
+    public AssetRef<PixelShader> avboitRefractionCapturePixelShader;
     public u64 typedLayoutHash = 0u;
     public Vector<MaterialTypedLayoutBlock> typedLayoutBlocks;
     public Vector<MaterialTypedLayoutField> typedLayoutFields;

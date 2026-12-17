@@ -165,25 +165,31 @@ f32 NwbCsgRayEdgeDistance(in VectorSingle first, in VectorSingle second, in f32 
 
 NwbCsgRayTriangleIntersection NwbCsgRayTriangleIntersectionWoop<const b8 deferExactTies>(in VectorSingle v0, in VectorSingle v1, in VectorSingle v2, in NwbWoopRay woop, in b8 closed){
     NwbCsgRayTriangleIntersection result;
-    const VectorSingle edge0 = VectorSingle(v1.xyz, 0.0f) - VectorSingle(v0.xyz, 0.0f);
-    const VectorSingle edge1 = VectorSingle(v2.xyz, 0.0f) - VectorSingle(v0.xyz, 0.0f);
-    const VectorSingle magnitude = Max(Abs(edge0), Abs(edge1));
-    const f32 edgeScale = Max(magnitude.x, Max(magnitude.y, magnitude.z));
-    if(!woop.valid || !IsFinite(edge0) || !IsFinite(edge1) || !IsFinite(edgeScale)){
+    if(!woop.valid){
         result.failure = s_ShaderCsgRayFailureTopology;
         return result;
     }
-    if(edgeScale == 0.0f){
-        if(closed)
-            result.failure = s_ShaderCsgRayFailureTopology;
-        return result;
-    }
-    if(closed){
-        const f32 invEdgeScale = 1.0f / edgeScale;
-        const VectorSingle scaledCross = Cross((edge0 * invEdgeScale).xyz, (edge1 * invEdgeScale).xyz);
-        if(scaledCross.x == 0.0f && scaledCross.y == 0.0f && scaledCross.z == 0.0f){
+    if(!deferExactTies){
+        const VectorSingle edge0 = VectorSingle(v1.xyz, 0.0f) - VectorSingle(v0.xyz, 0.0f);
+        const VectorSingle edge1 = VectorSingle(v2.xyz, 0.0f) - VectorSingle(v0.xyz, 0.0f);
+        const VectorSingle magnitude = Max(Abs(edge0), Abs(edge1));
+        const f32 edgeScale = Max(magnitude.x, Max(magnitude.y, magnitude.z));
+        if(!IsFinite(edge0) || !IsFinite(edge1) || !IsFinite(edgeScale)){
             result.failure = s_ShaderCsgRayFailureTopology;
             return result;
+        }
+        if(edgeScale == 0.0f){
+            if(closed)
+                result.failure = s_ShaderCsgRayFailureTopology;
+            return result;
+        }
+        if(closed){
+            const f32 invEdgeScale = 1.0f / edgeScale;
+            const VectorSingle scaledCross = Cross((edge0 * invEdgeScale).xyz, (edge1 * invEdgeScale).xyz);
+            if(scaledCross.x == 0.0f && scaledCross.y == 0.0f && scaledCross.z == 0.0f){
+                result.failure = s_ShaderCsgRayFailureTopology;
+                return result;
+            }
         }
     }
 
@@ -248,6 +254,30 @@ NwbCsgRayTriangleIntersection NwbCsgRayTriangleIntersectionWoop<const b8 deferEx
     const b8 anyPos = sign0 > 0 || sign1 > 0 || sign2 > 0;
     if((anyNeg && anyPos) || (sign0 == 0 && sign1 == 0 && sign2 == 0))
         return result;
+
+    if(deferExactTies){
+        const VectorSingle edge0 = VectorSingle(v1.xyz, 0.0f) - VectorSingle(v0.xyz, 0.0f);
+        const VectorSingle edge1 = VectorSingle(v2.xyz, 0.0f) - VectorSingle(v0.xyz, 0.0f);
+        const VectorSingle magnitude = Max(Abs(edge0), Abs(edge1));
+        const f32 edgeScale = Max(magnitude.x, Max(magnitude.y, magnitude.z));
+        if(!IsFinite(edge0) || !IsFinite(edge1) || !IsFinite(edgeScale)){
+            result.failure = s_ShaderCsgRayFailureTopology;
+            return result;
+        }
+        if(edgeScale == 0.0f){
+            if(closed)
+                result.failure = s_ShaderCsgRayFailureTopology;
+            return result;
+        }
+        if(closed){
+            const f32 invEdgeScale = 1.0f / edgeScale;
+            const VectorSingle scaledCross = Cross((edge0 * invEdgeScale).xyz, (edge1 * invEdgeScale).xyz);
+            if(scaledCross.x == 0.0f && scaledCross.y == 0.0f && scaledCross.z == 0.0f){
+                result.failure = s_ShaderCsgRayFailureTopology;
+                return result;
+            }
+        }
+    }
 
     i32 orientation = -1;
     if(anyPos)

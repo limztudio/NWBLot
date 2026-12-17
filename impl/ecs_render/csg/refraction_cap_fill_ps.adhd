@@ -17,7 +17,6 @@ class NwbCsgRefractionCapFillPixelOutput{
     [semantic("SV_Target0")] public f32x4 normalIor = f32x4(0.0f);
     [semantic("SV_Target1")] public f32x4 tintCoverage = f32x4(0.0f);
     [semantic("SV_Target2")] public f32x4 instance = f32x4(0.0f);
-    [semantic("SV_Target3")] public f32x4 specularRoughness = f32x4(0.0f);
     [semantic("SV_Depth")] public f32 depth = 0.0f;
 }
 
@@ -55,14 +54,12 @@ class CsgRefractionCapFillPipeline{
             VectorSingle(1.0f)
         );
         const f16 clampedCoverage = cast<f16>(Clamp(cast<f32>(surface.renderCoverage), 0.0f, 1.0f));
-        const f32x2u packedEntity = NwbAvboitPackRefractionEntityId(contextSlots.meshInstances[receiver.materialContext.z].entityId);
-        const VectorHalf specularRoughness = NwbPackMeshSurfaceReflection(VectorHalf(surface.specularF0), surface.roughness);
+        const f32x2u packedEntity = NwbAvboitPackRefractionCapIdentity(contextSlots.meshInstances[receiver.materialContext.z].entityId);
 
         NwbCsgRefractionCapFillPixelOutput output;
         output.normalIor = f32x4(encodedNormal.x, encodedNormal.y, encodedNormal.z, cast<f32>(ior));
         output.tintCoverage = f32x4(cast<f32>(cast<f16>(clampedTint.x)), cast<f32>(cast<f16>(clampedTint.y)), cast<f32>(cast<f16>(clampedTint.z)), cast<f32>(clampedCoverage));
         output.instance = f32x4(packedEntity.x, packedEntity.y, 0.0f, 0.0f);
-        output.specularRoughness = f32x4(cast<f32>(specularRoughness.x), cast<f32>(specularRoughness.y), cast<f32>(specularRoughness.z), cast<f32>(specularRoughness.w));
         output.depth = cap.depth;
         return output;
     }

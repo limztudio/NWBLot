@@ -663,7 +663,45 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
             __hidden_adhd_slang_expr_emitter::AppendSlangVecTypePrefix(out, 4u, swizShape.isDouble, swizShape.isInt, swizShape.isHalf);
             out.push_back('(');
         }
-        if(expr.lhs)
+        b8 emittedLazyBufferIndex = false;
+        if(!options.isLValue
+            && !expr.isPointerMemberAccess
+            && expr.lhs
+            && expr.lhs->kind == ExprKind::Index
+            && expr.lhs->lhs
+            && expr.lhs->rhs
+            && !expr.lhs->isSwizzle
+            && resolveGpuHandleKind(*expr.lhs->lhs) == GpuHandleKind::Buffer)
+        {
+            b8 isLazyMember = expr.isSwizzle;
+            if(!isLazyMember){
+                const TypeRef* rawElemType = expr.lhs->cachedTypeRef;
+                if(rawElemType && !m_typeEmitter.activeTemplateParams().empty()){
+                    if(const TypeRef* sub = symbols.substituteTypeParams(*rawElemType, m_typeEmitter.activeTemplateParams(), m_typeEmitter.activeTemplateArgs()))
+                        rawElemType = sub;
+                }
+                const TypeRef* unwElem = rawElemType ? symbols.unwrapTypeAlias(rawElemType) : nullptr;
+                const TypeRef* effElem = unwElem ? unwElem : rawElemType;
+                if(effElem){
+                    if(const TypeArg* targ = m_typeEmitter.findActiveTemplateArg(effElem->name); targ && targ->type){
+                        const TypeRef* tUnw = symbols.unwrapTypeAlias(targ->type);
+                        effElem = tUnw ? tUnw : targ->type;
+                    }
+                    if(const ClassDecl* elemCls = symbols.findClass(symbols.resolveBaseTypeName(effElem->name)))
+                        isLazyMember = SymbolTable::FindClassField(*elemCls, expr.text) != nullptr;
+                }
+            }
+            if(isLazyMember){
+                const b8 uniformHandle = m_uniformityInfo
+                    && m_uniformityInfo->isExprUniform(*expr.lhs->lhs, m_activeMethod, m_ownerClass, symbols, m_typeEmitter);
+                emitUniformHandleReceiver(out, *expr.lhs->lhs);
+                out.append(uniformHandle ? ".asStructuredBufferUniform()[" : ".asStructuredBuffer()[");
+                emitExpr(out, *expr.lhs->rhs);
+                out.push_back(']');
+                emittedLazyBufferIndex = true;
+            }
+        }
+        if(!emittedLazyBufferIndex && expr.lhs)
             emitExprImpl(out, *expr.lhs, { .padRegSwizzle = false, .isLValue = options.isLValue });
         out.push_back('.');
         out.append(expr.text.data(), expr.text.size());
@@ -2004,8 +2042,38 @@ b8 SlangUniformityInfo::isExprUniform(
     case ExprKind::Index:{
         if(!expr.lhs || !expr.rhs)
             return false;
-        if(resolveGpuKindForExpr(*expr.lhs) != GpuHandleKind::None)
-            return false;
+        const GpuHandleKind::Enum recvKind = resolveGpuKindForExpr(*expr.lhs);
+        if(recvKind != GpuHandleKind::None){
+            if(recvKind != GpuHandleKind::Buffer)
+                return false;
+            const auto isProvenReadOnlyGpuBuffer = [&](const Expr& target)noexcept -> b8{
+                if(target.isReadOnlyGpuView)
+                    return true;
+                if(target.kind == ExprKind::Identifier && !target.isBuiltinConstant){
+                    if(target.resolvedLocalDecl)
+                        return target.resolvedLocalDecl->isConst;
+                    if(activeMethod){
+                        for(const ParamDecl& p : activeMethod->params){
+                            if(p.name == target.text)
+                                return p.mode == ParamPassingMode::In || p.mode == ParamPassingMode::None;
+                        }
+                    }
+                    return false;
+                }
+                if(target.kind == ExprKind::ThisMember && ownerClass){
+                    const FieldDecl* field = SymbolTable::FindClassField(*ownerClass, target.text);
+                    return field && field->isConst;
+                }
+                if(target.kind == ExprKind::MemberAccess && target.lhs){
+                    const ClassDecl* cls = resolveClassForExpr(*target.lhs);
+                    const FieldDecl* field = cls ? SymbolTable::FindClassField(*cls, target.text) : nullptr;
+                    return field && field->isConst;
+                }
+                return false;
+            };
+            if(!isProvenReadOnlyGpuBuffer(*expr.lhs))
+                return false;
+        }
         return isExprUniform(*expr.lhs, activeMethod, ownerClass, symbols, typeEmitter)
             && isExprUniform(*expr.rhs, activeMethod, ownerClass, symbols, typeEmitter);
     }
@@ -2150,10 +2218,13 @@ b8 SlangUniformityInfo::isExprUniform(
         if(callee && !callee->isExtern && !callee->isSlangExtern && callee->hasBody){
             if(returnsUniform.find(callee) != returnsUniform.end())
                 return true;
-            if(!allArgsUniform(Span<const Expr* const>(expr.arguments.data(), expr.arguments.size())))
-                return false;
-            if(expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs && !isExprUniform(*expr.lhs->lhs, activeMethod, ownerClass, symbols, typeEmitter))
-                return false;
+            if(returnsUniformIfArgsUniform.find(callee) != returnsUniformIfArgsUniform.end()){
+                if(!allArgsUniform(Span<const Expr* const>(expr.arguments.data(), expr.arguments.size())))
+                    return false;
+                if(expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs && !isExprUniform(*expr.lhs->lhs, activeMethod, ownerClass, symbols, typeEmitter))
+                    return false;
+                return true;
+            }
             return false;
         }
         return false;

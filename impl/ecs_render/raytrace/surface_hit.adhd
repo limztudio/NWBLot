@@ -19,18 +19,21 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbRayTraceGeometryHit NwbRayTraceClosestOrdinaryGeometryHit(in GpuAccelStruct tlas, in VectorSingle origin, in VectorSingle direction, in f32 minDistance, in f32 maxDistance){
+NwbRayTraceGeometryHit NwbRayTraceClosestGeometryHitWithMask(
+    in GpuAccelStruct tlas,
+    in u32 instanceMask,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minDistance,
+    in f32 maxDistance
+){
     RayDesc ray;
     ray.Origin = VectorSingle(origin.xyz, 0.0f).xyz;
     ray.Direction = VectorSingle(direction.xyz, 0.0f).xyz;
     ray.TMin = minDistance;
     ray.TMax = maxDistance;
     RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
-#if NWB_RT_CSG_ENABLED
-    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRtShadowBaseInstanceMask, ray);
-#else
-    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
-#endif
+    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, instanceMask, ray);
     while(query.Proceed()){}
 
     NwbRayTraceGeometryHit hit;
@@ -52,6 +55,119 @@ NwbRayTraceGeometryHit NwbRayTraceClosestOrdinaryGeometryHit(in GpuAccelStruct t
     return hit;
 }
 
+NwbRayTraceGeometryHit NwbRayTraceClosestGeometryHitWithMaskNoMatrix(
+    in GpuAccelStruct tlas,
+    in u32 instanceMask,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minDistance,
+    in f32 maxDistance
+){
+    RayDesc ray;
+    ray.Origin = VectorSingle(origin.xyz, 0.0f).xyz;
+    ray.Direction = VectorSingle(direction.xyz, 0.0f).xyz;
+    ray.TMin = minDistance;
+    ray.TMax = maxDistance;
+    RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
+    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, instanceMask, ray);
+    while(query.Proceed()){}
+
+    NwbRayTraceGeometryHit hit;
+    hit.distance = maxDistance;
+#if NWB_RT_CSG_ENABLED
+    hit.queryBudgetUnits = 1u;
+    hit.physicalQueries = 1u;
+    hit.cutter = s_ShaderCsgRayInvalidIndex;
+#endif
+    if(query.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
+        hit.hit = true;
+        hit.frontFace = query.CommittedTriangleFrontFace();
+        hit.instance = query.CommittedInstanceID();
+        hit.primitive = query.CommittedPrimitiveIndex();
+        hit.distance = query.CommittedRayT();
+        hit.barycentrics = query.CommittedTriangleBarycentrics();
+    }
+    return hit;
+}
+
+NwbRayTraceGeometryHit NwbRayTraceClosestOrdinaryGeometryHit(in GpuAccelStruct tlas, in VectorSingle origin, in VectorSingle direction, in f32 minDistance, in f32 maxDistance){
+#if NWB_RT_CSG_ENABLED
+    return NwbRayTraceClosestGeometryHitWithMask(tlas, s_ShaderRtShadowBaseInstanceMask, origin, direction, minDistance, maxDistance);
+#else
+    return NwbRayTraceClosestGeometryHitWithMask(tlas, s_ShaderRayTracingAllInstanceMask, origin, direction, minDistance, maxDistance);
+#endif
+}
+
+#if NWB_RT_CSG_ENABLED
+NwbRayTraceGeometryHit NwbRayTraceClosestAllGeometryHit(in GpuAccelStruct tlas, in VectorSingle origin, in VectorSingle direction, in f32 minDistance, in f32 maxDistance){
+    return NwbRayTraceClosestGeometryHitWithMask(tlas, s_ShaderRayTracingAllInstanceMask, origin, direction, minDistance, maxDistance);
+}
+
+b8 NwbRayTraceFastClosestHitCertified(
+    in u32 csgContextSlot,
+    in u32 csgMaterialSlot,
+    in NwbCsgRayContextHeader csgHeader,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minDistance,
+    in f32 maxDistance,
+    in NwbRayTraceGeometryHit fastClosest
+){
+    if(fastClosest.hit){
+        const u32 hitFlags = NwbHeapRtInstanceMaterials(csgMaterialSlot)[fastClosest.instance].flags;
+        const b8 hitIsCsg = (hitFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
+        const b8 hitIsTrans = (hitFlags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
+        f32 hitTol = 0.0f;
+        if(hitIsTrans){
+            const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
+            const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
+            hitTol = s_OpticsPositionToleranceScale * Max(NwbOpticsPositionUncertainty(o3), NwbOpticsPositionUncertainty(o3 + d3 * fastClosest.distance));
+        }
+        return NwbCsgRayHitCertifiedForClass(csgContextSlot, csgHeader, origin, direction, minDistance, fastClosest.distance, hitTol, hitIsCsg, hitIsTrans);
+    }
+    return NwbCsgRayMissCertified(csgContextSlot, csgHeader, origin, direction, minDistance, maxDistance);
+}
+NwbRayTraceGeometryHit NwbRayTraceCsgFallbackFromFastHit(
+    in GpuAccelStruct tlas,
+    in u32 csgContextSlot,
+    in u32 csgMaterialSlot,
+    in NwbCsgRayContextHeader csgHeader,
+    in b8 fastValid,
+    in NwbRayTraceGeometryHit fastClosest,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minDistance,
+    in f32 maxDistance,
+    out b8 outKeptFastClosest
+){
+    NwbRayTraceGeometryHit hit;
+    if(fastValid && (!fastClosest.hit || (NwbHeapRtInstanceMaterials(csgMaterialSlot)[fastClosest.instance].flags & s_ShaderRtInstanceMaterialFlagCsgShadow) == 0u)){
+        hit = fastClosest;
+        outKeptFastClosest = true;
+    }
+    else{
+        hit = NwbRayTraceClosestOrdinaryGeometryHit(tlas, origin, direction, minDistance, maxDistance);
+        outKeptFastClosest = false;
+    }
+    NwbRayTraceCsgClosestGeometryHitWithFastHint(
+        tlas,
+        csgContextSlot,
+        csgMaterialSlot,
+        csgHeader,
+        origin,
+        direction,
+        minDistance,
+        fastValid,
+        fastClosest.hit,
+        fastClosest.instance,
+        fastClosest.distance,
+        hit,
+        outKeptFastClosest
+    );
+    return hit;
+}
+#endif
+
 NwbRayTraceGeometryHit NwbRayTraceClosestGeometryHit(
     in GpuAccelStruct tlas,
     in u32 csgContextSlot,
@@ -64,49 +180,18 @@ NwbRayTraceGeometryHit NwbRayTraceClosestGeometryHit(
 #if NWB_RT_CSG_ENABLED
     const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(csgContextSlot);
     const b8 fastValid = NwbCsgRaySupportsGlobalFastPath(csgHeader);
+    NwbRayTraceGeometryHit fastClosest;
+    fastClosest.distance = maxDistance;
+    fastClosest.queryBudgetUnits = 1u;
+    fastClosest.physicalQueries = 1u;
+    fastClosest.cutter = s_ShaderCsgRayInvalidIndex;
     if(fastValid){
-        RayDesc ray;
-        ray.Origin = VectorSingle(origin.xyz, 0.0f).xyz;
-        ray.Direction = VectorSingle(direction.xyz, 0.0f).xyz;
-        ray.TMin = minDistance;
-        ray.TMax = maxDistance;
-        RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
-        query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
-        while(query.Proceed()){}
-        NwbRayTraceGeometryHit fastClosest;
-        fastClosest.distance = maxDistance;
-        fastClosest.queryBudgetUnits = 1u;
-        fastClosest.physicalQueries = 1u;
-        fastClosest.cutter = s_ShaderCsgRayInvalidIndex;
-        b8 certified = false;
-        if(query.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
-            fastClosest.hit = true;
-            fastClosest.frontFace = query.CommittedTriangleFrontFace();
-            fastClosest.instance = query.CommittedInstanceID();
-            fastClosest.primitive = query.CommittedPrimitiveIndex();
-            fastClosest.distance = query.CommittedRayT();
-            fastClosest.barycentrics = query.CommittedTriangleBarycentrics();
-            fastClosest.worldToObject = query.CommittedWorldToObject3x4();
-            const u32 hitFlags = NwbHeapRtInstanceMaterials(csgMaterialSlot)[fastClosest.instance].flags;
-            const b8 hitIsCsg = (hitFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
-            const b8 hitIsTrans = (hitFlags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
-            f32 hitTol = 0.0f;
-            if(hitIsTrans){
-                const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
-                const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
-                hitTol = s_OpticsPositionToleranceScale * Max(NwbOpticsPositionUncertainty(o3), NwbOpticsPositionUncertainty(o3 + d3 * fastClosest.distance));
-            }
-            certified = NwbCsgRayHitCertified(csgContextSlot, csgHeader, origin, direction, minDistance, fastClosest.distance, hitTol, hitIsCsg);
-        }
-        else{
-            certified = NwbCsgRayMissCertified(csgContextSlot, csgHeader, origin, direction, minDistance, maxDistance);
-        }
-        if(certified)
+        fastClosest = NwbRayTraceClosestAllGeometryHit(tlas, origin, direction, minDistance, maxDistance);
+        if(NwbRayTraceFastClosestHitCertified(csgContextSlot, csgMaterialSlot, csgHeader, origin, direction, minDistance, maxDistance, fastClosest))
             return fastClosest;
     }
-    NwbRayTraceGeometryHit hit = NwbRayTraceClosestOrdinaryGeometryHit(tlas, origin, direction, minDistance, maxDistance);
-    NwbRayTraceCsgClosestGeometryHit(tlas, csgContextSlot, csgMaterialSlot, origin, direction, minDistance, hit);
-    return hit;
+    b8 unusedKeptFast = false;
+    return NwbRayTraceCsgFallbackFromFastHit(tlas, csgContextSlot, csgMaterialSlot, csgHeader, fastValid, fastClosest, origin, direction, minDistance, maxDistance, unusedKeptFast);
 #else
     return NwbRayTraceClosestOrdinaryGeometryHit(tlas, origin, direction, minDistance, maxDistance);
 #endif

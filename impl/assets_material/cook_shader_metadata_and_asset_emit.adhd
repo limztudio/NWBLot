@@ -375,7 +375,7 @@ b8 SerializeMaterialAsset(in Material material, mut Vector<u8> outBinary){
         material.surfaceDispatchId(),
         material.avboitAccumulatePixelShader(),
         material.avboitOccupancyPixelShader(),
-        material.avboitExtinctionPixelShader(),
+        material.avboitRefractionCapturePixelShader(),
         outBinary
     );
 }
@@ -410,17 +410,17 @@ Expected<Material> BuildMaterialAsset(in MaterialCookEntry entry){
     if(!occupancyResult.has_value())
         return MakeUnexpected(occupancyResult.error());
     const AssetRef<PixelShader> occupancy = occupancyResult.value();
-    const Expected<AssetRef<PixelShader>> extinctionResult = TryResolveOptionalMaterialAvboitPixelShader(entry.virtualPath, entry.avboitExtinctionPixelShaderName, s_MaterialAvboitExtinctionPassLabel);
-    if(!extinctionResult.has_value())
-        return MakeUnexpected(extinctionResult.error());
-    const AssetRef<PixelShader> extinction = extinctionResult.value();
+    const Expected<AssetRef<PixelShader>> refractionCaptureResult = TryResolveOptionalMaterialAvboitPixelShader(entry.virtualPath, entry.avboitRefractionCapturePixelShaderName, s_MaterialAvboitRefractionCapturePassLabel);
+    if(!refractionCaptureResult.has_value())
+        return MakeUnexpected(refractionCaptureResult.error());
+    const AssetRef<PixelShader> refractionCapture = refractionCaptureResult.value();
     asset.setAvboitAccumulatePixelShader(accumulate);
     asset.setAvboitOccupancyPixelShader(occupancy);
-    asset.setAvboitExtinctionPixelShader(extinction);
+    asset.setAvboitRefractionCapturePixelShader(refractionCapture);
     asset.setTransparent(entry.transparent);
     asset.setTwoSided(entry.twoSided);
     asset.setRefractive(entry.refractive);
-    if(!HasValidMaterialAvboitPixelShaderContract(entry.transparent, accumulate, occupancy, extinction)){
+    if(!HasValidMaterialAvboitPixelShaderContract(entry.transparent, accumulate, occupancy, refractionCapture)){
         error("Material cook: material '{}' AVBOIT pixel shaders must be present if and only if it is transparent", entry.virtualPath);
         return MakeUnexpected(Failure());
     }

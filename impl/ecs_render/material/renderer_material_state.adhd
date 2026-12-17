@@ -67,6 +67,7 @@ class RendererMaterialState : NoCopy{
     public ShaderHandle m_emulationVertexShader;
     public InputLayoutHandle m_emulationInputLayout;
     public InputLayoutHandle m_objectGeometryInputLayout;
+    public InputLayoutHandle m_objectGeometryPositionInputLayout;
     public HashMap<Name, MaterialSurfaceInfo> m_surfaceInfos;
     public RendererMaterialResourceState m_resourceState;
     public HashMap<MaterialPipelineKey, MaterialPipelineResources> m_pipelines;
@@ -102,6 +103,7 @@ class RendererMaterialState : NoCopy{
         this.m_emulationVertexShader.reset();
         this.m_emulationInputLayout.reset();
         this.m_objectGeometryInputLayout.reset();
+        this.m_objectGeometryPositionInputLayout.reset();
         this.m_instanceMutableCache.clear();
         this.m_loggedMaterialPaths.clear();
         this.m_preparedStreamGeneration = 0u;

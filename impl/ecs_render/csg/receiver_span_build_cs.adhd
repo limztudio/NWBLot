@@ -2,20 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "context_access.adhd"
-#include "bindless_resources.adhd"
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-const u32 s_CsgReceiverSpanBuildPairEventCount = 2u;
-
-class NwbCsgReceiverSurfaceEvent{
-    public f32 depth = 0.0f;
-    public u32 receiverIndex = 0u;
-    public u32 faceSign = 0u;
-}
+#include "interval_peel_helpers.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -24,40 +11,6 @@ class NwbCsgReceiverSurfaceEvent{
 u32x2u NwbCsgReceiverSpanBuildFrameExtent(in u32 csgContextHeapSlot){
     const u32x3u dims = NwbCsgBindlessResources(csgContextHeapSlot).csgReceiverEventCount.getDimensions();
     return u32x2u(dims.x, dims.y);
-}
-
-u32 NwbCsgReceiverSpanBuildLoadEventCount(in u32 csgContextHeapSlot, in u32x2u pixel, in u32 eventLayerCount, mut u32 inOutFlags){
-    const u32 eventCount = NwbCsgBindlessResources(csgContextHeapSlot).csgReceiverEventCount.load(u32x3u(pixel.x, pixel.y, 0u));
-    if(eventCount > eventLayerCount)
-        inOutFlags |= s_ShaderCsgReceiverSpanEventOverflowFlag;
-
-    return Min(eventCount, eventLayerCount);
-}
-
-NwbCsgReceiverSurfaceEvent NwbCsgReceiverSpanBuildLoadEvent(in u32 csgContextHeapSlot, in u32x2u pixel, in u32 eventIndex){
-    const u32x3u texel = u32x3u(pixel.x, pixel.y, eventIndex);
-    const u32x4 data = NwbCsgBindlessResources(csgContextHeapSlot).csgReceiverEventData.load(texel);
-
-    NwbCsgReceiverSurfaceEvent result;
-    result.receiverIndex = data.x;
-    result.faceSign = data.y;
-    result.depth = AsFloat(data.z);
-    return result;
-}
-
-void NwbCsgReceiverSpanBuildSortEvents(mut Array<u32x3u, s_ShaderCsgReceiverEventLayerCount> events, in u32 eventCount){
-    [loop] for(u32 eventIndex = 1u; eventIndex < eventCount; ++eventIndex){
-        const u32x3u candidate = events[eventIndex];
-        u32 destination = eventIndex;
-        while(destination > 0u){
-            const u32x3u predecessor = events[destination - 1u];
-            if(!(candidate.x < predecessor.x || (candidate.x == predecessor.x && AsFloat(candidate.z) < AsFloat(predecessor.z))))
-                break;
-            events[destination] = predecessor;
-            --destination;
-        }
-        events[destination] = candidate;
-    }
 }
 
 void NwbCsgReceiverSpanBuildWriteSpan(

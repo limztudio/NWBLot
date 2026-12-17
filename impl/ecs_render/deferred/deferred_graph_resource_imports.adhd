@@ -33,10 +33,6 @@ b8 DeferredAvboitResourceImports::validRefractionInputs()const{
     ;
 }
 
-b8 DeferredAvboitResourceImports::validRefractionSpecular()const{
-    return this.m_refractionSpecularRoughness.has_value();
-}
-
 b8 DeferredAvboitResourceImports::validAvboitInputs()const{
     return
         this.m_avboitLowRaster.has_value()
@@ -61,7 +57,6 @@ void DeferredAvboitResourceImports::publish(mut DeferredGraphResourceImportResul
     result.refractionNormalIor = this.m_refractionNormalIor.value();
     result.refractionTintCoverage = this.m_refractionTintCoverage.value();
     result.refractionInstance = this.m_refractionInstance.value();
-    result.refractionSpecularRoughness = this.m_refractionSpecularRoughness.value();
     result.refractionResolve = this.m_refractionResolve.value();
     result.avboitForegroundColor = this.m_avboitForegroundColor.value();
     result.avboitForegroundExtinction = this.m_avboitForegroundExtinction.value();
@@ -137,7 +132,6 @@ void DeferredAvboitResourceImports::capture(mut GpuTaskGraph graph, in DeferredF
     this.m_refractionNormalIor = ImportDeferredAvboitTexture(deferredTargets.avboit.refractionNormalIor, Name(s_DeferredImportNameRenderAvboitRefractionNormalIor), "AVBOIT refractionNormalIor", clearTargets, graph);
     this.m_refractionTintCoverage = ImportDeferredAvboitTexture(deferredTargets.avboit.refractionTintCoverage, Name(s_DeferredImportNameRenderAvboitRefractionTintCoverage), "AVBOIT refractionTintCoverage", clearTargets, graph);
     this.m_refractionInstance = ImportDeferredAvboitTexture(deferredTargets.avboit.refractionInstance, Name(s_DeferredImportNameRenderAvboitRefractionInstance), "AVBOIT refractionInstance", clearTargets, graph);
-    this.m_refractionSpecularRoughness = ImportDeferredAvboitTexture(deferredTargets.avboit.refractionSpecularRoughness, Name(s_DeferredImportNameRenderAvboitRefractionSpecularRoughness), "AVBOIT Refraction Specular Roughness", clearTargets, graph);
     this.m_refractionResolve = ImportDeferredAvboitTexture(deferredTargets.avboit.refractionResolve, Name(s_DeferredImportNameRenderAvboitRefractionResolve), "AVBOIT refractionResolve", clearTargets, graph);
     this.m_avboitForegroundColor = ImportDeferredAvboitTexture(deferredTargets.avboit.foregroundAccumColor, Name(s_DeferredImportNameRenderAvboitAvboitForegroundColor), "AVBOIT avboitForegroundColor", clearTargets, graph);
     this.m_avboitForegroundExtinction = ImportDeferredAvboitTexture(deferredTargets.avboit.foregroundAccumExtinction, Name(s_DeferredImportNameRenderAvboitAvboitForegroundExtinction), "AVBOIT avboitForegroundExtinction", clearTargets, graph);
@@ -265,7 +259,7 @@ Expected<DeferredGraphResourceImportResult> DeferredGraphResourceImportBuilder::
     }
 
     avboit.capture(this.m_graph, targets, inputs.clearAvboitTargets);
-    if(!complete || !avboit.validRefractionInputs() || !avboit.validRefractionSpecular() || !avboit.validAvboitInputs()
+    if(!complete || !avboit.validRefractionInputs() || !avboit.validAvboitInputs()
         || !ValidDeferredOptionalGraphImports(inputs.hasCsgFrameWork, csg.valid(), materialContext.valid(), result.materialContextSlots.valid(),
             inputs.capturesLaggedLightingHistory, result.historyCopyShadowVisibility.valid() && result.historyCopyCausticIrradiance.valid()
                 && result.historyCopySurfelIrradiance.valid() && result.historyCopyDestinationShadowVisibility.valid()

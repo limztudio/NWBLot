@@ -35,15 +35,39 @@ b8 NwbCsgBoundsFinite(in NwbCsgBounds bounds){
     return bounds.finite();
 }
 
+#if !NWB_CSG_EXACT_BOX_ONLY
+b8 NwbCsgExactBoxSignedDelta(in VectorSingle worldPosition, in NwbCsgCutter cutter, out VectorSingle outQ, out f32 outMaxQ){
+    const VectorSingle shapePosition = NwbCsgTransformWorldToShape(worldPosition, cutter);
+    const VectorSingle param0 = cutter.parameter0;
+    outQ = Abs(VectorSingle(shapePosition.xyz, 0.0f)) - VectorSingle(param0.xyz, 0.0f);
+    outMaxQ = Max(outQ.x, Max(outQ.y, outQ.z));
+    return true;
+}
+
+b8 NwbCsgExactBoxWithinTolerance(in VectorSingle q, in f32 maxQ, in f32 tolerance){
+    if(maxQ <= 0.0f)
+        return true;
+    if(maxQ > tolerance)
+        return false;
+    const VectorSingle clamped = Max(q, VectorSingle(0.0f));
+    return Dot(clamped.xyz, clamped.xyz) <= tolerance * tolerance;
+}
+
 b8 NwbCsgReceiverPixelDiscardWithWorldTolerance(in u32 csgContextHeapSlot, in u32 receiverIndex, in VectorSingle worldPosition, in f32 worldDistanceTolerance){
     const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot)[receiverIndex];
     const GpuBuffer<NwbCsgCutter> cutters = NwbCsgCutters(csgContextHeapSlot);
     const f32 safeWorldDistanceTolerance = Max(worldDistanceTolerance, 0.0f);
     for(u32 cutterIndex = 0u; cutterIndex < receiverRange.rangeInfo.y; ++cutterIndex){
         const NwbCsgCutter cutter = cutters[receiverRange.rangeInfo.x + cutterIndex];
-
         const f32 shapeDistanceTolerance = safeWorldDistanceTolerance * cutter.worldToShapeScaleBound;
-        if(NwbCsgEvaluateDistance(worldPosition, cutter) <= shapeDistanceTolerance)
+        if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) != 0u){
+            VectorSingle q = VectorSingle(0.0f);
+            f32 maxQ = 0.0f;
+            NwbCsgExactBoxSignedDelta(worldPosition, cutter, q, maxQ);
+            if(NwbCsgExactBoxWithinTolerance(q, maxQ, shapeDistanceTolerance))
+                return true;
+        }
+        else if(NwbCsgEvaluateDistance(worldPosition, cutter) <= shapeDistanceTolerance)
             return true;
     }
 
@@ -75,11 +99,30 @@ u32 NwbCsgReceiverPixelClipState(
     b8 nearInterval = false;
     for(u32 cutterIndex = 0u; cutterIndex < receiverRange.rangeInfo.y; ++cutterIndex){
         const NwbCsgCutter cutter = cutters[receiverRange.rangeInfo.x + cutterIndex];
-        const f32 dist = NwbCsgEvaluateDistance(worldPosition, cutter);
-        if(dist <= safeWorldDistanceTolerance * cutter.worldToShapeScaleBound)
-            return 2u;
-        if(dist <= safeIntervalDistanceTolerance * cutter.worldToShapeScaleBound)
-            nearInterval = true;
+        const f32 discardTol = safeWorldDistanceTolerance * cutter.worldToShapeScaleBound;
+        const f32 intervalTol = safeIntervalDistanceTolerance * cutter.worldToShapeScaleBound;
+        if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) != 0u){
+            VectorSingle q = VectorSingle(0.0f);
+            f32 maxQ = 0.0f;
+            NwbCsgExactBoxSignedDelta(worldPosition, cutter, q, maxQ);
+            if(maxQ <= 0.0f)
+                return 2u;
+            if(maxQ > intervalTol)
+                continue;
+            const VectorSingle clamped = Max(q, VectorSingle(0.0f));
+            const f32 distSq = Dot(clamped.xyz, clamped.xyz);
+            if(distSq <= discardTol * discardTol)
+                return 2u;
+            if(distSq <= intervalTol * intervalTol)
+                nearInterval = true;
+        }
+        else{
+            const f32 dist = NwbCsgEvaluateDistance(worldPosition, cutter);
+            if(dist <= discardTol)
+                return 2u;
+            if(dist <= intervalTol)
+                nearInterval = true;
+        }
     }
 
     if(nearInterval)
@@ -93,19 +136,33 @@ u32 NwbCsgClassifyMeshlet(in u32 csgContextHeapSlot, in u32 receiverIndex, in Ve
     b8 intersectsAny = false;
     for(u32 cutterIndex = 0u; cutterIndex < receiverRange.rangeInfo.y; ++cutterIndex){
         const NwbCsgCutter cutter = cutters[receiverRange.rangeInfo.x + cutterIndex];
-
-        const f32 distance = NwbCsgEvaluateDistance(center, cutter);
         const f32 radiusShape = radius * cutter.worldToShapeScaleBound;
-        if(distance < -radiusShape)
-            return s_ShaderCsgMeshletClassFullyRemoved;
-        if(distance <= radiusShape)
-            intersectsAny = true;
+        if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) != 0u){
+            VectorSingle q = VectorSingle(0.0f);
+            f32 maxQ = 0.0f;
+            NwbCsgExactBoxSignedDelta(center, cutter, q, maxQ);
+            if(maxQ <= 0.0f){
+                if(maxQ < -radiusShape)
+                    return s_ShaderCsgMeshletClassFullyRemoved;
+                intersectsAny = true;
+            }
+            else if(NwbCsgExactBoxWithinTolerance(q, maxQ, radiusShape))
+                intersectsAny = true;
+        }
+        else{
+            const f32 distance = NwbCsgEvaluateDistance(center, cutter);
+            if(distance < -radiusShape)
+                return s_ShaderCsgMeshletClassFullyRemoved;
+            if(distance <= radiusShape)
+                intersectsAny = true;
+        }
     }
 
     if(intersectsAny)
         return s_ShaderCsgMeshletClassIntersecting;
     return s_ShaderCsgMeshletClassUnaffected;
 }
+#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

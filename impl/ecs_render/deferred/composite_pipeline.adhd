@@ -2,6 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#ifndef NWB_DEFERRED_COMPOSITE_PIPELINE_ADHD
+#define NWB_DEFERRED_COMPOSITE_PIPELINE_ADHD
+
 #include <impl/ecs_render/deferred/binding_slots.adhd>
 #include <impl/assets_graphics/common/hdr10.adhd>
 #include <impl/assets_graphics/common/shader_math.adhd>
@@ -15,6 +18,38 @@ const f16 s_DeferredFiniteHalfMax = 65504.0h;
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+NwbFullscreenTrianglePixelOutput NwbEvaluateDeferredPresentation(
+    in VectorHalf compositeHalf,
+    in f32x2u uv,
+    in GpuSampler linearSampler,
+    in u32 presentationMode,
+    in u32 toneMap,
+    in f32 exposure,
+    in f32 shoulder,
+    in GpuTexture2D<f32x4> outputLayerTexture
+){
+    const VectorHalf clampedComposite = Clamp(compositeHalf, VectorHalf(0.0h), VectorHalf(s_DeferredFiniteHalfMax));
+    const VectorSingle clampedSingle = VectorSingle(cast<f32>(clampedComposite.x), cast<f32>(clampedComposite.y), cast<f32>(clampedComposite.z), 0.0f);
+    const VectorSingle finiteMaxSingle = VectorSingle(cast<f32>(s_DeferredFiniteHalfMax));
+    const VectorSingle exposedColor = Min(clampedSingle * exposure, finiteMaxSingle);
+    VectorSingle sdrColor = Saturate(exposedColor);
+    if(toneMap == s_ShaderDeferredToneMapReinhard)
+        sdrColor = exposedColor / (exposedColor + VectorSingle(shoulder));
+
+    VectorSingle outputLayer = VectorSingle(0.0f);
+    if(outputLayerTexture.valid())
+        outputLayer = VectorSingle(outputLayerTexture.sampleUniform(linearSampler, uv));
+
+    VectorSingle presentationSingle = NwbOutputLayerOver(VectorSingle(sdrColor.xyz, 0.0f), VectorSingle(outputLayer.xyz, 0.0f), outputLayer.w);
+    if(presentationMode == s_ShaderDeferredPresentationHdr10)
+        presentationSingle = NwbHdr10EncodeSceneWithUi(VectorSingle(exposedColor.xyz, 0.0f), VectorSingle(outputLayer.xyz, 0.0f), outputLayer.w);
+
+    const VectorHalf presentationHalf = VectorHalf(cast<f16>(presentationSingle.x), cast<f16>(presentationSingle.y), cast<f16>(presentationSingle.z), 1.0h);
+    NwbFullscreenTrianglePixelOutput output;
+    output.color = f32x4(cast<f32>(presentationHalf.x), cast<f32>(presentationHalf.y), cast<f32>(presentationHalf.z), cast<f32>(presentationHalf.w));
+    return output;
+}
 
 [raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = true, func = "LessOrEqual")]
 class DeferredCompositePipeline{
@@ -34,28 +69,11 @@ class DeferredCompositePipeline{
     ){
         const VectorSingle compositeSample = VectorSingle(compositeTexture.sampleUniform(linearSampler, input.uv));
         const VectorHalf compositeHalf = VectorHalf(cast<f16>(compositeSample.x), cast<f16>(compositeSample.y), cast<f16>(compositeSample.z), 0.0h);
-        const VectorHalf clampedComposite = Clamp(compositeHalf, VectorHalf(0.0h), VectorHalf(s_DeferredFiniteHalfMax));
-        const VectorSingle clampedSingle = VectorSingle(cast<f32>(clampedComposite.x), cast<f32>(clampedComposite.y), cast<f32>(clampedComposite.z), 0.0f);
-        const VectorSingle finiteMaxSingle = VectorSingle(cast<f32>(s_DeferredFiniteHalfMax));
-        const VectorSingle exposedColor = Min(clampedSingle * exposure, finiteMaxSingle);
-        VectorSingle sdrColor = Saturate(exposedColor);
-        if(toneMap == s_ShaderDeferredToneMapReinhard)
-            sdrColor = exposedColor / (exposedColor + VectorSingle(shoulder));
-
-        VectorSingle outputLayer = VectorSingle(0.0f);
-        if(outputLayerTexture.valid())
-            outputLayer = VectorSingle(outputLayerTexture.sampleUniform(linearSampler, input.uv));
-
-        VectorSingle presentationSingle = NwbOutputLayerOver(VectorSingle(sdrColor.xyz, 0.0f), VectorSingle(outputLayer.xyz, 0.0f), outputLayer.w);
-        if(presentationMode == s_ShaderDeferredPresentationHdr10)
-            presentationSingle = NwbHdr10EncodeSceneWithUi(VectorSingle(exposedColor.xyz, 0.0f), VectorSingle(outputLayer.xyz, 0.0f), outputLayer.w);
-
-        const VectorHalf presentationHalf = VectorHalf(cast<f16>(presentationSingle.x), cast<f16>(presentationSingle.y), cast<f16>(presentationSingle.z), 1.0h);
-        NwbFullscreenTrianglePixelOutput output;
-        output.color = f32x4(cast<f32>(presentationHalf.x), cast<f32>(presentationHalf.y), cast<f32>(presentationHalf.z), cast<f32>(presentationHalf.w));
-        return output;
+        return NwbEvaluateDeferredPresentation(compositeHalf, input.uv, linearSampler, presentationMode, toneMap, exposure, shoulder, outputLayerTexture);
     }
 }
+
+#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -14,7 +14,7 @@
 
 
 const usize s_ReflectionCounterBufferBytes = cast<usize>(s_ShaderReflectionCounterBufferBytes);
-const usize s_ReflectionReadbackCounterBytes = s_ReflectionCounterBufferBytes;
+const usize s_ReflectionReadbackCounterBytes = cast<usize>(s_ShaderReflectionCounterSize);
 
 const usize s_ReflectionReadbackCounterCount = s_ReflectionReadbackCounterBytes / size_of<u32>();
 type ReflectionStatisticsState = StatisticsReadbackState<ReflectionStatistics, ReflectionStatisticsOutcome>;

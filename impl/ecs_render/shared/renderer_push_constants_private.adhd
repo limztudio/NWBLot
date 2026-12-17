@@ -115,8 +115,7 @@ void SetTransparentDrawPushConstants(
     in AvboitFrameTargets targets,
     in MeshFrameHeapSlots frameHeapSlots,
     in u32 dispatchFlags,
-    in u32 csgContextHeapSlot,
-    in b8 refractionCapture
+    in u32 csgContextHeapSlot
 ){
     const NwbAvboitDrawPushConstants pushConstants = ResolveTransparentDrawPushConstants(
         BuildShaderDrivenPushConstants(
@@ -128,8 +127,7 @@ void SetTransparentDrawPushConstants(
             dispatchFlags
         ),
         BuildRendererAvboitPushConstants(targets),
-        csgContextHeapSlot,
-        refractionCapture
+        csgContextHeapSlot
     );
     commandList.setPushConstants(pushConstants);
 }

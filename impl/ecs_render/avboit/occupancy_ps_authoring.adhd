@@ -14,7 +14,9 @@ void NwbAvboitOccupancyPsMain<TProvider : INwbMaterialSurfaceProvider>(in TProvi
     if(!NwbAvboitLoadAcceptedMaterialAlpha<TProvider>(provider, input, push, alpha))
         discard;
 
-    NwbAvboitMarkCoverageFromDepth(push, input.position.z);
+    const u32x2u lowPixel = NwbAvboitLowPixelFromLowFragCoord(push, VectorSingle(input.position));
+    const f16 extinction = cast<f16>(NwbAvboitExtinctionFromAlpha(alpha));
+    NwbAvboitMarkAndSplatVirtualExtinctionFromDepth(push, lowPixel, input.position.z, cast<f32>(extinction));
 }
 
 [gpu_pipeline]

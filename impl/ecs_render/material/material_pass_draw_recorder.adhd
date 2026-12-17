@@ -67,7 +67,6 @@ class MaterialPassDrawRecorder : NoCopy{
         in MaterialPassMeshResourceSnapshot mesh,
         in MeshFrameHeapSlots baseFrameHeapSlots,
         in b8 usesAvboit,
-        in b8 isRefractionCapture,
         in Optional<u32> clipContextHeapSlot
     );
     private void dispatchComputeMaterialPassDrawItemPrepared(
@@ -83,7 +82,6 @@ class MaterialPassDrawRecorder : NoCopy{
         in MaterialPassPipelineResourceSnapshot pipelineResources,
         in MeshFrameHeapSlots baseFrameHeapSlots,
         in b8 usesAvboit,
-        in b8 isRefractionCapture,
         in Optional<u32> clipContextHeapSlot,
         mut MaterialPassDrawContext context,
         mut GraphicsPipelineHandle lastPipeline,

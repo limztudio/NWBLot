@@ -93,7 +93,7 @@ Expected<HashSet<ShaderStageKey>, NameTextError> CollectAvboitClipShaderKeys(in 
     CollectMaterialStageClipShaderKeys(materials, ShaderType::MeshStage, keys);
     const Name stage = ArchiveStageNameFromShaderType(ShaderType::PixelStage);
     for(in MaterialCookEntry material : materials){
-        const Array<StringView, 3u> names(StringView(material.avboitAccumulatePixelShaderName), StringView(material.avboitOccupancyPixelShaderName), StringView(material.avboitExtinctionPixelShaderName));
+        const Array<StringView, 3u> names(StringView(material.avboitAccumulatePixelShaderName), StringView(material.avboitOccupancyPixelShaderName), StringView(material.avboitRefractionCapturePixelShaderName));
         for(in StringView text : names){
             if(text.empty())
                 continue;

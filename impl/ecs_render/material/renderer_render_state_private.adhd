@@ -42,7 +42,6 @@ RenderState BuildRenderStateForPass(in MaterialPipelinePass pass, in b8 twoSided
     case MaterialPipelinePass::CsgReceiverSurface:
         return BuildCsgReceiverSurfaceRenderState();
     case MaterialPipelinePass::AvboitOccupancy:
-    case MaterialPipelinePass::AvboitExtinction:
         return ApplyRenderStateTwoSided(BuildRendererAvboitVoxelRenderState(), twoSided);
     case MaterialPipelinePass::AvboitAccumulate:
         return ApplyRenderStateTwoSided(BuildRendererAvboitAccumulateRenderState(), twoSided);

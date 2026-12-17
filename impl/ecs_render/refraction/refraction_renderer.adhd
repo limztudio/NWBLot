@@ -31,6 +31,8 @@ class RefractionRenderer : NoCopy{
     public b8 recordRefractionPixelClassification(mut GpuKernelCommandContext ctx, in DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources)const;
     public b8 recordRefractionResolve(mut GpuKernelCommandContext ctx, in DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources)const;
     public b8 recordRefractionResolveFastCsg(mut GpuKernelCommandContext ctx, in DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources)const;
+    public b8 recordRefractionResolveFastTirCsg(mut GpuKernelCommandContext ctx, in DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources)const;
+    public b8 recordRefractionResolveAnalyticCsg(mut GpuKernelCommandContext ctx, in DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources)const;
     public b8 recordRefractionResolveStreamCsg(mut GpuKernelCommandContext ctx, in DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources)const;
     public b8 recordRefractionResolveFinishCsg(mut GpuKernelCommandContext ctx, in DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources)const;
     public b8 recordRefractionResolveDeferredCsg(mut GpuKernelCommandContext ctx, in DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources)const;

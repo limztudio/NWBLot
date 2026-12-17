@@ -31,7 +31,6 @@
 const f32 s_CausticSwFastFacingEpsilon = 1.0e-6f;
 const u32 s_CausticSwFastSceneStackSize = 12u;
 const u32 s_CausticSwFastMeshStackSize = 24u;
-const u32 s_CausticSwFastInvalidInstance = 0xffffffffu;
 
 class NwbCausticSwFastSplat{
     public b8 valid = false;
@@ -157,8 +156,18 @@ void NwbCausticSwFastTraceInstance(
                         minRefractiveT = triangleHit.t;
                         minRefractiveTol = triTol;
                     }
+                    if(!best.hit || triangleHit.t < best.t){
+                        best.hit = true;
+                        best.t = triangleHit.t;
+                        best.instance = instanceIndex;
+                        best.primitive = triangle;
+                        best.isRefractive = instRefractive;
+                        best.isTransparent = instTransparent;
+                        best.isCsg = instCsg;
+                        searchMax = Min(tMax, best.t + triTol);
+                    }
                 }
-                if(!best.hit || triangleHit.t < best.t){
+                else if(!best.hit || triangleHit.t < best.t){
                     best.hit = true;
                     best.t = triangleHit.t;
                     best.instance = instanceIndex;
@@ -461,7 +470,7 @@ void NwbCausticSwFastTracePhoton(
     Array<f32, s_CausticSwFastMeshStackSize> meshEntryT;
 
     b8 inside = false;
-    u32 activeInstance = s_CausticSwFastInvalidInstance;
+    u32 activeInstance = 0u;
     f16 activeIor = 1.0h;
     VectorHalf activeAbsorption = VectorHalf(0.0h);
     u32 refractiveCrossings = 0u;
@@ -477,7 +486,7 @@ void NwbCausticSwFastTracePhoton(
         f32 traceMax = s_CausticTraceTMax;
         if(bounce == 0u)
             traceMax = optExitT + 1.0e-3f;
-        const NwbCausticSwFastUnifiedHit segHit = NwbCausticSwFastTraceUnified(
+        NwbCausticSwFastUnifiedHit segHit = NwbCausticSwFastTraceUnified(
             slots,
             opticalSceneHeapSlot,
             opticalInstanceCount,

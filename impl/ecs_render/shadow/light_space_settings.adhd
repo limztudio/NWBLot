@@ -25,7 +25,10 @@ const Name s_LightSpaceResourceDrawArguments = "light_space_draw_arguments";
 const Name s_LightSpaceResourceActiveTexels = "light_space_active_texels";
 const Name s_LightSpaceResourceActiveShadeArgs = "light_space_active_shade_args";
 const Name s_LightSpaceResourceCullCasters = "light_space_cull_casters";
+const Name s_LightSpaceResourceCaptureTransforms = "light_space_capture_transforms";
 const Name s_LightSpaceResourceDepth = "light_space_depth";
+const Name s_LightSpaceResourceDepthScratch = "light_space_depth_scratch";
+const Name s_LightSpaceResourcePointDepthScratch = "light_space_point_depth_scratch";
 const Name s_LightSpaceResourceOpaqueFallbackList = "light_space_opaque_fallback_list";
 const Name s_LightSpaceResourceTransparentFallbackList = "light_space_transparent_fallback_list";
 const Name s_LightSpaceResourceOpaqueFallbackArgs = "light_space_opaque_fallback_args";
@@ -42,6 +45,8 @@ const Name s_LightSpaceGraphActiveTexels = "render.light_space_shadow.active_tex
 const Name s_LightSpaceGraphActiveShadeArgs = "render.light_space_shadow.active_shade_args";
 const Name s_LightSpaceGraphActiveShadeArgsClear = "render.light_space_shadow.active_shade_args_clear";
 const Name s_LightSpaceGraphDepth = "render.light_space_shadow.depth";
+const Name s_LightSpaceGraphDepthScratch = "render.light_space_shadow.depth_scratch";
+const Name s_LightSpaceGraphPointDepthScratch = "render.light_space_shadow.point_depth_scratch";
 const Name s_LightSpaceGraphCsgContext = "render.light_space_shadow.csg_context";
 const Name s_LightSpaceGraphCsgDepth = "render.light_space_shadow.csg_depth";
 const Name s_LightSpaceGraphCsgDepthClear = "render.light_space_shadow.csg_depth_clear";
@@ -56,6 +61,7 @@ const Name s_LightSpaceGraphCutShadeArgsClear = "render.light_space_shadow.cut_s
 const Name s_LightSpaceGraphCountsClear = "render.light_space_shadow.counts_clear";
 const Name s_LightSpaceGraphViewFit = "render.light_space_shadow.view_fit";
 const Name s_LightSpaceGraphDrawCull = "render.light_space_shadow.draw_cull";
+const Name s_LightSpaceGraphCaptureTransforms = "render.light_space_shadow.capture_transforms";
 const Name s_LightSpaceGraphCullCasters = "render.light_space_shadow.cull_casters";
 const Name s_LightSpaceGraphCullCastersUpload = "render.light_space_shadow.cull_casters_upload";
 const Name s_LightSpaceGraphOpaqueCapture = "render.light_space_shadow.opaque_capture";
@@ -93,6 +99,10 @@ const u32 s_LightSpaceFirstCsgFastFallbackPipelineIndex = 12u;
 const u32 s_LightSpaceLastCsgFastFallbackPipelineIndex = 13u;
 const u32 s_LightSpaceFirstCsgAuxPipelineIndex = 15u;
 const u32 s_LightSpaceLastCsgAuxPipelineIndex = 16u;
+const u32 s_LightSpaceCsgSwStreamFallbackPipelineIndex = 17u;
+const u32 s_LightSpaceShadeCsgCutExactBoxPipelineIndex = 18u;
+const u32 s_LightSpaceFirstCsgDirectHwPipelineIndex = 19u;
+const u32 s_LightSpaceLastCsgDirectHwPipelineIndex = 20u;
 const u32 s_LightSpaceCountsBufferIndex = 0u;
 const u32 s_LightSpaceEventsBufferIndex = 1u;
 const u32 s_LightSpaceViewsBufferIndex = 2u;
@@ -315,6 +325,12 @@ void LogAcceptedLightSpaceCaptureReuseIfNeeded(
 }
 
 b8 ShouldSkipLightSpacePipeline(in u32 index, in b8 csg, in b8 hardwareCsg){
+    if(index >= s_LightSpaceFirstCsgDirectHwPipelineIndex && index <= s_LightSpaceLastCsgDirectHwPipelineIndex)
+        return !csg || !hardwareCsg;
+    if(index == s_LightSpaceCsgSwStreamFallbackPipelineIndex)
+        return !csg || hardwareCsg;
+    if(index == s_LightSpaceShadeCsgCutExactBoxPipelineIndex)
+        return !csg;
     if(csg)
         return index >= s_LightSpaceFirstNonCsgOnlyPipelineIndex && index <= s_LightSpaceLastNonCsgOnlyPipelineIndex;
     return (index >= s_LightSpaceFirstCsgOnlyPipelineIndex && index <= s_LightSpaceLastCsgOnlyPipelineIndex)

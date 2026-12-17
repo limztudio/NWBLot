@@ -116,7 +116,7 @@ class RendererMaterialSystem : IPreparedMaterialLookup, MoveOnly{
     public b8 hasTransparentRenderers(in RendererResourceLookupMode lookupMode);
     public void logMaterialRenderPathDecision(in Name materialKey, in RenderPath renderPath, in b8 meshSupported);
     public b8 createComputeEmulationResources();
-    public b8 createObjectGeometryPipelineResources(mut MaterialPipelineResources resources);
+    public b8 createObjectGeometryPipelineResources(mut MaterialPipelineResources resources, in b8 positionOnly);
     public void renderPreparedAvboitMaterialPass(
         mut CommandList commands,
         in FramebufferHandle framebuffer,

@@ -14,6 +14,7 @@ const u32 s_ShaderCsgShadowFlagNoOrdinaryTransparent = 4u;
 const u32 s_ShaderCsgShadowFlagCurrentReceiverCaps = 8u;
 const u32 s_ShaderCsgShadowFlagCurrentPose = 16u;
 const u32 s_ShaderCsgShadowFlagCasterTransparent = 32u;
+const u32 s_ShaderCsgShadowFlagDirectHwOpaque = 64u;
 const u32 s_ShaderCsgShadowConservativeCount = 0xfffffffeu;
 const u32 s_ShaderCsgShadowCapPrimitive = 0xffffffffu;
 const u32 s_ShaderCsgShadowRayFailureOffset = 28u;

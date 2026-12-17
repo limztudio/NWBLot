@@ -86,7 +86,7 @@ Expected<AvboitPassUploadResult> GatherAvboitPassUpload(
         inputs.resources.csgReceiverRanges.valid(),
         inputs.resources.csgCutters.valid(),
         inputs.resources.csgClipContextSlots.valid(),
-        pass == MaterialPipelinePass::AvboitExtinction,
+        pass == MaterialPipelinePass::AvboitOccupancy,
         inputs.resources.transparentCsgIntervalSampleState.valid(),
         inputs.csgResources.frameReady(csgFrameData),
         materials.drawRecorder().materialPassDrawResourcesReady(drawItems.csg, inputs.frameBindings)
@@ -263,8 +263,6 @@ Expected<AvboitGeometryPreparationResult> PrepareAvboitMaterialGeometry(mut GpuT
 
 Name ResolveAvboitPhysicsTransformPatchPrefix(in AvboitGeometryPhase phase){
     switch(phase){
-    case AvboitGeometryPhase::Extinction:
-        return Name("render.avboit.extinction.physics_patch");
     case AvboitGeometryPhase::Accumulation:
         return Name("render.avboit.accumulation.physics_patch");
     case AvboitGeometryPhase::Occupancy:

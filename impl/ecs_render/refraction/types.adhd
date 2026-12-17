@@ -32,7 +32,6 @@ const Name s_RenderIdentityRenderRefractionClearDepth = "render.refraction.clear
 const Name s_RenderIdentityRenderRefractionClearNormalIor = "render.refraction.clear.normal_ior";
 const Name s_RenderIdentityRenderRefractionClearTintCoverage = "render.refraction.clear.tint_coverage";
 const Name s_RenderIdentityRenderRefractionClearInstance = "render.refraction.clear.instance";
-const Name s_RenderIdentityRenderRefractionClearSpecularRoughness = "render.refraction.clear.specular_roughness";
 const Name s_RenderIdentityRenderRefractionCaptureFinalize = "render.refraction.capture_finalize";
 const Name s_RenderIdentityRenderRefractionCaptureGeometry = "render.refraction.capture.geometry";
 const Name s_RenderIdentityRenderRefractionCaptureMaterialTextures = "render.refraction.capture.material_textures";

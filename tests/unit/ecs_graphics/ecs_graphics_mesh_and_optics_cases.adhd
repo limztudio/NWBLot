@@ -319,35 +319,23 @@ void VerifyAvboitClearChain_FailedDeclarationResetsStageAndLeavesGraphClean(){
 
 void VerifyOpaqueGbufferResourceUses_CsgSparseValidityKeepsReadWriteRangesWithoutOpaqueDraws(){
     DeferredGraphResourceImportResult resources = DeferredGraphResourceImportResult();
-    resources.csgCapBackNormal = MakeGpuResourceId(1u, 1u);
-    resources.csgIntervalDepth = MakeGpuResourceId(1u, 2u);
-    resources.csgIntervalId = MakeGpuResourceId(1u, 3u);
     resources.csgReceiverEventData = MakeGpuResourceId(1u, 4u);
     resources.csgReceiverEventCount = MakeGpuResourceId(1u, 5u);
-    const TextureSubresourceSet peel = TextureSubresourceSet(0u, 1u, 0u, 4u);
     const TextureSubresourceSet events = TextureSubresourceSet(0u, 1u, 0u, 8u);
     const TextureSubresourceSet counts = TextureSubresourceSet(0u, 1u, 0u, 1u);
     OpaqueGbufferResourceUseInputs inputs;
-    inputs.csgPeelSubresources = peel;
     inputs.csgReceiverEventDataSubresources = events;
     inputs.csgReceiverEventCountSubresources = counts;
     inputs.hasOpaqueCsgFrameWork = true;
     Vector<GpuTaskResourceUse> uses;
     AppendOpaqueGbufferResourceUses(resources, inputs, uses);
-    ASSERT_EQ(uses.size(), 11u);
-    EXPECT_EQ(uses[1u].resource, resources.csgCapBackNormal);
+    ASSERT_EQ(uses.size(), 8u);
+    EXPECT_EQ(uses[1u].resource, resources.csgReceiverEventData);
     EXPECT_EQ(uses[1u].access, GpuTaskResourceAccess::Write);
-    EXPECT_EQ(uses[2u].resource, resources.csgIntervalDepth);
-    EXPECT_EQ(uses[2u].access, GpuTaskResourceAccess::Write);
-    EXPECT_EQ(uses[3u].resource, resources.csgIntervalId);
-    EXPECT_EQ(uses[3u].access, GpuTaskResourceAccess::ReadWrite);
-    EXPECT_EQ(uses[3u].range.textureSubresources, peel);
-    EXPECT_EQ(uses[4u].resource, resources.csgReceiverEventData);
-    EXPECT_EQ(uses[4u].access, GpuTaskResourceAccess::Write);
-    EXPECT_EQ(uses[4u].range.textureSubresources, events);
-    EXPECT_EQ(uses[5u].resource, resources.csgReceiverEventCount);
-    EXPECT_EQ(uses[5u].access, GpuTaskResourceAccess::ReadWrite);
-    EXPECT_EQ(uses[5u].range.textureSubresources, counts);
+    EXPECT_EQ(uses[1u].range.textureSubresources, events);
+    EXPECT_EQ(uses[2u].resource, resources.csgReceiverEventCount);
+    EXPECT_EQ(uses[2u].access, GpuTaskResourceAccess::ReadWrite);
+    EXPECT_EQ(uses[2u].range.textureSubresources, counts);
 }
 
 void VerifyOpticalRuntimeBounds_UploadByteSizeRejectsEmptyMisalignedAndOutOfCapacity(){

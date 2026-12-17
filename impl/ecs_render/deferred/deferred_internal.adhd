@@ -80,7 +80,6 @@ class DeferredAvboitResourceImports{
     private Expected<GpuGraphResourceId> m_refractionNormalIor = MakeUnexpected(Failure());
     private Expected<GpuGraphResourceId> m_refractionTintCoverage = MakeUnexpected(Failure());
     private Expected<GpuGraphResourceId> m_refractionInstance = MakeUnexpected(Failure());
-    private Expected<GpuGraphResourceId> m_refractionSpecularRoughness = MakeUnexpected(Failure());
     private Expected<GpuGraphResourceId> m_refractionResolve = MakeUnexpected(Failure());
     private Expected<GpuGraphResourceId> m_avboitForegroundColor = MakeUnexpected(Failure());
     private Expected<GpuGraphResourceId> m_avboitForegroundExtinction = MakeUnexpected(Failure());
@@ -95,7 +94,6 @@ class DeferredAvboitResourceImports{
 
     public void capture(mut GpuTaskGraph graph, in DeferredFrameTargets deferredTargets, in b8 clearTargets);
     public b8 validRefractionInputs()const;
-    public b8 validRefractionSpecular()const;
     public b8 validAvboitInputs()const;
     public void publish(mut DeferredGraphResourceImportResult result)const;
 }

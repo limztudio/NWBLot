@@ -3,6 +3,7 @@
 
 
 #include "ray_streaming_common.adhd"
+#include "impl/ecs_render/bvh/bvh_triangle_input.adhd"
 #include "impl/ecs_render/bvh/ray_iterator.adhd"
 #include "impl/ecs_render/shadow/sw_shadow_intersect.adhd"
 
@@ -80,7 +81,7 @@ b8 NwbCsgRayOpaqueStateAnyCapOrStartSolid(
     return false;
 }
 
-u32 NwbCsgRayTryOpaqueOccludedStreamingSwWalk<const u32 StackSize>(
+u32 NwbCsgRayTryOpaqueOccludedStreamingSwWalk<const u32 StackSize, const b8 skipUncutOutside>(
     in u32 contextSlot,
     in NwbCsgRayContextHeader csgHeader,
     in u32 materialSlot,
@@ -105,6 +106,29 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingSwWalk<const u32 StackSize>(
     const VectorSingle boxMin = VectorSingle(root.aabbMin, 0.0f);
     const VectorSingle boxMax = VectorSingle(root.aabbMax, 0.0f);
     const b8 outsideRoot = Any(localOrigin.xyz < boxMin.xyz) || Any(localOrigin.xyz > boxMax.xyz);
+    if(cuts.cutCount == 0u && outsideRoot){
+        if(skipUncutOutside)
+            return 0u;
+        const f32 walkMinFast = Max(minimum, segment.x);
+        const f32 walkMaxFast = Min(maximum, segment.y);
+        if(walkMaxFast <= walkMinFast)
+            return 0u;
+        NwbBvhRayWalkState fastWalk;
+        NwbBvhBeginWalkStackOnly<StackSize>(material.nodes, localOrigin, localDirection, walkMinFast, walkMaxFast, fastWalk, sharedStack);
+        const NwbWoopRay fastWoop = NwbMakeWoopRay(localOrigin, localDirection);
+        u32 fastPrim = 0u;
+        [loop] while(NwbBvhRayNextLeafStackOnly<StackSize, false>(fastWalk, sharedStack, fastPrim)){
+            VectorSingle v0 = VectorSingle(0.0f);
+            VectorSingle v1 = VectorSingle(0.0f);
+            VectorSingle v2 = VectorSingle(0.0f);
+            NwbBvhLoadTrianglePositions(fastPrim, material.indices, material.positions, v0, v1, v2);
+            if(NwbSwShadowRayTriangleWoopAnyHit(fastWoop, minimum, maximum, v0, v1, v2))
+                return 1u;
+        }
+        if(fastWalk.overflow)
+            return 2u;
+        return 0u;
+    }
     const b8 allClosed = (range.z & s_ShaderCsgRayReceiverAllClosed) != 0u;
 
     f32 walkMin = segment.x;
@@ -146,7 +170,7 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingSwWalk<const u32 StackSize>(
     return 0u;
 }
 
-u32 NwbCsgRayTryOpaqueOccludedStreamingSwFromHeader<const u32 StackSize>(
+u32 NwbCsgRayTryOpaqueOccludedStreamingSwWithSkip<const u32 StackSize, const b8 skipUncutOutside>(
     in u32 contextSlot,
     in NwbCsgRayContextHeader csgHeader,
     in u32 materialSlot,
@@ -169,9 +193,25 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingSwFromHeader<const u32 StackSize>(
     if(cutStatus == 2u)
         return 2u;
 
-    return NwbCsgRayTryOpaqueOccludedStreamingSwWalk<StackSize>(
+    return NwbCsgRayTryOpaqueOccludedStreamingSwWalk<StackSize, skipUncutOutside>(
         contextSlot, csgHeader, materialSlot, instanceIndex, range, instance, root,
         origin, direction, minimum, maximum, segment, cuts, sharedStack
+    );
+}
+
+u32 NwbCsgRayTryOpaqueOccludedStreamingSwFromHeader<const u32 StackSize>(
+    in u32 contextSlot,
+    in NwbCsgRayContextHeader csgHeader,
+    in u32 materialSlot,
+    in u32 instanceIndex,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minimum,
+    in f32 maximum,
+    mut Array<u32, StackSize> sharedStack
+){
+    return NwbCsgRayTryOpaqueOccludedStreamingSwWithSkip<StackSize, false>(
+        contextSlot, csgHeader, materialSlot, instanceIndex, origin, direction, minimum, maximum, sharedStack
     );
 }
 
@@ -310,7 +350,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingSwFromHeader<const u32 StackSize>(
                 return 1u;
             continue;
         }
-        if(!NwbCsgRayStreamingConsumeCrossing(triangle.crossing.distance, triangle.crossing.primitive, triangle.crossing.barycentrics, triangle.crossing.windingDelta, minimum, maximum, cuts, strictNormals, true, state))
+        if(!NwbCsgRayStreamingConsumeCrossing(materialSlot, instanceIndex, triangle.crossing.distance, triangle.crossing.primitive, triangle.crossing.barycentrics, triangle.crossing.windingDelta, minimum, maximum, cuts, strictNormals, true, state))
             return 1u;
     }
     if(walkState.overflow)

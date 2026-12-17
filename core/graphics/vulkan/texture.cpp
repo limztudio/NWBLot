@@ -95,7 +95,7 @@ VkImageSubresourceRange BuildImageSubresourceRange(const TextureSubresourceSet& 
     return range;
 }
 
-Expected<VkImageViewCreateInfo> BuildTextureImageViewCreateInfo(Texture& texture, const TextureSubresourceSet& resolvedSubresources, const TextureDimension::Enum dimension, const Format::Enum format, TStringView operationName, const b8 assertFailure){
+Expected<VkImageViewCreateInfo> BuildTextureImageViewCreateInfo(Texture& texture, const TextureSubresourceSet& resolvedSubresources, const TextureDimension::Enum dimension, const Format::Enum format, TStringView operationName, const b8 assertFailure, const b8 depthOnlyAspect){
     VkImageViewCreateInfo outViewInfo{};
     const b8 usesTextureFormat = format == texture.m_creationDesc.format;
     const VkFormat vkFormat = usesTextureFormat ? texture.m_imageInfo.format : ConvertFormat(format);
@@ -112,7 +112,9 @@ Expected<VkImageViewCreateInfo> BuildTextureImageViewCreateInfo(Texture& texture
         return MakeUnexpected(Failure{});
     }
 
-    const VkImageAspectFlags aspectMask = usesTextureFormat ? texture.m_aspectMask : GetImageAspectMask(GetFormatInfo(format));
+    VkImageAspectFlags aspectMask = usesTextureFormat ? texture.m_aspectMask : GetImageAspectMask(GetFormatInfo(format));
+    if(depthOnlyAspect && (aspectMask & VK_IMAGE_ASPECT_DEPTH_BIT) != 0u)
+        aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
 
     outViewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
     outViewInfo.image = texture.m_image;
@@ -276,7 +278,7 @@ Expected<Object> Texture::getNativeView(ObjectType objectType, Format::Enum form
     return Object(nullptr);
 }
 
-Expected<VkImageView> Texture::getView(const TextureSubresourceSet& subresources, TextureDimension::Enum dimension, Format::Enum format){
+Expected<VkImageView> Texture::getView(const TextureSubresourceSet& subresources, TextureDimension::Enum dimension, Format::Enum format, const b8 depthOnlyAspect){
     if(dimension == TextureDimension::Unknown)
         dimension = m_creationDesc.dimension;
 
@@ -290,7 +292,7 @@ Expected<VkImageView> Texture::getView(const TextureSubresourceSet& subresources
         return MakeUnexpected(Failure{});
     }
 
-    TextureViewKey key{ resolvedSubresources, dimension, format };
+    TextureViewKey key{ resolvedSubresources, dimension, format, depthOnlyAspect };
 
     ScopedLock lock(m_viewsMutex);
     if(m_image == VK_NULL_HANDLE)
@@ -299,7 +301,7 @@ Expected<VkImageView> Texture::getView(const TextureSubresourceSet& subresources
     if(it != m_views.end())
         return it.value();
 
-    const auto viewInfo = VulkanDetail::BuildTextureImageViewCreateInfo(*this, resolvedSubresources, dimension, format, FOUNDATION_TEXT("image view"), true);
+    const auto viewInfo = VulkanDetail::BuildTextureImageViewCreateInfo(*this, resolvedSubresources, dimension, format, FOUNDATION_TEXT("image view"), true, depthOnlyAspect);
     if(!viewInfo)
         return MakeUnexpected(Failure{});
 

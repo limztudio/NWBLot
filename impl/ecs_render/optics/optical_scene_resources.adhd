@@ -131,6 +131,7 @@ class RayTracingOpticalSceneResources : NoCopy{
         }
         this.m_resources.transparentCount = gather.header.transparentCount;
         this.m_resources.unspecifiedBoundariesOnly = gather.unspecifiedBoundariesOnly;
+        this.m_resources.hasUnspecifiedBoundaries = gather.hasUnspecifiedBoundaries;
         this.m_resources.boundsComplete = (gather.header.flags & s_ShaderRtOpticalSceneFlagBoundsValid) != 0u;
         this.m_prepared = this.m_resources.valid();
         return this.m_prepared;

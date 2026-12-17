@@ -78,7 +78,7 @@ class AvboitTimingRenderPass{
         if(this.m_pass.registered())
             return this.m_includeCaustics == includeCaustics;
 
-        const Array<Name, 26u> scopes(
+        const Array<Name, 25u> scopes(
             s_TimingScopeFrame.identity,
             s_TimingScopeOpaqueRegular.identity,
             s_TimingScopeShadowVisibility.identity,
@@ -96,7 +96,6 @@ class AvboitTimingRenderPass{
             s_TimingScopeAvboitClear.identity,
             s_TimingScopeAvboitOccupancy.identity,
             s_TimingScopeAvboitDepthWarp.identity,
-            s_TimingScopeAvboitExtinction.identity,
             s_TimingScopeAvboitIntegration.identity,
             s_TimingScopeAvboitAccumulate.identity,
             s_TimingScopeRefractionResolve.identity,

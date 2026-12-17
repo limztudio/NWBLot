@@ -23,6 +23,7 @@ class RayTracingOpticalSceneSnapshot{
     public u32 transparentCount = 0u;
     public b8 boundsComplete = false;
     public b8 unspecifiedBoundariesOnly = false;
+    public b8 hasUnspecifiedBoundaries = false;
 
     public b8 valid()const{
         return this.buffer.valid() && this.descriptor.valid() && this.upload.valid() && this.uploadState.valid();

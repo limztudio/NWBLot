@@ -266,6 +266,40 @@ b8 NwbCsgRayGlobalCutterEntryT(
     return NwbCsgRayGlobalCutterSegment(header, origin, direction, minimum, maximum, outCutEntryT, unusedExit);
 }
 
+b8 NwbCsgRayClassCutterSegment(
+    in NwbCsgRayContextHeader header,
+    in u32 validFlag,
+    in u32 emptyFlag,
+    in VectorSingle classMin,
+    in VectorSingle classMax,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minimum,
+    in f32 maximum,
+    mut f32 outCutEntryT,
+    mut f32 outCutExitT
+){
+    outCutEntryT = minimum;
+    outCutExitT = maximum;
+    if(!NwbCsgRaySupportsGlobalFastPath(header))
+        return true;
+    if(header.cutterCount == 0u){
+        outCutExitT = minimum;
+        return false;
+    }
+    VectorSingle boxMin = VectorSingle(header.globalCutterMinX, header.globalCutterMinY, header.globalCutterMinZ, 0.0f);
+    VectorSingle boxMax = VectorSingle(header.globalCutterMaxX, header.globalCutterMaxY, header.globalCutterMaxZ, 0.0f);
+    if((header.headerFlags & validFlag) != 0u){
+        if((header.headerFlags & emptyFlag) != 0u){
+            outCutExitT = minimum;
+            return false;
+        }
+        boxMin = classMin;
+        boxMax = classMax;
+    }
+    return NwbBvhRayConservativeAabbInterval(origin, direction, minimum, maximum, boxMin, boxMax, outCutEntryT, outCutExitT);
+}
+
 b8 NwbCsgRayClassCutterEntryT(
     in NwbCsgRayContextHeader header,
     in u32 validFlag,
@@ -278,20 +312,20 @@ b8 NwbCsgRayClassCutterEntryT(
     in f32 maximum,
     mut f32 outCutEntryT
 ){
-    outCutEntryT = minimum;
-    if(!NwbCsgRaySupportsGlobalFastPath(header))
-        return true;
-    if(header.cutterCount == 0u)
-        return false;
-    VectorSingle boxMin = VectorSingle(header.globalCutterMinX, header.globalCutterMinY, header.globalCutterMinZ, 0.0f);
-    VectorSingle boxMax = VectorSingle(header.globalCutterMaxX, header.globalCutterMaxY, header.globalCutterMaxZ, 0.0f);
-    if((header.headerFlags & validFlag) != 0u){
-        if((header.headerFlags & emptyFlag) != 0u)
-            return false;
-        boxMin = classMin;
-        boxMax = classMax;
-    }
-    return NwbBvhRayConservativeAabb(origin, direction, minimum, maximum, boxMin, boxMax, outCutEntryT);
+    f32 unusedExit = maximum;
+    return NwbCsgRayClassCutterSegment(
+        header,
+        validFlag,
+        emptyFlag,
+        classMin,
+        classMax,
+        origin,
+        direction,
+        minimum,
+        maximum,
+        outCutEntryT,
+        unusedExit
+    );
 }
 
 b8 NwbCsgRayOpaqueCutterEntryT(
@@ -335,6 +369,30 @@ b8 NwbCsgRayTransparentCutterEntryT(
         minimum,
         maximum,
         outCutEntryT
+    );
+}
+
+b8 NwbCsgRayTransparentCutterSegment(
+    in NwbCsgRayContextHeader header,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minimum,
+    in f32 maximum,
+    mut f32 outCutEntryT,
+    mut f32 outCutExitT
+){
+    return NwbCsgRayClassCutterSegment(
+        header,
+        s_ShaderCsgRayHeaderTransparentCutterBoundsValid,
+        s_ShaderCsgRayHeaderNoTransparentCutters,
+        VectorSingle(header.transparentCutterMinX, header.transparentCutterMinY, header.transparentCutterMinZ, 0.0f),
+        VectorSingle(header.transparentCutterMaxX, header.transparentCutterMaxY, header.transparentCutterMaxZ, 0.0f),
+        origin,
+        direction,
+        minimum,
+        maximum,
+        outCutEntryT,
+        outCutExitT
     );
 }
 
@@ -504,6 +562,10 @@ b8 NwbCsgRaySupportsActiveReceiverBounds(in NwbCsgRayContextHeader header){
         && header.activeReceiverCount <= s_ShaderCsgRayActiveReceiverBoundsLimit;
 }
 
+u32 NwbCsgRayReceiverActiveIndex(in u32x4u range){
+    return (range.z >> s_ShaderCsgRayReceiverActiveIndexShift) & s_ShaderCsgRayReceiverActiveIndexMask;
+}
+
 void NwbCsgRayLoadActiveReceiverBounds(
     in u32 contextSlot,
     in NwbCsgRayContextHeader header,
@@ -561,45 +623,10 @@ u32 NwbCsgPointCandidates(in u32 contextSlot, in NwbCsgRayContextHeader header, 
     return xMask & zMask;
 }
 
-b8 NwbCsgRayAnyOtherReceiverContainsPoint(
+b8 NwbCsgRayAnyOtherReceiverContainsPointInternal(
     in u32 contextSlot,
     in NwbCsgRayContextHeader header,
-    in VectorSingle point,
-    in u32 excludeInstance
-){
-    if(header.activeReceiverCount == 0u)
-        return false;
-    if(NwbCsgRaySupportsGlobalReceiverBounds(header)){
-        const VectorSingle gMin = VectorSingle(header.globalReceiverMinX, header.globalReceiverMinY, header.globalReceiverMinZ, 0.0f);
-        const VectorSingle gMax = VectorSingle(header.globalReceiverMaxX, header.globalReceiverMaxY, header.globalReceiverMaxZ, 0.0f);
-        if(NwbCsgRayPointOutsideAabb(point, gMin, gMax, 0.0f))
-            return false;
-    }
-    if(!NwbCsgRaySupportsActiveReceiverBounds(header))
-        return true;
-    u32 mask = NwbCsgPointCandidates(contextSlot, header, point, 0.0f);
-    [loop] for(u32 i = 0u; i < header.activeReceiverCount; ++i){
-        if(!NwbCsgNextPointCandidate(mask, i))
-            break;
-        const u32 candInst = NwbCsgRayActiveInstance(contextSlot, header, i);
-        if(candInst == excludeInstance)
-            continue;
-        VectorSingle rMin = VectorSingle(0.0f);
-        VectorSingle rMax = VectorSingle(0.0f);
-        NwbCsgRayLoadActiveReceiverBounds(contextSlot, header, i, rMin, rMax);
-        if(NwbCsgRayPointOutsideAabb(point, rMin, rMax, 0.0f))
-            continue;
-        const NwbCsgRayInstance inst = NwbCsgRayLoadInstanceFromHeader(contextSlot, header, candInst);
-        const NwbBvhNode root = NwbCsgRayReceiverRoot(inst);
-        if(!NwbCsgRayPointOutsideObjectAabb(inst, root, point, 0.0f))
-            return true;
-    }
-    return false;
-}
-
-b8 NwbCsgRayAnyOtherTransparentReceiverContainsPoint(
-    in u32 contextSlot,
-    in NwbCsgRayContextHeader header,
+    in b8 filterTransparent,
     in u32 materialSlot,
     in VectorSingle point,
     in f32 extraPad,
@@ -627,7 +654,7 @@ b8 NwbCsgRayAnyOtherTransparentReceiverContainsPoint(
         NwbCsgRayLoadActiveReceiverBounds(contextSlot, header, i, rMin, rMax);
         if(NwbCsgRayPointOutsideAabb(point, rMin, rMax, extraPad))
             continue;
-        if((NwbHeapRtInstanceMaterials(materialSlot)[candInst].flags & s_ShaderRtInstanceMaterialFlagTransparent) == 0u)
+        if(filterTransparent && (NwbHeapRtInstanceMaterials(materialSlot)[candInst].flags & s_ShaderRtInstanceMaterialFlagTransparent) == 0u)
             continue;
         const NwbCsgRayInstance inst = NwbCsgRayLoadInstanceFromHeader(contextSlot, header, candInst);
         const NwbBvhNode root = NwbCsgRayReceiverRoot(inst);
@@ -637,7 +664,16 @@ b8 NwbCsgRayAnyOtherTransparentReceiverContainsPoint(
     return false;
 }
 
-b8 NwbCsgRayPointOutsideOrStrictlyCutTransparent(
+b8 NwbCsgRayAnyOtherReceiverContainsPoint(
+    in u32 contextSlot,
+    in NwbCsgRayContextHeader header,
+    in VectorSingle point,
+    in u32 excludeInstance
+){
+    return NwbCsgRayAnyOtherReceiverContainsPointInternal(contextSlot, header, false, 0u, point, 0.0f, excludeInstance);
+}
+
+b8 NwbCsgRayAnyOtherTransparentReceiverContainsPoint(
     in u32 contextSlot,
     in NwbCsgRayContextHeader header,
     in u32 materialSlot,
@@ -645,16 +681,34 @@ b8 NwbCsgRayPointOutsideOrStrictlyCutTransparent(
     in f32 extraPad,
     in u32 excludeInstance
 ){
+    return NwbCsgRayAnyOtherReceiverContainsPointInternal(contextSlot, header, true, materialSlot, point, extraPad, excludeInstance);
+}
+
+u32 NwbCsgRayClassifyTransparentOriginPoint(
+    in u32 contextSlot,
+    in NwbCsgRayContextHeader header,
+    in u32 materialSlot,
+    in VectorSingle point,
+    in f32 extraPad,
+    in u32 excludeInstance,
+    out u32 outSingleInstance,
+    out VectorSingle outSingleMin,
+    out VectorSingle outSingleMax
+){
+    outSingleInstance = s_ShaderCsgRayInvalidIndex;
+    outSingleMin = VectorSingle(0.0f);
+    outSingleMax = VectorSingle(0.0f);
     if((header.headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) == 0u || !NwbCsgRaySupportsActiveReceiverBounds(header))
-        return false;
+        return 2u;
     if(header.activeReceiverCount == 0u)
-        return true;
+        return 0u;
     if(NwbCsgRaySupportsGlobalReceiverBounds(header)){
         const VectorSingle gMin = VectorSingle(header.globalReceiverMinX, header.globalReceiverMinY, header.globalReceiverMinZ, 0.0f);
         const VectorSingle gMax = VectorSingle(header.globalReceiverMaxX, header.globalReceiverMaxY, header.globalReceiverMaxZ, 0.0f);
         if(NwbCsgRayPointOutsideAabb(point, gMin, gMax, extraPad))
-            return true;
+            return 0u;
     }
+    u32 containingCount = 0u;
     u32 mask = NwbCsgPointCandidates(contextSlot, header, point, extraPad);
     [loop] for(u32 i = 0u; i < header.activeReceiverCount; ++i){
         if(!NwbCsgNextPointCandidate(mask, i))
@@ -697,9 +751,28 @@ b8 NwbCsgRayPointOutsideOrStrictlyCutTransparent(
             if(strictlyCut)
                 continue;
         }
-        return false;
+        ++containingCount;
+        if(containingCount > 1u)
+            return 2u;
+        outSingleInstance = candInst;
+        outSingleMin = rMin;
+        outSingleMax = rMax;
     }
-    return true;
+    return containingCount;
+}
+
+b8 NwbCsgRayPointOutsideOrStrictlyCutTransparent(
+    in u32 contextSlot,
+    in NwbCsgRayContextHeader header,
+    in u32 materialSlot,
+    in VectorSingle point,
+    in f32 extraPad,
+    in u32 excludeInstance
+){
+    u32 singleInstance = s_ShaderCsgRayInvalidIndex;
+    VectorSingle singleMin = VectorSingle(0.0f);
+    VectorSingle singleMax = VectorSingle(0.0f);
+    return NwbCsgRayClassifyTransparentOriginPoint(contextSlot, header, materialSlot, point, extraPad, excludeInstance, singleInstance, singleMin, singleMax) == 0u;
 }
 
 b8 NwbCsgRayTwoPointsOutsideClassReceivers(
@@ -729,12 +802,13 @@ b8 NwbCsgRayTwoPointsOutsideClassReceivers(
     return outsideTransparent;
 }
 
-b8 NwbCsgRayNoSingleReceiverContainsBoth(
+b8 NwbCsgRayNoSingleReceiverContainsBothExclude(
     in u32 contextSlot,
     in NwbCsgRayContextHeader header,
     in VectorSingle pointA,
     in VectorSingle pointB,
-    in f32 padB
+    in f32 padB,
+    in u32 excludeInstance
 ){
     if(NwbCsgRayTwoPointsOutsideClassReceivers(header, pointA, pointB, padB))
         return true;
@@ -750,12 +824,24 @@ b8 NwbCsgRayNoSingleReceiverContainsBoth(
         if(NwbCsgRayPointOutsideAabb(pointA, rMin, rMax, 0.0f) || NwbCsgRayPointOutsideAabb(pointB, rMin, rMax, padB))
             continue;
         const u32 candInst = NwbCsgRayActiveInstance(contextSlot, header, i);
+        if(candInst == excludeInstance)
+            continue;
         const NwbCsgRayInstance inst = NwbCsgRayLoadInstanceFromHeader(contextSlot, header, candInst);
         const NwbBvhNode root = NwbCsgRayReceiverRoot(inst);
         if(!NwbCsgRayPointOutsideObjectAabb(inst, root, pointA, 0.0f) && !NwbCsgRayPointOutsideObjectAabb(inst, root, pointB, padB))
             return false;
     }
     return true;
+}
+
+b8 NwbCsgRayNoSingleReceiverContainsBoth(
+    in u32 contextSlot,
+    in NwbCsgRayContextHeader header,
+    in VectorSingle pointA,
+    in VectorSingle pointB,
+    in f32 padB
+){
+    return NwbCsgRayNoSingleReceiverContainsBothExclude(contextSlot, header, pointA, pointB, padB, s_ShaderCsgRayInvalidIndex);
 }
 
 b8 NwbCsgRayFindSingleContainingReceiver(
@@ -838,6 +924,48 @@ b8 NwbCsgRayPointOutsideGlobalReceivers(in NwbCsgRayContextHeader header, in Vec
     return NwbCsgRayPointOutsideAabb(point, rMin, rMax, extraPad);
 }
 
+b8 NwbCsgRayPointOutsideClassReceivers(
+    in NwbCsgRayContextHeader header,
+    in u32 validFlag,
+    in u32 emptyFlag,
+    in VectorSingle classMin,
+    in VectorSingle classMax,
+    in VectorSingle point,
+    in f32 extraPad
+){
+    if(!NwbCsgRaySupportsGlobalReceiverBounds(header))
+        return false;
+    if((header.headerFlags & validFlag) == 0u)
+        return NwbCsgRayPointOutsideGlobalReceivers(header, point, extraPad);
+    if((header.headerFlags & emptyFlag) != 0u || header.activeReceiverCount == 0u)
+        return true;
+    return NwbCsgRayPointOutsideAabb(point, classMin, classMax, extraPad);
+}
+
+b8 NwbCsgRayPointOutsideOpaqueReceivers(in NwbCsgRayContextHeader header, in VectorSingle point, in f32 extraPad){
+    return NwbCsgRayPointOutsideClassReceivers(
+        header,
+        s_ShaderCsgRayHeaderOpaqueReceiverBoundsValid,
+        s_ShaderCsgRayHeaderNoOpaqueReceivers,
+        VectorSingle(header.opaqueReceiverMinX, header.opaqueReceiverMinY, header.opaqueReceiverMinZ, 0.0f),
+        VectorSingle(header.opaqueReceiverMaxX, header.opaqueReceiverMaxY, header.opaqueReceiverMaxZ, 0.0f),
+        point,
+        extraPad
+    );
+}
+
+b8 NwbCsgRayPointOutsideTransparentReceivers(in NwbCsgRayContextHeader header, in VectorSingle point, in f32 extraPad){
+    return NwbCsgRayPointOutsideClassReceivers(
+        header,
+        s_ShaderCsgRayHeaderTransparentReceiverBoundsValid,
+        s_ShaderCsgRayHeaderNoTransparentReceivers,
+        VectorSingle(header.transparentReceiverMinX, header.transparentReceiverMinY, header.transparentReceiverMinZ, 0.0f),
+        VectorSingle(header.transparentReceiverMaxX, header.transparentReceiverMaxY, header.transparentReceiverMaxZ, 0.0f),
+        point,
+        extraPad
+    );
+}
+
 b8 NwbCsgRayMissCertified(
     in u32 contextSlot,
     in NwbCsgRayContextHeader header,
@@ -894,7 +1022,7 @@ b8 NwbCsgRayHitCertified(
     return NwbCsgRayNoSingleReceiverContainsBoth(contextSlot, header, p0, hitPos, pad);
 }
 
-b8 NwbCsgRayHitCertifiedForClass(
+b8 NwbCsgRayHitCertifiedForClassExclude(
     in u32 contextSlot,
     in NwbCsgRayContextHeader header,
     in VectorSingle origin,
@@ -903,7 +1031,8 @@ b8 NwbCsgRayHitCertifiedForClass(
     in f32 hitT,
     in f32 hitTol,
     in b8 hitIsActiveCsg,
-    in b8 hitIsTransparent
+    in b8 hitIsTransparent,
+    in u32 excludeInstance
 ){
     if(!NwbCsgRaySupportsGlobalFastPath(header))
         return false;
@@ -948,7 +1077,21 @@ b8 NwbCsgRayHitCertifiedForClass(
         return true;
     if(!hitIsActiveCsg && NwbCsgRayPointOutsideGlobalReceivers(header, hitPos, pad))
         return true;
-    return NwbCsgRayNoSingleReceiverContainsBoth(contextSlot, header, p0, hitPos, pad);
+    return NwbCsgRayNoSingleReceiverContainsBothExclude(contextSlot, header, p0, hitPos, pad, excludeInstance);
+}
+
+b8 NwbCsgRayHitCertifiedForClass(
+    in u32 contextSlot,
+    in NwbCsgRayContextHeader header,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minimum,
+    in f32 hitT,
+    in f32 hitTol,
+    in b8 hitIsActiveCsg,
+    in b8 hitIsTransparent
+){
+    return NwbCsgRayHitCertifiedForClassExclude(contextSlot, header, origin, direction, minimum, hitT, hitTol, hitIsActiveCsg, hitIsTransparent, s_ShaderCsgRayInvalidIndex);
 }
 
 b8 NwbCsgRayOcclusionHitCertified(
@@ -975,18 +1118,20 @@ b8 NwbCsgRayOpaqueOcclusionHitCertified(
     return NwbCsgRayPointOutsideOpaqueCutter(header, hitPos, 0.0f);
 }
 
-b8 NwbCsgRayNextReceiver(
+b8 NwbCsgRayNextReceiverRange(
     in u32 contextSlot,
     in NwbCsgRayContextHeader header,
     in VectorSingle origin,
     in VectorSingle direction,
     in f32 minimum,
     in f32 maximum,
+    in u32 endCursor,
     mut u32 cursor,
     mut u32 instanceIndex
 ){
     const b8 hasActiveBounds = NwbCsgRaySupportsActiveReceiverBounds(header);
-    [loop] while(cursor < header.activeReceiverCount){
+    const u32 effectiveEnd = Min(endCursor, header.activeReceiverCount);
+    [loop] while(cursor < effectiveEnd){
         const u32 activeIndex = cursor;
         ++cursor;
         if(hasActiveBounds){
@@ -1006,6 +1151,29 @@ b8 NwbCsgRayNextReceiver(
             return true;
     }
     return false;
+}
+
+b8 NwbCsgRayNextReceiver(
+    in u32 contextSlot,
+    in NwbCsgRayContextHeader header,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minimum,
+    in f32 maximum,
+    mut u32 cursor,
+    mut u32 instanceIndex
+){
+    return NwbCsgRayNextReceiverRange(
+        contextSlot,
+        header,
+        origin,
+        direction,
+        minimum,
+        maximum,
+        header.activeReceiverCount,
+        cursor,
+        instanceIndex
+    );
 }
 
 b8 NwbCsgRaySameDistance(in f32 first, in f32 second){
@@ -1287,6 +1455,51 @@ b8 NwbCsgRayLoadCutUnion(
         }
     }
 
+    if(cutCount > 1u)
+        cutCount = NwbCsgRayCompactCutUnion(cuts, cutCount);
+    return true;
+}
+#else
+b8 NwbCsgRayLoadCutUnion(
+    in u32 contextSlot,
+    in u32x4u range,
+    in NwbCsgRayInstance instance,
+    in NwbBvhNode root,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minimum,
+    in f32 maximum,
+    mut Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts,
+    mut u32 cutCount,
+    mut b8 windowDependent
+){
+    cutCount = 0u;
+    windowDependent = false;
+    for(u32 index = 0u; index < range.y; ++index){
+        const u32 cutterIndex = range.x + index;
+        const NwbCsgCutter cutter = NwbCsgRayLoadCutter(contextSlot, cutterIndex);
+        VectorSingle interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+        if(NwbCsgTryExactBoxInterval(origin, direction, cutter, interval) != s_CsgIntervalResultOk)
+            return false;
+        if(interval.y <= interval.x || interval.y <= 0.0f)
+            continue;
+        if(cutCount == s_ShaderCsgRayMaxCutters){
+            cutCount = NwbCsgRayCompactCutUnion(cuts, cutCount);
+            if(cutCount == s_ShaderCsgRayMaxCutters)
+                return false;
+        }
+        NwbCsgRayCutInterval cut;
+        cut.nearCutter = cutterIndex;
+        cut.farCutter = cutterIndex;
+        cut.distance = f32x2u(interval.x, interval.y);
+        u32 destination = cutCount;
+        while(destination > 0u && cuts[destination - 1u].distance.x > cut.distance.x){
+            cuts[destination] = cuts[destination - 1u];
+            --destination;
+        }
+        cuts[destination] = cut;
+        ++cutCount;
+    }
     if(cutCount > 1u)
         cutCount = NwbCsgRayCompactCutUnion(cuts, cutCount);
     return true;

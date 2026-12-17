@@ -14,7 +14,6 @@
 
 
 const usize s_RendererCsgStateByteSize = 192u;
-const usize s_CsgReceiverSpanResourceUseCapacity = 6u;
 const usize s_CsgIntervalCombineResourceUseCapacity = 11u;
 const usize s_OpaqueCsgFrameResourceUseCount = 5u;
 const Name s_CsgReceiverRangeBufferName = "ecs_render/csg_receiver_ranges";

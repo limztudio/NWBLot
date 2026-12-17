@@ -126,6 +126,8 @@ struct CompileOptions{
     b8 emitCpp = true;
     b8 emitSlang = true;
     b8 emitOnlyProgrammaticGpuEntrypoints = false;
+    b8 strictHalfRounding = true;
+    b8 strictRawBufferBounds = true;
 };
 
 [[nodiscard]] b8 Compile(const CompileOptions& options, MetaArena& arena, CompileResult& outResult);

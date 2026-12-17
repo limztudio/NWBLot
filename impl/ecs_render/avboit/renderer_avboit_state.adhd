@@ -5,10 +5,12 @@
 class RendererAvboitState : NoCopy{
     public SamplerHandle m_linearSampler = SamplerHandle();
     public b8 m_targetsNeedClear = true;
+    public b8 m_extinctionBuffersNeedClear = true;
 
     public void invalidateResources(){
         this.m_linearSampler.reset();
         this.m_targetsNeedClear = true;
+        this.m_extinctionBuffersNeedClear = true;
     }
 }
 

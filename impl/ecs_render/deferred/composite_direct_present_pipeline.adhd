@@ -1,0 +1,31 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "composite_pipeline.adhd"
+#include "composite_cs.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[use_stage(DeferredCompositePipeline, "vertex"), raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = true, func = "LessOrEqual")]
+class DeferredCompositeDirectPresentPipeline{
+    public NwbFullscreenTrianglePixelOutput fragment(
+        in NwbFullscreenTriangleVertexOutput input,
+        in DeferredCompositePushConstants compositePush,
+        in GpuSampler linearSampler,
+        in u32 presentationMode,
+        in u32 toneMap,
+        in f32 exposure,
+        in f32 shoulder,
+        in GpuTexture2D<f32x4> outputLayerTexture
+    ){
+        const i32x3u texel = i32x3u(cast<i32>(input.position.x), cast<i32>(input.position.y), 0);
+        const VectorHalf compositeHalf = NwbEvaluateDeferredCompositeColor(compositePush, texel);
+        return NwbEvaluateDeferredPresentation(compositeHalf, input.uv, linearSampler, presentationMode, toneMap, exposure, shoulder, outputLayerTexture);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

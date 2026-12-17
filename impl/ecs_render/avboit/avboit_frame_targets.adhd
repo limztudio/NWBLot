@@ -55,7 +55,6 @@ class AvboitFrameTargets{
     public TextureHandle refractionNormalIor;
     public TextureHandle refractionTintCoverage;
     public TextureHandle refractionInstance;
-    public TextureHandle refractionSpecularRoughness;
     public TextureHandle refractionResolve;
     public TextureHandle foregroundAccumColor;
     public TextureHandle foregroundAccumExtinction;

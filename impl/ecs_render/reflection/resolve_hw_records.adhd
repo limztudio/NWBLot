@@ -1,0 +1,173 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "frame_constants.adhd"
+#include "impl/assets_graphics/common/shader_math.adhd"
+#include "impl/ecs_render/csg/ray_geometry.adhd"
+#include "impl/ecs_render/bvh/bindless_heap_rt.adhd"
+#include "impl/ecs_render/mesh/bindless_heap_mesh.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbReflectionInitialHit{
+    public u32 instance = 0u;
+    public u32 primitive = 0u;
+    public f32 distance = 0.0f;
+    public f32x2u barycentrics = f32x2u(0.0f);
+    public b8 frontFace = false;
+}
+
+class NwbReflectionShadeRecord{
+    public u32 packedPixel = 0u;
+    public b8 applyDistanceFade = false;
+    public f32x3u position = f32x3u(0.0f);
+    public f32x3u direction = f32x3u(0.0f);
+    public u32 instance = 0u;
+    public b8 frontFace = false;
+    public b8 isCap = false;
+    public u32 primitive = 0u;
+    public f32x2u barycentrics = f32x2u(0.0f);
+    public f32x3u capNormal = f32x3u(0.0f);
+    public f16x4 weight = f16x4(0.0h);
+    public f32 distance = 0.0f;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void NwbReflectionStoreInitialHit(mut GpuBuffer<u32> buffer, in u32 index, in NwbReflectionInitialHit hit){
+    const u32 baseWord = index * s_ShaderReflectionInitialHitWords;
+    u32 instanceBits = hit.instance & 0x7fffffffu;
+    if(hit.frontFace)
+        instanceBits |= 0x80000000u;
+    buffer[baseWord + 0u] = instanceBits;
+    buffer[baseWord + 1u] = hit.primitive;
+    buffer[baseWord + 2u] = AsUInt(hit.distance);
+    buffer[baseWord + 3u] = AsUInt(hit.barycentrics.x);
+    buffer[baseWord + 4u] = AsUInt(hit.barycentrics.y);
+}
+
+NwbReflectionInitialHit NwbReflectionLoadInitialHit(in GpuBuffer<u32> buffer, in u32 index){
+    const u32 baseWord = index * s_ShaderReflectionInitialHitWords;
+    NwbReflectionInitialHit hit;
+    const u32 instanceBits = buffer[baseWord + 0u];
+    hit.instance = instanceBits & 0x7fffffffu;
+    hit.frontFace = (instanceBits & 0x80000000u) != 0u;
+    hit.primitive = buffer[baseWord + 1u];
+    hit.distance = AsFloat(buffer[baseWord + 2u]);
+    hit.barycentrics = f32x2u(AsFloat(buffer[baseWord + 3u]), AsFloat(buffer[baseWord + 4u]));
+    return hit;
+}
+
+void NwbReflectionStoreShadeRecord(mut GpuBuffer<u32> buffer, in u32 index, in NwbReflectionShadeRecord rec){
+    const u32 baseWord = index * s_ShaderReflectionShadeRecordWords;
+    u32 packedWord0 = rec.packedPixel & 0x7fffffffu;
+    if(rec.applyDistanceFade)
+        packedWord0 |= s_ShaderReflectionShadeFadeFlag;
+    u32 instanceBits = rec.instance & 0x7fffffffu;
+    if(rec.frontFace)
+        instanceBits |= 0x80000000u;
+    buffer[baseWord + 0u] = packedWord0;
+    buffer[baseWord + 1u] = AsUInt(rec.position.x);
+    buffer[baseWord + 2u] = AsUInt(rec.position.y);
+    buffer[baseWord + 3u] = AsUInt(rec.position.z);
+    buffer[baseWord + 4u] = AsUInt(rec.direction.x);
+    buffer[baseWord + 5u] = AsUInt(rec.direction.y);
+    buffer[baseWord + 6u] = AsUInt(rec.direction.z);
+    buffer[baseWord + 7u] = instanceBits;
+    if(rec.isCap){
+        buffer[baseWord + 8u] = AsUInt(rec.capNormal.x);
+        buffer[baseWord + 9u] = AsUInt(rec.capNormal.y);
+        buffer[baseWord + 10u] = AsUInt(rec.capNormal.z);
+    }
+    else{
+        buffer[baseWord + 8u] = rec.primitive;
+        buffer[baseWord + 9u] = AsUInt(rec.barycentrics.x);
+        buffer[baseWord + 10u] = AsUInt(rec.barycentrics.y);
+    }
+    buffer[baseWord + 11u] = NwbPackHalf2x16(cast<f32>(rec.weight.x), cast<f32>(rec.weight.y));
+    u32 tailWord = F32ToF16(cast<f32>(rec.weight.z)) & s_HalfBitsMask;
+    if(rec.isCap)
+        tailWord |= 0x00010000u;
+    buffer[baseWord + 12u] = tailWord;
+    buffer[baseWord + 13u] = AsUInt(rec.distance);
+}
+
+NwbReflectionShadeRecord NwbReflectionLoadShadeRecord(in GpuBuffer<u32> buffer, in u32 index){
+    const u32 baseWord = index * s_ShaderReflectionShadeRecordWords;
+    NwbReflectionShadeRecord rec;
+    const u32 packedWord0 = buffer[baseWord + 0u];
+    rec.packedPixel = packedWord0 & 0x7fffffffu;
+    rec.applyDistanceFade = (packedWord0 & s_ShaderReflectionShadeFadeFlag) != 0u;
+    rec.position = f32x3u(AsFloat(buffer[baseWord + 1u]), AsFloat(buffer[baseWord + 2u]), AsFloat(buffer[baseWord + 3u]));
+    rec.direction = f32x3u(AsFloat(buffer[baseWord + 4u]), AsFloat(buffer[baseWord + 5u]), AsFloat(buffer[baseWord + 6u]));
+    const u32 instanceBits = buffer[baseWord + 7u];
+    rec.instance = instanceBits & 0x7fffffffu;
+    rec.frontFace = (instanceBits & 0x80000000u) != 0u;
+    const u32 w8 = buffer[baseWord + 8u];
+    const u32 w9 = buffer[baseWord + 9u];
+    const u32 w10 = buffer[baseWord + 10u];
+    const VectorSingle weightXY = NwbUnpackHalf2x16(buffer[baseWord + 11u]);
+    const u32 tailWord = buffer[baseWord + 12u];
+    const f32 weightZ = F16ToF32(tailWord & s_HalfBitsMask);
+    rec.isCap = (tailWord & 0x00010000u) != 0u;
+    if(rec.isCap){
+        rec.primitive = s_ShaderCsgRayInvalidIndex;
+        rec.barycentrics = f32x2u(0.0f);
+        rec.capNormal = f32x3u(AsFloat(w8), AsFloat(w9), AsFloat(w10));
+    }
+    else{
+        rec.primitive = w8;
+        rec.barycentrics = f32x2u(AsFloat(w9), AsFloat(w10));
+    }
+    rec.weight = f16x4(cast<f16>(weightXY.x), cast<f16>(weightXY.y), cast<f16>(weightZ), 0.0h);
+    rec.distance = AsFloat(buffer[baseWord + 13u]);
+    return rec;
+}
+
+f32x3x4u NwbReflectionReconstructWorldToObject(
+    in u32 csgContextSlot,
+    in u32 instanceMaterialHeapSlot,
+    in u32 instanceHeapSlot,
+    in u32 instanceIndex
+){
+    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[instanceIndex];
+    if(csgContextSlot != s_BindlessInvalidSlot && (material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
+        const NwbCsgRayInstance csgInst = NwbCsgRayLoadInstance(csgContextSlot, instanceIndex);
+        return f32x3x4u(
+            csgInst.worldToObjectRow0.x, csgInst.worldToObjectRow0.y, csgInst.worldToObjectRow0.z, csgInst.worldToObjectRow0.w,
+            csgInst.worldToObjectRow1.x, csgInst.worldToObjectRow1.y, csgInst.worldToObjectRow1.z, csgInst.worldToObjectRow1.w,
+            csgInst.worldToObjectRow2.x, csgInst.worldToObjectRow2.y, csgInst.worldToObjectRow2.z, csgInst.worldToObjectRow2.w
+        );
+    }
+    const NwbMeshInstanceData meshInst = NwbHeapMeshInstances(instanceHeapSlot)[material.meshInstanceIndex];
+    const VectorSingle rot = VectorSingle(meshInst.rotation);
+    const VectorSingle axisX = NwbRotateVectorByQuaternion(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), rot);
+    const VectorSingle axisY = NwbRotateVectorByQuaternion(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), rot);
+    const VectorSingle axisZ = NwbRotateVectorByQuaternion(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), rot);
+    const VectorSingle trans = VectorSingle(meshInst.translation, 0.0f);
+    f32 invScaleX = 0.0f;
+    if(meshInst.scale.x != 0.0f)
+        invScaleX = 1.0f / meshInst.scale.x;
+    f32 invScaleY = 0.0f;
+    if(meshInst.scale.y != 0.0f)
+        invScaleY = 1.0f / meshInst.scale.y;
+    f32 invScaleZ = 0.0f;
+    if(meshInst.scale.z != 0.0f)
+        invScaleZ = 1.0f / meshInst.scale.z;
+    const VectorSingle r0 = VectorSingle((axisX * invScaleX).xyz, -Dot(axisX.xyz, trans.xyz) * invScaleX);
+    const VectorSingle r1 = VectorSingle((axisY * invScaleY).xyz, -Dot(axisY.xyz, trans.xyz) * invScaleY);
+    const VectorSingle r2 = VectorSingle((axisZ * invScaleZ).xyz, -Dot(axisZ.xyz, trans.xyz) * invScaleZ);
+    return f32x3x4u(
+        r0.x, r0.y, r0.z, r0.w,
+        r1.x, r1.y, r1.z, r1.w,
+        r2.x, r2.y, r2.z, r2.w
+    );
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

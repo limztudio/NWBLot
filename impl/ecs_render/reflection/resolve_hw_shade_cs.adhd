@@ -1,0 +1,103 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#define NWB_RT_CSG_CAP_FIELDS 1
+
+#include "common.adhd"
+#include "resolve_hw_records.adhd"
+#include "impl/ecs_render/raytrace/surface_lighting.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class ReflectionResolveHwShadePipeline{
+    [numthreads(s_ShaderReflectionTraceGroupSize)]
+    public void compute(in GpuConstant<ReflectionFrameParameters> frameParameters){
+        const u32x3u groupId = GpuGroupId3();
+        const u32x3u groupThreadId = GpuLocalIndex3();
+        const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParameters);
+        GpuBuffer<u32> counters(params.counter.slot);
+        const u32 candidates = counters.loadUniform(s_ShaderReflectionCounterShadeCandidates >> 2u);
+        const u32 rayCount = Min(candidates, Min(params.maxHardwareRays, params.queueCapacity));
+        const u32 groupCountX = Min((rayCount + s_ShaderReflectionTraceGroupSize - 1u) / s_ShaderReflectionTraceGroupSize, s_ShaderReflectionMaxGroupCountX);
+        const u32 rayIndex = (groupId.y * groupCountX + groupId.x) * s_ShaderReflectionTraceGroupSize + groupThreadId.x;
+        if(rayIndex >= rayCount)
+            return;
+
+        const NwbReflectionShadeRecord rec = NwbReflectionLoadShadeRecord(params.shadeRecords, rayIndex);
+        const u32 pixelCount = params.width * params.height;
+        const b8 glass = rec.packedPixel >= pixelCount;
+        u32 linearPixel = rec.packedPixel;
+        if(glass)
+            linearPixel = rec.packedPixel - pixelCount;
+        const u32x2u pixel = u32x2u(linearPixel % params.width, linearPixel / params.width);
+
+        const DeferredBindlessResourceSlots resources = NwbReflectionResources(frameParameters);
+        const NwbRayTraceMaterialContextSlots materialContext = params.materialContext.loadUniform();
+        const u32 instanceMaterialSlot = materialContext.instanceMaterial.slot;
+        const u32 instanceSlot = materialContext.meshInstances.slot;
+        const u32 materialTypedSlot = materialContext.materialTyped.slot;
+        const u32 csgContextSlot = materialContext.csgContext.slot;
+
+        NwbRayTraceGeometryHit geometry;
+        geometry.hit = true;
+        geometry.frontFace = rec.frontFace;
+        geometry.instance = rec.instance;
+        geometry.primitive = rec.primitive;
+        geometry.distance = rec.distance;
+        geometry.barycentrics = rec.barycentrics;
+        if(rec.isCap){
+            geometry.cutter = 0u;
+            geometry.geometricNormal = f32x4(rec.capNormal.x, rec.capNormal.y, rec.capNormal.z, 0.0f);
+        }
+        else{
+            geometry.cutter = s_ShaderCsgRayInvalidIndex;
+            geometry.worldToObject = NwbReflectionReconstructWorldToObject(csgContextSlot, instanceMaterialSlot, instanceSlot, rec.instance);
+        }
+
+        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialSlot)[rec.instance];
+        const VectorSingle hitPos = VectorSingle(rec.position, 0.0f);
+        const VectorSingle rayDir = VectorSingle(rec.direction, 0.0f);
+
+        NwbRayTraceSurfaceHit hit;
+        hit.hit = true;
+        hit.instance = rec.instance;
+        hit.primitive = rec.primitive;
+        hit.meshInstanceIndex = material.meshInstanceIndex;
+        hit.flags = material.flags;
+        hit.shadingModelId = material.shadingModelId;
+        hit.distance = rec.distance;
+        hit.position = f32x4(hitPos.x, hitPos.y, hitPos.z, 0.0f);
+        hit.cutter = geometry.cutter;
+        if(rec.isCap){
+            hit.geometricNormal = geometry.geometricNormal;
+        }
+        else{
+            const VectorSingle geomNormal = NwbRayTraceTriangleGeometricNormal(material, rec.primitive, MatrixSingle(geometry.worldToObject));
+            hit.geometricNormal = f32x4(geomNormal.x, geomNormal.y, geomNormal.z, 0.0f);
+        }
+        hit.surface = NwbRayTraceEvaluateGeometrySurface(
+            material,
+            instanceSlot,
+            materialTypedSlot,
+            params.view.slot,
+            hitPos,
+            rayDir,
+            geometry
+        );
+
+        VectorHalf radiance = NwbRayTraceSurfaceRadiance(resources, hit, VectorSingle((-rayDir).xyz, 0.0f));
+        if(rec.applyDistanceFade){
+            const f16 rangeWeight = 1.0h - cast<f16>(SmoothStep(params.distanceFadeStart, params.maxRayDistance, rec.distance));
+            radiance = Lerp(NwbReflectionEnvironment(frameParameters, rayDir), radiance, rangeWeight);
+        }
+        NwbReflectionStore(frameParameters, pixel, glass, radiance * VectorHalf(rec.weight), cast<f16>(s_ShaderReflectionSourceHardware));
+    }
+}
+
+#undef NWB_RT_CSG_CAP_FIELDS
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

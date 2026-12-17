@@ -100,6 +100,7 @@ class ReflectionHistoryOutcome{
 
 class ReflectionGraphResult{
     public GpuTaskId completion;
+    public GpuTaskId opaqueCompletion;
     public GpuGraphResourceId opaqueRadiance;
     public GpuGraphResourceId glassRadiance;
     public GpuGraphResourceId frameParameters;

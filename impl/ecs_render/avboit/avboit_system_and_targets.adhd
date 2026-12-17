@@ -311,6 +311,7 @@ b8 RendererAvboitSystem::createAvboitFrameTargets(mut DeferredFrameTargets creat
 
     createdTargets.avboit = avboitTargets;
     this.m_avboitState.m_targetsNeedClear = true;
+    this.m_avboitState.m_extinctionBuffersNeedClear = true;
     return true;
 }
 

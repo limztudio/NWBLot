@@ -14,6 +14,8 @@
 static_assert(align_of<LightSpaceViewGpu>() >= 16u);
 static_assert(size_of<LightSpaceViewGpu>() == cast<usize>(s_ShaderLightSpaceViewBytes));
 static_assert(size_of<LightSpaceCullCasterGpu>() == 24u);
+static_assert(align_of<LightSpaceCaptureTransformGpu>() >= 16u);
+static_assert(size_of<LightSpaceCaptureTransformGpu>() == 80u);
 
 static_assert(size_of<NwbLightSpaceViewParams>() == 12u);
 static_assert(size_of<NwbLightSpaceCullParams>() == 16u);
@@ -33,6 +35,7 @@ class LightSpaceShadowSnapshot{
     public BufferHandle activeTexels;
     public BufferHandle activeShadeArgs;
     public BufferHandle cullCasters;
+    public BufferHandle captureTransforms;
     public BufferHandle csgContext;
     public BufferHandle csgOpaqueDepth;
     public BufferHandle cutShadeTexels;
@@ -42,6 +45,8 @@ class LightSpaceShadowSnapshot{
     public BufferHandle receiverView;
     public BufferHandle receiverCsgSampleState;
     public TextureHandle depth;
+    public TextureHandle depthScratch;
+    public TextureHandle pointDepthScratch;
     public GpuBuffer<u32> countsDescriptor;
     public GpuBuffer<u32> eventsDescriptor;
     public GpuBuffer<LightSpaceViewGpu> viewsDescriptor;
@@ -49,7 +54,9 @@ class LightSpaceShadowSnapshot{
     public GpuBuffer<u32> activeTexelsDescriptor;
     public GpuBuffer<u32> activeShadeArgsDescriptor;
     public GpuBuffer<LightSpaceCullCasterGpu> cullCastersDescriptor;
+    public GpuBuffer<LightSpaceCaptureTransformGpu> captureTransformsDescriptor;
     public u32 cullCasterCapacity = 0u;
+    public u32 captureTransformCapacity = 0u;
     public GpuBuffer<u32> csgContextDescriptor;
     public GpuBuffer<u32> csgOpaqueDepthDescriptor;
     public GpuBuffer<u32> cutShadeTexelsDescriptor;
@@ -60,7 +67,8 @@ class LightSpaceShadowSnapshot{
     public GpuTexture2DArray<f32x4> depthDescriptor;
     public GpuAccelStruct csgTlas;
     public Array<FramebufferHandle, s_LightSpaceFramebufferCount> opaqueFramebuffers;
-    public Array<FramebufferHandle, s_LightSpaceFramebufferCount> transparentFramebuffers;
+    public FramebufferHandle transparentFramebuffer;
+    public FramebufferHandle pointTransparentFramebuffer;
     public GpuConstant<DeferredBindlessResourceSlots> deferredResourcesDescriptor;
     public GpuConstant<NwbRayTraceMaterialContextSlots> materialContextDescriptor;
     public GpuBuffer<NwbBvhNode> sceneRootDescriptor;
@@ -81,6 +89,8 @@ class LightSpaceShadowSnapshot{
     public Span<u8> csgContextBytes;
     public Span<BufferHandle> csgDynamicBounds;
     public b8 ready = false;
+    public b8 csgAllExactBoxes = false;
+    public b8 directHwOpaqueCsg = false;
 }
 
 class FrozenLightSpaceShadowSnapshot{

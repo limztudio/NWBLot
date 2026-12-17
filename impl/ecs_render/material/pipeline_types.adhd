@@ -98,7 +98,7 @@ b8 UsesSharedMaterialMeshShader(in Name sharedShader, in AssetRef<MeshShader> ma
 }
 
 b8 MaterialPipelinePassUsesRendererAvboit(in MaterialPipelinePass pass){
-    return pass == MaterialPipelinePass::AvboitOccupancy || pass == MaterialPipelinePass::AvboitExtinction || pass == MaterialPipelinePass::AvboitAccumulate || pass == MaterialPipelinePass::AvboitRefractionCapture;
+    return pass == MaterialPipelinePass::AvboitOccupancy || pass == MaterialPipelinePass::AvboitAccumulate || pass == MaterialPipelinePass::AvboitRefractionCapture;
 }
 
 b8 MaterialPipelinePassUsesRendererCsgShaderVariant(in MaterialPipelinePass pass){
@@ -198,7 +198,7 @@ u32 ResolveMeshDispatchFlags(
     b8 meshletConesFresh = !runtimeMesh || dynamicMeshletConesFresh;
     if(meshletBoundsFresh)
         flags |= s_ShaderMeshDispatchFlagMeshletFrustumCull;
-    if(meshletConesFresh && pass == MaterialPipelinePass::Opaque && !twoSided && meshletConeCullScaleSafe)
+    if(meshletConesFresh && (pass == MaterialPipelinePass::Opaque || MaterialPipelinePassUsesRendererAvboit(pass)) && !twoSided && meshletConeCullScaleSafe)
         flags |= s_ShaderMeshDispatchFlagMeshletConeCull;
     if(!runtimeMesh)
         flags |= s_ShaderMeshDispatchFlagCsgMeshletFullyRemovedCull;
@@ -226,8 +226,6 @@ Name ResolveAvboitPixelShaderDebugName(in MaterialPipelinePass pass){
     switch(pass){
     case MaterialPipelinePass::AvboitOccupancy:
         return s_AvboitOccupancyPsDebugName;
-    case MaterialPipelinePass::AvboitExtinction:
-        return s_AvboitExtinctionPsDebugName;
     case MaterialPipelinePass::AvboitAccumulate:
         return s_AvboitAccumulatePsDebugName;
     case MaterialPipelinePass::AvboitRefractionCapture:
@@ -241,7 +239,7 @@ Name ResolveAvboitPixelShaderDebugName(in MaterialPipelinePass pass){
 MaterialPipelineAvboitPixelShaderSelection SelectAvboitPixelShader(
     in MaterialPipelinePass pass,
     in AssetRef<PixelShader> avboitOccupancyPixelShader,
-    in AssetRef<PixelShader> avboitExtinctionPixelShader,
+    in AssetRef<PixelShader> avboitRefractionCapturePixelShader,
     in AssetRef<PixelShader> avboitAccumulatePixelShader
 ){
     MaterialPipelineAvboitPixelShaderSelection selection;
@@ -250,11 +248,10 @@ MaterialPipelineAvboitPixelShaderSelection SelectAvboitPixelShader(
     case MaterialPipelinePass::AvboitOccupancy:
         selection.materialShader = avboitOccupancyPixelShader;
         break;
-    case MaterialPipelinePass::AvboitExtinction:
-        selection.materialShader = avboitExtinctionPixelShader;
+    case MaterialPipelinePass::AvboitRefractionCapture:
+        selection.materialShader = avboitRefractionCapturePixelShader;
         break;
     case MaterialPipelinePass::AvboitAccumulate:
-    case MaterialPipelinePass::AvboitRefractionCapture:
         selection.materialShader = avboitAccumulatePixelShader;
         break;
     default:

@@ -23,13 +23,8 @@ class NwbCsgShadowInterval{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void NwbCsgShadowStoreEvent(mut GpuBuffer<u32> events, in u32 pixel, in u32 index, in NwbLightSpaceEvent event){
-    const u32 wordBase = NwbLightSpaceEventWordBase(pixel, index);
-    events[wordBase] = AsUInt(event.depth);
-    events[wordBase + 1u] = event.instanceAndFacing;
-    events[wordBase + 2u] = event.primitive;
-    events[wordBase + 3u] = event.absorptionRG;
-    events[wordBase + 4u] = event.absorptionBInterface;
+void NwbCsgShadowStoreEvent(mut GpuBuffer<u32> events, in LightSpaceViewGpu view, in u32x2u viewPixel, in u32 index, in NwbLightSpaceEvent event){
+    NwbLightSpaceStoreEvent(events, view, viewPixel, index, event);
 }
 
 void NwbCsgShadowConservativeTexel(mut GpuBuffer<u32> counts, mut GpuBuffer<u32> csgOpaqueDepth, in u32 pixel, in b8 clearOpaqueDepth, in b8 hasTransparent){
@@ -91,7 +86,6 @@ b8 NwbCsgShadowCapEvent(
 b8 NwbCsgShadowEmitSpan(
     in NwbRayTraceMaterialContextSlots contextSlots,
     in GpuBuffer<u32> csgContext,
-    in u32 pixel,
     in b8 transparent,
     in u32 instance,
     in NwbLightSpaceEvent farEvent,
@@ -101,6 +95,8 @@ b8 NwbCsgShadowEmitSpan(
     in VectorSingle rayOrigin,
     in VectorSingle rayDirection,
     mut GpuBuffer<u32> events,
+    in LightSpaceViewGpu view,
+    in u32x2u viewPixel,
     mut u32 outputCount,
     mut f32 opaqueDepth
 ){
@@ -121,8 +117,8 @@ b8 NwbCsgShadowEmitSpan(
         return false;
     if(nearCutter != s_ShaderCsgRayInvalidIndex && !NwbCsgShadowCapEvent(contextSlots, csgContext, instance, nearCutter, nearEvent.depth, false, rayOrigin, rayDirection, outputNear))
         return false;
-    NwbCsgShadowStoreEvent(events, pixel, outputCount, outputFar);
-    NwbCsgShadowStoreEvent(events, pixel, outputCount + 1u, outputNear);
+    NwbCsgShadowStoreEvent(events, view, viewPixel, outputCount, outputFar);
+    NwbCsgShadowStoreEvent(events, view, viewPixel, outputCount + 1u, outputNear);
     outputCount += s_ShaderCsgShadowSpanEventCount;
     return true;
 }
@@ -130,7 +126,6 @@ b8 NwbCsgShadowEmitSpan(
 b8 NwbCsgShadowSubtractSpan(
     in NwbRayTraceMaterialContextSlots contextSlots,
     in GpuBuffer<u32> csgContext,
-    in u32 pixel,
     in b8 transparent,
     in u32 instance,
     in NwbLightSpaceEvent farEvent,
@@ -140,6 +135,8 @@ b8 NwbCsgShadowSubtractSpan(
     in VectorSingle rayOrigin,
     in VectorSingle rayDirection,
     mut GpuBuffer<u32> events,
+    in LightSpaceViewGpu view,
+    in u32x2u viewPixel,
     mut u32 outputCount,
     mut f32 opaqueDepth
 ){
@@ -152,7 +149,7 @@ b8 NwbCsgShadowSubtractSpan(
         if(cut.depth.y < cursor.depth){
             NwbLightSpaceEvent boundary = nearEvent;
             boundary.depth = cut.depth.y;
-            if(!NwbCsgShadowEmitSpan(contextSlots, csgContext, pixel, transparent, instance, cursor, boundary, cursorCutter, cut.cutter, rayOrigin, rayDirection, events, outputCount, opaqueDepth))
+            if(!NwbCsgShadowEmitSpan(contextSlots, csgContext, transparent, instance, cursor, boundary, cursorCutter, cut.cutter, rayOrigin, rayDirection, events, view, viewPixel, outputCount, opaqueDepth))
                 return false;
         }
         if(cut.depth.x < cursor.depth){
@@ -162,7 +159,7 @@ b8 NwbCsgShadowSubtractSpan(
         if(cursor.depth <= nearEvent.depth)
             return true;
     }
-    return NwbCsgShadowEmitSpan(contextSlots, csgContext, pixel, transparent, instance, cursor, nearEvent, cursorCutter, s_ShaderCsgRayInvalidIndex, rayOrigin, rayDirection, events, outputCount, opaqueDepth);
+    return NwbCsgShadowEmitSpan(contextSlots, csgContext, transparent, instance, cursor, nearEvent, cursorCutter, s_ShaderCsgRayInvalidIndex, rayOrigin, rayDirection, events, view, viewPixel, outputCount, opaqueDepth);
 }
 
 b8 NwbCsgShadowConvertEvents(
@@ -189,7 +186,7 @@ b8 NwbCsgShadowConvertEvents(
     Array<NwbLightSpaceEvent, s_ShaderLightSpaceEventsPerTexel> input;
     b8 hasCsg = false;
     [loop] for(u32 index = 0u; index < count; ++index){
-        input[index] = NwbLightSpaceLoadEventMut(events, pixel, index);
+        input[index] = NwbLightSpaceLoadEventMut(events, view, viewPixel, index);
         const u32 instance = input[index].instanceAndFacing & s_ShaderLightSpaceEventInstanceMask;
         if(!IsFinite(input[index].depth) || instance >= instanceCount){
             outHasOpaque = true;
@@ -228,7 +225,7 @@ b8 NwbCsgShadowConvertEvents(
             for(u32 index = first; index < end; ++index){
                 if(outputCount == s_ShaderLightSpaceEventsPerTexel)
                     return false;
-                NwbCsgShadowStoreEvent(events, pixel, outputCount, input[index]);
+                NwbCsgShadowStoreEvent(events, view, viewPixel, outputCount, input[index]);
                 ++outputCount;
             }
             first = end;
@@ -243,7 +240,7 @@ b8 NwbCsgShadowConvertEvents(
             minEventDepth = Min(minEventDepth, input[eventIndex].depth);
             maxEventDepth = Max(maxEventDepth, input[eventIndex].depth);
         }
-        if(!transparent && minEventDepth >= existingOpaqueDepth){
+        if(!transparent && (existingOpaqueDepth == 0.0f || minEventDepth >= existingOpaqueDepth)){
             first = end;
             continue;
         }
@@ -318,7 +315,7 @@ b8 NwbCsgShadowConvertEvents(
                     else{
                         if(outputCount == s_ShaderLightSpaceEventsPerTexel)
                             return false;
-                        NwbCsgShadowStoreEvent(events, pixel, outputCount, event);
+                        NwbCsgShadowStoreEvent(events, view, viewPixel, outputCount, event);
                         ++outputCount;
                     }
                     continue;
@@ -373,13 +370,15 @@ b8 NwbCsgShadowConvertEvents(
                 closedEvent = enteringEvent;
             if(!inside)
                 farEvent = closedEvent;
-            else if(!NwbCsgShadowSubtractSpan(contextSlots, csgContext, pixel, transparent, instance, farEvent, closedEvent, intervals, intervalCount, rayOrigin, rayDirection, events, outputCount, opaqueDepth))
+            else if(!NwbCsgShadowSubtractSpan(contextSlots, csgContext, transparent, instance, farEvent, closedEvent, intervals, intervalCount, rayOrigin, rayDirection, events, view, viewPixel, outputCount, opaqueDepth))
                 return false;
         }
         if(winding != 0)
             return false;
         first = end;
     }
+
+    NwbLightSpaceSortEvents(events, view, viewPixel, outputCount);
 
     counts[pixel] = outputCount;
     if(opaqueDepth < AsFloat(s_FloatMaxBits)){

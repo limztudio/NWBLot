@@ -97,7 +97,6 @@ const Name s_DeferredImportNameRenderAvboitRefractionDepth = "render.avboit.refr
 const Name s_DeferredImportNameRenderAvboitRefractionNormalIor = "render.avboit.refractionNormalIor";
 const Name s_DeferredImportNameRenderAvboitRefractionTintCoverage = "render.avboit.refractionTintCoverage";
 const Name s_DeferredImportNameRenderAvboitRefractionInstance = "render.avboit.refractionInstance";
-const Name s_DeferredImportNameRenderAvboitRefractionSpecularRoughness = "render.avboit.refractionSpecularRoughness";
 const Name s_DeferredImportNameRenderAvboitRefractionResolve = "render.avboit.refractionResolve";
 const Name s_DeferredImportNameRenderAvboitAvboitForegroundColor = "render.avboit.avboitForegroundColor";
 const Name s_DeferredImportNameRenderAvboitAvboitForegroundExtinction = "render.avboit.avboitForegroundExtinction";
@@ -166,7 +165,6 @@ class DeferredGraphResourceImportResult{
     public GpuGraphResourceId refractionNormalIor = GpuGraphResourceId(0u, s_DeferredGraphInvalidIndex);
     public GpuGraphResourceId refractionTintCoverage = GpuGraphResourceId(0u, s_DeferredGraphInvalidIndex);
     public GpuGraphResourceId refractionInstance = GpuGraphResourceId(0u, s_DeferredGraphInvalidIndex);
-    public GpuGraphResourceId refractionSpecularRoughness = GpuGraphResourceId(0u, s_DeferredGraphInvalidIndex);
     public GpuGraphResourceId refractionResolve = GpuGraphResourceId(0u, s_DeferredGraphInvalidIndex);
     public GpuGraphResourceId avboitForegroundColor = GpuGraphResourceId(0u, s_DeferredGraphInvalidIndex);
     public GpuGraphResourceId avboitForegroundExtinction = GpuGraphResourceId(0u, s_DeferredGraphInvalidIndex);

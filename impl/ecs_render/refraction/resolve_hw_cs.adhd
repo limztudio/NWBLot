@@ -46,7 +46,6 @@ class RefractionResolveHwPipeline{
         const u32x3u groupId = GpuGroupId3();
         const u32x3u groupThreadId = GpuLocalIndex3();
         const u32 groupIndex = GpuGroupIndex();
-        const NwbMeshViewBuffer viewData = view.loadUniform();
         const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
 #if NWB_REFRACTION_DIAGNOSTICS
         NwbRefractionInitializeDiagnostics(groupIndex);
@@ -54,10 +53,10 @@ class RefractionResolveHwPipeline{
         u32x2u pixel = u32x2u(0u, 0u);
         if(NwbRefractionResolvePixel(tileList, tileArguments, width, height, groupId, groupThreadId, pixel)){
             NwbRefractionEntry entry;
-            if(NwbRefractionLoadEntry(viewData, refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, entry)){
+            if(NwbRefractionLoadEntry(view.loadUniform(), refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, entry)){
                 const VectorHalf resolved = NwbRefractionResolveHardware(
                     tlas,
-                    viewData,
+                    view,
                     view.slot,
                     materialContext,
                     refractionDepth,

@@ -216,23 +216,6 @@ f32 NwbCsgRefineSdfCrossing(in VectorSingle rayOrigin, in VectorSingle rayDirect
     return (currentLowT + currentHighT) * 0.5f;
 }
 
-u32 NwbCsgAnalyticCutterIntervals(
-    in NwbCsgCutter cutter,
-    in VectorSingle rayOrigin,
-    in VectorSingle rayDirection,
-    mut Array<f32x2u, s_ShaderCsgMaxIntervalsPerCutter> outIntervals,
-    mut u32 outCount
-){
-    outCount = 0u;
-    VectorSingle analyticInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-    const u32 analyticStatus = NwbCsgTryAnalyticCutterInterval(rayOrigin, rayDirection, cutter, analyticInterval);
-    if(analyticStatus == s_CsgIntervalResultOk && analyticInterval.y > analyticInterval.x){
-        outIntervals[0u] = f32x2u(analyticInterval.x, analyticInterval.y);
-        outCount = 1u;
-    }
-    return analyticStatus;
-}
-
 b8 NwbCsgResolveSdfCutterIntervals(
     in NwbCsgCutter cutter,
     in VectorSingle rayOrigin,
@@ -298,6 +281,24 @@ b8 NwbCsgResolveSdfCutterIntervals(
     }
     return true;
 }
+#endif
+
+u32 NwbCsgAnalyticCutterIntervals(
+    in NwbCsgCutter cutter,
+    in VectorSingle rayOrigin,
+    in VectorSingle rayDirection,
+    mut Array<f32x2u, s_ShaderCsgMaxIntervalsPerCutter> outIntervals,
+    mut u32 outCount
+){
+    outCount = 0u;
+    VectorSingle analyticInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+    const u32 analyticStatus = NwbCsgTryAnalyticCutterInterval(rayOrigin, rayDirection, cutter, analyticInterval);
+    if(analyticStatus == s_CsgIntervalResultOk && analyticInterval.y > analyticInterval.x){
+        outIntervals[0u] = f32x2u(analyticInterval.x, analyticInterval.y);
+        outCount = 1u;
+    }
+    return analyticStatus;
+}
 
 b8 NwbCsgResolveCutterIntervals(
     in NwbCsgCutter cutter,
@@ -313,9 +314,12 @@ b8 NwbCsgResolveCutterIntervals(
         return false;
     if(status == s_CsgIntervalResultOk)
         return true;
+#if !NWB_CSG_EXACT_BOX_ONLY
     return NwbCsgResolveSdfCutterIntervals(cutter, rayOrigin, rayDirection, searchMin, searchMax, outIntervals, outCount);
-}
+#else
+    return false;
 #endif
+}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

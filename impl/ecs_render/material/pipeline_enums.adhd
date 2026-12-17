@@ -18,7 +18,6 @@ const Name s_InstanceBufferName = "ecs_render/instance_data";
 const Name s_MaterialTypedBufferName = "ecs_render/material_typed_data";
 const Name s_InvalidAvboitPixelShaderDebugName = "ECSRender_InvalidAvboitPixelShader";
 const Name s_AvboitOccupancyPsDebugName = "ECSRender_AvboitOccupancyPS";
-const Name s_AvboitExtinctionPsDebugName = "ECSRender_AvboitExtinctionPS";
 const Name s_AvboitAccumulatePsDebugName = "ECSRender_AvboitAccumulatePS";
 const Name s_AvboitRefractionCapturePsDebugName = "ECSRender_AvboitRefractionCapturePS";
 const Name s_InvalidPassPixelShaderDebugName = "ECSRender_InvalidPassPixelShader";
@@ -28,7 +27,6 @@ enum<u8> MaterialPipelinePass{
     Opaque,
     CsgReceiverSurface,
     AvboitOccupancy,
-    AvboitExtinction,
     AvboitAccumulate,
     AvboitRefractionCapture
 }

@@ -13,8 +13,6 @@
 #include <impl/ecs_render/shared/renderer_push_constants_private.adhd>
 #include <impl/ecs_render/csg/interval_cap_fill_ps.adhd>
 #include <impl/ecs_render/csg/interval_combine_cs.adhd>
-#include <impl/ecs_render/csg/interval_peel_cs.adhd>
-#include <impl/ecs_render/csg/receiver_span_build_cs.adhd>
 #include <impl/ecs_render/csg/refraction_cap_fill_ps.adhd>
 
 
@@ -253,9 +251,8 @@ b8 RendererCsgSystem::createCsgIntervalPeelResources(mut DeferredFrameTargets ta
     }
 
     if(
-        !RegisterRendererComputePipeline<CsgSubsystem>(this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalPeelPipeline, "compute"), s_ShaderArchiveDefaultVariant, false)
-        || !RegisterRendererComputePipeline<CsgSubsystem>(this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgReceiverSpanBuildPipeline, "compute"), s_ShaderArchiveDefaultVariant, false)
-        || !RegisterRendererComputePipeline<CsgSubsystem>(this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalCombinePipeline, "compute"), s_ShaderArchiveDefaultVariant, false)
+        !RegisterRendererComputePipeline<CsgSubsystem>(this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalCombinePipeline, "compute"), GpuVariantName(CsgIntervalCombinePipeline, CsgIntervalCombinePipeline::NwbCsgExactBoxOnly::V0), false)
+        || !RegisterRendererComputePipeline<CsgSubsystem>(this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalCombinePipeline, "compute"), GpuVariantName(CsgIntervalCombinePipeline, CsgIntervalCombinePipeline::NwbCsgExactBoxOnly::V1), false)
     ){
         error("RendererSystem: failed to create CSG interval compute pipeline");
         return false;
@@ -377,7 +374,7 @@ b8 DispatchCsgIntervalCompute<DispatchFnT>(
     return dispatchFn(ctx, dispatchPlan);
 }
 
-b8 RendererCsgSystem::dispatchCsgIntervalPeels(
+b8 RendererCsgSystem::dispatchCsgIntervalCombine(
     mut CommandList commandList,
     mut DeferredFrameTargets targets,
     in CsgFrameGpuDataView csgFrameData,
@@ -386,7 +383,17 @@ b8 RendererCsgSystem::dispatchCsgIntervalPeels(
 ){
     if(!csgFrameData.hasWork())
         return true;
-    assert(this.m_kernelPipelineCache.findPipeline(GpuShaderId(CsgIntervalPeelPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value());
+    b8 allExactBoxes = true;
+    for(in NwbCsgCutter cutter : csgFrameData.cutters){
+        if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) == 0u){
+            allExactBoxes = false;
+            break;
+        }
+    }
+    CsgIntervalCombinePipeline::NwbCsgExactBoxOnly exactAxis = CsgIntervalCombinePipeline::NwbCsgExactBoxOnly::V0;
+    if(allExactBoxes)
+        exactAxis = CsgIntervalCombinePipeline::NwbCsgExactBoxOnly::V1;
+    assert(this.m_kernelPipelineCache.findPipeline(GpuShaderId(CsgIntervalCombinePipeline, "compute"), GpuVariantName(CsgIntervalCombinePipeline, exactAxis)).has_value());
     assert(frameBindings.bindingValid());
     return DispatchCsgIntervalCompute(
         this.m_graphics,
@@ -396,44 +403,10 @@ b8 RendererCsgSystem::dispatchCsgIntervalPeels(
         csgFrameData,
         csgResources,
         frameBindings.meshView.heapHandle.handle,
-        false,
-        s_TimingScopeCsgIntervalPeel,
-        lambda[](mut GpuKernelCommandContext ctx, in CsgIntervalComputeDispatchPlan dispatchPlan) -> b8{
-            return GpuDispatchGroups(ctx, CsgIntervalPeelPipeline, dispatchPlan.groupsX, dispatchPlan.groupsY, 1u, dispatchPlan.pushConstants);
-        });
-}
-
-b8 RendererCsgSystem::dispatchCsgReceiverSpanBuild(mut CommandList commandList, mut DeferredFrameTargets targets, in CsgFrameGpuDataView csgFrameData, in CsgGraphResourceSnapshot csgResources){
-    assert(!csgFrameData.hasWork() || this.m_kernelPipelineCache.findPipeline(GpuShaderId(CsgReceiverSpanBuildPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value());
-    return DispatchCsgIntervalCompute(
-        this.m_graphics,
-        this.m_kernelPipelineCache,
-        commandList,
-        targets,
-        csgFrameData,
-        csgResources,
-        GpuConstant<NwbMeshViewBuffer>(),
-        true,
-        s_TimingScopeCsgReceiverSpanBuild,
-        lambda[](mut GpuKernelCommandContext ctx, in CsgIntervalComputeDispatchPlan dispatchPlan) -> b8{
-            return GpuDispatchGroups(ctx, CsgReceiverSpanBuildPipeline, dispatchPlan.groupsX, dispatchPlan.groupsY, 1u, dispatchPlan.pushConstants);
-        });
-}
-
-b8 RendererCsgSystem::dispatchCsgIntervalCombine(mut CommandList commandList, mut DeferredFrameTargets targets, in CsgFrameGpuDataView csgFrameData, in CsgGraphResourceSnapshot csgResources){
-    assert(!csgFrameData.hasWork() || this.m_kernelPipelineCache.findPipeline(GpuShaderId(CsgIntervalCombinePipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value());
-    return DispatchCsgIntervalCompute(
-        this.m_graphics,
-        this.m_kernelPipelineCache,
-        commandList,
-        targets,
-        csgFrameData,
-        csgResources,
-        GpuConstant<NwbMeshViewBuffer>(),
         true,
         s_TimingScopeCsgIntervalCombine,
-        lambda[](mut GpuKernelCommandContext ctx, in CsgIntervalComputeDispatchPlan dispatchPlan) -> b8{
-            return GpuDispatchGroups(ctx, CsgIntervalCombinePipeline, dispatchPlan.groupsX, dispatchPlan.groupsY, 1u, dispatchPlan.pushConstants);
+        lambda[in exactAxis](mut GpuKernelCommandContext ctx, in CsgIntervalComputeDispatchPlan dispatchPlan) -> b8{
+            return GpuDispatchGroupsVariant(ctx, CsgIntervalCombinePipeline, exactAxis, dispatchPlan.groupsX, dispatchPlan.groupsY, 1u, dispatchPlan.pushConstants);
         });
 }
 
@@ -465,23 +438,32 @@ b8 RendererCsgSystem::renderRefractionIntervalCaps(mut CommandList commandList, 
     assert(!capDraws.empty());
 
     const Viewport framebufferViewport = targets.avboit.refractionFramebuffer.deref().getFramebufferInfo().getViewport();
-
-    GpuGraphicsCommandContext ctx(this.m_graphics, this.m_graphicsPipelineCache, commandList);
-    ctx.setFramebuffer(targets.avboit.refractionFramebuffer);
-
-    CsgCapFillPushConstants pushConstants;
-    pushConstants.csgContext = GpuConstant<CsgClipContextSlots>(csgResources.clipContextSlotsHeapHandle.slot());
+    const Rect framebufferRect(framebufferViewport);
+    i32 unionMinX = framebufferRect.maxX;
+    i32 unionMaxX = framebufferRect.minX;
+    i32 unionMinY = framebufferRect.maxY;
+    i32 unionMaxY = framebufferRect.minY;
     for(in CsgRefractionCapDraw capDraw : capDraws){
         if(!capDraw.scissorRect.validScissor() || capDraw.scissorRect.width() <= 0 || capDraw.scissorRect.height() <= 0)
             continue;
-        ViewportState viewportState;
-        viewportState.addViewport(framebufferViewport).addScissorRect(capDraw.scissorRect);
-        ctx.setViewport(viewportState);
-        pushConstants.receiverIndex = capDraw.receiverIndex;
-        if(!GpuDraw(ctx, CsgRefractionCapFillPipeline, s_FullscreenTriangleVertexCount, 1u, 0u, 0u, pushConstants))
-            return false;
+        unionMinX = Min(unionMinX, Max(capDraw.scissorRect.minX, framebufferRect.minX));
+        unionMaxX = Max(unionMaxX, Min(capDraw.scissorRect.maxX, framebufferRect.maxX));
+        unionMinY = Min(unionMinY, Max(capDraw.scissorRect.minY, framebufferRect.minY));
+        unionMaxY = Max(unionMaxY, Min(capDraw.scissorRect.maxY, framebufferRect.maxY));
     }
-    return true;
+    if(unionMinX >= unionMaxX || unionMinY >= unionMaxY)
+        return true;
+
+    GpuGraphicsCommandContext ctx(this.m_graphics, this.m_graphicsPipelineCache, commandList);
+    ctx.setFramebuffer(targets.avboit.refractionFramebuffer);
+    ViewportState viewportState;
+    viewportState.addViewport(framebufferViewport).addScissorRect(Rect(unionMinX, unionMaxX, unionMinY, unionMaxY));
+    ctx.setViewport(viewportState);
+
+    CsgCapFillPushConstants pushConstants;
+    pushConstants.csgContext = GpuConstant<CsgClipContextSlots>(csgResources.clipContextSlotsHeapHandle.slot());
+    pushConstants.receiverIndex = s_ShaderCsgInvalidReceiverIndex;
+    return GpuDraw(ctx, CsgRefractionCapFillPipeline, s_FullscreenTriangleVertexCount, 1u, 0u, 0u, pushConstants);
 }
 
 

@@ -26,6 +26,12 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
     in VectorSingle initialDirection,
     in b8 exterior,
     in b8 originInAir
+#if NWB_OPTICAL_CSG_CERT_ONLY
+    , in NwbOpticalInitialHit initialHit
+#elif NWB_OPTICAL_CSG_FAST
+    , in NwbOpticalInitialHit initialHit
+    , in u32 initialHitMode
+#endif
 ){
     NwbOpticalTraceResult result;
     result.termination = s_ShaderOpticalTerminationUnsupported;
@@ -45,6 +51,7 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
 #if NWB_RT_CSG_ENABLED
     Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> csgCrossings;
 #endif
+#if !NWB_OPTICAL_CSG_CERT_ONLY
     if(!exterior && !originInAir){
         direction = VectorSingle(Normalize(initDir3.xyz), 0.0f);
         if(!NwbOpticalBootstrap(
@@ -60,6 +67,7 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
         ))
             return result;
     }
+#endif
 
     VectorHalf throughput = VectorHalf(1.0h, 1.0h, 1.0h, 0.0h);
     f32 minDistance = config.minDistance;
@@ -74,6 +82,7 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             return result;
 
         NwbRayTraceSurfaceHit hit;
+        NwbRayTraceGeometryHit closestGeometry;
 #if NWB_CSG_RAY_OPTICAL_REUSE
         NwbRayTraceCsgBoundaryCertificate certificate;
 #endif
@@ -84,6 +93,7 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
 #endif
 #if NWB_OPTICAL_CSG_FAST
         b8 capBoundaryCertified = false;
+        b8 hitClearOfCutters = false;
 #endif
         if(!NwbOpticalQueryClosestSurfaceHit(
             tlas,
@@ -94,12 +104,22 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             remaining,
             media.count != 0u,
             activeMediumInstance,
+#if NWB_OPTICAL_CSG_CERT_ONLY
+            step == 0u,
+            initialHit,
+#elif NWB_OPTICAL_CSG_FAST
+            step == 0u,
+            initialHit,
+            initialHitMode,
+#endif
             hit,
+            closestGeometry,
 #if NWB_CSG_RAY_OPTICAL_REUSE
             certificate,
 #endif
 #if NWB_OPTICAL_CSG_FAST
             capBoundaryCertified,
+            hitClearOfCutters,
 #endif
             result
 #if NWB_RT_CSG_ENABLED
@@ -155,10 +175,27 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
         if(!exterior && !NwbOpticalReadInstance(config, hit.instance, optical, result))
             return result;
         if(exterior || (optical.flags & s_ShaderRtOpticalInstanceFlagTransparent) == 0u){
+#if NWB_OPTICAL_DEFERRED_SHADE
+            result.shadeDeferred = true;
+            result.shadePosition = hitPos3.xyz;
+            result.shadeDirection = direction.xyz;
+            result.shadeInstance = hit.instance;
+            result.shadeFrontFace = closestGeometry.frontFace;
+            result.shadeIsCap = hit.cutter != s_ShaderCsgRayInvalidIndex;
+            result.shadePrimitive = hit.primitive;
+            result.shadeBarycentrics = closestGeometry.barycentrics;
+            result.shadeCapNormal = hitGeomNormal3.xyz;
+            result.shadeThroughput = f16x4(throughput.x, throughput.y, throughput.z, 0.0h);
+            result.termination = s_ShaderOpticalTerminationOpaque;
+            return result;
+#else
+            const NwbRtInstanceMaterial hitMaterial = config.instanceMaterials[hit.instance];
+            hit.surface = NwbRayTraceEvaluateGeometrySurface(hitMaterial, config.instances.slot, config.materialTyped.slot, config.view.slot, hitPos3, direction, closestGeometry);
             const VectorHalf updatedRadiance = VectorHalf(result.radiance) + throughput * provider.surfaceRadiance(hit, VectorSingle((-direction).xyz, 0.0f));
             result.radiance = f16x4(updatedRadiance.x, updatedRadiance.y, updatedRadiance.z, 0.0h);
             result.termination = s_ShaderOpticalTerminationOpaque;
             return result;
+#endif
         }
 
         result.transparentPath = true;
@@ -167,11 +204,20 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
         boundaryMedium.entityId = optical.entityId;
         boundaryMedium.mode = optical.mode;
         boundaryMedium.priority = optical.priority;
-        if(!NwbOpticalSetMediumProperties(hit.surface, boundaryMedium, result))
+        if(optical.mode == s_ShaderRtOpticalBoundaryUnspecified){
+#if NWB_OPTICAL_CSG_FAST
+            result.csgDeferred = true;
             return result;
-        if(optical.mode == s_ShaderRtOpticalBoundaryUnspecified && boundaryMedium.ior != 1.0f){
-            result.termination = s_ShaderOpticalTerminationUnsupported;
-            return result;
+#else
+            const NwbRtInstanceMaterial hitMaterial = config.instanceMaterials[hit.instance];
+            hit.surface = NwbRayTraceEvaluateGeometrySurface(hitMaterial, config.instances.slot, config.materialTyped.slot, config.view.slot, hitPos3, direction, closestGeometry);
+            if(!NwbOpticalSetMediumProperties(hit.surface, boundaryMedium, result))
+                return result;
+            if(boundaryMedium.ior != 1.0f){
+                result.termination = s_ShaderOpticalTerminationUnsupported;
+                return result;
+            }
+#endif
         }
 #if NWB_OPTICAL_CSG_FAST
         if(capBoundaryCertified){
@@ -186,6 +232,9 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             origin,
             direction,
             hit,
+#if NWB_OPTICAL_CSG_FAST
+            hitClearOfCutters,
+#endif
 #if NWB_CSG_RAY_OPTICAL_REUSE
             certificate,
 #endif
@@ -225,6 +274,12 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
                 return result;
             }
             const b8 entering = facing < 0.0f;
+            if(entering){
+                const NwbRtInstanceMaterial hitMaterial = config.instanceMaterials[hit.instance];
+                hit.surface = NwbRayTraceEvaluateGeometrySurface(hitMaterial, config.instances.slot, config.materialTyped.slot, config.view.slot, hitPos3, direction, closestGeometry);
+                if(!NwbOpticalSetMediumProperties(hit.surface, boundaryMedium, result))
+                    return result;
+            }
             NwbOpticalMedia transmittedMedia = media;
             if(!NwbOpticalApplyBoundary(boundaryMedium, entering, transmittedMedia, result))
                 return result;

@@ -35,6 +35,12 @@ class NwbGiTraceHit{
     public f16x3 albedo = f16x3(0.0h);
 #if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
     public b8 csgAmbiguous = false;
+    public b8 fastHit = false;
+    public u32 fastInstance = 0u;
+    public f32 fastT = 0.0f;
+    public u32 fastPrimitive = 0u;
+    public f32x2u fastBary = f32x2u(0.0f);
+    public b8 shadowNonCsgClear = false;
 #endif
 }
 
@@ -42,7 +48,11 @@ interface INwbGiTraceBackend{
     NwbGiTraceHit traceClosest(in NwbRayTraceMaterialContextSlots materialSlots, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax, mut GpuBuffer<u32> counter, in b8 primaryKnownCertified);
     b8 traceOccluded(in NwbRayTraceMaterialContextSlots materialSlots, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax, mut GpuBuffer<u32> counter);
 #if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
-    b8 traceOccludedFast(in NwbRayTraceMaterialContextSlots materialSlots, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax, mut GpuBuffer<u32> counter, mut b8 outAmbiguous);
+    b8 traceOccludedFast(in NwbRayTraceMaterialContextSlots materialSlots, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax, mut GpuBuffer<u32> counter, mut b8 outAmbiguous, mut b8 outNonCsgClear);
+#endif
+#if NWB_GI_CSG_STREAM
+    void setFastPrimaryHint(in b8 hit, in u32 instanceIndex, in f32 t, in u32 primitive, in f32x2u bary);
+    void setShadowNonCsgClear(in b8 clear);
 #endif
 }
 
@@ -59,12 +69,14 @@ VectorHalf NwbGiShadeHit<T : INwbGiTraceBackend>(
     in VectorSingle rayDir,
     mut GpuBuffer<u32> counter
 #if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
-    , mut b8 outAmbiguous
+    , mut b8 outAmbiguous,
+    mut b8 outShadowNonCsgClear
 #endif
 ){
     VectorHalf irradiance = VectorHalf(0.0h);
 #if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
     outAmbiguous = false;
+    outShadowNonCsgClear = false;
 #endif
 
     const VectorSingle normal = VectorSingle(hit.normal, 0.0f);
@@ -108,7 +120,7 @@ VectorHalf NwbGiShadeHit<T : INwbGiTraceBackend>(
         }
 #if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
         b8 shadowAmbiguous = false;
-        const b8 occluded = shadowMaximum > s_ShaderGiTraceRayMinDistance && backend.traceOccludedFast(materialSlots, shadowOrigin, dominantLightDir, s_ShaderGiTraceRayMinDistance, shadowMaximum, counter, shadowAmbiguous);
+        const b8 occluded = shadowMaximum > s_ShaderGiTraceRayMinDistance && backend.traceOccludedFast(materialSlots, shadowOrigin, dominantLightDir, s_ShaderGiTraceRayMinDistance, shadowMaximum, counter, shadowAmbiguous, outShadowNonCsgClear);
         if(shadowAmbiguous){
             outAmbiguous = true;
             return VectorHalf(0.0h);

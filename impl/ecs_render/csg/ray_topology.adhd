@@ -32,6 +32,14 @@ u32 NwbCsgRayActiveInstance(in u32 contextSlot, in NwbCsgRayContextHeader header
     return NwbCsgRayLoadU32(contextSlot, header.activeReceiverByteOffset + index * cast<u32>(size_of<u32>()));
 }
 
+u32 NwbCsgRayOpaqueActiveReceiverCount(in u32 contextSlot, in NwbCsgRayContextHeader header){
+    const u32 packedOpaqueCount = NwbCsgRayLoadU32(
+        contextSlot,
+        header.activeReceiverByteOffset + header.activeReceiverCount * cast<u32>(size_of<u32>())
+    );
+    return Min(packedOpaqueCount, header.activeReceiverCount);
+}
+
 b8 NwbCsgRayPrimitiveClosed(in u32 contextSlot, in u32 membershipOffset, in u32 primitive){
     const u32 wordIndex = (membershipOffset >> 2u) + (primitive >> 5u);
     const u32 bit = primitive & 31u;

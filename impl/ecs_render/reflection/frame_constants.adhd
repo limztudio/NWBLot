@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_ShaderReflectionDepthGroupSize = 8u;
+const u32 s_ShaderReflectionDepthPyramidGroupSize = 16u;
 const u32 s_ShaderReflectionMaxDepthMips = 32u;
 const u32 s_ShaderReflectionSpatialGroupSize = 8u;
 const u32 s_ShaderReflectionSpatialMaxRadius = 3u;
@@ -46,6 +46,12 @@ const u32 s_ShaderReflectionMaxGroupCountX = 65535u;
 const u32 s_ShaderReflectionIndirectArgumentBytes = 12u;
 const u32 s_ShaderReflectionQueueEntryBytes = 4u;
 const u32 s_ShaderReflectionQueueOriginInAirFlag = 0x80000000u;
+const u32 s_ShaderReflectionQueueFastHitCachedFlag = 0x40000000u;
+const u32 s_ShaderReflectionQueueFastMissCachedFlag = 0x20000000u;
+const u32 s_ShaderReflectionQueuePixelMask = 0x1fffffffu;
+const u32 s_ShaderReflectionInitialHitWords = 5u;
+const u32 s_ShaderReflectionShadeRecordWords = 14u;
+const u32 s_ShaderReflectionShadeFadeFlag = 0x80000000u;
 const u32 s_ShaderReflectionCsgPushConstantBytes = 8u;
 const u32 s_ShaderReflectionModeDisabled = 0u;
 const u32 s_ShaderReflectionModeScreen = 1u;
@@ -89,12 +95,16 @@ const u32 s_ShaderReflectionCounterScreenIterationsHigh = 84u;
 const u32 s_ShaderReflectionCounterScreenLimitMisses = 88u;
 const u32 s_ShaderReflectionCounterExteriorEligibleRays = 92u;
 const u32 s_ShaderReflectionCounterPhysicalQueries = 96u;
+const u32 s_ShaderReflectionOpticalCandidatesOffset = 100u;
 const u32 s_ShaderReflectionCounterOpticalCandidates = 100u;
 const u32 s_ShaderReflectionCounterCsgOpticalCandidates = 104u;
 const u32 s_ShaderReflectionCounterPrimaryGroups = 108u;
 const u32 s_ShaderReflectionCounterOpticalGroups = 112u;
 const u32 s_ShaderReflectionCounterCsgOpticalGroups = 116u;
-const u32 s_ShaderReflectionCounterBufferBytes = 120u;
+const u32 s_ShaderReflectionCounterSize = 120u;
+const u32 s_ShaderReflectionCounterStreamOpticalCandidates = 120u;
+const u32 s_ShaderReflectionCounterShadeCandidates = 124u;
+const u32 s_ShaderReflectionCounterBufferBytes = 128u;
 
 const u32 s_ShaderReflectionCounterSubtractOne = 0xffffffffu;
 

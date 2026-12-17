@@ -169,16 +169,9 @@ b8 RendererFramePipeline::appendFrameGraph(mut FrameGraphBuilder builder){
         const FrameGraphNodeHandle csgSampleStateUpload = AppendRendererTelemetryPass(builder, lastPass, s_TimingScopeCsgSampleStateUpload, "CSG Sample State Upload");
         builder.addEdge(csgSampleStateUpload, csgIntervalTargets, FrameGraphEdgeKind::Writes);
 
-        const FrameGraphNodeHandle csgIntervalPeel = AppendRendererTelemetryPass(builder, lastPass, s_TimingScopeCsgIntervalPeel, "CSG Interval Peel");
-        builder.addEdge(csgIntervalPeel, csgIntervalTargets, FrameGraphEdgeKind::Writes);
-
         const FrameGraphNodeHandle csgReceiverSurface = AppendRendererTelemetryPass(builder, lastPass, s_TimingScopeOpaqueCsgReceiverSurface, "Opaque CSG Receiver Surface");
         builder.addEdge(meshViewBuffer, csgReceiverSurface, FrameGraphEdgeKind::Reads);
         builder.addEdge(csgReceiverSurface, csgIntervalTargets, FrameGraphEdgeKind::Writes);
-
-        const FrameGraphNodeHandle csgReceiverSpanBuild = AppendRendererTelemetryPass(builder, lastPass, s_TimingScopeCsgReceiverSpanBuild, "CSG Receiver Span Build");
-        builder.addEdge(csgIntervalTargets, csgReceiverSpanBuild, FrameGraphEdgeKind::Reads);
-        builder.addEdge(csgReceiverSpanBuild, csgIntervalTargets, FrameGraphEdgeKind::Writes);
 
         const FrameGraphNodeHandle csgIntervalCombine = AppendRendererTelemetryPass(builder, lastPass, s_TimingScopeCsgIntervalCombine, "CSG Interval Combine");
         builder.addEdge(csgIntervalTargets, csgIntervalCombine, FrameGraphEdgeKind::Reads);
@@ -227,10 +220,6 @@ b8 RendererFramePipeline::appendFrameGraph(mut FrameGraphBuilder builder){
         const FrameGraphNodeHandle avboitDepthWarp = AppendRendererTelemetryPass(builder, lastPass, s_TimingScopeAvboitDepthWarp, s_AvboitDepthWarpLabel);
         builder.addEdge(avboitTargets, avboitDepthWarp, FrameGraphEdgeKind::Reads);
         builder.addEdge(avboitDepthWarp, avboitTargets, FrameGraphEdgeKind::Writes);
-
-        const FrameGraphNodeHandle avboitExtinction = AppendRendererTelemetryPass(builder, lastPass, s_TimingScopeAvboitExtinction, s_AvboitExtinctionLabel);
-        builder.addEdge(avboitTargets, avboitExtinction, FrameGraphEdgeKind::Reads);
-        builder.addEdge(avboitExtinction, avboitTargets, FrameGraphEdgeKind::Writes);
 
         const FrameGraphNodeHandle avboitIntegration = AppendRendererTelemetryPass(builder, lastPass, s_TimingScopeAvboitIntegration, s_AvboitIntegrationLabel);
         builder.addEdge(avboitTargets, avboitIntegration, FrameGraphEdgeKind::Reads);

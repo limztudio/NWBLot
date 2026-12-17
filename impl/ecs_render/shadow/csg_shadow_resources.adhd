@@ -48,7 +48,7 @@ b8 NwbCsgShadowReceiver(in u32 csgFlags, in u32 instanceCount, in GpuBuffer<u32>
 }
 
 b8 NwbCsgShadowEventClosed(in GpuBuffer<u32> csgContext, in u32x4u range, in u32 primitive){
-    if(primitive == s_ShaderCsgShadowCapPrimitive)
+    if(primitive == s_ShaderCsgShadowCapPrimitive || (range.z & s_ShaderCsgRayReceiverAllClosed) != 0u)
         return true;
     return NwbCsgRayPrimitiveClosed(csgContext.slot, range.w, primitive);
 }

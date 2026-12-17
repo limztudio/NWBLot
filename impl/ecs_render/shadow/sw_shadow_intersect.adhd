@@ -47,7 +47,7 @@ VectorSingle NwbSwShadowSafeInvDir(in VectorSingle direction){
     return NwbBvhSafeInvDir(direction);
 }
 
-NwbRayTriangleHit NwbSwShadowRayTriangleWoop(
+NwbRayTriangleHit NwbSwShadowRayTriangleWoopImpl<const b8 needDetails>(
     in NwbWoopRay ray,
     in f32 tMin,
     in f32 tMax,
@@ -104,13 +104,37 @@ NwbRayTriangleHit NwbSwShadowRayTriangleWoop(
     if(tSigned <= tMin * absDet || tSigned >= tMax * absDet)
         return result;
 
-    const f32 invDet = 1.0f / det;
     result.hit = true;
-    result.t = tScaled * invDet;
-    result.u = uvw.y * invDet;
-    result.v = uvw.z * invDet;
-    result.w = uvw.x * invDet;
+    if(needDetails){
+        const f32 invDet = 1.0f / det;
+        result.t = tScaled * invDet;
+        result.u = uvw.y * invDet;
+        result.v = uvw.z * invDet;
+        result.w = uvw.x * invDet;
+    }
     return result;
+}
+
+NwbRayTriangleHit NwbSwShadowRayTriangleWoop(
+    in NwbWoopRay ray,
+    in f32 tMin,
+    in f32 tMax,
+    in VectorSingle v0,
+    in VectorSingle v1,
+    in VectorSingle v2
+){
+    return NwbSwShadowRayTriangleWoopImpl<true>(ray, tMin, tMax, v0, v1, v2);
+}
+
+b8 NwbSwShadowRayTriangleWoopAnyHit(
+    in NwbWoopRay ray,
+    in f32 tMin,
+    in f32 tMax,
+    in VectorSingle v0,
+    in VectorSingle v1,
+    in VectorSingle v2
+){
+    return NwbSwShadowRayTriangleWoopImpl<false>(ray, tMin, tMax, v0, v1, v2).hit;
 }
 
 

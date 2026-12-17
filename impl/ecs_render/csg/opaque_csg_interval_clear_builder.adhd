@@ -57,28 +57,16 @@ Expected<OpaqueCsgIntervalClearResult> DeclareCsgIntervalRectClearTasks(
     scheduling.forceSubmissionBoundary = false;
     scheduling.allowPacketMerge = true;
     scheduling.mergeWithPrevious = true;
-    GpuTaskDesc firstDesc;
-    firstDesc.setIdentity(desc.intervalClearIdentity).setMarkerLabel(desc.intervalClearMarkerLabel).setScheduling(scheduling);
-    firstDesc.setDependency(desc.dependencyTask);
-    GpuClearTextureRectUIntTaskDesc clear;
-    clear.destination = desc.csgIntervalId;
-    clear.subresources = desc.csgPeelSubresources;
-    clear.rect = desc.clearRect;
-    clear.uintValue = UIntColor(0u);
-    clear.recordHooks = clearTimingState.hooks(true, false);
-    const auto firstTask = graph.addClearTextureRectUIntTask(firstDesc, clear);
-    if(!firstTask.has_value()){
-        warning("{}", desc.intervalClearWarningMessage);
-        return MakeUnexpected(Failure());
-    }
-
     scheduling.allowMergeAcrossConsumerFrontier = true;
     GpuTaskDesc tailDesc;
     tailDesc.setIdentity(desc.receiverEventClearIdentity).setMarkerLabel(desc.receiverEventClearMarkerLabel).setScheduling(scheduling);
-    tailDesc.setDependency(firstTask.value());
+    tailDesc.setDependency(desc.dependencyTask);
+    GpuClearTextureRectUIntTaskDesc clear;
     clear.destination = desc.csgReceiverEventCount;
     clear.subresources = desc.csgReceiverEventCountSubresources;
-    clear.recordHooks = clearTimingState.hooks(false, true);
+    clear.rect = desc.clearRect;
+    clear.uintValue = UIntColor(0u);
+    clear.recordHooks = clearTimingState.hooks(true, true);
     const auto tailTask = graph.addClearTextureRectUIntTask(tailDesc, clear);
     if(!tailTask.has_value()){
         warning("{}", desc.receiverEventClearWarningMessage);
@@ -86,7 +74,7 @@ Expected<OpaqueCsgIntervalClearResult> DeclareCsgIntervalRectClearTasks(
     }
 
     OpaqueCsgIntervalClearResult result;
-    result.clearFirstTask = firstTask.value();
+    result.clearFirstTask = tailTask.value();
     result.clearTask = tailTask.value();
     return result;
 }
@@ -98,7 +86,7 @@ Expected<OpaqueCsgIntervalClearResult> OpaqueCsgIntervalClearBuilder::declare(in
         return MakeUnexpected(Failure());
     if(!inputs.hasOpaqueCsgFrameWork)
         return result;
-    if(!inputs.csgIntervalId.valid() || !inputs.csgReceiverEventCount.valid())
+    if(!inputs.csgReceiverEventCount.valid())
         return MakeUnexpected(Failure());
     CsgIntervalRectClearDesc desc;
     desc.intervalClearIdentity = s_RenderNameRenderGraphicsPrefixCsgIntervalClear;

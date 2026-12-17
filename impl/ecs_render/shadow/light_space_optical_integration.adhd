@@ -17,7 +17,8 @@
 void NwbLightSpaceOpticalIntegrateInstance(
     in GpuBuffer<u32> events,
     in GpuBuffer<u32> csgContext,
-    in u32 pixelIndex,
+    in LightSpaceViewGpu view,
+    in u32x2u pixel,
     in u32 end,
     in u32 instance,
     in f32 receiverDepth,
@@ -37,7 +38,7 @@ void NwbLightSpaceOpticalIntegrateInstance(
     u32 crossings = 0u;
     b8 inside = false;
     while(index < end){
-        const NwbLightSpaceEvent event = NwbLightSpaceLoadEvent(events, pixelIndex, index);
+        const NwbLightSpaceEvent event = NwbLightSpaceLoadEvent(events, view, pixel, index);
         if((event.instanceAndFacing & s_ShaderLightSpaceEventInstanceMask) != instance)
             break;
         ++index;
@@ -51,7 +52,7 @@ void NwbLightSpaceOpticalIntegrateInstance(
         if((event.instanceAndFacing & s_ShaderLightSpaceEventEntering) != 0u)
             facing = s_ShadowFacingEntering;
         while(index < end){
-            const NwbLightSpaceEvent next = NwbLightSpaceLoadEvent(events, pixelIndex, index);
+            const NwbLightSpaceEvent next = NwbLightSpaceLoadEvent(events, view, pixel, index);
             if((next.instanceAndFacing & s_ShaderLightSpaceEventInstanceMask) != instance || !NwbShadowCrossingMatchesEndpoint(distance, receiverDepth - next.depth))
                 break;
             if(!csg || NwbCsgShadowEventClosed(csgContext, csgRange, next.primitive) == closed){
@@ -121,7 +122,7 @@ b8 NwbLightSpaceOpticalSample(
     if(count > s_ShaderLightSpaceEventsPerTexel)
         return false;
     for(u32 record = 0u; record < count; ++record){
-        const NwbLightSpaceEvent event = NwbLightSpaceLoadEvent(events, pixelIndex, record);
+        const NwbLightSpaceEvent event = NwbLightSpaceLoadEvent(events, view, pixel, record);
         if(!IsFinite(event.depth) || (event.instanceAndFacing & s_ShaderLightSpaceEventInstanceMask) >= instanceCount)
             return false;
     }
@@ -131,23 +132,23 @@ b8 NwbLightSpaceOpticalSample(
     f16 interfaceProduct = 1.0h;
     u32 index = 0u;
     while(index < count){
-        const NwbLightSpaceEvent firstEvent = NwbLightSpaceLoadEvent(events, pixelIndex, index);
+        const NwbLightSpaceEvent firstEvent = NwbLightSpaceLoadEvent(events, view, pixel, index);
         const u32 instance = firstEvent.instanceAndFacing & s_ShaderLightSpaceEventInstanceMask;
         u32x4u csgRange = u32x4u(0u);
         if(csgEnabled)
             csgRange = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, csgHeader, instance);
         if((csgRange.z & s_ShaderCsgRayReceiverActive) != 0u){
             const u32 begin = index;
-            NwbLightSpaceOpticalIntegrateInstance(events, csgContext, pixelIndex, count, instance, receiverDepth, csgRange, true, index, opticalDepth, interfaceProduct);
+            NwbLightSpaceOpticalIntegrateInstance(events, csgContext, view, pixel, count, instance, receiverDepth, csgRange, true, index, opticalDepth, interfaceProduct);
             if((csgRange.z & s_ShaderCsgRayReceiverAllClosed) == 0u){
                 u32 openIndex = begin;
-                NwbLightSpaceOpticalIntegrateInstance(events, csgContext, pixelIndex, index, instance, receiverDepth, csgRange, false, openIndex, opticalDepth, interfaceProduct);
+                NwbLightSpaceOpticalIntegrateInstance(events, csgContext, view, pixel, index, instance, receiverDepth, csgRange, false, openIndex, opticalDepth, interfaceProduct);
             }
         }
         else{
             const u32 mode = NwbShadowOpticalBoundaryMode(contextSlots.opticalScene.slot, contextSlots.opticalInstanceCount, instance);
             const b8 closed = NwbShadowIsClosedOpticalBoundary(mode);
-            NwbLightSpaceOpticalIntegrateInstance(events, csgContext, pixelIndex, count, instance, receiverDepth, csgRange, closed, index, opticalDepth, interfaceProduct);
+            NwbLightSpaceOpticalIntegrateInstance(events, csgContext, view, pixel, count, instance, receiverDepth, csgRange, closed, index, opticalDepth, interfaceProduct);
         }
     }
     const VectorHalf result = Saturate(interfaceProduct * Exp(-opticalDepth));

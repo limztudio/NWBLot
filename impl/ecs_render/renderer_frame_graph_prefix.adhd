@@ -305,7 +305,6 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
 
     gbufferPayload.opaqueDrawSnapshot.captureGbuffer(opaqueDrawItems, csgFrameData, instanceData.size(), materialTypedBytes.size());
     OpaqueCsgIntervalStage opaqueCsgIntervalStage(
-        timingTickets[cast<usize>(DeferredGraphicsPrefixTimingSlot::CsgReceiverSpanBuild)],
         timingTickets[cast<usize>(DeferredGraphicsPrefixTimingSlot::CsgIntervalCombine)],
         timingTickets[cast<usize>(DeferredGraphicsPrefixTimingSlot::CsgIntervalSample)],
         this.m_graphicsPrefixMeshViewSetupReady,
@@ -547,7 +546,6 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
         const auto opaqueCsgTasks = opaqueCsgIntervalStage.declare(intervalInputs, objectGeometry);
         if(!opaqueCsgTasks.has_value())
             return MakeUnexpected(Failure());
-        this.m_graphicsPrefixCsgReceiverSpanTask = opaqueCsgTasks.value().receiverSpanTask;
         this.m_graphicsPrefixCsgIntervalCombineTask = opaqueCsgTasks.value().intervalCombineTask;
         this.m_graphicsPrefixOpaqueCsgIntervalSampleComputeEmulationTask = opaqueCsgTasks.value().intervalSampleComputeEmulationTask;
         this.m_graphicsPrefixCsgIntervalSampleTask = opaqueCsgTasks.value().intervalSampleTask;
@@ -579,7 +577,6 @@ void GraphicsPrefixGraphCoordinator::resetGraphicsPrefixTaskState(){
     this.m_graphicsPrefixOpaqueCsgReceiverComputeEmulationTask = GpuTaskId();
     this.m_graphicsPrefixOpaqueCsgIntervalSampleComputeEmulationTask = GpuTaskId();
     this.m_graphicsPrefixGbufferTask = GpuTaskId();
-    this.m_graphicsPrefixCsgReceiverSpanTask = GpuTaskId();
     this.m_graphicsPrefixCsgIntervalCombineTask = GpuTaskId();
     this.m_graphicsPrefixCsgIntervalSampleTask = GpuTaskId();
     this.m_graphicsPrefixTask = GpuTaskId();

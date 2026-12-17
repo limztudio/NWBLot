@@ -57,12 +57,26 @@ class LightSpaceCsgContextPacker{
         const usize rangeEnd = size_of<NwbCsgRayContextHeader>() + rangeBytes;
         const usize cutterOffset = ((rangeEnd + cutterStride - 1u) / cutterStride) * cutterStride;
         const usize instanceOffset = cutterOffset + cutterBytes;
-        u32 activeReceiverCount = 0u;
-        for(in CsgShadowReceiverRangeGpu range : receiverRanges){
-            if((range.flags & s_ShaderCsgRayReceiverActive) != 0u)
-                ++activeReceiverCount;
+        Vector<u32> orderedActiveReceivers;
+        Vector<u32> activeIndexForInstance;
+        activeIndexForInstance.resize(receiverRanges.size(), u32.max);
+        for(u32 index = 0u; index < cast<u32>(receiverRanges.size()); ++index){
+            const u32 flags = receiverRanges[cast<usize>(index)].flags;
+            if((flags & s_ShaderCsgRayReceiverActive) != 0u && (flags & s_ShaderCsgRayReceiverTransparent) == 0u){
+                activeIndexForInstance[cast<usize>(index)] = cast<u32>(orderedActiveReceivers.size());
+                orderedActiveReceivers.push_back(index);
+            }
         }
-        const usize activeReceiverBytes = cast<usize>(activeReceiverCount) * size_of<u32>();
+        const u32 opaqueActiveReceiverCount = cast<u32>(orderedActiveReceivers.size());
+        for(u32 index = 0u; index < cast<u32>(receiverRanges.size()); ++index){
+            const u32 flags = receiverRanges[cast<usize>(index)].flags;
+            if((flags & s_ShaderCsgRayReceiverActive) != 0u && (flags & s_ShaderCsgRayReceiverTransparent) != 0u){
+                activeIndexForInstance[cast<usize>(index)] = cast<u32>(orderedActiveReceivers.size());
+                orderedActiveReceivers.push_back(index);
+            }
+        }
+        const u32 activeReceiverCount = cast<u32>(orderedActiveReceivers.size());
+        const usize activeReceiverBytes = (cast<usize>(activeReceiverCount) + 1u) * size_of<u32>();
         const usize activeReceiverOffset = instanceOffset + instanceBytes;
         const usize activeReceiverWorldBoundsOffset = (activeReceiverOffset + activeReceiverBytes + 15u) & ~cast<usize>(15u);
         const usize activeReceiverWorldBoundsBytes = cast<usize>(activeReceiverCount) * cast<usize>(s_ShaderCsgRayActiveReceiverBoundsBytes);
@@ -70,8 +84,15 @@ class LightSpaceCsgContextPacker{
         if(totalBytes > cast<usize>(u32.max))
             return false;
         const usize membershipOffset = totalBytes;
+        Vector<u8> allClosedFlags;
+        allClosedFlags.resize(receiverRanges.size(), 0u);
+        b8 hasOpaqueReceiver = false;
+        b8 allOpaqueClosed = true;
+        b8 sharedOpaqueCutterOk = true;
+        u32 refOpaqueCutterIndex = 0u;
         for(usize index = 0u; index < instances.size(); ++index){
-            if((receiverRanges[index].flags & s_ShaderCsgRayReceiverActive) == 0u)
+            in CsgShadowReceiverRangeGpu r = receiverRanges[index];
+            if((r.flags & s_ShaderCsgRayReceiverActive) == 0u)
                 continue;
             const Span<u32> words = solidTriangleMasks[index];
             const u32 requiredWords = DivideUpWrappingU32(instances[index].primitiveCount, 32u);
@@ -81,6 +102,68 @@ class LightSpaceCsgContextPacker{
                 return false;
             }
             totalBytes += wordBytes;
+
+            const u32 primCount = instances[index].primitiveCount;
+            const u32 fullWords = primCount / 32u;
+            const u32 remBits = primCount % 32u;
+            b8 allClosed = primCount != 0u;
+            for(u32 w = 0u; w < fullWords; ++w){
+                if(words[cast<usize>(w)] != 0xffffffffu){
+                    allClosed = false;
+                    break;
+                }
+            }
+            if(allClosed && remBits != 0u){
+                const u32 remMask = (1u << remBits) - 1u;
+                if((words[cast<usize>(fullWords)] & remMask) != remMask)
+                    allClosed = false;
+            }
+            if(allClosed)
+                allClosedFlags[index] = 1u;
+
+            if((r.flags & s_ShaderCsgRayReceiverTransparent) == 0u){
+                if(!allClosed)
+                    allOpaqueClosed = false;
+                if(
+                    (r.flags & s_ShaderCsgRayReceiverUnsupported) != 0u
+                    || r.cutterCount != 1u
+                    || cast<usize>(r.firstCutter) >= cutters.size()
+                ){
+                    sharedOpaqueCutterOk = false;
+                }
+                else{
+                    in NwbCsgCutter cutter = cutters[cast<usize>(r.firstCutter)];
+                    if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) == 0u){
+                        sharedOpaqueCutterOk = false;
+                    }
+                    else if(!hasOpaqueReceiver){
+                        hasOpaqueReceiver = true;
+                        refOpaqueCutterIndex = r.firstCutter;
+                    }
+                    else{
+                        in NwbCsgCutter refCutter = cutters[cast<usize>(refOpaqueCutterIndex)];
+                        const b8 sameCutter =
+                            cutter.shapeType == refCutter.shapeType
+                            && cutter.worldToShapeScaleBound == refCutter.worldToShapeScaleBound
+                            && cutter.localHalfExtentsXY == refCutter.localHalfExtentsXY
+                            && cutter.localHalfExtentsZFlags == refCutter.localHalfExtentsZFlags
+                            && All(VectorSingle(cutter.worldToShapeRow0) == VectorSingle(refCutter.worldToShapeRow0))
+                            && All(VectorSingle(cutter.worldToShapeRow1) == VectorSingle(refCutter.worldToShapeRow1))
+                            && All(VectorSingle(cutter.worldToShapeRow2) == VectorSingle(refCutter.worldToShapeRow2))
+                            && All(VectorSingle(cutter.parameter0) == VectorSingle(refCutter.parameter0))
+                            && All(VectorSingle(cutter.parameter1) == VectorSingle(refCutter.parameter1));
+                        if(!sameCutter)
+                            sharedOpaqueCutterOk = false;
+                    }
+                }
+            }
+        }
+        u32 effectiveHeaderFlags = headerFlags;
+        if(hasOpaqueReceiver && allOpaqueClosed)
+            effectiveHeaderFlags |= s_ShaderCsgRayHeaderAllOpaqueClosed;
+        if(hasOpaqueReceiver && sharedOpaqueCutterOk && refOpaqueCutterIndex <= s_ShaderCsgRayHeaderSharedOpaqueCutterMask){
+            effectiveHeaderFlags |= s_ShaderCsgRayHeaderSingleSharedOpaqueCutter;
+            effectiveHeaderFlags |= (refOpaqueCutterIndex << s_ShaderCsgRayHeaderSharedOpaqueCutterShift);
         }
 
         outBytes.clear();
@@ -93,7 +176,7 @@ class LightSpaceCsgContextPacker{
             activeReceiverOffset,
             activeReceiverCount,
             activeReceiverWorldBoundsOffset,
-            headerFlags,
+            effectiveHeaderFlags,
             globalCutterMin,
             globalCutterMax,
             globalReceiverMin,
@@ -115,26 +198,19 @@ class LightSpaceCsgContextPacker{
         for(usize index = 0u; index < receiverRanges.size(); ++index){
             CsgShadowReceiverRangeGpu range = receiverRanges[index];
             if((range.flags & s_ShaderCsgRayReceiverActive) != 0u){
+                const u32 activeIdx = activeIndexForInstance[index];
+                if(activeIdx < s_ShaderCsgRayActiveReceiverBoundsLimit)
+                    range.flags |= ((activeIdx & s_ShaderCsgRayReceiverActiveIndexMask) << s_ShaderCsgRayReceiverActiveIndexShift);
+                else
+                    range.flags |= (s_ShaderCsgRayReceiverActiveIndexInvalid << s_ShaderCsgRayReceiverActiveIndexShift);
                 range.solidTriangleWordOffset = cast<u32>(maskOffset);
-                const Span<u32> words = solidTriangleMasks[index];
-                const u32 primCount = instances[index].primitiveCount;
-                const u32 fullWords = primCount / 32u;
-                const u32 remBits = primCount % 32u;
-                b8 allClosed = primCount != 0u;
-                for(u32 w = 0u; w < fullWords; ++w){
-                    if(words[cast<usize>(w)] != 0xffffffffu){
-                        allClosed = false;
-                        break;
-                    }
-                }
-                if(allClosed && remBits != 0u){
-                    const u32 remMask = (1u << remBits) - 1u;
-                    if((words[cast<usize>(fullWords)] & remMask) != remMask)
-                        allClosed = false;
-                }
+                const b8 allClosed = allClosedFlags[index] != 0u;
                 if(allClosed)
                     range.flags |= s_ShaderCsgRayReceiverAllClosed;
-                maskOffset += words.size() * size_of<u32>();
+                maskOffset += solidTriangleMasks[index].size() * size_of<u32>();
+            }
+            else{
+                range.flags |= (s_ShaderCsgRayReceiverActiveIndexInvalid << s_ShaderCsgRayReceiverActiveIndexShift);
             }
             AppendPOD(outBytes, range);
         }
@@ -143,10 +219,9 @@ class LightSpaceCsgContextPacker{
             return false;
         if(!AppendBinaryVectorPayload(outBytes, instances).has_value())
             return false;
-        for(u32 index = 0u; index < cast<u32>(receiverRanges.size()); ++index){
-            if((receiverRanges[cast<usize>(index)].flags & s_ShaderCsgRayReceiverActive) != 0u)
-                AppendPOD(outBytes, index);
-        }
+        for(in u32 orderedInstanceIndex : orderedActiveReceivers)
+            AppendPOD(outBytes, orderedInstanceIndex);
+        AppendPOD(outBytes, opaqueActiveReceiverCount);
         outBytes.resize(membershipOffset, 0u);
         for(usize index = 0u; index < receiverRanges.size(); ++index){
             if((receiverRanges[index].flags & s_ShaderCsgRayReceiverActive) == 0u)

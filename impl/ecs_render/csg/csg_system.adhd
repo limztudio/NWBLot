@@ -112,15 +112,13 @@ class RendererCsgSystem : NoCopy{
     public b8 createCsgIntervalPeelResources(mut DeferredFrameTargets targets, in b8 capFillRequired);
     public b8 createCsgIntervalSampleResources(mut DeferredFrameTargets targets);
     public b8 prepareRefractionIntervalCapResources(in DeferredFrameTargets targets);
-    public b8 dispatchCsgIntervalPeels(
+    public b8 dispatchCsgIntervalCombine(
         mut CommandList commandList,
         mut DeferredFrameTargets targets,
         in CsgFrameGpuDataView csgFrameData,
         in CsgGraphResourceSnapshot csgResources,
         in MeshFrameBindingSnapshot frameBindings
     );
-    public b8 dispatchCsgReceiverSpanBuild(mut CommandList commandList, mut DeferredFrameTargets targets, in CsgFrameGpuDataView csgFrameData, in CsgGraphResourceSnapshot csgResources);
-    public b8 dispatchCsgIntervalCombine(mut CommandList commandList, mut DeferredFrameTargets targets, in CsgFrameGpuDataView csgFrameData, in CsgGraphResourceSnapshot csgResources);
     public b8 renderCsgIntervalCaps(mut CommandList commandList, mut DeferredFrameTargets targets, in CsgFrameGpuDataView csgFrameData, in CsgGraphResourceSnapshot csgResources);
     public b8 renderRefractionIntervalCaps(mut CommandList commandList, in DeferredFrameTargets targets, in CsgGraphResourceSnapshot csgResources, in Span<CsgRefractionCapDraw> capDraws);
     public b8 createCsgIntervalSampleStateBuffer();

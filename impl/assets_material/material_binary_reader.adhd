@@ -282,7 +282,7 @@ class MaterialBinaryReader{
         mut u32 outSurfaceDispatchId,
         mut AssetRef<PixelShader> outAvboitAccumulatePixelShader,
         mut AssetRef<PixelShader> outAvboitOccupancyPixelShader,
-        mut AssetRef<PixelShader> outAvboitExtinctionPixelShader
+        mut AssetRef<PixelShader> outAvboitRefractionCapturePixelShader
     )const{
         const Expected<u32> materialFlagsResult = ReadPOD<u32>(binary, inOutCursor);
         if(!materialFlagsResult.has_value()){
@@ -314,10 +314,10 @@ class MaterialBinaryReader{
         if(!occupancy.has_value())
             return false;
         outAvboitOccupancyPixelShader = occupancy.value();
-        const Expected<AssetRef<PixelShader>> extinction = this.readOptionalAvboitPixelShader(binary, s_MaterialAvboitExtinctionPassLabel, inOutCursor);
-        if(!extinction.has_value())
+        const Expected<AssetRef<PixelShader>> refractionCapture = this.readOptionalAvboitPixelShader(binary, s_MaterialAvboitRefractionCapturePassLabel, inOutCursor);
+        if(!refractionCapture.has_value())
             return false;
-        outAvboitExtinctionPixelShader = extinction.value();
+        outAvboitRefractionCapturePixelShader = refractionCapture.value();
 
         return true;
     }
@@ -393,7 +393,7 @@ class MaterialBinaryReader{
         mut u32 outSurfaceDispatchId,
         mut AssetRef<PixelShader> outAvboitAccumulatePixelShader,
         mut AssetRef<PixelShader> outAvboitOccupancyPixelShader,
-        mut AssetRef<PixelShader> outAvboitExtinctionPixelShader
+        mut AssetRef<PixelShader> outAvboitRefractionCapturePixelShader
     )const{
         usize cursor = 0u;
         const Expected<Name> materialInterface = this.readPreamble(binary, cursor, outShaderVariant);
@@ -426,7 +426,7 @@ class MaterialBinaryReader{
             outSurfaceDispatchId,
             outAvboitAccumulatePixelShader,
             outAvboitOccupancyPixelShader,
-            outAvboitExtinctionPixelShader
+            outAvboitRefractionCapturePixelShader
         ))
             return false;
         if(!ValidateMaterialEnvelopeData(
@@ -436,7 +436,7 @@ class MaterialBinaryReader{
             outTransparent,
             outAvboitAccumulatePixelShader,
             outAvboitOccupancyPixelShader,
-            outAvboitExtinctionPixelShader,
+            outAvboitRefractionCapturePixelShader,
             outTypedLayoutHash,
             outTypedLayoutBlocks,
             outTypedLayoutFields,

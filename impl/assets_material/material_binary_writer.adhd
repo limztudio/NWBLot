@@ -131,7 +131,7 @@ class MaterialBinaryWriter{
         in u32 surfaceDispatchId,
         in AssetRef<PixelShader> avboitAccumulatePixelShader,
         in AssetRef<PixelShader> avboitOccupancyPixelShader,
-        in AssetRef<PixelShader> avboitExtinctionPixelShader,
+        in AssetRef<PixelShader> avboitRefractionCapturePixelShader,
         mut Vector<u8> outBinary
     )const{
         AppendPOD(outBinary, this.packFlags(transparent, twoSided, refractive));
@@ -139,7 +139,7 @@ class MaterialBinaryWriter{
         AppendPOD(outBinary, surfaceDispatchId);
         this.appendOptionalAvboitPixelShader(avboitAccumulatePixelShader, outBinary);
         this.appendOptionalAvboitPixelShader(avboitOccupancyPixelShader, outBinary);
-        this.appendOptionalAvboitPixelShader(avboitExtinctionPixelShader, outBinary);
+        this.appendOptionalAvboitPixelShader(avboitRefractionCapturePixelShader, outBinary);
     }
 
     public b8 serialize<TStageShader>(
@@ -159,7 +159,7 @@ class MaterialBinaryWriter{
         in u32 surfaceDispatchId,
         in AssetRef<PixelShader> avboitAccumulatePixelShader,
         in AssetRef<PixelShader> avboitOccupancyPixelShader,
-        in AssetRef<PixelShader> avboitExtinctionPixelShader,
+        in AssetRef<PixelShader> avboitRefractionCapturePixelShader,
         mut Vector<u8> outBinary
     )const{
         if(!this.appendHeaderAndTypedLayout(
@@ -193,7 +193,7 @@ class MaterialBinaryWriter{
             surfaceDispatchId,
             avboitAccumulatePixelShader,
             avboitOccupancyPixelShader,
-            avboitExtinctionPixelShader,
+            avboitRefractionCapturePixelShader,
             outBinary
         );
         return true;

@@ -54,8 +54,8 @@ b8 NwbReflectionClassifySurfacePixel<const b8 glass>(
     in NwbReflectionScreenSettings settings,
     in ReflectionFrameParameters params,
     in DeferredBindlessResourceSlots resources,
-    in NwbMeshViewBuffer view,
     in u32x2u pixel,
+    in VectorSingle firstSample,
     in NwbReflectionFeedbackTile tile,
     mut VectorHalf result,
     mut u32 observations,
@@ -70,7 +70,11 @@ b8 NwbReflectionClassifySurfacePixel<const b8 glass>(
 
     NwbReflectionSurface surface;
     b8 stableTraceEligible = false;
-    const b8 valid = NwbReflectionLoadSurface<glass>(params, resources, view, pixel, surface, stableTraceEligible);
+    b8 valid = false;
+    {
+        const NwbMeshViewBuffer loadView = params.view.loadUniform();
+        valid = NwbReflectionLoadSurfaceWithSample<glass>(params, resources, loadView, pixel, firstSample, surface, stableTraceEligible);
+    }
     if(stableTraceEligible){
         observations = s_ReflectionPotentialObservation;
         if(!glass && surface.roughness > 0.0h)
@@ -108,7 +112,7 @@ b8 NwbReflectionClassifySurfacePixel<const b8 glass>(
             f16 confidence = 0.0h;
             u32 iterations = 0u;
             b8 limited = false;
-            const b8 returned = NwbReflectionTraceScreen(settings, resources, view, pixel, surface, radiance, confidence, iterations, limited);
+            const b8 returned = NwbReflectionTraceScreen(settings, resources, params.view, pixel, surface, radiance, confidence, iterations, limited);
             u32 limitFlag = 0u;
             if(limited)
                 limitFlag = 1u << s_ReflectionScreenWorkLimitShift;
@@ -130,6 +134,62 @@ b8 NwbReflectionClassifySurfacePixel<const b8 glass>(
     if(params.diagnosticsEnabled != 0u)
         counters.atomicAdd(s_ShaderReflectionCounterFallbackPixels, 1u);
     return hardware && stableTraceEligible;
+}
+
+void NwbReflectionPushHardwareCandidates(
+    in b8 hardware,
+    in b8 candidate,
+    in ReflectionFrameParameters params,
+    in u32 width,
+    in u32 height,
+    in u32x2u pixel,
+    in b8 glass
+){
+    if(!hardware)
+        return;
+    const u32 waveCandidates = WaveActiveCountBits(candidate);
+    const u32 wavePrefix = WavePrefixCountBits(candidate);
+    u32 waveBase = 0u;
+    if(waveCandidates != 0u && WaveIsFirstLane()){
+        GpuRWRawBuffer counters = params.counter;
+        waveBase = counters.atomicAdd(s_ShaderReflectionCounterCandidates, waveCandidates);
+    }
+    waveBase = WaveReadLaneFirst(waveBase);
+    if(candidate){
+        const u32 budget = Min(params.maxHardwareRays, params.queueCapacity);
+        const u32 queueIndex = waveBase + wavePrefix;
+        if(queueIndex < budget){
+            GpuRWRawBuffer queueBuffer = params.queue;
+            u32 packedPixel = pixel.y * width + pixel.x;
+            if(glass)
+                packedPixel += width * height;
+            queueBuffer.storeU32(queueIndex * s_ShaderReflectionQueueEntryBytes, packedPixel);
+        }
+    }
+}
+
+void NwbReflectionWriteDiagnostics(in b8 diagnostics, in u32 observations, in u32 totalWork, in ReflectionFrameParameters params){
+    GpuRWRawBuffer counters = params.counter;
+    const u32 potential = observations & s_ReflectionObservationFieldMask;
+    if(potential != 0u)
+        counters.atomicAdd(s_ShaderReflectionCounterPotentialReceivers, potential);
+    if(!diagnostics)
+        return;
+    const u32 returns = observations >> s_ReflectionReturnObservationShift;
+    if(returns != 0u)
+        counters.atomicAdd(s_ShaderReflectionCounterScreenReturns, returns);
+    const u32 iterations = totalWork & s_ReflectionScreenWorkIterationMask;
+    if(iterations != 0u){
+        const u32 prior = counters.atomicAdd(s_ShaderReflectionCounterScreenIterationsLow, iterations);
+        if(prior + iterations < prior)
+            counters.atomicAdd(s_ShaderReflectionCounterScreenIterationsHigh, 1u);
+    }
+    const u32 limitMisses = (totalWork >> s_ReflectionScreenWorkLimitShift) & s_ReflectionScreenWorkLimitMask;
+    const u32 bypassed = totalWork >> s_ReflectionScreenWorkBypassShift;
+    if(limitMisses != 0u)
+        counters.atomicAdd(s_ShaderReflectionCounterScreenLimitMisses, limitMisses);
+    if(bypassed != 0u)
+        counters.atomicAdd(s_ShaderReflectionCounterFeedbackBypassedPixels, bypassed);
 }
 
 [shader_define("NWB_REFLECTION_CLASSIFY_SURFACE", "0", "1")]
@@ -197,35 +257,37 @@ class ReflectionClassifyPipeline{
         const b8 feedbackWrites = NwbReflectionFeedbackWriting(params);
         const b8 observe = diagnostics || feedbackWrites;
 
-        if(groupIndex == 0u){
-            g_NwbReflectionObservations = 0u;
-            g_NwbReflectionFeedbackTile = 0u;
-            g_NwbReflectionScreenWork = 0u;
-            g_NwbReflectionTileHasWork = 0u;
-        }
-        GroupMemoryBarrierWithGroupSync();
-
-        const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(params.deferredResources);
         b8 pixelHasSurface = false;
+        VectorSingle firstSample = VectorSingle(0.0f);
         if(pixel.x < settings.width && pixel.y < settings.height && settings.traceMode != s_ShaderReflectionModeDisabled){
             const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
             if(glass){
-                const VectorSingle packedNormal = VectorSingle(resources.refractionNormalIor.loadUniform(texel));
-                pixelHasSurface = IsFinite(packedNormal.w) && packedNormal.w > s_ReflectionGlassIorMin;
+                const DeferredBindlessResourceSlots glassResources = NwbLoadDeferredBindlessResources(params.deferredResources);
+                firstSample = VectorSingle(glassResources.refractionNormalIor.loadUniform(texel));
+                pixelHasSurface = IsFinite(firstSample.w) && firstSample.w > s_ReflectionGlassIorMin;
             }
             else{
-                const VectorSingle spec = VectorSingle(params.opaqueSpecular.loadUniform(texel));
-                pixelHasSurface = IsFinite(spec) && Max(spec.x, Max(spec.y, spec.z)) > 0.0f;
+                firstSample = VectorSingle(params.opaqueSpecular.loadUniform(texel));
+                pixelHasSurface = IsFinite(firstSample) && Max(firstSample.x, Max(firstSample.y, firstSample.z)) > 0.0f;
             }
         }
 
-        if(WaveActiveAnyTrue(pixelHasSurface) && WaveIsFirstLane())
-            InterlockedOr(g_NwbReflectionTileHasWork, 1u);
-        GroupMemoryBarrierWithGroupSync();
+        const b8 singleWaveTile = WaveGetLaneCount() >= s_ShaderReflectionClassifyGroupSize * s_ShaderReflectionClassifyGroupSize;
+        b8 tileHasWork = false;
+        if(singleWaveTile){
+            tileHasWork = WaveActiveAnyTrue(pixelHasSurface);
+        }
+        else{
+            if(groupIndex == 0u)
+                g_NwbReflectionTileHasWork = 0u;
+            GroupMemoryBarrierWithGroupSync();
+            if(WaveActiveAnyTrue(pixelHasSurface) && WaveIsFirstLane())
+                InterlockedOr(g_NwbReflectionTileHasWork, 1u);
+            GroupMemoryBarrierWithGroupSync();
+            tileHasWork = g_NwbReflectionTileHasWork != 0u;
+        }
 
-        if(g_NwbReflectionTileHasWork == 0u){
-            if(pixel.x < settings.width && pixel.y < settings.height)
-                NwbReflectionStore(params, pixel, glass, VectorHalf(0.0h), 0.0h);
+        if(!tileHasWork){
             if(feedbackWrites && groupIndex == 0u){
                 const u32 tilesX = (settings.width + s_ShaderReflectionFeedbackGroupSize - 1u) / s_ShaderReflectionFeedbackGroupSize;
                 const u32 tilesY = (settings.height + s_ShaderReflectionFeedbackGroupSize - 1u) / s_ShaderReflectionFeedbackGroupSize;
@@ -240,85 +302,73 @@ class ReflectionClassifyPipeline{
             return;
         }
 
-        NwbReflectionInitScreenMipTables(groupIndex, settings.depthMipCount, settings.width, settings.height);
-        const b8 feedbackReadEnabled = feedbackWrites && (params.feedbackFlags & s_ShaderReflectionFeedbackPreviousValid) != 0u;
-        if(feedbackReadEnabled && groupIndex == 0u){
-            const u32 tilesX = (settings.width + s_ShaderReflectionFeedbackGroupSize - 1u) / s_ShaderReflectionFeedbackGroupSize;
-            const u32 tilesY = (settings.height + s_ShaderReflectionFeedbackGroupSize - 1u) / s_ShaderReflectionFeedbackGroupSize;
-            if(groupId.x < tilesX && groupId.y < tilesY){
-                const u32x4 header = params.feedbackRead.loadU32x4Uniform(0u);
-                if((header.w & s_ShaderReflectionFeedbackHeaderValid) != 0u && header.z == tilesX * tilesY && header.y == params.feedbackProbeIndex - 1u){
-                    const u32 tileIndex = groupId.y * tilesX + groupId.x;
-                    const u32 baseEntryIndex = tileIndex * s_ShaderReflectionFeedbackSurfaceCount;
-                    const u32 entryIndex = baseEntryIndex + cast<u32>(glass);
-                    const u32 byteOffset = s_ShaderReflectionFeedbackHeaderBytes + entryIndex * s_ShaderReflectionFeedbackEntryBytes;
-                    const u32 entry = params.feedbackRead.loadU32Uniform(byteOffset);
-                    const u32 budget = Min(params.maxHardwareRays, params.queueCapacity);
-                    g_NwbReflectionFeedbackTile = this.buildFeedbackTileWord(params, entry, entryIndex, header.x, budget);
+        if(groupIndex == 0u){
+            g_NwbReflectionObservations = 0u;
+            g_NwbReflectionScreenWork = 0u;
+            u32 feedbackTile = 0u;
+            const b8 feedbackReadEnabled = feedbackWrites && (params.feedbackFlags & s_ShaderReflectionFeedbackPreviousValid) != 0u;
+            if(feedbackReadEnabled){
+                const u32 tilesX = (settings.width + s_ShaderReflectionFeedbackGroupSize - 1u) / s_ShaderReflectionFeedbackGroupSize;
+                const u32 tilesY = (settings.height + s_ShaderReflectionFeedbackGroupSize - 1u) / s_ShaderReflectionFeedbackGroupSize;
+                if(groupId.x < tilesX && groupId.y < tilesY){
+                    const u32x4 header = params.feedbackRead.loadU32x4Uniform(0u);
+                    if((header.w & s_ShaderReflectionFeedbackHeaderValid) != 0u && header.z == tilesX * tilesY && header.y == params.feedbackProbeIndex - 1u){
+                        const u32 tileIndex = groupId.y * tilesX + groupId.x;
+                        const u32 baseEntryIndex = tileIndex * s_ShaderReflectionFeedbackSurfaceCount;
+                        const u32 entryIndex = baseEntryIndex + cast<u32>(glass);
+                        const u32 byteOffset = s_ShaderReflectionFeedbackHeaderBytes + entryIndex * s_ShaderReflectionFeedbackEntryBytes;
+                        const u32 entry = params.feedbackRead.loadU32Uniform(byteOffset);
+                        const u32 budget = Min(params.maxHardwareRays, params.queueCapacity);
+                        feedbackTile = this.buildFeedbackTileWord(params, entry, entryIndex, header.x, budget);
+                    }
                 }
             }
+            g_NwbReflectionFeedbackTile = feedbackTile;
         }
         GroupMemoryBarrierWithGroupSync();
 
         const NwbReflectionFeedbackTile tile = this.unpackFeedbackTile(g_NwbReflectionFeedbackTile);
-        const NwbMeshViewBuffer view = params.view.loadUniform();
+        const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(params.deferredResources);
         b8 candidate = false;
         u32 observations = 0u;
         u32 work = 0u;
-        if(pixel.x < settings.width && pixel.y < settings.height){
+        if(pixel.x < settings.width && pixel.y < settings.height && pixelHasSurface){
             VectorHalf result = VectorHalf(0.0h);
-            if(pixelHasSurface){
-                if(diagnostics){
-                    GpuRWRawBuffer diagnosticCounters = params.counter;
-                    if(glass)
-                        diagnosticCounters.atomicAdd(s_ShaderReflectionCounterGlassPixels, 1u);
-                    else
-                        diagnosticCounters.atomicAdd(s_ShaderReflectionCounterOpaquePixels, 1u);
-                }
-                candidate = NwbReflectionClassifySurfacePixel<NWB_REFLECTION_CLASSIFY_SURFACE != 0>(settings, params, resources, view, pixel, tile, result, observations, work);
+            if(diagnostics){
+                GpuRWRawBuffer diagnosticCounters = params.counter;
+                if(glass)
+                    diagnosticCounters.atomicAdd(s_ShaderReflectionCounterGlassPixels, 1u);
+                else
+                    diagnosticCounters.atomicAdd(s_ShaderReflectionCounterOpaquePixels, 1u);
             }
+            candidate = NwbReflectionClassifySurfacePixel<NWB_REFLECTION_CLASSIFY_SURFACE != 0>(settings, params, resources, pixel, firstSample, tile, result, observations, work);
             NwbReflectionStore(params, pixel, glass, VectorHalf(result.xyz, 0.0h), result.w);
         }
 
-        if(hardware){
-            const u32 waveCandidates = WaveActiveCountBits(candidate);
-            const u32 wavePrefix = WavePrefixCountBits(candidate);
-            u32 waveBase = 0u;
-            if(waveCandidates != 0u && WaveIsFirstLane()){
-                GpuRWRawBuffer counters = params.counter;
-                waveBase = counters.atomicAdd(s_ShaderReflectionCounterCandidates, waveCandidates);
-            }
-            waveBase = WaveReadLaneFirst(waveBase);
-            if(candidate){
-                const u32 budget = Min(params.maxHardwareRays, params.queueCapacity);
-                const u32 queueIndex = waveBase + wavePrefix;
-                if(queueIndex < budget){
-                    GpuRWRawBuffer queueBuffer = params.queue;
-                    u32 packedPixel = pixel.y * settings.width + pixel.x;
-                    if(glass)
-                        packedPixel += settings.width * settings.height;
-                    queueBuffer.storeU32(queueIndex * s_ShaderReflectionQueueEntryBytes, packedPixel);
-                }
-            }
-        }
+        NwbReflectionPushHardwareCandidates(hardware, candidate, params, settings.width, settings.height, pixel, glass);
 
         if(observe){
-            if(observations != 0u)
-                InterlockedAdd(g_NwbReflectionObservations, observations);
-            if(diagnostics && work != 0u)
-                InterlockedAdd(g_NwbReflectionScreenWork, work);
-            GroupMemoryBarrierWithGroupSync();
+            u32 obs = 0u;
+            u32 totalWork = 0u;
+            if(singleWaveTile){
+                obs = WaveActiveSum(observations);
+                if(diagnostics)
+                    totalWork = WaveActiveSum(work);
+            }
+            else{
+                if(observations != 0u)
+                    InterlockedAdd(g_NwbReflectionObservations, observations);
+                if(diagnostics && work != 0u)
+                    InterlockedAdd(g_NwbReflectionScreenWork, work);
+                GroupMemoryBarrierWithGroupSync();
+                obs = g_NwbReflectionObservations;
+                totalWork = g_NwbReflectionScreenWork;
+            }
 
-            GpuRWRawBuffer counters = params.counter;
             if(groupIndex == 0u){
-                const u32 obs = g_NwbReflectionObservations;
-                const u32 potential = obs & s_ReflectionObservationFieldMask;
-                if(potential != 0u)
-                    counters.atomicAdd(s_ShaderReflectionCounterPotentialReceivers, potential);
-                const u32 returns = obs >> s_ReflectionReturnObservationShift;
-                if(diagnostics && returns != 0u)
-                    counters.atomicAdd(s_ShaderReflectionCounterScreenReturns, returns);
+                NwbReflectionWriteDiagnostics(diagnostics, obs, totalWork, params);
                 if(feedbackWrites){
+                    GpuRWRawBuffer counters = params.counter;
                     const u32 tilesX = (settings.width + s_ShaderReflectionFeedbackGroupSize - 1u) / s_ShaderReflectionFeedbackGroupSize;
                     const u32 tileIndex = (pixel.y / s_ShaderReflectionFeedbackGroupSize) * tilesX + pixel.x / s_ShaderReflectionFeedbackGroupSize;
                     const u32 entryIndex = tileIndex * s_ShaderReflectionFeedbackSurfaceCount + cast<u32>(glass);
@@ -328,22 +378,144 @@ class ReflectionClassifyPipeline{
                     if(diagnostics && tile.probe && ((obs >> s_ReflectionAttemptObservationShift) & s_ReflectionObservationFieldMask) != 0u)
                         counters.atomicAdd(s_ShaderReflectionCounterFeedbackProbeTiles, 1u);
                 }
-                if(diagnostics){
-                    const u32 totalWork = g_NwbReflectionScreenWork;
-                    const u32 iterations = totalWork & s_ReflectionScreenWorkIterationMask;
-                    if(iterations != 0u){
-                        const u32 prior = counters.atomicAdd(s_ShaderReflectionCounterScreenIterationsLow, iterations);
-                        if(prior + iterations < prior)
-                            counters.atomicAdd(s_ShaderReflectionCounterScreenIterationsHigh, 1u);
-                    }
-                    const u32 limitMisses = (totalWork >> s_ReflectionScreenWorkLimitShift) & s_ReflectionScreenWorkLimitMask;
-                    const u32 bypassed = totalWork >> s_ReflectionScreenWorkBypassShift;
-                    if(limitMisses != 0u)
-                        counters.atomicAdd(s_ShaderReflectionCounterScreenLimitMisses, limitMisses);
-                    if(bypassed != 0u)
-                        counters.atomicAdd(s_ShaderReflectionCounterFeedbackBypassedPixels, bypassed);
-                }
             }
+        }
+    }
+}
+
+void NwbReflectionCompactWaveAppend(
+    in b8 active,
+    in u32 packedPixel,
+    in u32 listBase,
+    in u32 argsWordOffset,
+    mut GpuBuffer<u32> classifyPixels,
+    mut GpuBuffer<u32> classifyArgs
+){
+    const u32 waveCount = WaveActiveCountBits(active);
+    const u32 prefix = WavePrefixCountBits(active);
+    u32 waveBase = 0u;
+    if(waveCount != 0u && WaveIsFirstLane()){
+        waveBase = classifyArgs.atomicAdd(argsWordOffset + 3u, waveCount);
+        const u32 neededGroups = (waveBase + waveCount + s_ShaderReflectionTraceGroupSize - 1u) / s_ShaderReflectionTraceGroupSize;
+        if(neededGroups <= s_ShaderReflectionMaxGroupCountX){
+            classifyArgs.atomicMax(argsWordOffset, neededGroups);
+        }
+        else{
+            classifyArgs.atomicMax(argsWordOffset, s_ShaderReflectionMaxGroupCountX);
+            classifyArgs.atomicMax(argsWordOffset + 1u, (neededGroups + s_ShaderReflectionMaxGroupCountX - 1u) / s_ShaderReflectionMaxGroupCountX);
+        }
+    }
+    waveBase = WaveReadLaneFirst(waveBase);
+    if(active)
+        classifyPixels[listBase + waveBase + prefix] = packedPixel;
+}
+
+class ReflectionCompactPixelsPipeline{
+    [numthreads(s_ShaderReflectionClassifyGroupSize, s_ShaderReflectionClassifyGroupSize)]
+    public void compute(
+        in GpuConstant<ReflectionFrameParameters> frameParameters,
+        mut GpuBuffer<u32> classifyPixels,
+        mut GpuBuffer<u32> classifyArgs
+    ){
+        const u32x3u dispatchThreadId = GpuIndex3();
+        const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParameters);
+        const u32x2u pixel = u32x2u(dispatchThreadId.x, dispatchThreadId.y);
+        b8 hasOpaque = false;
+        b8 hasGlass = false;
+        if(pixel.x < params.width && pixel.y < params.height && params.traceMode != s_ShaderReflectionModeDisabled){
+            const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
+            const VectorSingle spec = VectorSingle(params.opaqueSpecular.loadUniform(texel));
+            hasOpaque = IsFinite(spec) && Max(spec.x, Max(spec.y, spec.z)) > 0.0f;
+            const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(params.deferredResources);
+            const VectorSingle glassNorm = VectorSingle(resources.refractionNormalIor.loadUniform(texel));
+            hasGlass = IsFinite(glassNorm.w) && glassNorm.w > s_ReflectionGlassIorMin;
+        }
+        const u32 packedPixel = (pixel.x & 0xffffu) | ((pixel.y & 0xffffu) << 16u);
+        NwbReflectionCompactWaveAppend(hasOpaque, packedPixel, 0u, 0u, classifyPixels, classifyArgs);
+        NwbReflectionCompactWaveAppend(hasGlass, packedPixel, params.width * params.height, 4u, classifyPixels, classifyArgs);
+    }
+}
+
+[shader_define("NWB_REFLECTION_CLASSIFY_SURFACE", "0", "1")]
+class ReflectionClassifyDensePipeline{
+    [numthreads(s_ShaderReflectionTraceGroupSize)]
+    public void compute(
+        in GpuConstant<ReflectionFrameParameters> frameParameters,
+        in NwbReflectionScreenSettings settings,
+        in GpuBuffer<u32> classifyPixels,
+        in GpuBuffer<u32> classifyArgs
+    ){
+        const u32x3u groupId = GpuGroupId3();
+        const u32 groupIndex = GpuGroupIndex();
+        [groupshared] u32 g_NwbReflectionDenseObservations;
+        [groupshared] u32 g_NwbReflectionDenseScreenWork;
+
+        const b8 glass = NWB_REFLECTION_CLASSIFY_SURFACE != 0;
+        u32 countWord = 3u;
+        u32 listBase = 0u;
+        if(glass){
+            countWord = 7u;
+            listBase = settings.width * settings.height;
+        }
+        const u32 totalCount = classifyArgs[countWord];
+        const u32 itemIndex = (groupId.y * s_ShaderReflectionMaxGroupCountX + groupId.x) * s_ShaderReflectionTraceGroupSize + groupIndex;
+
+        const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParameters);
+        const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(params.deferredResources);
+        const b8 hardware = params.hardwareEnabled != 0u && (settings.traceMode == s_ShaderReflectionModeHardware || settings.traceMode == s_ShaderReflectionModeHybrid);
+        const b8 diagnostics = params.diagnosticsEnabled != 0u;
+
+        b8 candidate = false;
+        u32 observations = 0u;
+        u32 work = 0u;
+        u32x2u pixel = u32x2u(0u);
+        if(itemIndex < totalCount){
+            const u32 packedPixel = classifyPixels[listBase + itemIndex];
+            pixel = u32x2u(packedPixel & 0xffffu, packedPixel >> 16u);
+            const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
+            VectorSingle firstSample = VectorSingle(0.0f);
+            if(glass)
+                firstSample = VectorSingle(resources.refractionNormalIor.loadUniform(texel));
+            else
+                firstSample = VectorSingle(params.opaqueSpecular.loadUniform(texel));
+            if(diagnostics){
+                GpuRWRawBuffer diagnosticCounters = params.counter;
+                if(glass)
+                    diagnosticCounters.atomicAdd(s_ShaderReflectionCounterGlassPixels, 1u);
+                else
+                    diagnosticCounters.atomicAdd(s_ShaderReflectionCounterOpaquePixels, 1u);
+            }
+            VectorHalf result = VectorHalf(0.0h);
+            candidate = NwbReflectionClassifySurfacePixel<NWB_REFLECTION_CLASSIFY_SURFACE != 0>(settings, params, resources, pixel, firstSample, NwbReflectionFeedbackTile(), result, observations, work);
+            NwbReflectionStore(params, pixel, glass, VectorHalf(result.xyz, 0.0h), result.w);
+        }
+
+        NwbReflectionPushHardwareCandidates(hardware, candidate, params, settings.width, settings.height, pixel, glass);
+
+        if(diagnostics){
+            const b8 singleWaveTile = WaveGetLaneCount() >= s_ShaderReflectionTraceGroupSize;
+            u32 obs = 0u;
+            u32 totalWork = 0u;
+            if(singleWaveTile){
+                obs = WaveActiveSum(observations);
+                totalWork = WaveActiveSum(work);
+            }
+            else{
+                if(groupIndex == 0u){
+                    g_NwbReflectionDenseObservations = 0u;
+                    g_NwbReflectionDenseScreenWork = 0u;
+                }
+                GroupMemoryBarrierWithGroupSync();
+                if(observations != 0u)
+                    InterlockedAdd(g_NwbReflectionDenseObservations, observations);
+                if(work != 0u)
+                    InterlockedAdd(g_NwbReflectionDenseScreenWork, work);
+                GroupMemoryBarrierWithGroupSync();
+                obs = g_NwbReflectionDenseObservations;
+                totalWork = g_NwbReflectionDenseScreenWork;
+            }
+            if(groupIndex == 0u)
+                NwbReflectionWriteDiagnostics(true, obs, totalWork, params);
         }
     }
 }

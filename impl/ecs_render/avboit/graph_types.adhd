@@ -22,6 +22,7 @@ class AvboitClearChainInputs{
     public GpuGraphResourceId extinctionOverflow;
     public GpuTaskId uploadTask;
     public b8 clearTargets;
+    public b8 clearExtinctionBuffers;
 
     public AvboitClearChainInputs(){
         this.lowRaster = GpuGraphResourceId();
@@ -37,6 +38,7 @@ class AvboitClearChainInputs{
         this.extinctionOverflow = GpuGraphResourceId();
         this.uploadTask = GpuTaskId();
         this.clearTargets = false;
+        this.clearExtinctionBuffers = true;
     }
 
     public AvboitClearChainInputs(
@@ -67,6 +69,7 @@ class AvboitClearChainInputs{
         this.extinctionOverflow = extinctionOverflow;
         this.uploadTask = uploadTask;
         this.clearTargets = clearTargets;
+        this.clearExtinctionBuffers = true;
     }
 }
 

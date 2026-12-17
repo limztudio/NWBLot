@@ -46,7 +46,7 @@ class ReflectionTimingRenderPass{
             error("ReflectionSmokeProject: invalid extent for depth timing capacity");
             return false;
         }
-        Array<Name, 17u> singleRangeScopes;
+        Array<Name, 16u> singleRangeScopes;
         singleRangeScopes[0u] = s_TimingScopeFrame.identity;
         singleRangeScopes[1u] = s_TimingScopeOpaqueRegular.identity;
         singleRangeScopes[2u] = s_TimingScopeShadowVisibility.identity;
@@ -56,14 +56,13 @@ class ReflectionTimingRenderPass{
         singleRangeScopes[6u] = s_TimingScopeAvboitClear.identity;
         singleRangeScopes[7u] = s_TimingScopeAvboitOccupancy.identity;
         singleRangeScopes[8u] = s_TimingScopeAvboitDepthWarp.identity;
-        singleRangeScopes[9u] = s_TimingScopeAvboitExtinction.identity;
-        singleRangeScopes[10u] = s_TimingScopeAvboitIntegration.identity;
-        singleRangeScopes[11u] = s_TimingScopeAvboitAccumulate.identity;
-        singleRangeScopes[12u] = s_TimingScopeReflectionClassify.identity;
-        singleRangeScopes[13u] = s_TimingScopeReflectionBuildArgs.identity;
-        singleRangeScopes[14u] = s_TimingScopeReflectionHardware.identity;
-        singleRangeScopes[15u] = s_TimingScopeReflectionTemporal.identity;
-        singleRangeScopes[16u] = s_TimingScopeReflectionSpatial.identity;
+        singleRangeScopes[9u] = s_TimingScopeAvboitIntegration.identity;
+        singleRangeScopes[10u] = s_TimingScopeAvboitAccumulate.identity;
+        singleRangeScopes[11u] = s_TimingScopeReflectionClassify.identity;
+        singleRangeScopes[12u] = s_TimingScopeReflectionBuildArgs.identity;
+        singleRangeScopes[13u] = s_TimingScopeReflectionHardware.identity;
+        singleRangeScopes[14u] = s_TimingScopeReflectionTemporal.identity;
+        singleRangeScopes[15u] = s_TimingScopeReflectionSpatial.identity;
         if(!this.m_pass.prepareScopes(singleRangeScopes, "ReflectionSmokeProject", "timing scope"))
             return false;
         if(!this.m_pass.prepareScope(s_TimingScopeReflectionDepthPyramid.identity, s_TimingProbeInFlightRanges * mipCount)){

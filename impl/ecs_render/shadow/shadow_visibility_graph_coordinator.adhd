@@ -66,6 +66,7 @@ class ShadowVisibilityGraphCoordinator : NoCopy{
         in GpuGraphResourceSetId traceGeometrySet,
         in GpuGraphResourceSetId traceMaterialSampledTextureSet,
         in GpuTaskId prefixTask,
+        in GpuTaskId lightSpacePrefixTask,
         in GpuExternalCompletionId laggedLightingHistoryWriterDrainCompletion,
         mut DeferredFrameTargets deferredTargets,
         mut GpuTimingSubmissionTicket timingTicket,

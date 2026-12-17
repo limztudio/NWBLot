@@ -102,7 +102,121 @@ class NwbLightSpaceViewCutterNdc{
     public b8 valid = false;
     public b8 noOpaqueCutters = false;
     public b8 allCutFront = false;
+    public f32 minDepth = -AsFloat(s_FloatMaxBits);
     public f32x4 cutNdcMinMax = f32x4(0.0f);
+    public f32x4 worldMin = f32x4(0.0f);
+    public f32x4 worldMax = f32x4(0.0f);
+}
+
+b8 NwbLightSpaceComputeWorldAabb(
+    in NwbMeshInstanceData transform,
+    in VectorSingle minimum,
+    in VectorSingle maximum,
+    mut VectorSingle outWorldMin,
+    mut VectorSingle outWorldMax
+){
+    const VectorSingle min3 = VectorSingle(minimum.xyz, 0.0f);
+    const VectorSingle max3 = VectorSingle(maximum.xyz, 0.0f);
+    const VectorSingle scale3 = VectorSingle(transform.scale, 0.0f);
+    const VectorSingle rotation = VectorSingle(transform.rotation);
+    const VectorSingle translation3 = VectorSingle(transform.translation, 0.0f);
+    if(!IsFinite(min3) || !IsFinite(max3) || Any(min3.xyz > max3.xyz) || !IsFinite(scale3) || !IsFinite(rotation) || !IsFinite(translation3))
+        return false;
+
+    outWorldMin = VectorSingle(AsFloat(s_FloatMaxBits));
+    outWorldMax = -outWorldMin;
+    for(u32 corner = 0u; corner < s_ShaderLightSpaceAabbCornerCount; ++corner){
+        const VectorSingle local = NwbLightSpaceAabbCorner(min3, max3, corner);
+        const VectorSingle world = NwbRotateVectorByQuaternion(local * scale3, rotation) + translation3;
+        if(!IsFinite(world))
+            return false;
+        outWorldMin = Min(outWorldMin, world);
+        outWorldMax = Max(outWorldMax, world);
+    }
+    return true;
+}
+
+NwbLightSpaceViewCutterNdc NwbLightSpaceProjectCutterBoxNdc(in LightSpaceViewGpu view, in VectorSingle boxMin, in VectorSingle boxMax){
+    NwbLightSpaceViewCutterNdc result;
+    if(!IsFinite(boxMin) || !IsFinite(boxMax) || Any(boxMin.xyz > boxMax.xyz) || view.depthRange.w == 0.0f)
+        return result;
+
+    result.valid = true;
+    result.worldMin = f32x4(boxMin.x, boxMin.y, boxMin.z, 0.0f);
+    result.worldMax = f32x4(boxMax.x, boxMax.y, boxMax.z, 0.0f);
+
+    const b8 isPoint = (view.light.w & s_ShaderLightSpaceFlagPoint) != 0u;
+    const VectorSingle origOrDir = VectorSingle(VectorSingle(view.originOrDirection).xyz, 0.0f);
+    f32 minDepth = AsFloat(s_FloatMaxBits);
+    if(isPoint){
+        const VectorSingle closestPt = Clamp(origOrDir, boxMin, boxMax);
+        minDepth = Length((closestPt - origOrDir).xyz);
+    }
+
+    Array<f32x4, s_ShaderLightSpaceAabbCornerCount> clips;
+    f32 cutNdcMinX = AsFloat(s_FloatMaxBits);
+    f32 cutNdcMinY = AsFloat(s_FloatMaxBits);
+    f32 cutNdcMaxX = -cutNdcMinX;
+    f32 cutNdcMaxY = -cutNdcMinY;
+    u32 frontCount = 0u;
+    for(u32 corner = 0u; corner < s_ShaderLightSpaceAabbCornerCount; ++corner){
+        const VectorSingle cWorld = NwbLightSpaceAabbCorner(boxMin, boxMax, corner);
+        if(!isPoint)
+            minDepth = Min(minDepth, NwbLightSpaceLinearDepth(view, cWorld));
+        const VectorSingle clip = NwbLightSpaceProject(view, cWorld);
+        if(!IsFinite(clip)){
+            result.valid = false;
+            return result;
+        }
+        clips[corner] = f32x4(clip.x, clip.y, clip.z, clip.w);
+        if(clip.w > 0.0f){
+            ++frontCount;
+            const f32 invW = 1.0f / clip.w;
+            const f32 nx = clip.x * invW;
+            const f32 ny = clip.y * invW;
+            cutNdcMinX = Min(cutNdcMinX, nx);
+            cutNdcMaxX = Max(cutNdcMaxX, nx);
+            cutNdcMinY = Min(cutNdcMinY, ny);
+            cutNdcMaxY = Max(cutNdcMaxY, ny);
+        }
+    }
+
+    if(frontCount == 0u){
+        result.noOpaqueCutters = true;
+        return result;
+    }
+
+    if(frontCount < s_ShaderLightSpaceAabbCornerCount){
+        const f32 wClip = 1.0e-4f;
+        for(u32 axis = 0u; axis < 3u; ++axis){
+            const u32 step = 1u << axis;
+            for(u32 i = 0u; i < s_ShaderLightSpaceAabbCornerCount; ++i){
+                if((i & step) != 0u)
+                    continue;
+                const VectorSingle clipA = VectorSingle(clips[i]);
+                const VectorSingle clipB = VectorSingle(clips[i | step]);
+                if((clipA.w > 0.0f) == (clipB.w > 0.0f))
+                    continue;
+                const f32 denom = clipB.w - clipA.w;
+                if(Abs(denom) <= 1.0e-12f)
+                    continue;
+                const f32 t = Clamp((wClip - clipA.w) / denom, 0.0f, 1.0f);
+                const VectorSingle clipped = clipA + (clipB - clipA) * t;
+                const f32 invW = 1.0f / Max(clipped.w, wClip);
+                const f32 nx = clipped.x * invW;
+                const f32 ny = clipped.y * invW;
+                cutNdcMinX = Min(cutNdcMinX, nx);
+                cutNdcMaxX = Max(cutNdcMaxX, nx);
+                cutNdcMinY = Min(cutNdcMinY, ny);
+                cutNdcMaxY = Max(cutNdcMaxY, ny);
+            }
+        }
+    }
+
+    result.allCutFront = true;
+    result.minDepth = minDepth;
+    result.cutNdcMinMax = f32x4(cutNdcMinX, cutNdcMinY, cutNdcMaxX, cutNdcMaxY);
+    return result;
 }
 
 NwbLightSpaceViewCutterNdc NwbLightSpaceComputeViewCutterNdc(in LightSpaceViewGpu view, in u32 csgContextSlot){
@@ -124,32 +238,27 @@ NwbLightSpaceViewCutterNdc NwbLightSpaceComputeViewCutterNdc(in LightSpaceViewGp
     const f32 pad = Max(s_ShaderCsgBoundsEpsilon * 2.0f, roundoff * 256.0f + 1.0e-3f);
     const VectorSingle expCutMin = VectorSingle((cutMin - VectorSingle(pad)).xyz, 0.0f);
     const VectorSingle expCutMax = VectorSingle((cutMax + VectorSingle(pad)).xyz, 0.0f);
-    result.valid = true;
+    return NwbLightSpaceProjectCutterBoxNdc(view, expCutMin, expCutMax);
+}
 
-    f32 cutNdcMinX = AsFloat(s_FloatMaxBits);
-    f32 cutNdcMinY = AsFloat(s_FloatMaxBits);
-    f32 cutNdcMaxX = -cutNdcMinX;
-    f32 cutNdcMaxY = -cutNdcMinY;
-    b8 allCutFront = true;
-    for(u32 corner = 0u; corner < s_ShaderLightSpaceAabbCornerCount; ++corner){
-        const VectorSingle cWorld = NwbLightSpaceAabbCorner(expCutMin, expCutMax, corner);
-        const VectorSingle clip = NwbLightSpaceProject(view, cWorld);
-        if(!IsFinite(clip) || clip.w <= 0.0f){
-            allCutFront = false;
-            break;
-        }
-        const f32 invW = 1.0f / clip.w;
-        const f32 nx = clip.x * invW;
-        const f32 ny = clip.y * invW;
-        cutNdcMinX = Min(cutNdcMinX, nx);
-        cutNdcMaxX = Max(cutNdcMaxX, nx);
-        cutNdcMinY = Min(cutNdcMinY, ny);
-        cutNdcMaxY = Max(cutNdcMaxY, ny);
+NwbLightSpaceViewCutterNdc NwbLightSpaceComputeInstanceCutterNdc(
+    in LightSpaceViewGpu view,
+    in NwbLightSpaceViewCutterNdc viewCutterNdc,
+    in VectorSingle instWorldMin,
+    in VectorSingle instWorldMax
+){
+    if(!viewCutterNdc.valid || viewCutterNdc.noOpaqueCutters)
+        return viewCutterNdc;
+    const f32 pad = Max(s_ShaderCsgBoundsEpsilon * 4.0f, 1.0e-2f);
+    const VectorSingle effMin = VectorSingle(Max(VectorSingle(viewCutterNdc.worldMin).xyz, (instWorldMin - VectorSingle(pad)).xyz), 0.0f);
+    const VectorSingle effMax = VectorSingle(Min(VectorSingle(viewCutterNdc.worldMax).xyz, (instWorldMax + VectorSingle(pad)).xyz), 0.0f);
+    if(Any(effMin.xyz > effMax.xyz)){
+        NwbLightSpaceViewCutterNdc emptyResult;
+        emptyResult.valid = true;
+        emptyResult.noOpaqueCutters = true;
+        return emptyResult;
     }
-
-    result.allCutFront = allCutFront;
-    result.cutNdcMinMax = f32x4(cutNdcMinX, cutNdcMinY, cutNdcMaxX, cutNdcMaxY);
-    return result;
+    return NwbLightSpaceProjectCutterBoxNdc(view, effMin, effMax);
 }
 
 void NwbLightSpaceEvaluateChunkBounds(
@@ -199,6 +308,7 @@ void NwbLightSpaceEvaluateChunkBounds(
     f32 chunkNdcMinY = AsFloat(s_FloatMaxBits);
     f32 chunkNdcMaxX = -chunkNdcMinX;
     f32 chunkNdcMaxY = -chunkNdcMinY;
+    f32 chunkMaxDepth = -AsFloat(s_FloatMaxBits);
     b8 allChunkFront = true;
 
     for(u32 corner = 0u; corner < s_ShaderLightSpaceAabbCornerCount; ++corner){
@@ -246,6 +356,7 @@ void NwbLightSpaceEvaluateChunkBounds(
             return;
 
         if(checkCuts){
+            chunkMaxDepth = Max(chunkMaxDepth, NwbLightSpaceLinearDepth(view, world));
             if(clip.w <= 0.0f){
                 allChunkFront = false;
             }
@@ -278,11 +389,13 @@ void NwbLightSpaceEvaluateChunkBounds(
 
     const VectorSingle cutNdc = VectorSingle(cutterNdc.cutNdcMinMax);
     const f32 texelNdcPad = 4.0f / cast<f32>(Max(Min(view.map.x, view.map.y), 1u));
+    const f32 depthPad = Max(s_ShaderCsgBoundsEpsilon * 4.0f, roundoff * 256.0f + 1.0e-3f);
     if(
         chunkNdcMaxX < cutNdc.x - texelNdcPad
         || chunkNdcMinX > cutNdc.z + texelNdcPad
         || chunkNdcMaxY < cutNdc.y - texelNdcPad
         || chunkNdcMinY > cutNdc.w + texelNdcPad
+        || chunkMaxDepth < cutterNdc.minDepth - depthPad
     )
         outCutsPossible = false;
 }

@@ -37,7 +37,6 @@ class DeferredBindlessFrameResources{
     public GpuRWTexture2D<f32x4> surfelIrradianceStorage;
     public GpuTexture2D<f32x4> surfelIrradianceHalf;
     public GpuRWTexture2D<f32x4> surfelIrradianceHalfStorage;
-    public GpuTexture2D<f32x4> refractionSpecularRoughness;
     public GpuTexture2DArray<u32> causticAccumulator;
     public GpuRWTexture2DArray<u32> causticAccumulatorStorage;
     public GpuTexture2D<f32x4> causticHistory;

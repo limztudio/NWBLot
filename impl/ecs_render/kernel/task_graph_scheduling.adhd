@@ -86,21 +86,6 @@ SharedComputeEmulationPhaseTable AvboitOccupancySharedComputeEmulationPhases(){
     return table;
 }
 
-SharedComputeEmulationPhaseTable AvboitExtinctionSharedComputeEmulationPhases(){
-    SharedComputeEmulationPhaseTable table;
-    table.set(0u, Name("render.avboit.extinction.shared_compute_emulation_generate_a"), "AVBOIT Extinction Shared Compute Emulation Generate A");
-    table.set(1u, Name("render.avboit.extinction.shared_compute_emulation_raster_a"), "AVBOIT Extinction Shared Compute Emulation Raster A");
-    table.set(2u, Name("render.avboit.extinction.shared_compute_emulation_generate_b"), "AVBOIT Extinction Shared Compute Emulation Generate B");
-    table.set(3u, Name("render.avboit.extinction.shared_compute_emulation_raster_b"), "AVBOIT Extinction Shared Compute Emulation Raster B");
-    table.set(4u, Name("render.avboit.extinction.shared_compute_emulation_generate_c"), "AVBOIT Extinction Shared Compute Emulation Generate C");
-    table.set(5u, Name("render.avboit.extinction.shared_compute_emulation_raster_c"), "AVBOIT Extinction Shared Compute Emulation Raster C");
-    table.set(6u, Name("render.avboit.extinction.shared_compute_emulation_generate_d"), "AVBOIT Extinction Shared Compute Emulation Generate D");
-    table.set(7u, Name("render.avboit.extinction.shared_compute_emulation_raster_d"), "AVBOIT Extinction Shared Compute Emulation Raster D");
-    table.set(8u, Name("render.avboit.extinction.shared_compute_emulation_generate_e"), "AVBOIT Extinction Shared Compute Emulation Generate E");
-    table.set(9u, Name("render.avboit.extinction.shared_compute_emulation_raster_e"), "AVBOIT Extinction Shared Compute Emulation Raster E");
-    return table;
-}
-
 SharedComputeEmulationPhaseTable AvboitAccumulationSharedComputeEmulationPhases(){
     SharedComputeEmulationPhaseTable table;
     table.set(0u, Name("render.avboit.accumulation.shared_compute_emulation_generate_a"), "AVBOIT Accumulation Shared Compute Emulation Generate A");

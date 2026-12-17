@@ -4,6 +4,10 @@
 
 #include "ray_geometry.adhd"
 
+#ifndef NWB_CSG_STREAM_SHARED_EDGE_DEDUP
+#define NWB_CSG_STREAM_SHARED_EDGE_DEDUP 0
+#endif
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -33,8 +37,18 @@ class NwbCsgRayStreamingState{
     public f32x4 seenT1 = f32x4(0.0f);
     public f32x4 seenT2 = f32x4(0.0f);
     public f32x4 seenT3 = f32x4(0.0f);
+#if NWB_CSG_STREAM_SHARED_EDGE_DEDUP
+    public u32x4u seenP0 = u32x4u(0u);
+    public u32x4u seenP1 = u32x4u(0u);
+    public u32x4u seenP2 = u32x4u(0u);
+    public u32x4u seenP3 = u32x4u(0u);
+#endif
     public b8 hasOppositeTie = false;
     public f32 minOppositeTieT = 0.0f;
+#if NWB_CSG_STREAM_SHARED_EDGE_DEDUP
+    public b8 hasAmbiguousTie = false;
+    public f32 minAmbiguousTieT = 0.0f;
+#endif
     public b8 hasBestTri = false;
     public f32 bestTriT = 0.0f;
     public u32 bestTriPrim = s_ShaderCsgRayInvalidIndex;
@@ -371,6 +385,10 @@ void NwbCsgRayStreamingCheckSeen4(
     in f32 distance,
     in i32 windingDelta,
     in VectorSingle seen,
+#if NWB_CSG_STREAM_SHARED_EDGE_DEDUP
+    in u32x4u seenPrim,
+    out u32 outSameSignPrim,
+#endif
     out b8 outSameSignTie,
     out b8 outOppositeSignTie
 ){
@@ -384,11 +402,60 @@ void NwbCsgRayStreamingCheckSeen4(
         signedTarget = -d;
     const VectorSingle sameSign = Select(seen * signedTarget > VectorSingle(0.0f), VectorSingle(1.0f), VectorSingle(0.0f));
     const VectorSingle oppSign = Select(seen * signedTarget < VectorSingle(0.0f), VectorSingle(1.0f), VectorSingle(0.0f));
-    outSameSignTie = Any((close * sameSign) > VectorSingle(0.0f));
+    const VectorSingle sameMatch = close * sameSign;
+    outSameSignTie = Any(sameMatch > VectorSingle(0.0f));
+#if NWB_CSG_STREAM_SHARED_EDGE_DEDUP
+    outSameSignPrim = s_ShaderCsgRayInvalidIndex;
+    if(sameMatch.x > 0.0f)
+        outSameSignPrim = seenPrim.x;
+    else if(sameMatch.y > 0.0f)
+        outSameSignPrim = seenPrim.y;
+    else if(sameMatch.z > 0.0f)
+        outSameSignPrim = seenPrim.z;
+    else if(sameMatch.w > 0.0f)
+        outSameSignPrim = seenPrim.w;
+#endif
     outOppositeSignTie = Any((close * oppSign) > VectorSingle(0.0f));
 }
 
+#if NWB_CSG_STREAM_SHARED_EDGE_DEDUP
+b8 NwbCsgRaySharedEdgeAtBary(in NwbRtInstanceMaterial material, in u32 seenPrim, in u32 prim, in f32x2u bary){
+    if(seenPrim == prim)
+        return true;
+    const VectorSingle w = VectorSingle(1.0f - bary.x - bary.y, bary.x, bary.y, 0.0f);
+    const f32 supportEps = s_RaytraceIncidentSupportEpsilonScale * s_FloatEpsilon;
+    const VectorSingle epsStrict = VectorSingle(supportEps, supportEps, supportEps, -1.0f);
+    if(All(Abs(w) > epsStrict) && !Any(w >= VectorSingle(1.0f - supportEps)))
+        return false;
+    const GpuBuffer<u32> indexBuffer = material.indices;
+    const GpuBuffer<f32x3u> positionBuffer = material.positions;
+    const u32 firstBase = seenPrim * s_RaytraceTriangleCornerCount;
+    const u32 secondBase = prim * s_RaytraceTriangleCornerCount;
+    const u32x3u first = u32x3u(indexBuffer[firstBase + 0u], indexBuffer[firstBase + 1u], indexBuffer[firstBase + 2u]);
+    const u32x3u second = u32x3u(indexBuffer[secondBase + 0u], indexBuffer[secondBase + 1u], indexBuffer[secondBase + 2u]);
+    for(u32 secondCorner = 0u; secondCorner < s_RaytraceTriangleCornerCount; ++secondCorner){
+        const VectorSingle secondPos = VectorSingle(positionBuffer[second[secondCorner]], 0.0f);
+        for(u32 firstCorner = 0u; firstCorner < s_RaytraceTriangleCornerCount; ++firstCorner){
+            const VectorSingle firstPos = VectorSingle(positionBuffer[first[firstCorner]], 0.0f);
+            if(Any(firstPos.xyz != secondPos.xyz))
+                continue;
+            if(w[secondCorner] >= 1.0f - supportEps)
+                return true;
+            if(Abs(w[(secondCorner + 1u) % s_RaytraceTriangleCornerCount]) > supportEps)
+                continue;
+            const VectorSingle firstNext = VectorSingle(positionBuffer[first[(firstCorner + 1u) % s_RaytraceTriangleCornerCount]], 0.0f);
+            const VectorSingle secondPrev = VectorSingle(positionBuffer[second[(secondCorner + 2u) % s_RaytraceTriangleCornerCount]], 0.0f);
+            if(All(firstNext.xyz == secondPrev.xyz))
+                return true;
+        }
+    }
+    return false;
+}
+#endif
+
 b8 NwbCsgRayStreamingConsumeCrossing(
+    in u32 materialSlot,
+    in u32 instanceIndex,
     in f32 distance,
     in u32 primitive,
     in f32x2u barycentrics,
@@ -406,33 +473,159 @@ b8 NwbCsgRayStreamingConsumeCrossing(
         return false;
 
     if(strictNormals || !watertight){
+#if NWB_CSG_STREAM_SHARED_EDGE_DEDUP
+        b8 sameTie = false;
+        u32 samePrim = s_ShaderCsgRayInvalidIndex;
+        b8 oppTie = false;
+        NwbCsgRayStreamingCheckSeen4(distance, windingDelta, VectorSingle(state.seenT0), state.seenP0, samePrim, sameTie, oppTie);
+        b8 foundSameTie = sameTie;
+        u32 sameTiePrim = samePrim;
+        b8 oppHit = oppTie;
+        if(state.hitCount > 4u){
+            NwbCsgRayStreamingCheckSeen4(distance, windingDelta, VectorSingle(state.seenT1), state.seenP1, samePrim, sameTie, oppTie);
+            if(sameTie && !foundSameTie){
+                foundSameTie = true;
+                sameTiePrim = samePrim;
+            }
+            oppHit = oppHit || oppTie;
+        }
+        if(state.hitCount > 8u){
+            NwbCsgRayStreamingCheckSeen4(distance, windingDelta, VectorSingle(state.seenT2), state.seenP2, samePrim, sameTie, oppTie);
+            if(sameTie && !foundSameTie){
+                foundSameTie = true;
+                sameTiePrim = samePrim;
+            }
+            oppHit = oppHit || oppTie;
+        }
+        if(state.hitCount > 12u){
+            NwbCsgRayStreamingCheckSeen4(distance, windingDelta, VectorSingle(state.seenT3), state.seenP3, samePrim, sameTie, oppTie);
+            if(sameTie && !foundSameTie){
+                foundSameTie = true;
+                sameTiePrim = samePrim;
+            }
+            oppHit = oppHit || oppTie;
+        }
+        if(foundSameTie){
+            if(NwbRayTraceCoplanarSeam(materialSlot, instanceIndex, sameTiePrim, primitive))
+                return true;
+            const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex];
+            if(NwbCsgRaySharedEdgeAtBary(material, sameTiePrim, primitive, barycentrics)){
+                u32 dummyInterval = 0u;
+                if(strictNormals && distance > minimum && NwbCsgRayStreamingIsUncut(distance, cuts, dummyInterval)){
+                    if(!state.hasAmbiguousTie || distance < state.minAmbiguousTieT){
+                        state.hasAmbiguousTie = true;
+                        state.minAmbiguousTieT = distance;
+                    }
+                }
+                return true;
+            }
+            return false;
+        }
+        if(state.hitCount >= s_CsgRayStreamingSeenCapacity)
+            return false;
+        u32 oppDummy = 0u;
+        if(oppHit && NwbCsgRayStreamingIsUncut(distance, cuts, oppDummy)){
+            if(NwbCsgRaySameDistance(distance, minimum))
+                return false;
+            if(distance > minimum && (!state.hasOppositeTie || distance < state.minOppositeTieT)){
+                state.hasOppositeTie = true;
+                state.minOppositeTieT = distance;
+            }
+        }
+        f32 signedDistance = distance;
+        if(windingDelta < 0)
+            signedDistance = -distance;
+        if(state.hitCount == 0u){
+            state.seenT0.x = signedDistance;
+            state.seenP0.x = primitive;
+        }
+        else if(state.hitCount == 1u){
+            state.seenT0.y = signedDistance;
+            state.seenP0.y = primitive;
+        }
+        else if(state.hitCount == 2u){
+            state.seenT0.z = signedDistance;
+            state.seenP0.z = primitive;
+        }
+        else if(state.hitCount == 3u){
+            state.seenT0.w = signedDistance;
+            state.seenP0.w = primitive;
+        }
+        else if(state.hitCount == 4u){
+            state.seenT1.x = signedDistance;
+            state.seenP1.x = primitive;
+        }
+        else if(state.hitCount == 5u){
+            state.seenT1.y = signedDistance;
+            state.seenP1.y = primitive;
+        }
+        else if(state.hitCount == 6u){
+            state.seenT1.z = signedDistance;
+            state.seenP1.z = primitive;
+        }
+        else if(state.hitCount == 7u){
+            state.seenT1.w = signedDistance;
+            state.seenP1.w = primitive;
+        }
+        else if(state.hitCount == 8u){
+            state.seenT2.x = signedDistance;
+            state.seenP2.x = primitive;
+        }
+        else if(state.hitCount == 9u){
+            state.seenT2.y = signedDistance;
+            state.seenP2.y = primitive;
+        }
+        else if(state.hitCount == 10u){
+            state.seenT2.z = signedDistance;
+            state.seenP2.z = primitive;
+        }
+        else if(state.hitCount == 11u){
+            state.seenT2.w = signedDistance;
+            state.seenP2.w = primitive;
+        }
+        else if(state.hitCount == 12u){
+            state.seenT3.x = signedDistance;
+            state.seenP3.x = primitive;
+        }
+        else if(state.hitCount == 13u){
+            state.seenT3.y = signedDistance;
+            state.seenP3.y = primitive;
+        }
+        else if(state.hitCount == 14u){
+            state.seenT3.z = signedDistance;
+            state.seenP3.z = primitive;
+        }
+        else{
+            state.seenT3.w = signedDistance;
+            state.seenP3.w = primitive;
+        }
+#else
         if(state.hitCount >= s_CsgRayStreamingSeenCapacity)
             return false;
         b8 sameTie = false;
         b8 oppTie = false;
         NwbCsgRayStreamingCheckSeen4(distance, windingDelta, VectorSingle(state.seenT0), sameTie, oppTie);
-        if(sameTie)
-            return false;
+        b8 foundSameTie = sameTie;
         b8 oppHit = oppTie;
         if(state.hitCount > 4u){
             NwbCsgRayStreamingCheckSeen4(distance, windingDelta, VectorSingle(state.seenT1), sameTie, oppTie);
-            if(sameTie)
-                return false;
+            foundSameTie = foundSameTie || sameTie;
             oppHit = oppHit || oppTie;
         }
         if(state.hitCount > 8u){
             NwbCsgRayStreamingCheckSeen4(distance, windingDelta, VectorSingle(state.seenT2), sameTie, oppTie);
-            if(sameTie)
-                return false;
+            foundSameTie = foundSameTie || sameTie;
             oppHit = oppHit || oppTie;
         }
         if(state.hitCount > 12u){
             NwbCsgRayStreamingCheckSeen4(distance, windingDelta, VectorSingle(state.seenT3), sameTie, oppTie);
-            if(sameTie)
-                return false;
+            foundSameTie = foundSameTie || sameTie;
             oppHit = oppHit || oppTie;
         }
-        if(oppHit){
+        if(foundSameTie)
+            return false;
+        u32 oppDummy = 0u;
+        if(oppHit && NwbCsgRayStreamingIsUncut(distance, cuts, oppDummy)){
             if(NwbCsgRaySameDistance(distance, minimum))
                 return false;
             if(distance > minimum && (!state.hasOppositeTie || distance < state.minOppositeTieT)){
@@ -475,6 +668,7 @@ b8 NwbCsgRayStreamingConsumeCrossing(
             state.seenT3.z = signedDistance;
         else
             state.seenT3.w = signedDistance;
+#endif
     }
     ++state.hitCount;
 
@@ -613,6 +807,10 @@ u32 NwbCsgRayStreamingFinalizeBoundary(
         return 1u;
     if(outBoundary.hit && state.hasOppositeTie && (state.minOppositeTieT <= outBoundary.distance || NwbCsgRaySameDistance(state.minOppositeTieT, outBoundary.distance)))
         return 1u;
+#if NWB_CSG_STREAM_SHARED_EDGE_DEDUP
+    if(strictNormals && outBoundary.hit && state.hasAmbiguousTie && (state.minAmbiguousTieT <= outBoundary.distance || NwbCsgRaySameDistance(state.minAmbiguousTieT, outBoundary.distance)))
+        return 1u;
+#endif
     return 0u;
 }
 
@@ -686,8 +884,12 @@ b8 NwbCsgRayPointOutsideOtherActiveReceivers(
         VectorSingle rMin = VectorSingle(0.0f);
         VectorSingle rMax = VectorSingle(0.0f);
         NwbCsgRayLoadActiveReceiverBounds(contextSlot, header, i, rMin, rMax);
-        if(!NwbCsgRayPointOutsideAabb(point, rMin, rMax, extraPad))
-            return false;
+        if(!NwbCsgRayPointOutsideAabb(point, rMin, rMax, extraPad)){
+            const NwbCsgRayInstance candRec = NwbCsgRayLoadInstanceFromHeader(contextSlot, header, candInst);
+            const NwbBvhNode candRoot = NwbCsgRayReceiverRoot(candRec);
+            if(!NwbCsgRayPointOutsideObjectAabb(candRec, candRoot, point, extraPad))
+                return false;
+        }
     }
     return true;
 }
@@ -713,10 +915,11 @@ b8 NwbCsgRayTryExactBoxInteriorCap(
     outCapT = hitDistance;
     outCapCutter = s_ShaderCsgRayInvalidIndex;
     outCapNormal = VectorSingle(0.0f);
-    if(!hasHit || hitInstance != primaryInstance || primaryInstance >= header.instanceCount)
+    if(primaryInstance >= header.instanceCount)
         return false;
 
     const u32x4u range = NwbCsgRayReceiverRangeFromHeader(contextSlot, header, primaryInstance);
+    const b8 isolated = (range.z & s_ShaderCsgRayReceiverIsolated) != 0u;
     if(
         (range.z & s_ShaderCsgRayReceiverAllClosed) == 0u
         || (range.z & s_ShaderCsgRayReceiverUnsupported) != 0u
@@ -729,11 +932,13 @@ b8 NwbCsgRayTryExactBoxInteriorCap(
     const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
     const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
     const VectorSingle p0 = o3 + d3 * minimum;
-    if(!NwbCsgRayPointOutsideOtherActiveReceivers(contextSlot, header, p0, s_ShaderCsgBoundsEpsilon, primaryInstance))
+    if(!isolated && !NwbCsgRayPointOutsideOtherActiveReceivers(contextSlot, header, p0, s_ShaderCsgBoundsEpsilon, primaryInstance))
         return false;
 
     const f32 pad = Max(tol, s_ShaderCsgBoundsEpsilon);
-    const f32 winEps = pad + s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(minimum), Abs(hitDistance)), s_CsgRayDistanceMagnitudeMin);
+    const f32 scaleMag = Max(Max(Abs(minimum), Abs(hitDistance)), s_CsgRayDistanceMagnitudeMin);
+    const f32 pastEps = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * scaleMag;
+    const f32 winEps = pad + pastEps;
     b8 anyOverlapWindow = false;
     b8 originNearOrInCut = false;
     b8 seamTie = false;
@@ -749,34 +954,50 @@ b8 NwbCsgRayTryExactBoxInteriorCap(
             return false;
         if(interval.y <= interval.x)
             continue;
-        if(interval.y > minimum - winEps && interval.x < hitDistance + winEps)
+        if(interval.y <= minimum - pastEps)
+            continue;
+        if(interval.y <= minimum){
+            const VectorSingle p04 = VectorSingle(p0.xyz, 1.0f);
+            const VectorSingle row0 = VectorSingle(cutter.worldToShapeRow0);
+            const VectorSingle row1 = VectorSingle(cutter.worldToShapeRow1);
+            const VectorSingle row2 = VectorSingle(cutter.worldToShapeRow2);
+            const VectorSingle param0 = VectorSingle(cutter.parameter0);
+            const VectorSingle shapeP0 = VectorSingle(Dot(row0, p04), Dot(row1, p04), Dot(row2, p04), 0.0f);
+            const VectorSingle q = Abs(shapeP0) - VectorSingle(param0.xyz, 0.0f);
+            const VectorSingle absP0 = Abs(p04);
+            const VectorSingle err = (Abs(VectorSingle(param0.xyz, 0.0f)) + VectorSingle(Dot(Abs(row0), absP0), Dot(Abs(row1), absP0), Dot(Abs(row2), absP0), 0.0f)) * (s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon);
+            if(Max(q.x - err.x, Max(q.y - err.y, q.z - err.z)) > 0.0f)
+                continue;
+        }
+        if(interval.x < hitDistance + winEps)
             anyOverlapWindow = true;
-        if(interval.y > minimum - winEps){
-            if(interval.x <= minimum + winEps){
-                originNearOrInCut = true;
-            }
-            else if(interval.x < hitDistance - winEps){
-                if(hasBestCut && NwbCsgRaySameDistance(interval.x, bestCutT))
-                    seamTie = true;
-                if(!hasBestCut || interval.x < bestCutT){
-                    hasBestCut = true;
-                    bestCutT = interval.x;
-                    bestCutterIdx = cutterIdx;
-                }
+        if(interval.x <= minimum + winEps){
+            originNearOrInCut = true;
+        }
+        else if(interval.x < hitDistance - winEps){
+            if(hasBestCut && NwbCsgRaySameDistance(interval.x, bestCutT))
+                seamTie = true;
+            if(!hasBestCut || interval.x < bestCutT){
+                hasBestCut = true;
+                bestCutT = interval.x;
+                bestCutterIdx = cutterIdx;
             }
         }
     }
 
     if(!anyOverlapWindow){
-        outHitCap = false;
-        return true;
+        if(hasHit && hitInstance == primaryInstance){
+            outHitCap = false;
+            return true;
+        }
+        return false;
     }
 
-    if(hitFrontFace || originNearOrInCut || seamTie || !hasBestCut || !(bestCutT > minimum))
+    if(originNearOrInCut || seamTie || !hasBestCut || !(bestCutT > minimum))
         return false;
 
     const VectorSingle capPos = o3 + d3 * bestCutT;
-    if(!NwbCsgRayPointOutsideOtherActiveReceivers(contextSlot, header, capPos, pad, primaryInstance))
+    if((!isolated || pad > s_CsgReceiverMaskPadScale * s_ShaderCsgBoundsEpsilon) && !NwbCsgRayPointOutsideOtherActiveReceivers(contextSlot, header, capPos, pad, primaryInstance))
         return false;
     const NwbCsgCutter bestCutter = NwbCsgRayLoadCutterFromHeader(contextSlot, header, bestCutterIdx);
     if(!NwbCsgExactBoxNormalUnique(capPos, bestCutter))

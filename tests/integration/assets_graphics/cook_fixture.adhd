@@ -852,8 +852,8 @@ b8 EmitAvboitOccupancyShaders(in GraphicsTestPath cacheDirectory, mut TestArena 
     return BuildMaterialPassPixelShaderEntries(s_NameNone, MaterialPixelPass::Occupancy, RenderMaterialShaderPassSpec(MaterialPixelPass::Occupancy), entries).has_value();
 }
 
-b8 EmitAvboitExtinctionShaders(in GraphicsTestPath cacheDirectory, mut TestArena testArena, mut GraphicsScratchArena scratch, mut MaterialCookEntryVector entries){
-    return BuildMaterialPassPixelShaderEntries(s_NameNone, MaterialPixelPass::Extinction, RenderMaterialShaderPassSpec(MaterialPixelPass::Extinction), entries).has_value();
+b8 EmitAvboitRefractionCaptureShaders(in GraphicsTestPath cacheDirectory, mut TestArena testArena, mut GraphicsScratchArena scratch, mut MaterialCookEntryVector entries){
+    return BuildMaterialPassPixelShaderEntries(s_NameNone, MaterialPixelPass::RefractionCapture, RenderMaterialShaderPassSpec(MaterialPixelPass::RefractionCapture), entries).has_value();
 }
 
 b8 ParseTestSamplerCookMetadata(in GraphicsTestPath assetRoot, in StringView virtualRoot, in GraphicsTestPath metadataPath, in MetaDocument document){
@@ -985,13 +985,13 @@ b8 CanRoundTripMaterialAssetCodec(in MaterialAsset material, mut TestArena testA
 void SetGeneratedMaterialAvboitPixelShaders(mut MaterialAsset material){
     material.setAvboitAccumulatePixelShader(AssetRef<PixelShader>(Name(s_GeneratedAvboitAccumulatePsProjectM)));
     material.setAvboitOccupancyPixelShader(AssetRef<PixelShader>(Name(s_GeneratedAvboitOccupancyPsProjectMa)));
-    material.setAvboitExtinctionPixelShader(AssetRef<PixelShader>(Name(s_GeneratedAvboitExtinctionPsProjectM)));
+    material.setAvboitRefractionCapturePixelShader(AssetRef<PixelShader>(Name(s_GeneratedAvboitRefractionCaptu)));
 }
 
 void SetReloadMaterialAvboitPixelShaders(mut MaterialAsset material){
     material.setAvboitAccumulatePixelShader(AssetRef<PixelShader>(Name("project/shaders/reload_accumulate")));
     material.setAvboitOccupancyPixelShader(AssetRef<PixelShader>(Name("project/shaders/reload_occupancy")));
-    material.setAvboitExtinctionPixelShader(AssetRef<PixelShader>(Name("project/shaders/reload_extinction")));
+    material.setAvboitRefractionCapturePixelShader(AssetRef<PixelShader>(Name("project/shaders/reload_refraction_capture")));
 }
 
 void AppendDuplicateInterfaceTestEntry(in StringView virtualPath, mut TestArena testArena, mut MaterialInterfaceEntryVector outEntries){

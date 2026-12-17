@@ -305,8 +305,6 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
 
         const b8 transparent = (instanceMaterial.flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
         const b8 refractive = (instanceMaterial.flags & s_ShaderRtInstanceMaterialFlagRefractive) != 0u;
-        if(!transparent)
-            instanceDesc.setFlags(RayTracingInstanceFlags::ForceOpaque);
         instanceDesc.setInstanceMask(ResolveRayTracingInstanceMask(transparent, refractive));
         const VectorSingle localMin = VectorSingle(meshResult.value().meshResources.csgLocalBounds.minBounds);
         const VectorSingle localMax = VectorSingle(meshResult.value().meshResources.csgLocalBounds.maxBounds);
@@ -355,6 +353,12 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
     if(!lightSpaceGather.finishHardware(contentComplete, instances, instanceMaterials, this.m_rayTracingState.sceneBvh.m_sceneHasTransparentOccluder)){
         this.m_sceneGatherScratch.clearHandles();
         return false;
+    }
+    for(usize i = 0u; i < instances.size(); ++i){
+        if((instanceMaterials[i].flags & (s_ShaderRtInstanceMaterialFlagTransparent | s_ShaderRtInstanceMaterialFlagCsgShadow)) != 0u)
+            instances[i].setFlags(RayTracingInstanceFlags::ForceNonOpaque);
+        else
+            instances[i].setFlags(RayTracingInstanceFlags::ForceOpaque);
     }
     in CsgShadowSnapshot csg = this.m_lightSpaceShadow.m_csg.snapshot;
 

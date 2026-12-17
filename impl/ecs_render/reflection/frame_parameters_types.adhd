@@ -55,7 +55,11 @@ class ReflectionFrameParameters{
     public f32 screenConfidenceThreshold = s_ReflectionDefaultScreenConfidenceThreshold;
     public f32 screenEdgeFade = s_ReflectionDefaultScreenEdgeFade;
     public f32 minHybridHardwareWeight = 0.0f;
+    public GpuBuffer<u32> opticalInitialHits;
+    public GpuBuffer<u32> shadeRecords;
+    public u32 padding0 = 0u;
     public u32 padding1 = 0u;
+    public u32 padding2 = 0u;
 }
 
 class ReflectionCsgDispatchPushConstants{

@@ -94,7 +94,10 @@ Expected<mut MaterialPipelineResources> RendererMaterialSystem::createRendererPi
     Name objectVertexShaderAssetName = s_NameNone;
     if(this.m_shaderSystem.hasSubsystem<MeshSubsystem>()){
         sharedMeshShaderAssetName = GpuShaderId(SharedMeshPipeline, "mesh");
-        objectVertexShaderAssetName = GpuShaderId(MeshObjectVertexPipeline, "vertex");
+        if(pass == MaterialPipelinePass::CsgReceiverSurface)
+            objectVertexShaderAssetName = GpuShaderId(MeshObjectPositionVertexPipeline, "vertex");
+        else
+            objectVertexShaderAssetName = GpuShaderId(MeshObjectVertexPipeline, "vertex");
     }
     const b8 sharedObjectGeometry = UsesSharedMaterialMeshShader(sharedMeshShaderAssetName, materialInfo.meshShader, shaderVariant, s_ShaderArchiveDefaultVariant);
 
@@ -105,7 +108,7 @@ Expected<mut MaterialPipelineResources> RendererMaterialSystem::createRendererPi
         avboitPixelShaderSelection = SelectAvboitPixelShader(
             pass,
             materialInfo.avboitOccupancyPixelShader,
-            materialInfo.avboitExtinctionPixelShader,
+            materialInfo.avboitRefractionCapturePixelShader,
             materialInfo.avboitAccumulatePixelShader
         );
         assert(!materialInfo.transparent || avboitPixelShaderSelection.materialDriven());
@@ -115,7 +118,6 @@ Expected<mut MaterialPipelineResources> RendererMaterialSystem::createRendererPi
     case MaterialPipelinePass::CsgReceiverSurface:
         break;
     case MaterialPipelinePass::AvboitOccupancy:
-    case MaterialPipelinePass::AvboitExtinction:
     case MaterialPipelinePass::AvboitAccumulate:
     case MaterialPipelinePass::AvboitRefractionCapture:
         passPixelShaderName = avboitPixelShaderSelection.shaderName();
@@ -206,6 +208,7 @@ void RendererMaterialSystem::invalidateRendererPipelines(){
     this.m_kernelPipelineCache.invalidateAll();
     this.m_graphicsPipelineCache.invalidateAll();
     this.m_materialState.m_objectGeometryInputLayout.reset();
+    this.m_materialState.m_objectGeometryPositionInputLayout.reset();
 }
 
 u32 RendererMaterialSystem::invalidateShaderPipelines(in Name shaderAssetId){
@@ -223,6 +226,12 @@ u32 RendererMaterialSystem::invalidateShaderPipelines(in Name shaderAssetId){
     if(shaderAssetId == GpuShaderId(MeshObjectVertexPipeline, "vertex")){
         if(this.m_materialState.m_objectGeometryInputLayout.valid()){
             this.m_materialState.m_objectGeometryInputLayout.reset();
+            ++removed;
+        }
+    }
+    if(shaderAssetId == GpuShaderId(MeshObjectPositionVertexPipeline, "vertex")){
+        if(this.m_materialState.m_objectGeometryPositionInputLayout.valid()){
+            this.m_materialState.m_objectGeometryPositionInputLayout.reset();
             ++removed;
         }
     }
@@ -341,7 +350,8 @@ b8 MaterialPipelineBuilder::buildMesh(){
 
 b8 MaterialPipelineBuilder::buildIndexed(){
     in MaterialPipelineBuildInputs inputs = this.m_inputs;
-    if(!inputs.system.createObjectGeometryPipelineResources(inputs.resources))
+    const b8 positionOnlyVertex = inputs.pass == MaterialPipelinePass::CsgReceiverSurface;
+    if(!inputs.system.createObjectGeometryPipelineResources(inputs.resources, positionOnlyVertex))
         return false;
     Name pixelShaderId = s_NameNone;
     StringView pixelVariant = "";
@@ -350,9 +360,12 @@ b8 MaterialPipelineBuilder::buildIndexed(){
 
     const FramebufferInfo fbInfo = FramebufferInfo(inputs.framebuffer.getFramebufferInfo());
     const u64 stateKey = PackMaterialGraphicsStateKey(fbInfo, inputs.pass, inputs.pipelineKey.twoSided, inputs.pipelineKey.csgMode, RenderPath::VertexIndexed);
+    InputLayoutHandle vertexInputLayout = inputs.materialState.m_objectGeometryInputLayout;
+    if(positionOnlyVertex)
+        vertexInputLayout = inputs.materialState.m_objectGeometryPositionInputLayout;
     GraphicsPipelineDesc desc;
     desc
-        .setInputLayout(inputs.materialState.m_objectGeometryInputLayout)
+        .setInputLayout(vertexInputLayout)
         .setRenderState(inputs.renderState)
     ;
     mut RendererMaterialSystem system = inputs.system;

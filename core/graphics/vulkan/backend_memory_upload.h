@@ -110,10 +110,11 @@ struct TextureViewKey{
     TextureSubresourceSet subresources;
     TextureDimension::Enum dimension = TextureDimension::Unknown;
     Format::Enum format = Format::UNKNOWN;
+    b8 depthOnlyAspect = false;
 };
 
 inline b8 operator==(const TextureViewKey& lhs, const TextureViewKey& rhs)noexcept{
-    return lhs.subresources == rhs.subresources && lhs.dimension == rhs.dimension && lhs.format == rhs.format;
+    return lhs.subresources == rhs.subresources && lhs.dimension == rhs.dimension && lhs.format == rhs.format && lhs.depthOnlyAspect == rhs.depthOnlyAspect;
 }
 
 struct TextureViewKeyHasher{
@@ -122,13 +123,14 @@ struct TextureViewKeyHasher{
         ::HashCombine(seed, value.subresources);
         ::HashCombine(seed, static_cast<u32>(value.dimension));
         ::HashCombine(seed, static_cast<u32>(value.format));
+        ::HashCombine(seed, static_cast<u32>(value.depthOnlyAspect));
         return seed;
     }
 };
 
 
 class Texture final : public RefCounter<GraphicsResource>{
-    friend Expected<VkImageViewCreateInfo> VulkanDetail::BuildTextureImageViewCreateInfo(Texture& texture, const TextureSubresourceSet& resolvedSubresources, TextureDimension::Enum dimension, Format::Enum format, TStringView operationName, b8 assertFailure);
+    friend Expected<VkImageViewCreateInfo> VulkanDetail::BuildTextureImageViewCreateInfo(Texture& texture, const TextureSubresourceSet& resolvedSubresources, TextureDimension::Enum dimension, Format::Enum format, TStringView operationName, b8 assertFailure, b8 depthOnlyAspect);
 
     friend class BackendContext;
     friend class Device;
@@ -168,7 +170,7 @@ public:
     Object getNativeHandle(ObjectType objectType)noexcept;
     [[nodiscard]] Expected<Object> getNativeView(ObjectType objectType, Format::Enum format, TextureSubresourceSet subresources, TextureDimension::Enum dimension, b8);
 
-    [[nodiscard]] Expected<VkImageView> getView(const TextureSubresourceSet& subresources, TextureDimension::Enum dimension, Format::Enum format);
+    [[nodiscard]] Expected<VkImageView> getView(const TextureSubresourceSet& subresources, TextureDimension::Enum dimension, Format::Enum format, b8 depthOnlyAspect = false);
 
 
 private:

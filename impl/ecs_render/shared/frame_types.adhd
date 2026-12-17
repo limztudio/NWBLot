@@ -91,15 +91,12 @@ NwbMeshDrawPushConstants ResolveShaderDrivenPushConstants(
 NwbAvboitDrawPushConstants ResolveTransparentDrawPushConstants(
     in NwbMeshDrawPushConstants meshPushConstants,
     in NwbAvboitPushHeader avboitPushConstants,
-    in u32 csgContextHeapSlot,
-    in b8 refractionCapture
+    in u32 csgContextHeapSlot
 ){
     NwbAvboitDrawPushConstants pushConstants;
     pushConstants.mesh = meshPushConstants;
     pushConstants.avboit = avboitPushConstants;
     pushConstants.avboit.nwbAvboitHeapSlots.y = csgContextHeapSlot;
-    if(refractionCapture)
-        pushConstants.avboit.nwbAvboitHeapSlots.z = s_ShaderAvboitRefractionCapture;
     return pushConstants;
 }
 

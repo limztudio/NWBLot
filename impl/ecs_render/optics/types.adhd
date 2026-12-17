@@ -33,7 +33,8 @@ NwbOpticalInstance BuildRayTracingOpticalInstance(
     mut NwbOpticalSceneHeader inOutHeader,
     mut b8 inOutHasBounds,
     mut b8 inOutBoundsCompleteExceptRuntime,
-    mut b8 inOutUnspecifiedBoundariesOnly
+    mut b8 inOutUnspecifiedBoundariesOnly,
+    mut b8 inOutHasUnspecifiedBoundaries
 ){
     NwbOpticalInstance instance;
     instance.entityId = entity.id;
@@ -42,6 +43,8 @@ NwbOpticalInstance BuildRayTracingOpticalInstance(
     if(transparent){
         if(renderer.opticalBoundaryMode != OpticalBoundaryMode::Unspecified)
             inOutUnspecifiedBoundariesOnly = false;
+        else
+            inOutHasUnspecifiedBoundaries = true;
         instance.flags |= s_ShaderRtOpticalInstanceFlagTransparent;
         ++inOutHeader.transparentCount;
         const b8 finiteBounds = boundsValid

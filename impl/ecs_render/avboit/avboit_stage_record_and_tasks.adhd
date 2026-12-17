@@ -53,8 +53,8 @@ b8 AreAvboitDepthWarpResourcesValid(in b8 coverageValid, in b8 depthWarpValid, i
     return coverageValid && depthWarpValid && controlValid && currentBindlessSlotsValid;
 }
 
-b8 AreAvboitIntegrationResourcesValid(in b8 extinctionTaskValid, in b8 extinctionValid, in b8 controlValid, in b8 extinctionOverflowValid, in b8 transmittanceValid, in b8 currentBindlessSlotsValid){
-    return extinctionTaskValid && extinctionValid && controlValid && extinctionOverflowValid && transmittanceValid && currentBindlessSlotsValid;
+b8 AreAvboitIntegrationResourcesValid(in b8 depthWarpTaskValid, in b8 coverageValid, in b8 depthWarpValid, in b8 extinctionValid, in b8 controlValid, in b8 extinctionOverflowValid, in b8 transmittanceValid, in b8 currentBindlessSlotsValid){
+    return depthWarpTaskValid && coverageValid && depthWarpValid && extinctionValid && controlValid && extinctionOverflowValid && transmittanceValid && currentBindlessSlotsValid;
 }
 
 GpuTaskSchedulingHint BuildAvboitComputeEffectSchedulingHint(){
@@ -64,9 +64,14 @@ GpuTaskSchedulingHint BuildAvboitComputeEffectSchedulingHint(){
     scheduling.allowPacketMerge = true;
     scheduling.mergeWithPrevious = true;
     scheduling.allowMergeAcrossConsumerFrontier = true;
-    ConfigureComputeEffectRoutingHint(true, scheduling);
-    scheduling.allowTimingFeedbackRouting = true;
-    scheduling.allowCrossClassTimingFeedbackRouting = true;
+    scheduling.overlapPreferred = false;
+    scheduling.avoidQueueCrossing = true;
+    scheduling.allowSameClassQueueRouting = false;
+    scheduling.preferNonPrimarySameClassQueue = false;
+    scheduling.preserveSameClassQueueWithDirectDependency = true;
+    scheduling.allowCrossFamilySameClassQueueRouting = false;
+    scheduling.allowTimingFeedbackRouting = false;
+    scheduling.allowCrossClassTimingFeedbackRouting = false;
     return scheduling;
 }
 
@@ -389,14 +394,17 @@ b8 DeclareAvboitOccupancyRecord(
     if(!AvboitStageRecordDependencyPolicy().canDeclareRasterRecordPhase(inputs.predecessor.valid(), inputs.upload.uploadTask.valid()))
         return false;
 
-    const Array<GpuTaskResourceUse, 7u> baseResourceUses(
+    const Array<GpuTaskResourceUse, 10u> baseResourceUses(
         ReadUse(inputs.resources.albedo),
         ReadUse(inputs.resources.normal, ResourceStates::ShaderResource),
         ReadUse(inputs.resources.worldPosition, ResourceStates::ShaderResource),
         ReadUse(inputs.resources.depth),
+        ReadUse(inputs.resources.refractionDepth),
         ReadUse(inputs.resources.refractionInstance),
         ReadWriteUse(inputs.resources.avboitLowRaster, ResourceStates::RenderTarget),
-        ReadWriteUse(inputs.resources.avboitCoverage, ResourceStates::UnorderedAccess)
+        ReadWriteUse(inputs.resources.avboitCoverage, ResourceStates::UnorderedAccess),
+        ReadWriteUse(inputs.resources.avboitExtinction, ResourceStates::UnorderedAccess),
+        ReadWriteUse(inputs.resources.avboitExtinctionOverflow, ResourceStates::UnorderedAccess)
     );
     const SharedComputeEmulationPhaseTable sharedPhases = AvboitOccupancySharedComputeEmulationPhases();
 
@@ -429,66 +437,6 @@ b8 DeclareAvboitOccupancyRecord(
         materialSystem,
         objectGeometry,
         occupancyPayload,
-        computeEmulationPayload);
-}
-
-b8 DeclareAvboitExtinctionRecord(
-    in MeshFrameBindingSnapshot frameBindings,
-    in AvboitRasterRecordInputs inputs,
-    mut GpuTaskGraph graph,
-    mut GraphicsRuntime graphics,
-    mut RendererMaterialSystem materialSystem,
-    mut RendererAvboitSystem avboitSystem,
-    mut ObjectGeometryCacheGraph objectGeometry,
-    mut AvboitRasterPassTaskPayload extinctionPayload,
-    mut AvboitComputeEmulationTaskPayload computeEmulationPayload
-){
-    if(!AvboitStageRecordDependencyPolicy().canDeclareRasterRecordPhase(inputs.predecessor.valid(), inputs.upload.uploadTask.valid()))
-        return false;
-
-    const Array<GpuTaskResourceUse, 10u> baseResourceUses(
-        ReadUse(inputs.resources.albedo),
-        ReadUse(inputs.resources.refractionInstance),
-        ReadUse(inputs.resources.normal, ResourceStates::ShaderResource),
-        ReadUse(inputs.resources.worldPosition, ResourceStates::ShaderResource),
-        ReadUse(inputs.resources.depth),
-        ReadWriteUse(inputs.resources.avboitLowRaster, ResourceStates::RenderTarget),
-        ReadUse(inputs.resources.avboitDepthWarp),
-        ReadUse(inputs.resources.avboitControl),
-        ReadWriteUse(inputs.resources.avboitExtinction, ResourceStates::UnorderedAccess),
-        ReadWriteUse(inputs.resources.avboitExtinctionOverflow, ResourceStates::UnorderedAccess)
-    );
-    const SharedComputeEmulationPhaseTable sharedPhases = AvboitExtinctionSharedComputeEmulationPhases();
-
-    AvboitRasterRecordPhaseDesc phaseDesc;
-    phaseDesc.regularOutputSetLabel = "AVBOIT Extinction Compute Emulation Outputs";
-    phaseDesc.csgOutputSetLabel = "AVBOIT Extinction CSG Compute Emulation Outputs";
-    phaseDesc.sharedOutputLabel = "AVBOIT Extinction Shared Compute Emulation Output";
-    phaseDesc.regularComputeEmulationLabel = "AVBOIT Extinction Compute Emulation";
-    phaseDesc.csgComputeEmulationLabel = "AVBOIT Extinction CSG Compute Emulation";
-    phaseDesc.regularOutputSetIdentity = Name("render.avboit.extinction.compute_emulation.outputs");
-    phaseDesc.csgOutputSetIdentity = Name("render.avboit.extinction.csg_compute_emulation.outputs");
-    phaseDesc.regularComputeEmulationIdentity = Name("render.avboit.extinction.compute_emulation");
-    phaseDesc.csgComputeEmulationIdentity = Name("render.avboit.extinction.csg_compute_emulation");
-    phaseDesc.sharedPhaseIdentities = sharedPhases.identities;
-    phaseDesc.sharedPhaseLabels = sharedPhases.markers;
-    phaseDesc.rasterIdentity = Name(s_AvboitExtinctionName);
-    phaseDesc.rasterLabel = s_AvboitExtinctionLabel;
-    phaseDesc.resourceBaseCapacity = s_AvboitResourceBaseCount;
-    mut RendererAvboitTaskGraphStageState stage = avboitSystem.taskGraphStage();
-    return DeclareAvboitRasterRecordPhase(
-        frameBindings,
-        inputs,
-        inputs.upload.uploadTask,
-        baseResourceUses,
-        phaseDesc,
-        AvboitRasterRecordStageOutputs(stage.m_extinctionReusedGeometryProducer, stage.m_extinctionStreamTask, stage.m_extinctionComputeEmulationTask, stage.m_extinctionSharedComputeEmulationTasks,
-            stage.m_extinctionSharedComputeEmulationTaskCount, stage.m_extinctionTask),
-        graph,
-        graphics,
-        materialSystem,
-        objectGeometry,
-        extinctionPayload,
         computeEmulationPayload);
 }
 
@@ -676,17 +624,18 @@ Expected<AvboitDepthWarpStageResult> AvboitComputeEffectChainBuilder::declareDep
 }
 
 b8 AvboitComputeEffectChainBuilder::declareIntegration(mut AvboitIntegrationStageInputs inputs){
-    if(!AreAvboitIntegrationResourcesValid(inputs.extinctionTask.valid(), inputs.extinction.valid(), inputs.control.valid(), inputs.extinctionOverflow.valid(),
+    if(!AreAvboitIntegrationResourcesValid(inputs.depthWarpTask.valid(), inputs.coverage.valid(), inputs.depthWarp.valid(), inputs.extinction.valid(), inputs.control.valid(), inputs.extinctionOverflow.valid(),
         inputs.transmittance.valid(), inputs.currentBindlessSlots.valid()))
         return false;
-    const Array<GpuTaskResourceUse, 5u> uses = Array<GpuTaskResourceUse, 5u>(
-        ReadUse(inputs.extinction), ReadUse(inputs.control), ReadUse(inputs.extinctionOverflow),
+    const Array<GpuTaskResourceUse, 7u> uses = Array<GpuTaskResourceUse, 7u>(
+        ReadUse(inputs.coverage, ResourceStates::UnorderedAccess), ReadUse(inputs.depthWarp),
+        ReadWriteUse(inputs.extinction, ResourceStates::UnorderedAccess), ReadUse(inputs.control), ReadWriteUse(inputs.extinctionOverflow, ResourceStates::UnorderedAccess),
         ReadWriteUse(inputs.transmittance, ResourceStates::UnorderedAccess), ReadUse(inputs.currentBindlessSlots, ResourceStates::ConstantBuffer)
     );
     GpuTaskDesc desc;
     desc.setIdentity(Name(s_RenderIdentityRenderAvboitIntegration)).setMarkerLabel(s_AvboitIntegrationLabel)
         .setScheduling(BuildAvboitComputeEffectSchedulingHint()).setTiming(BuildAvboitComputeStageTimingMetadata(inputs.targets))
-        .setDependency(inputs.extinctionTask).setResourceUses(uses);
+        .setDependency(inputs.depthWarpTask).setResourceUses(uses);
     const auto task = DeclareAvboitComputeEffectTask(desc, s_TimingScopeAvboitIntegration, true, this.m_graph, this.m_avboitSystem, inputs.targets, inputs.integrationTimingTicket, inputs.timingFeedback);
     if(!task.has_value()){
         this.m_avboitSystem.taskGraphStage().m_integrationTask = GpuTaskId();

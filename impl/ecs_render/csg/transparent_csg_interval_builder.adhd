@@ -3,6 +3,7 @@
 
 
 #include <impl/ecs_render/csg/transparent_interval_payloads.adhd>
+#include <impl/ecs_render/avboit/geometry_types.adhd>
 #include <impl/ecs_render/avboit/task_graph_occupancy_tasks.adhd>
 #include <impl/ecs_render/avboit/avboit_system.adhd>
 #include <impl/ecs_render/csg/csg_system.adhd>
@@ -70,9 +71,9 @@ class TransparentCsgIntervalBuilder : NoCopy{
     public Expected<TransparentCsgIntervalProducerResult> declare(
         in TransparentCsgIntervalProducerInputs inputs,
         mut AvboitPreGraphTaskPayload avboitPrePayload,
-        mut TransparentCsgIntervalRecordInputs receiverSpanPayload,
         mut TransparentCsgIntervalRecordInputs intervalCombinePayload,
-        mut GraphClearTimingRecordState intervalClearTimingState
+        mut GraphClearTimingRecordState intervalClearTimingState,
+        mut AvboitUploadedStreamState uploadedStreams
     );
 }
 

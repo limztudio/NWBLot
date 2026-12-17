@@ -16,15 +16,15 @@ const StringView s_RenderMaterialSurfaceProviderInterfaceName = "INwbMaterialSur
 const StringView s_RenderMaterialGeneratedPixelShaderNamePrefix = "generated/material_ps/";
 const StringView s_RenderAvboitAccumulatePixelShaderGeneratedPrefix = "generated/avboit_accumulate_ps/";
 const StringView s_RenderAvboitOccupancyPixelShaderGeneratedPrefix = "generated/avboit_occupancy_ps/";
-const StringView s_RenderAvboitExtinctionPixelShaderGeneratedPrefix = "generated/avboit_extinction_ps/";
+const StringView s_RenderAvboitRefractionCapturePixelShaderGeneratedPrefix = "generated/avboit_refraction_capture_ps/";
 const StringView s_RenderMaterialGeneratedPixelShaderAuthoringHeader = "impl/ecs_render/mesh/material_ps_authoring.adhd";
 const StringView s_RenderAvboitAccumulateAuthoringHeader = "impl/ecs_render/avboit/accumulate_ps_authoring.adhd";
 const StringView s_RenderAvboitOccupancyAuthoringHeader = "impl/ecs_render/avboit/occupancy_ps_authoring.adhd";
-const StringView s_RenderAvboitExtinctionAuthoringHeader = "impl/ecs_render/avboit/extinction_ps_authoring.adhd";
+const StringView s_RenderAvboitRefractionCaptureAuthoringHeader = "impl/ecs_render/avboit/refraction_capture_ps_authoring.adhd";
 const StringView s_RenderMaterialGBufferPipelineClass = "NwbMaterialGBufferPipeline";
 const StringView s_RenderAvboitAccumulatePipelineClass = "NwbAvboitAccumulatePipeline";
 const StringView s_RenderAvboitOccupancyPipelineClass = "NwbAvboitOccupancyPipeline";
-const StringView s_RenderAvboitExtinctionPipelineClass = "NwbAvboitExtinctionPipeline";
+const StringView s_RenderAvboitRefractionCapturePipelineClass = "NwbAvboitRefractionCapturePipeline";
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -53,10 +53,10 @@ MaterialPixelShaderPassSpec RenderMaterialShaderPassSpec(in MaterialPixelPass pa
         spec.passLabel = s_MaterialAvboitOccupancyPassLabel;
     }
     else{
-        spec.authoring = s_RenderAvboitExtinctionAuthoringHeader;
-        spec.pipelineClass = s_RenderAvboitExtinctionPipelineClass;
-        spec.prefix = s_RenderAvboitExtinctionPixelShaderGeneratedPrefix;
-        spec.passLabel = s_MaterialAvboitExtinctionPassLabel;
+        spec.authoring = s_RenderAvboitRefractionCaptureAuthoringHeader;
+        spec.pipelineClass = s_RenderAvboitRefractionCapturePipelineClass;
+        spec.prefix = s_RenderAvboitRefractionCapturePixelShaderGeneratedPrefix;
+        spec.passLabel = s_MaterialAvboitRefractionCapturePassLabel;
     }
     return spec;
 }

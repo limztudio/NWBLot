@@ -93,7 +93,6 @@ b8 MaterialPassDrawRecorder::setMaterialPassDrawPushConstantsPrepared(
     in MaterialPassMeshResourceSnapshot mesh,
     in MeshFrameHeapSlots baseFrameHeapSlots,
     in b8 usesAvboit,
-    in b8 isRefractionCapture,
     in Optional<u32> clipContextHeapSlot
 ){
     const u32 dispatchFlags = ResolveMaterialPassDrawDispatchFlags(
@@ -126,8 +125,7 @@ b8 MaterialPassDrawRecorder::setMaterialPassDrawPushConstantsPrepared(
             context.avboitTargets.value(),
             baseFrameHeapSlots,
             dispatchFlags,
-            csgContextHeapSlot,
-            isRefractionCapture
+            csgContextHeapSlot
         );
         return true;
     }
@@ -203,7 +201,6 @@ void MaterialPassDrawRecorder::drawComputeMaterialPassDrawItemPrepared(
     in MaterialPassPipelineResourceSnapshot pipelineResources,
     in MeshFrameHeapSlots baseFrameHeapSlots,
     in b8 usesAvboit,
-    in b8 isRefractionCapture,
     in Optional<u32> clipContextHeapSlot,
     mut MaterialPassDrawContext context,
     mut GraphicsPipelineHandle lastPipeline,
@@ -246,7 +243,7 @@ void MaterialPassDrawRecorder::drawComputeMaterialPassDrawItemPrepared(
         lastPipeline = pipeline;
     }
 
-    if(!this.setMaterialPassDrawPushConstantsPrepared(context, drawItem, mesh, baseFrameHeapSlots, usesAvboit, isRefractionCapture, clipContextHeapSlot))
+    if(!this.setMaterialPassDrawPushConstantsPrepared(context, drawItem, mesh, baseFrameHeapSlots, usesAvboit, clipContextHeapSlot))
         return;
 
     DrawArguments drawArgs;
@@ -271,7 +268,6 @@ void MaterialPassDrawRecorder::drawComputeMaterialPassDrawItem(mut MaterialPassD
         pipelineResources,
         ResolveMeshFrameHeapSlots(context.frameBindings),
         MaterialPipelinePassUsesRendererAvboit(context.pass),
-        context.pass == MaterialPipelinePass::AvboitRefractionCapture,
         clipContextHeapSlot,
         context,
         lastPipeline,
@@ -296,7 +292,6 @@ void MaterialPassDrawRecorder::renderMeshMaterialPassDrawItems(mut MaterialPassD
 
     const MeshFrameHeapSlots baseFrameHeapSlots = ResolveMeshFrameHeapSlots(context.frameBindings);
     const b8 usesAvboit = MaterialPipelinePassUsesRendererAvboit(context.pass);
-    const b8 isRefractionCapture = context.pass == MaterialPipelinePass::AvboitRefractionCapture;
     const Optional<u32> clipContextHeapSlot = ResolveClipContextHeapSlot(context.csgResources);
     mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
 
@@ -319,7 +314,7 @@ void MaterialPassDrawRecorder::renderMeshMaterialPassDrawItems(mut MaterialPassD
             lastPipeline = pipelineResources.meshletPipeline;
         }
 
-        if(!this.setMaterialPassDrawPushConstantsPrepared(context, drawItem, mesh, baseFrameHeapSlots, usesAvboit, isRefractionCapture, clipContextHeapSlot))
+        if(!this.setMaterialPassDrawPushConstantsPrepared(context, drawItem, mesh, baseFrameHeapSlots, usesAvboit, clipContextHeapSlot))
             continue;
 
         context.commandList.dispatchMesh(mesh.meshletCount, 1u, 1u);
@@ -364,7 +359,6 @@ void MaterialPassDrawRecorder::renderComputeMaterialPassDrawItemsRasterOnly(mut 
 
     const MeshFrameHeapSlots baseFrameHeapSlots = ResolveMeshFrameHeapSlots(context.frameBindings);
     const b8 usesAvboit = MaterialPipelinePassUsesRendererAvboit(context.pass);
-    const b8 isRefractionCapture = context.pass == MaterialPipelinePass::AvboitRefractionCapture;
     const Optional<u32> clipContextHeapSlot = ResolveClipContextHeapSlot(context.csgResources);
     GraphicsPipelineHandle lastPipeline;
     BufferHandle lastBuffer;
@@ -384,7 +378,6 @@ void MaterialPassDrawRecorder::renderComputeMaterialPassDrawItemsRasterOnly(mut 
             pipelineResources,
             baseFrameHeapSlots,
             usesAvboit,
-            isRefractionCapture,
             clipContextHeapSlot,
             context,
             lastPipeline,
@@ -434,7 +427,6 @@ void MaterialPassDrawRecorder::renderIndexedMaterialPassDrawItems(mut MaterialPa
 
     const MeshFrameHeapSlots baseFrameHeapSlots = ResolveMeshFrameHeapSlots(context.frameBindings);
     const b8 usesAvboit = MaterialPipelinePassUsesRendererAvboit(context.pass);
-    const b8 isRefractionCapture = context.pass == MaterialPipelinePass::AvboitRefractionCapture;
     const Optional<u32> clipContextHeapSlot = ResolveClipContextHeapSlot(context.csgResources);
     mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
     GraphicsPipelineHandle lastPipeline;
@@ -469,7 +461,7 @@ void MaterialPassDrawRecorder::renderIndexedMaterialPassDrawItems(mut MaterialPa
             heap.bindGraphics(context.commandList, pipeline.deref());
             lastPipeline = pipeline;
         }
-        if(!this.setMaterialPassDrawPushConstantsPrepared(context, drawItem, mesh, baseFrameHeapSlots, usesAvboit, isRefractionCapture, clipContextHeapSlot))
+        if(!this.setMaterialPassDrawPushConstantsPrepared(context, drawItem, mesh, baseFrameHeapSlots, usesAvboit, clipContextHeapSlot))
             continue;
         DrawArguments arguments;
         arguments.setVertexCount(cache.indexCount);
@@ -513,7 +505,6 @@ b8 MaterialPassDrawRecorder::prepareMaterialPassResourceBindingsImpl(in Span<Mat
 GpuTimingScopeDefinition MaterialPassGpuTimingScope(in MaterialPipelinePass pass){
     switch(pass){
     case MaterialPipelinePass::AvboitOccupancy: return s_TimingScopeAvboitOccupancy;
-    case MaterialPipelinePass::AvboitExtinction: return s_TimingScopeAvboitExtinction;
     case MaterialPipelinePass::AvboitAccumulate: return s_TimingScopeAvboitAccumulate;
     default: return GpuTimingScopeDefinition();
     }
@@ -624,7 +615,7 @@ void RendererMaterialSystem::invalidateResources(){
     this.m_materialState.invalidateResources();
 }
 
-b8 RendererMaterialSystem::createObjectGeometryPipelineResources(mut MaterialPipelineResources resources){
+b8 RendererMaterialSystem::createObjectGeometryPipelineResources(mut MaterialPipelineResources resources, in b8 positionOnly){
     if(!this.m_kernelPipelineCache.ensureBindingLayout())
         return false;
     mut Device device = this.m_graphics.getDevice();
@@ -636,12 +627,27 @@ b8 RendererMaterialSystem::createObjectGeometryPipelineResources(mut MaterialPip
     const Optional<ComputePipelineHandle> foundDecodePipeline = this.m_kernelPipelineCache.findPipeline(decodeId, s_ShaderArchiveDefaultVariant);
     if(!foundDecodePipeline.has_value())
         return false;
-    const Name objectVsId = GpuShaderId(MeshObjectVertexPipeline, "vertex");
+    Name objectVsId = GpuShaderId(MeshObjectVertexPipeline, "vertex");
+    if(positionOnly)
+        objectVsId = GpuShaderId(MeshObjectPositionVertexPipeline, "vertex");
     if(!this.m_shaderSystem.loadShader<VertexShader, MeshSubsystem>(AssetRef<VertexShader>(objectVsId), s_ShaderArchiveDefaultVariant, s_ObjectGeometryVsDebugName, resources.objectGeometryVertexShader))
         return false;
     resources.objectGeometryVertexShaderName = objectVsId;
     resources.objectGeometryDecodeShaderName = decodeId;
-    if(!this.m_materialState.m_objectGeometryInputLayout.valid()){
+    if(positionOnly){
+        if(!this.m_materialState.m_objectGeometryPositionInputLayout.valid()){
+            const auto fullAttributes = GpuBuildVertexAttributes(MeshObjectVertexPipeline, s_ShaderMeshEmulationVertexBufferIndex);
+            const Array<VertexAttributeDesc, 1u> positionAttributes(fullAttributes[0u]);
+            auto positionInputLayoutResult = device.createInputLayout(positionAttributes);
+            if(positionInputLayoutResult.has_value())
+                this.m_materialState.m_objectGeometryPositionInputLayout = positionInputLayoutResult.value();
+            else
+                this.m_materialState.m_objectGeometryPositionInputLayout.reset();
+            if(!positionInputLayoutResult.has_value())
+                return false;
+        }
+    }
+    else if(!this.m_materialState.m_objectGeometryInputLayout.valid()){
         const auto attributes = GpuBuildVertexAttributes(MeshObjectVertexPipeline, s_ShaderMeshEmulationVertexBufferIndex);
         auto objectGeometryInputLayoutResult = device.createInputLayout(attributes);
         if(objectGeometryInputLayoutResult.has_value())

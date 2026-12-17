@@ -31,7 +31,7 @@ class MaterialCookEntry{
     public MaterialStageShaderMap stageShaders;
     public String avboitAccumulatePixelShaderName;
     public String avboitOccupancyPixelShaderName;
-    public String avboitExtinctionPixelShaderName;
+    public String avboitRefractionCapturePixelShaderName;
     public MaterialParameterMap parameters;
     public u32 shadingModelId = 0u;
     public u32 surfaceDispatchId = 0u;

@@ -121,10 +121,8 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     mut GraphClearTimingRecordState transparentCsgIntervalClearTimingState,
     mut Optional<GpuTimingMeasure> transparentCsgIntervalsTiming,
     mut Optional<GpuTimingMeasure> avboitOccupancyComputeEmulationTiming,
-    mut Optional<GpuTimingMeasure> avboitExtinctionComputeEmulationTiming,
     mut Optional<GpuTimingMeasure> avboitAccumulationComputeEmulationTiming,
     mut GpuTimingSubmissionTicket avboitDepthWarpTimingTicket,
-    mut GpuTimingSubmissionTicket avboitExtinctionTimingTicket,
     mut GpuTimingSubmissionTicket avboitIntegrationTimingTicket,
     mut GpuTimingSubmissionTicket avboitAccumulationTimingTicket,
     mut GpuTimingSubmissionTicket shadowVisibilityTimingTicket,
@@ -543,6 +541,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
         SelectFrameTraceGeometrySet(traceGeometry, rayTracingShadowVisibilityPlan.hardwareTransparentTrace),
         traceGeometry.traceMaterialSampledTextureSet,
         postGbufferTask,
+        this.m_graphicsPrefixGraph.m_graphicsPrefixSceneShadingSetupTask,
         writerDrain,
         deferredTargets,
         shadowVisibilityTimingTicket,
@@ -566,13 +565,14 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     avboitInputs.refractionCaptureEnabled = refractionActive && refractionResources.valid();
     avboitInputs.instanceTransformPatchContributor = this.m_instanceTransformPatchContributor;
     const FrameGraphAvboitStageTiming avboitTiming(
-        avboitPreTimingTicket, avboitDepthWarpTimingTicket, avboitExtinctionTimingTicket, avboitIntegrationTimingTicket, avboitAccumulationTimingTicket,
+        avboitPreTimingTicket, avboitDepthWarpTimingTicket, avboitIntegrationTimingTicket, avboitAccumulationTimingTicket,
         avboitClearTimingState, transparentCsgIntervalClearTimingState, transparentCsgIntervalsTiming,
-        avboitOccupancyComputeEmulationTiming, avboitExtinctionComputeEmulationTiming, avboitAccumulationComputeEmulationTiming
+        avboitOccupancyComputeEmulationTiming, avboitAccumulationComputeEmulationTiming
     );
     const auto avboitStageResult = avboitStage.declare(avboitInputs, avboitTiming, objectGeometry);
     if(!avboitStageResult.has_value())
         return;
+    const FrameGraphAvboitStageResult avboitStageOutput = avboitStageResult.value();
 
     DeferredLightingStageBuilder deferredLightingStageBuilder(this.m_deferredLightingTaskGraph, this.m_deferredSystem);
     DeferredLightingStageInputs lightingInputs(deferredTargets);
@@ -590,7 +590,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     lightingInputs.graphicsPrefixTask = postGbufferTask;
     lightingInputs.shadowVisibilityTask = this.m_shadowVisibilityGraph.m_deferredShadowVisibilityTask;
     lightingInputs.surfelGiTask = this.m_surfelGiGraph.m_deferredSurfelGiTask;
-    lightingInputs.avboitFinalTask = avboitStageResult.value();
+    lightingInputs.avboitFinalTask = avboitStageOutput.finalTask;
     lightingInputs.hardwareCausticsTask = this.m_causticsGraph.m_deferredHardwareCausticsTask;
     lightingInputs.softwareCausticsTask = this.m_causticsGraph.m_deferredSoftwareCausticsTask;
     lightingInputs.historyReadReadyCompletion = this.m_deferredLightingHistoryReadReadyCompletion;
@@ -635,7 +635,6 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     reflectionInputs.reflectionSceneAvailable = this.m_preparedReflectionSceneAvailable;
     reflectionInputs.useLaggedLightingHistory = useLaggedLightingHistory;
     reflectionInputs.specularRoughness = graphResources.specularRoughness;
-    reflectionInputs.refractionSpecularRoughness = graphResources.refractionSpecularRoughness;
     reflectionInputs.normal = graphResources.normal;
     reflectionInputs.depth = graphResources.depth;
     reflectionInputs.worldPosition = graphResources.worldPosition;
@@ -649,6 +648,8 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     reflectionInputs.hardwareTraceGeometrySet = traceGeometry.hardwareTraceGeometrySet;
     reflectionInputs.traceMaterialSampledTextureSet = traceGeometry.traceMaterialSampledTextureSet;
     reflectionInputs.traceContextUploadTask = traceContextPriorReadersDrained;
+    reflectionInputs.postGbufferTask = postGbufferTask;
+    reflectionInputs.refractionCaptureTask = avboitStageOutput.refractionCaptureTask;
     reflectionInputs.lightingTask = postOpaqueLightingTask;
     auto reflectionResolveResult = reflectionResolve.declare(reflectionInputs, sceneReads);
     if(!reflectionResolveResult.has_value()){
@@ -680,9 +681,10 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     refractionInputs.hardwareTraceGeometrySet = traceGeometry.hardwareTraceGeometrySet;
     refractionInputs.traceMaterialSampledTextureSet = traceGeometry.traceMaterialSampledTextureSet;
     refractionInputs.traceContextUploadTask = traceContextPriorReadersDrained;
-    refractionInputs.reflectionCompletionTask = reflectionResolveResult.value().reflectionGraph.completion;
-    refractionInputs.avboitFinalTask = avboitStageResult.value();
-    refractionInputs.surfelGiTask = this.m_surfelGiGraph.m_deferredSurfelGiTask;
+    refractionInputs.opaqueReflectionCompletionTask = reflectionResolveResult.value().reflectionGraph.opaqueCompletion;
+    refractionInputs.lightingTask = postOpaqueLightingTask;
+    refractionInputs.refractionCaptureTask = avboitStageOutput.refractionCaptureTask;
+    refractionInputs.avboitFinalTask = avboitStageOutput.finalTask;
     auto refractionResolveResult = refractionResolveBuilder.declare(refractionInputs, sceneReads);
     if(!refractionResolveResult.has_value()){
         warning("RendererSystem: could not declare refraction resolve graph tasks");
@@ -705,7 +707,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     suffixInputs.reflectionCompositeInputs = reflectionResolveResult.value().reflectionCompositeInputs;
     suffixInputs.useLaggedLightingHistory = useLaggedLightingHistory;
     suffixInputs.lightingTask = postOpaqueLightingTask;
-    suffixInputs.avboitFinalTask = avboitStageResult.value();
+    suffixInputs.avboitFinalTask = avboitStageOutput.finalTask;
     suffixInputs.refractionResolveTask = refractionResolveResult.value();
     suffixInputs.surfelGiTask = this.m_surfelGiGraph.m_deferredSurfelGiTask;
     suffixInputs.featureResources = featureResources;

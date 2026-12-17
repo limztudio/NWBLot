@@ -382,7 +382,7 @@ struct CrossPacketSeedResult{
                         allFragmentsGraphEntryRead = false;
                     const b8 importsReadStateSeed = stateSeed->importsReadStateSeed;
                     const ResourceStates::Mask seededState = importsReadStateSeed ? ReadStateSourceSnapshotState(graph, resource, readStateSource->state) : before;
-                    if(materializesGraphInitialState || before != use.requiredState || seededState != use.requiredState || needsSameStateDependency){
+                    if(materializesGraphInitialState || seededState != use.requiredState || needsSameStateDependency){
                         compiledPlan.prologueBarriers.push_back(GpuCompiledBarrier{
                             .resource = use.resource,
                             .range = fragment.range,
@@ -476,7 +476,7 @@ struct CrossPacketSeedResult{
                 && (isGraphEntryAccelStruct || (previousState && previousState->isGraphEntryReadChain && previousState->state == use.requiredState));
             const b8 importsReadStateSeed = stateSeed->importsReadStateSeed;
             const ResourceStates::Mask seededState = importsReadStateSeed ? ReadStateSourceSnapshotState(graph, resource, readStateSource->state) : before;
-            if(materializesGraphInitialState || before != use.requiredState || seededState != use.requiredState || needsSameStateDependency){
+            if(materializesGraphInitialState || seededState != use.requiredState || needsSameStateDependency){
                 compiledPlan.prologueBarriers.push_back(GpuCompiledBarrier{
                     .resource = use.resource,
                     .range = use.range,

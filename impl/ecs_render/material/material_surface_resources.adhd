@@ -175,7 +175,7 @@ Expected<mut MaterialSurfaceInfo> RendererMaterialSystem::createMaterialSurfaceI
         createdInfo.meshShader = meshShader.value();
     createdInfo.avboitAccumulatePixelShader = material.avboitAccumulatePixelShader();
     createdInfo.avboitOccupancyPixelShader = material.avboitOccupancyPixelShader();
-    createdInfo.avboitExtinctionPixelShader = material.avboitExtinctionPixelShader();
+    createdInfo.avboitRefractionCapturePixelShader = material.avboitRefractionCapturePixelShader();
 
     assert(material.typedLayoutHash() != 0u && !material.typedBlockBytes().empty());
     assert(material.typedLayoutBlocks().size() <= cast<usize>(u32.max));

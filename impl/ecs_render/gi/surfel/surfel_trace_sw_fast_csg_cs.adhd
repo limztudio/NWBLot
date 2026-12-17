@@ -6,6 +6,7 @@
 #define NWB_GI_CSG_FAST 1
 #define NWB_GI_CSG_STREAM 0
 #define NWB_SURFEL_RAY_LIST 0
+#define NWB_CSG_EXACT_BOX_ONLY 1
 
 #include "impl/ecs_render/gi/gi_sw_trace.adhd"
 #include "surfel_trace_common.adhd"
@@ -29,7 +30,8 @@ class SurfelTraceSwFastCsgPipeline{
         mut GpuBuffer<u32> streamRayList,
         mut GpuBuffer<u32> streamRayArgs,
         mut GpuBuffer<NwbSurfelCsgPartialState> partialStates,
-        mut GpuBuffer<u32> finalizeArgs
+        mut GpuBuffer<u32> finalizeArgs,
+        mut GpuBuffer<NwbSurfelCsgRayResult> streamRayResults
     ){
         const u32x3u groupID = GpuGroupId3();
         const u32x3u groupThreadID = GpuLocalIndex3();
@@ -50,11 +52,13 @@ class SurfelTraceSwFastCsgPipeline{
             streamRayList,
             streamRayArgs,
             partialStates,
-            finalizeArgs
+            finalizeArgs,
+            streamRayResults
         );
     }
 }
 
+#undef NWB_CSG_EXACT_BOX_ONLY
 #undef NWB_SURFEL_RAY_LIST
 #undef NWB_GI_CSG_STREAM
 #undef NWB_GI_CSG_FAST

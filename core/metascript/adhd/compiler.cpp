@@ -1268,7 +1268,7 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
 
     if(outResult.unit.hasGpuCode){
         if(options.emitSlang){
-            if(!SlangBackend::Emit(outResult.unit, outResult.symbols, namespacePath, arena, outResult.generatedSlang, outResult.errors, &outResult.slangMetadata))
+            if(!SlangBackend::Emit(outResult.unit, outResult.symbols, namespacePath, arena, outResult.generatedSlang, outResult.errors, &outResult.slangMetadata, options.strictHalfRounding, options.strictRawBufferBounds))
                 return false;
             __hidden_adhd_compiler::CollectGpuDependencies(outResult.unit, preprocessor, arena, outResult.slangMetadata.gpuDependencies);
         }

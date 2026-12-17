@@ -68,6 +68,8 @@ void PopulateReflectionPreparedFrameParameters(
     in GpuTexture2D<f32x4> opaqueRadiance,
     in GpuTexture2D<f32x4> glassRadiance,
     in GpuRWRawBuffer queue,
+    in GpuBuffer<u32> opticalInitialHits,
+    in GpuBuffer<u32> shadeRecords,
     in GpuRWRawBuffer counter,
     in GpuRWRawBuffer args,
     in GpuTexture2D<f32x4> depthPyramid,
@@ -82,6 +84,8 @@ void PopulateReflectionPreparedFrameParameters(
     outParameters.opaqueRadiance = opaqueRadiance;
     outParameters.glassRadiance = glassRadiance;
     outParameters.queue = queue;
+    outParameters.opticalInitialHits = opticalInitialHits;
+    outParameters.shadeRecords = shadeRecords;
     outParameters.counter = counter;
     outParameters.args = args;
     outParameters.depthPyramid = depthPyramid;

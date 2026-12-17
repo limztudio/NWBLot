@@ -58,10 +58,6 @@ f32 NwbAvboitPushExtinctionFixedScale(in NwbAvboitPushHeader push){
     return Max(push.nwbAvboitParams[s_ShaderAvboitPushParamsExtinctionFixedScale], 1.0f);
 }
 
-b8 NwbAvboitPushRefractionCapture(in NwbAvboitPushHeader push){
-    return push.nwbAvboitHeapSlots[s_ShaderAvboitPushHeapSlotRefractionMode] == s_ShaderAvboitRefractionCapture;
-}
-
 b8 NwbAvboitPushRefractionEnabled(in NwbAvboitPushHeader push){
     return push.nwbAvboitHeapSlots[s_ShaderAvboitPushHeapSlotRefractionMode] == s_ShaderAvboitRefractionAccumulate;
 }

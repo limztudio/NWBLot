@@ -112,12 +112,11 @@ b8 RendererAvboitSystem::prepareAvboitPassResources(in CsgFrameState csgFrameSta
     if(!avboitTargets.valid())
         return false;
 
-    FixedVector<TransparentPassPrepareDesc, 5u> passes;
+    FixedVector<TransparentPassPrepareDesc, 4u> passes;
     const b8 hasTransparentCsgWork = HasTransparentCsgWork(csgFrameState.hasTransparentStaticWork, csgFrameState.hasTransparentSkinnedWork);
     if(hasTransparentCsgWork)
         passes.push_back(TransparentPassPrepareDesc(targets.depthReadOnlyFramebuffer, MaterialPipelinePass::CsgReceiverSurface));
     passes.push_back(TransparentPassPrepareDesc(avboitTargets.lowFramebuffer, MaterialPipelinePass::AvboitOccupancy));
-    passes.push_back(TransparentPassPrepareDesc(avboitTargets.lowFramebuffer, MaterialPipelinePass::AvboitExtinction));
     passes.push_back(TransparentPassPrepareDesc(avboitTargets.accumulationFramebuffer, MaterialPipelinePass::AvboitAccumulate));
     if(avboitTargets.refractionFramebuffer.valid())
         passes.push_back(TransparentPassPrepareDesc(avboitTargets.refractionFramebuffer, MaterialPipelinePass::AvboitRefractionCapture));
@@ -163,14 +162,6 @@ void RendererAvboitSystem::renderAvboitTransparentCsgIntervals(
 
     ViewportState viewportState;
     viewportState.addViewport(targets.depthReadOnlyFramebuffer.deref().getFramebufferInfo().getViewport()).addScissorRect(ToCoreRect(csgFrameData.workRegion.resolveRect(targets.width, targets.height)));
-
-    if(!this.m_csgSystem.dispatchCsgIntervalPeels(commandList, targets, csgFrameData, csgResources, frameBindings)){
-        if(FinishSplitGpuTimingMarker(intervalTiming)){
-            intervalTiming.value().finishTiming(commandList);
-            intervalTiming.reset();
-        }
-        return;
-    }
 
     MaterialPassDrawContext csgReceiverSurfaceDrawContext(
         commandList,

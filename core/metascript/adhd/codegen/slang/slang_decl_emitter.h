@@ -22,12 +22,14 @@ struct CompiledSlangMetadata;
 
 class SlangDeclEmitter final{
 public:
-    SlangDeclEmitter(MetaArena& arena, const SymbolTable& symbols)noexcept
+    SlangDeclEmitter(MetaArena& arena, const SymbolTable& symbols, const b8 strictHalfRounding = true, const b8 strictRawBufferBounds = true)noexcept
         : m_arena(arena)
         , m_symbols(symbols)
         , m_typeEmitter(symbols, m_helpers)
         , m_exprEmitter(arena, m_typeEmitter, m_helpers)
         , m_stmtEmitter(arena, m_typeEmitter, m_exprEmitter)
+        , m_strictHalfRounding(strictHalfRounding)
+        , m_strictRawBufferBounds(strictRawBufferBounds)
     {}
 
 
@@ -70,6 +72,8 @@ private:
     mutable LineDirectiveTracker m_lineTracker;
     mutable b8 m_unitUsesBindlessHandles = false;
     mutable CompiledSlangMetadata* m_outMetadata = nullptr;
+    b8 m_strictHalfRounding = true;
+    b8 m_strictRawBufferBounds = true;
 };
 
 

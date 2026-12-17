@@ -4,6 +4,7 @@
 
 #include "light_space_scene.adhd"
 #include "light_space_capture_io.adhd"
+#include "impl/assets_graphics/bindless/binding_slots.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -15,29 +16,52 @@ const f32x4 s_LightSpaceCaptureCulledClipPosition = f32x4(2.0f, 2.0f, 2.0f, 1.0f
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+NwbLightSpaceCaptureVertex NwbLightSpaceCaptureVertexMain(
+    in u32 vertex,
+    in u32 primitiveBase,
+    in GpuBuffer<LightSpaceCaptureTransformGpu> captureTransforms,
+    in NwbLightSpaceCaptureParams params
+){
+    NwbLightSpaceCaptureVertex output;
+    output.position = s_LightSpaceCaptureCulledClipPosition;
+    u32 instIdx = params.instanceIndex;
+    u32 primBase = primitiveBase;
+    if(instIdx == s_ShaderLightSpacePackedInstanceSentinel){
+        instIdx = primitiveBase >> s_ShaderLightSpacePackedInstanceShift;
+        primBase = primitiveBase & s_ShaderLightSpacePackedPrimitiveMask;
+    }
+    if(instIdx >= params.instanceCount)
+        return output;
+
+    const LightSpaceCaptureTransformGpu xform = captureTransforms.loadUniform(params.viewIndex * params.instanceCount + instIdx);
+    if(xform.valid == 0u || xform.positionsSlot == s_BindlessInvalidSlot)
+        return output;
+
+    const f32x3u local = GpuBuffer<f32x3u>(xform.positionsSlot)[vertex];
+    const VectorSingle clip = Fma(
+        VectorSingle(xform.col0),
+        VectorSingle(local.x),
+        Fma(
+            VectorSingle(xform.col1),
+            VectorSingle(local.y),
+            Fma(VectorSingle(xform.col2), VectorSingle(local.z), VectorSingle(xform.col3))
+        )
+    );
+    output.position = f32x4(clip.x, clip.y, clip.z, clip.w);
+    output.primitiveBase = primBase;
+    output.instanceIndex = instIdx;
+    return output;
+}
+
 [raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = true, func = "Less"), depth_format("D32")]
 class LightSpaceCaptureVertexPipeline{
     public NwbLightSpaceCaptureVertex vertex(
         [semantic("SV_VertexID")] in u32 vertex,
         [semantic("SV_StartInstanceLocation")] in u32 primitiveBase,
-        in GpuBuffer<LightSpaceViewGpu> views,
-        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        in GpuBuffer<LightSpaceCaptureTransformGpu> captureTransforms,
         in NwbLightSpaceCaptureParams params
     ){
-        NwbLightSpaceCaptureVertex output;
-        output.position = s_LightSpaceCaptureCulledClipPosition;
-        const LightSpaceViewGpu view = views[params.viewIndex];
-        if(view.depthRange.w == 0.0f || params.instanceIndex >= params.instanceCount)
-            return output;
-
-        const NwbRayTraceMaterialContextSlots contextSlots = materialContextSlots.loadUniform();
-        const NwbRtInstanceMaterial material = NwbLightSpaceMaterial(contextSlots, params.instanceIndex);
-        const VectorSingle local = VectorSingle(material.positions[vertex], 0.0f);
-        const VectorSingle worldPos = NwbLightSpaceWorldPosition(contextSlots.meshInstances[material.meshInstanceIndex], local);
-        output.worldPosition = worldPos.xyz;
-        output.position = NwbLightSpaceProject(view, worldPos);
-        output.primitiveBase = primitiveBase;
-        return output;
+        return NwbLightSpaceCaptureVertexMain(vertex, primitiveBase, captureTransforms, params);
     }
 }
 

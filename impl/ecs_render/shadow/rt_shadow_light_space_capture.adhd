@@ -12,6 +12,7 @@
 #include <impl/ecs_render/shadow/light_space_fallback_hw_cs.adhd>
 #include <impl/ecs_render/shadow/light_space_fallback_hw_fast_cs.adhd>
 #include <impl/ecs_render/shadow/light_space_fallback_sw_fast_cs.adhd>
+#include <impl/ecs_render/shadow/light_space_fallback_sw_stream_cs.adhd>
 #include <impl/ecs_render/shadow/light_space_resolve_cs.adhd>
 #include <impl/ecs_render/kernel/task_graph_scheduling.adhd>
 #include <impl/ecs_render/kernel/timing_names.adhd>
@@ -27,8 +28,10 @@ static_assert(size_of<DrawIndexedIndirectArguments>() == s_ShaderLightSpaceDrawA
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 ResolveLightSpaceCaptureDrawCount(in u32 viewLightFlags, in u32 casterDrawCount){
+u32 ResolveLightSpaceCaptureDrawCount(in u32 viewLightFlags, in b8 casterCsg, in b8 casterTransparent, in u32 csgFlags, in u32 casterDrawCount){
     if((viewLightFlags & cast<u32>(LightSpaceFlag::Point)) != 0u)
+        return casterDrawCount;
+    if((csgFlags & s_ShaderCsgShadowFlagEnabled) != 0u && casterCsg)
         return casterDrawCount;
     return 1u;
 }
@@ -42,7 +45,7 @@ u32 ResolveLightSpaceCaptureBatchCount(in u32 captureCount, in u32 firstDraw){
 
 
 b8 LightSpaceShadowRecorder::cull(in LightSpaceShadowSnapshot snapshot, mut GpuKernelCommandContext ctx)const{
-    if(!snapshot.ready || !snapshot.drawArguments.valid() || !snapshot.cullCasters.valid() || snapshot.captureDrawCount == 0u || snapshot.casters.empty() || snapshot.plan.viewCount == 0u)
+    if(!snapshot.ready || !snapshot.drawArguments.valid() || !snapshot.cullCasters.valid() || !snapshot.captureTransforms.valid() || snapshot.captureDrawCount == 0u || snapshot.casters.empty() || snapshot.plan.viewCount == 0u)
         return false;
     GpuBuffer<u32> csgContext = GpuBuffer<u32>();
     if((snapshot.csgFlags & s_ShaderCsgShadowFlagEnabled) != 0u)
@@ -69,7 +72,8 @@ b8 LightSpaceShadowRecorder::cull(in LightSpaceShadowSnapshot snapshot, mut GpuK
         csgContext,
         snapshot.cullCastersDescriptor,
         cullParams,
-        snapshot.drawArgumentsDescriptor
+        snapshot.drawArgumentsDescriptor,
+        snapshot.captureTransformsDescriptor
     );
 }
 
@@ -84,6 +88,162 @@ b8 ValidateLightSpaceCaptureCasters(in LightSpaceShadowSnapshot snapshot, in b8 
     return true;
 }
 
+const u32 s_LightSpaceCaptureModeOpaqueD32 = 0u;
+const u32 s_LightSpaceCaptureModeOldOpaqueCsgPs = 1u;
+const u32 s_LightSpaceCaptureModeTransparentPs = 2u;
+
+b8 FlushLightSpaceCaptureRun(
+    in LightSpaceShadowSnapshot snapshot,
+    in u32 captureMode,
+    in BufferHandle runIndexBuffer,
+    in u32 runArgumentOffset,
+    in u32 runCaptureCount,
+    in u32 runInstanceIndex,
+    in NwbLightSpaceCaptureParams baseParams,
+    mut BufferHandle boundIndexBuffer,
+    mut GpuGraphicsCommandContext ctx
+){
+    if(runCaptureCount == 0u)
+        return true;
+    if(!boundIndexBuffer.valid() || runIndexBuffer.get() != boundIndexBuffer.get()){
+        IndexBufferBinding indexBuffer;
+        indexBuffer.setBuffer(runIndexBuffer.deref());
+        indexBuffer.setFormat(Format::R32_UINT);
+        ctx.setIndexBuffer(indexBuffer);
+        boundIndexBuffer = runIndexBuffer;
+    }
+    NwbLightSpaceCaptureParams captureParams = baseParams;
+    captureParams.instanceIndex = runInstanceIndex;
+    if(captureMode == s_LightSpaceCaptureModeTransparentPs)
+        captureParams.csgFlags |= s_ShaderCsgShadowFlagCasterTransparent;
+    u32 firstDraw = 0u;
+    while(firstDraw < runCaptureCount){
+        const u32 batchCount = ResolveLightSpaceCaptureBatchCount(runCaptureCount, firstDraw);
+        const u32 batchOffset = runArgumentOffset + firstDraw * s_ShaderLightSpaceDrawArgumentBytes;
+        b8 drawOk = false;
+        if(captureMode == s_LightSpaceCaptureModeTransparentPs){
+            drawOk = GpuDrawIndexedIndirect(
+                ctx,
+                LightSpaceCaptureTransparentPixelPipeline,
+                snapshot.drawArguments,
+                batchOffset,
+                batchCount,
+                snapshot.captureTransformsDescriptor,
+                captureParams,
+                snapshot.viewsDescriptor,
+                snapshot.countsDescriptor,
+                snapshot.eventsDescriptor
+            );
+        }
+        else if(captureMode == s_LightSpaceCaptureModeOldOpaqueCsgPs){
+            drawOk = GpuDrawIndexedIndirect(
+                ctx,
+                LightSpaceCapturePixelPipeline,
+                snapshot.drawArguments,
+                batchOffset,
+                batchCount,
+                snapshot.captureTransformsDescriptor,
+                captureParams,
+                snapshot.viewsDescriptor,
+                snapshot.csgContextDescriptor,
+                snapshot.countsDescriptor,
+                snapshot.eventsDescriptor,
+                snapshot.csgOpaqueDepthDescriptor
+            );
+        }
+        else{
+            drawOk = GpuDrawIndexedIndirect(
+                ctx,
+                LightSpaceCaptureVertexPipeline,
+                snapshot.drawArguments,
+                batchOffset,
+                batchCount,
+                snapshot.captureTransformsDescriptor,
+                captureParams
+            );
+        }
+        if(!drawOk){
+            ctx.endRenderPass();
+            return false;
+        }
+        firstDraw += batchCount;
+    }
+    return true;
+}
+
+b8 RecordLightSpaceCaptureMdiPass(
+    in LightSpaceShadowSnapshot snapshot,
+    in u32 viewIndex,
+    in b8 useStream1,
+    in b8 wantTransparent,
+    in b8 requireCsg,
+    in u32 captureMode,
+    in NwbLightSpaceCaptureParams captureParams,
+    mut BufferHandle boundIndexBuffer,
+    mut GpuGraphicsCommandContext ctx
+){
+    u32 drawOffset = viewIndex * snapshot.captureDrawCount;
+    if(useStream1)
+        drawOffset += snapshot.plan.viewCount * snapshot.captureDrawCount;
+    b8 hasRun = false;
+    b8 runPackable = false;
+    b8 runComplete = false;
+    BufferHandle runIndexBuffer;
+    u32 runArgumentOffset = 0u;
+    u32 runCaptureCount = 0u;
+    u32 runEndDrawOffset = 0u;
+    u32 runInstanceIndex = 0u;
+    for(usize i = 0u; i < snapshot.casters.size(); ++i){
+        in LightSpaceShadowCaster caster = snapshot.casters[i];
+        const u32 drawCount = LightSpaceCasterDrawCount(caster.meshletCount);
+        const u32 casterDrawOffset = drawOffset;
+        const u32 argumentOffset = casterDrawOffset * s_ShaderLightSpaceDrawArgumentBytes;
+        drawOffset += drawCount;
+        if(!LightSpaceCasterEligibleForCapturePass(caster.transparent, caster.csg, useStream1, caster.indexCount, snapshot.csgFlags))
+            continue;
+        if(caster.transparent != wantTransparent)
+            continue;
+        if(requireCsg && !caster.csg)
+            continue;
+        const u32 captureCount = ResolveLightSpaceCaptureDrawCount(snapshot.plan.views[viewIndex].light[3], caster.csg, caster.transparent, snapshot.csgFlags, drawCount);
+        if(captureCount == 0u)
+            continue;
+        const b8 packable = snapshot.instanceCount <= s_ShaderLightSpacePackedInstanceLimit && (caster.indexCount / s_RayTracingTriangleIndexCount) <= s_ShaderLightSpacePackedPrimitiveMask;
+        const b8 canExtend =
+            hasRun
+            && runPackable
+            && packable
+            && runComplete
+            && casterDrawOffset == runEndDrawOffset
+            && caster.triangleIndexBuffer.get() == runIndexBuffer.get()
+        ;
+        if(canExtend){
+            runCaptureCount += captureCount;
+            runEndDrawOffset = casterDrawOffset + drawCount;
+            runComplete = captureCount == drawCount;
+            continue;
+        }
+        if(hasRun){
+            if(!FlushLightSpaceCaptureRun(snapshot, captureMode, runIndexBuffer, runArgumentOffset, runCaptureCount, runInstanceIndex, captureParams, boundIndexBuffer, ctx))
+                return false;
+        }
+        hasRun = true;
+        runPackable = packable;
+        runComplete = captureCount == drawCount;
+        runIndexBuffer = caster.triangleIndexBuffer;
+        runArgumentOffset = argumentOffset;
+        runCaptureCount = captureCount;
+        runEndDrawOffset = casterDrawOffset + drawCount;
+        if(packable)
+            runInstanceIndex = s_ShaderLightSpacePackedInstanceSentinel;
+        else
+            runInstanceIndex = caster.instanceIndex;
+    }
+    if(hasRun)
+        return FlushLightSpaceCaptureRun(snapshot, captureMode, runIndexBuffer, runArgumentOffset, runCaptureCount, runInstanceIndex, captureParams, boundIndexBuffer, ctx);
+    return true;
+}
+
 b8 RecordLightSpaceCaptureView(
     in LightSpaceShadowSnapshot snapshot,
     in u32 viewIndex,
@@ -95,7 +255,7 @@ b8 RecordLightSpaceCaptureView(
     parameters.depthClearValue = 1.0f;
     parameters.depthAttachmentActions.loadAction = RenderPassLoadAction::Clear;
     if(transparent){
-        parameters.depthAttachmentActions.loadAction = RenderPassLoadAction::Load;
+        parameters.depthAttachmentActions.loadAction = RenderPassLoadAction::Discard;
         parameters.depthAttachmentActions.storeAction = RenderPassStoreAction::None;
     }
     const u32 resolution = snapshot.plan.views[viewIndex].map[0];
@@ -113,117 +273,46 @@ b8 RecordLightSpaceCaptureView(
     captureParams.viewIndex = viewIndex;
     captureParams.instanceCount = snapshot.instanceCount;
     captureParams.csgFlags = snapshot.csgFlags;
-    GpuBuffer<u32> csgContext = GpuBuffer<u32>();
-    GpuBuffer<u32> csgOpaqueDepth = GpuBuffer<u32>();
-    if(transparent && (snapshot.csgFlags & s_ShaderCsgShadowFlagEnabled) != 0u){
-        csgContext = snapshot.csgContextDescriptor;
-        csgOpaqueDepth = snapshot.csgOpaqueDepthDescriptor;
-    }
-    u32 passBaseDrawOffset = viewIndex * snapshot.captureDrawCount;
-    if(transparent)
-        passBaseDrawOffset += snapshot.plan.viewCount * snapshot.captureDrawCount;
     BufferHandle boundIndexBuffer;
-    u32 groupPassCount = 1u;
-    if(transparent)
-        groupPassCount = 2u;
-    for(u32 transGroup = 0u; transGroup < groupPassCount; ++transGroup){
-        u32 drawOffset = passBaseDrawOffset;
-        for(usize i = 0u; i < snapshot.casters.size(); ++i){
-            in LightSpaceShadowCaster caster = snapshot.casters[i];
-            const u32 drawCount = LightSpaceCasterDrawCount(caster.meshletCount);
-            const u32 argumentOffset = drawOffset * s_ShaderLightSpaceDrawArgumentBytes;
-            drawOffset += drawCount;
-            if(!LightSpaceCasterEligibleForCapturePass(caster.transparent, caster.csg, transparent, caster.indexCount, snapshot.csgFlags))
-                continue;
-            if(transparent && ((transGroup == 0u) != caster.transparent))
-                continue;
-            if(!boundIndexBuffer.valid() || caster.triangleIndexBuffer.get() != boundIndexBuffer.get()){
-                IndexBufferBinding indexBuffer;
-                indexBuffer.setBuffer(caster.triangleIndexBuffer.deref());
-                indexBuffer.setFormat(Format::R32_UINT);
-                ctx.setIndexBuffer(indexBuffer);
-                boundIndexBuffer = caster.triangleIndexBuffer;
-            }
-            captureParams.instanceIndex = caster.instanceIndex;
-            captureParams.csgFlags = snapshot.csgFlags;
-            if(caster.transparent)
-                captureParams.csgFlags |= s_ShaderCsgShadowFlagCasterTransparent;
-            const u32 captureCount = ResolveLightSpaceCaptureDrawCount(snapshot.plan.views[viewIndex].light[3], drawCount);
-            u32 firstDraw = 0u;
-            while(firstDraw < captureCount){
-                const u32 batchCount = ResolveLightSpaceCaptureBatchCount(captureCount, firstDraw);
-                const u32 batchOffset = argumentOffset + firstDraw * s_ShaderLightSpaceDrawArgumentBytes;
-                b8 drawOk = false;
-                if(transparent && caster.transparent){
-                    drawOk = GpuDrawIndexedIndirect(
-                        ctx,
-                        LightSpaceCaptureTransparentPixelPipeline,
-                        snapshot.drawArguments,
-                        batchOffset,
-                        batchCount,
-                        snapshot.viewsDescriptor,
-                        snapshot.materialContextDescriptor,
-                        captureParams,
-                        snapshot.countsDescriptor,
-                        snapshot.eventsDescriptor
-                    );
-                }
-                else if(transparent){
-                    drawOk = GpuDrawIndexedIndirect(
-                        ctx,
-                        LightSpaceCapturePixelPipeline,
-                        snapshot.drawArguments,
-                        batchOffset,
-                        batchCount,
-                        snapshot.viewsDescriptor,
-                        snapshot.materialContextDescriptor,
-                        captureParams,
-                        csgContext,
-                        snapshot.countsDescriptor,
-                        snapshot.eventsDescriptor,
-                        csgOpaqueDepth
-                    );
-                }
-                else{
-                    drawOk = GpuDrawIndexedIndirect(
-                        ctx,
-                        LightSpaceCaptureVertexPipeline,
-                        snapshot.drawArguments,
-                        batchOffset,
-                        batchCount,
-                        snapshot.viewsDescriptor,
-                        snapshot.materialContextDescriptor,
-                        captureParams
-                    );
-                }
-                if(!drawOk){
-                    ctx.endRenderPass();
-                    return false;
-                }
-                firstDraw += batchCount;
-            }
+    if(transparent){
+        if(!RecordLightSpaceCaptureMdiPass(snapshot, viewIndex, true, true, false, s_LightSpaceCaptureModeTransparentPs, captureParams, boundIndexBuffer, ctx))
+            return false;
+        if((snapshot.csgFlags & s_ShaderCsgShadowFlagDirectHwOpaque) == 0u){
+            if(!RecordLightSpaceCaptureMdiPass(snapshot, viewIndex, true, false, true, s_LightSpaceCaptureModeOldOpaqueCsgPs, captureParams, boundIndexBuffer, ctx))
+                return false;
         }
+        ctx.endRenderPass();
     }
-    ctx.endRenderPass();
+    else{
+        if(!RecordLightSpaceCaptureMdiPass(snapshot, viewIndex, false, false, false, s_LightSpaceCaptureModeOpaqueD32, captureParams, boundIndexBuffer, ctx))
+            return false;
+        ctx.endRenderPass();
+    }
     return !ctx.hasCommandRecordingFailed();
 }
 
 b8 LightSpaceShadowRecorder::captureAllViews(in LightSpaceShadowSnapshot snapshot, in b8 transparent, mut GpuGraphicsCommandContext ctx)const{
     if(!snapshot.ready || !snapshot.drawArguments.valid() || snapshot.plan.viewCount == 0u)
         return false;
-    for(u32 view = 0u; view < snapshot.plan.viewCount; ++view){
-        FramebufferHandle framebuffer = snapshot.opaqueFramebuffers[view];
-        if(transparent)
-            framebuffer = snapshot.transparentFramebuffers[view];
-        if(!framebuffer.valid())
-            return false;
+    if(transparent && !snapshot.transparentFramebuffer.valid())
+        return false;
+    if(transparent && snapshot.plan.pointResolution != 0u && snapshot.plan.pointResolution != snapshot.plan.textureResolution && !snapshot.pointTransparentFramebuffer.valid())
+        return false;
+    if(!transparent){
+        for(u32 view = 0u; view < snapshot.plan.viewCount; ++view){
+            if(!snapshot.opaqueFramebuffers[view].valid())
+                return false;
+        }
     }
     if(!ValidateLightSpaceCaptureCasters(snapshot, transparent))
         return false;
     for(u32 view = 0u; view < snapshot.plan.viewCount; ++view){
         FramebufferHandle framebuffer = snapshot.opaqueFramebuffers[view];
-        if(transparent)
-            framebuffer = snapshot.transparentFramebuffers[view];
+        if(transparent){
+            framebuffer = snapshot.transparentFramebuffer;
+            if((snapshot.plan.views[view].light[3] & cast<u32>(LightSpaceFlag::Point)) != 0u && snapshot.pointTransparentFramebuffer.valid())
+                framebuffer = snapshot.pointTransparentFramebuffer;
+        }
         if(!RecordLightSpaceCaptureView(snapshot, view, transparent, framebuffer, ctx))
             return false;
     }
@@ -301,6 +390,126 @@ b8 LightSpaceShadowRecorder::resolve(
     resolveParams.instanceCount = snapshot.instanceCount;
     resolveParams.csgFlags = snapshot.csgFlags;
     resolveParams.compactFallback = 1u;
+    GpuKernelCommandContext ctx(graphics, kernelPipelineCache, commandList);
+    const RayTracingDispatchGroups resolveGroups = ResolveRayTracingDispatchGroups(snapshot.width, snapshot.height, snapshot.receiverFactor, s_ShaderLightSpaceGroupSize);
+    NwbLightSpaceFallbackParams fallbackParams;
+    fallbackParams.width = snapshot.width;
+    fallbackParams.height = snapshot.height;
+    fallbackParams.receiverFactor = snapshot.receiverFactor;
+    fallbackParams.frameIndex = frameIndex;
+    fallbackParams.sampleCount = sampleCount;
+    fallbackParams.instanceCount = snapshot.instanceCount;
+    fallbackParams.csgFlags = snapshot.csgFlags;
+    LightSpaceFallbackHwPipeline::NwbLightSpaceOccluder hwFbOccluderAxis = LightSpaceFallbackHwPipeline::NwbLightSpaceOccluder::V0;
+    if(transparent)
+        hwFbOccluderAxis = LightSpaceFallbackHwPipeline::NwbLightSpaceOccluder::V1;
+    if(!transparent && snapshot.directHwOpaqueCsg){
+        Vector<u32> emptyDirectArgs;
+        emptyDirectArgs.resize(s_ShaderLightSpaceFallbackArgsWords);
+        emptyDirectArgs[0u] = 0u;
+        emptyDirectArgs[1u] = 1u;
+        emptyDirectArgs[2u] = 1u;
+        emptyDirectArgs[3u] = 0u;
+        if(
+            !commandList.tryWriteBuffer(snapshot.fallbackArgs[slotIndex].deref(), emptyDirectArgs, 0u)
+            || !commandList.tryWriteBuffer(snapshot.fallbackArgs[deferredSlotIndex].deref(), emptyDirectArgs, 0u)
+        ){
+            error("RendererSystem: failed to reset direct HW CSG shadow fallback arguments");
+            return false;
+        }
+        commandList.setBufferState(snapshot.fallbackArgs[slotIndex].deref(), ResourceStates::UnorderedAccess);
+        commandList.setBufferState(snapshot.fallbackLists[slotIndex].deref(), ResourceStates::UnorderedAccess);
+        commandList.setBufferState(snapshot.fallbackArgs[deferredSlotIndex].deref(), ResourceStates::UnorderedAccess);
+        commandList.setBufferState(snapshot.fallbackLists[deferredSlotIndex].deref(), ResourceStates::UnorderedAccess);
+        if(outputTexture.valid())
+            commandList.setTextureState(outputTexture.deref(), s_AllSubresources, ResourceStates::UnorderedAccess);
+        commandList.commitBarriers();
+
+        const GpuBuffer<u32> deferredListDescriptor = snapshot.fallbackListDescriptors[deferredSlotIndex];
+        const GpuBuffer<u32> deferredArgsDescriptor = snapshot.fallbackArgsDescriptors[deferredSlotIndex];
+        {
+            GpuTimingMeasure measure(timing, s_TimingScopeLightSpaceShadowFallbackOpaque, commandList.getDevice(), commandList);
+            {
+                GpuTimingMeasure fastMeasure(timing, s_TimingScopeLightSpaceShadowFallbackOpaqueFast, commandList.getDevice(), commandList);
+                if(!GpuDispatchGroupsVariant(
+                    ctx,
+                    LightSpaceDirectHwCsgPipeline,
+                    LightSpaceDirectHwCsgPipeline::NwbLightSpaceOccluder::V0,
+                    resolveGroups.x,
+                    resolveGroups.y,
+                    1u,
+                    snapshot.deferredResourcesDescriptor,
+                    snapshot.materialContextDescriptor,
+                    receiverView,
+                    receiverCsgSampleState,
+                    fallbackParams,
+                    snapshot.csgTlas,
+                    outputStorage,
+                    csgContext,
+                    fallbackListDescriptor,
+                    fallbackArgsDescriptor
+                ))
+                    return false;
+            }
+            commandList.setBufferState(snapshot.fallbackLists[slotIndex].deref(), ResourceStates::ShaderResource);
+            commandList.setBufferState(snapshot.fallbackArgs[slotIndex].deref(), ResourceStates::IndirectArgument | ResourceStates::ShaderResource);
+            if(outputTexture.valid())
+                commandList.setTextureState(outputTexture.deref(), s_AllSubresources, ResourceStates::UnorderedAccess);
+            commandList.commitBarriers();
+            {
+                GpuTimingMeasure streamMeasure(timing, s_TimingScopeLightSpaceShadowFallbackOpaqueStream, commandList.getDevice(), commandList);
+                if(!GpuDispatchIndirectVariant(
+                    ctx,
+                    LightSpaceFallbackHwFastPipeline,
+                    LightSpaceFallbackHwFastPipeline::NwbLightSpaceOccluder::V0,
+                    snapshot.fallbackArgs[slotIndex],
+                    0u,
+                    fallbackArgsDescriptor,
+                    fallbackListDescriptor,
+                    snapshot.deferredResourcesDescriptor,
+                    snapshot.materialContextDescriptor,
+                    receiverView,
+                    receiverCsgSampleState,
+                    fallbackParams,
+                    snapshot.csgTlas,
+                    outputStorage,
+                    csgContext,
+                    deferredListDescriptor,
+                    deferredArgsDescriptor
+                ))
+                    return false;
+            }
+            commandList.setBufferState(snapshot.fallbackLists[deferredSlotIndex].deref(), ResourceStates::ShaderResource);
+            commandList.setBufferState(snapshot.fallbackArgs[deferredSlotIndex].deref(), ResourceStates::IndirectArgument | ResourceStates::ShaderResource);
+            if(outputTexture.valid())
+                commandList.setTextureState(outputTexture.deref(), s_AllSubresources, ResourceStates::UnorderedAccess);
+            commandList.commitBarriers();
+            {
+                GpuTimingMeasure deferredMeasure(timing, s_TimingScopeLightSpaceShadowFallbackOpaqueDeferred, commandList.getDevice(), commandList);
+                if(!GpuDispatchIndirectVariant(
+                    ctx,
+                    LightSpaceFallbackHwPipeline,
+                    LightSpaceFallbackHwPipeline::NwbLightSpaceCsgEnabled::V1,
+                    LightSpaceFallbackHwPipeline::NwbLightSpaceOccluder::V0,
+                    snapshot.fallbackArgs[deferredSlotIndex],
+                    0u,
+                    deferredArgsDescriptor,
+                    deferredListDescriptor,
+                    snapshot.deferredResourcesDescriptor,
+                    snapshot.materialContextDescriptor,
+                    receiverView,
+                    receiverCsgSampleState,
+                    fallbackParams,
+                    snapshot.csgTlas,
+                    outputStorage,
+                    csgContext
+                ))
+                    return false;
+            }
+        }
+        return true;
+    }
+
     const u32 fallbackBatches = 1u;
     Vector<u32> emptyArgs;
     emptyArgs.resize(fallbackBatches * s_ShaderLightSpaceFallbackArgsWords);
@@ -328,8 +537,6 @@ b8 LightSpaceShadowRecorder::resolve(
     if(outputTexture.valid())
         commandList.setTextureState(outputTexture.deref(), s_AllSubresources, ResourceStates::UnorderedAccess);
     commandList.commitBarriers();
-    GpuKernelCommandContext ctx(graphics, kernelPipelineCache, commandList);
-    const RayTracingDispatchGroups resolveGroups = ResolveRayTracingDispatchGroups(snapshot.width, snapshot.height, snapshot.receiverFactor, s_ShaderLightSpaceGroupSize);
     const u32 groupsX = resolveGroups.x;
     const u32 groupsY = resolveGroups.y;
     LightSpaceResolvePipeline::NwbLightSpaceCsgEnabled swCsgAxis = LightSpaceResolvePipeline::NwbLightSpaceCsgEnabled::V0;
@@ -338,12 +545,11 @@ b8 LightSpaceShadowRecorder::resolve(
     LightSpaceResolvePipeline::NwbLightSpaceOccluder swOccluderAxis = LightSpaceResolvePipeline::NwbLightSpaceOccluder::V0;
     if(transparent)
         swOccluderAxis = LightSpaceResolvePipeline::NwbLightSpaceOccluder::V1;
-    b8 resolved = false;
     {
         const GpuTimingScopeDefinition scope = LightSpaceShadowMapTimingScope(transparent);
         GpuTimingMeasure measure(timing, scope, commandList.getDevice(), commandList);
 
-        resolved = GpuDispatchGroupsVariant(
+        if(!GpuDispatchGroupsVariant(
             ctx,
             LightSpaceResolvePipeline,
             swCsgAxis,
@@ -365,32 +571,20 @@ b8 LightSpaceShadowRecorder::resolve(
             csgContext,
             fallbackListDescriptor,
             fallbackArgsDescriptor
-        );
+        ))
+            return false;
     }
-    if(!resolved)
-        return false;
     commandList.setBufferState(snapshot.fallbackLists[slotIndex].deref(), ResourceStates::ShaderResource);
     commandList.setBufferState(snapshot.fallbackArgs[slotIndex].deref(), ResourceStates::IndirectArgument | ResourceStates::ShaderResource);
     if(outputTexture.valid())
         commandList.setTextureState(outputTexture.deref(), s_AllSubresources, ResourceStates::UnorderedAccess);
     commandList.commitBarriers();
-    NwbLightSpaceFallbackParams fallbackParams;
-    fallbackParams.width = snapshot.width;
-    fallbackParams.height = snapshot.height;
-    fallbackParams.receiverFactor = snapshot.receiverFactor;
-    fallbackParams.frameIndex = frameIndex;
-    fallbackParams.sampleCount = sampleCount;
-    fallbackParams.instanceCount = snapshot.instanceCount;
-    fallbackParams.csgFlags = snapshot.csgFlags;
     LightSpaceFallbackPipeline::NwbLightSpaceCsgEnabled fbCsgAxis = LightSpaceFallbackPipeline::NwbLightSpaceCsgEnabled::V0;
     if(csg)
         fbCsgAxis = LightSpaceFallbackPipeline::NwbLightSpaceCsgEnabled::V1;
     LightSpaceFallbackPipeline::NwbLightSpaceOccluder fbOccluderAxis = LightSpaceFallbackPipeline::NwbLightSpaceOccluder::V0;
     if(transparent)
         fbOccluderAxis = LightSpaceFallbackPipeline::NwbLightSpaceOccluder::V1;
-    LightSpaceFallbackHwPipeline::NwbLightSpaceOccluder hwFbOccluderAxis = LightSpaceFallbackHwPipeline::NwbLightSpaceOccluder::V0;
-    if(transparent)
-        hwFbOccluderAxis = LightSpaceFallbackHwPipeline::NwbLightSpaceOccluder::V1;
     LightSpaceFallbackHwFastPipeline::NwbLightSpaceOccluder hwFastFbOccluderAxis = LightSpaceFallbackHwFastPipeline::NwbLightSpaceOccluder::V0;
     if(transparent)
         hwFastFbOccluderAxis = LightSpaceFallbackHwFastPipeline::NwbLightSpaceOccluder::V1;
@@ -458,8 +652,51 @@ b8 LightSpaceShadowRecorder::resolve(
                     }
                 }
             }
-            commandList.setBufferState(snapshot.fallbackLists[deferredSlotIndex].deref(), ResourceStates::ShaderResource);
-            commandList.setBufferState(snapshot.fallbackArgs[deferredSlotIndex].deref(), ResourceStates::IndirectArgument | ResourceStates::ShaderResource);
+            usize finalDeferredSlotIndex = deferredSlotIndex;
+            if(!hardwareCsg && !transparent){
+                if(!commandList.tryWriteBuffer(snapshot.fallbackArgs[slotIndex].deref(), emptyArgs, 0u)){
+                    error("RendererSystem: failed to reset light-space shadow stream fallback arguments");
+                    return false;
+                }
+                commandList.setBufferState(snapshot.fallbackLists[deferredSlotIndex].deref(), ResourceStates::ShaderResource);
+                commandList.setBufferState(snapshot.fallbackArgs[deferredSlotIndex].deref(), ResourceStates::IndirectArgument | ResourceStates::ShaderResource);
+                commandList.setBufferState(snapshot.fallbackLists[slotIndex].deref(), ResourceStates::UnorderedAccess);
+                commandList.setBufferState(snapshot.fallbackArgs[slotIndex].deref(), ResourceStates::UnorderedAccess);
+                if(outputTexture.valid())
+                    commandList.setTextureState(outputTexture.deref(), s_AllSubresources, ResourceStates::UnorderedAccess);
+                commandList.commitBarriers();
+                {
+                    GpuTimingMeasure streamMeasure(timing, s_TimingScopeLightSpaceShadowFallbackOpaqueStream, commandList.getDevice(), commandList);
+
+                    for(u32 batch = 0u; batch < fallbackBatches; ++batch){
+                        fallbackParams.firstItem = batch * s_ShaderLightSpaceCsgFallbackBatchItems;
+                        const u32 byteOffset = batch * s_ShaderLightSpaceFallbackArgsWords * s_ShaderLightSpacePixelWordBytes;
+                        if(!GpuDispatchIndirect(
+                            ctx,
+                            LightSpaceFallbackSwStreamPipeline,
+                            snapshot.fallbackArgs[deferredSlotIndex],
+                            byteOffset,
+                            deferredArgsDescriptor,
+                            deferredListDescriptor,
+                            snapshot.deferredResourcesDescriptor,
+                            snapshot.materialContextDescriptor,
+                            receiverView,
+                            receiverCsgSampleState,
+                            fallbackParams,
+                            outputStorage,
+                            csgContext,
+                            fallbackListDescriptor,
+                            fallbackArgsDescriptor
+                        ))
+                            return false;
+                    }
+                }
+                finalDeferredSlotIndex = slotIndex;
+            }
+            const GpuBuffer<u32> finalDeferredListDescriptor = snapshot.fallbackListDescriptors[finalDeferredSlotIndex];
+            const GpuBuffer<u32> finalDeferredArgsDescriptor = snapshot.fallbackArgsDescriptors[finalDeferredSlotIndex];
+            commandList.setBufferState(snapshot.fallbackLists[finalDeferredSlotIndex].deref(), ResourceStates::ShaderResource);
+            commandList.setBufferState(snapshot.fallbackArgs[finalDeferredSlotIndex].deref(), ResourceStates::IndirectArgument | ResourceStates::ShaderResource);
             if(outputTexture.valid())
                 commandList.setTextureState(outputTexture.deref(), s_AllSubresources, ResourceStates::UnorderedAccess);
             commandList.commitBarriers();
@@ -478,10 +715,10 @@ b8 LightSpaceShadowRecorder::resolve(
                             LightSpaceFallbackHwPipeline,
                             LightSpaceFallbackHwPipeline::NwbLightSpaceCsgEnabled::V1,
                             hwFbOccluderAxis,
-                            snapshot.fallbackArgs[deferredSlotIndex],
+                            snapshot.fallbackArgs[finalDeferredSlotIndex],
                             byteOffset,
-                            deferredArgsDescriptor,
-                            deferredListDescriptor,
+                            finalDeferredArgsDescriptor,
+                            finalDeferredListDescriptor,
                             snapshot.deferredResourcesDescriptor,
                             snapshot.materialContextDescriptor,
                             receiverView,
@@ -499,10 +736,10 @@ b8 LightSpaceShadowRecorder::resolve(
                             LightSpaceFallbackPipeline,
                             fbCsgAxis,
                             fbOccluderAxis,
-                            snapshot.fallbackArgs[deferredSlotIndex],
+                            snapshot.fallbackArgs[finalDeferredSlotIndex],
                             byteOffset,
-                            deferredArgsDescriptor,
-                            deferredListDescriptor,
+                            finalDeferredArgsDescriptor,
+                            finalDeferredListDescriptor,
                             snapshot.deferredResourcesDescriptor,
                             snapshot.materialContextDescriptor,
                             receiverView,

@@ -12,41 +12,40 @@
 class FrameGraphAvboitStageTiming{
     public mut GpuTimingSubmissionTicket preTimingTicket;
     public mut GpuTimingSubmissionTicket depthWarpTimingTicket;
-    public mut GpuTimingSubmissionTicket extinctionTimingTicket;
     public mut GpuTimingSubmissionTicket integrationTimingTicket;
     public mut GpuTimingSubmissionTicket accumulationTimingTicket;
     public mut GraphClearTimingRecordState clearTimingState;
     public mut GraphClearTimingRecordState transparentCsgIntervalClearTimingState;
     public mut Optional<GpuTimingMeasure> transparentCsgIntervalsTiming;
     public mut Optional<GpuTimingMeasure> occupancyComputeEmulationTiming;
-    public mut Optional<GpuTimingMeasure> extinctionComputeEmulationTiming;
     public mut Optional<GpuTimingMeasure> accumulationComputeEmulationTiming;
 
     public FrameGraphAvboitStageTiming(
         mut GpuTimingSubmissionTicket preTimingTicket,
         mut GpuTimingSubmissionTicket depthWarpTimingTicket,
-        mut GpuTimingSubmissionTicket extinctionTimingTicket,
         mut GpuTimingSubmissionTicket integrationTimingTicket,
         mut GpuTimingSubmissionTicket accumulationTimingTicket,
         mut GraphClearTimingRecordState clearTimingState,
         mut GraphClearTimingRecordState transparentCsgIntervalClearTimingState,
         mut Optional<GpuTimingMeasure> transparentCsgIntervalsTiming,
         mut Optional<GpuTimingMeasure> occupancyComputeEmulationTiming,
-        mut Optional<GpuTimingMeasure> extinctionComputeEmulationTiming,
         mut Optional<GpuTimingMeasure> accumulationComputeEmulationTiming
     ){
         this.preTimingTicket = preTimingTicket;
         this.depthWarpTimingTicket = depthWarpTimingTicket;
-        this.extinctionTimingTicket = extinctionTimingTicket;
         this.integrationTimingTicket = integrationTimingTicket;
         this.accumulationTimingTicket = accumulationTimingTicket;
         this.clearTimingState = clearTimingState;
         this.transparentCsgIntervalClearTimingState = transparentCsgIntervalClearTimingState;
         this.transparentCsgIntervalsTiming = transparentCsgIntervalsTiming;
         this.occupancyComputeEmulationTiming = occupancyComputeEmulationTiming;
-        this.extinctionComputeEmulationTiming = extinctionComputeEmulationTiming;
         this.accumulationComputeEmulationTiming = accumulationComputeEmulationTiming;
     }
+}
+
+class FrameGraphAvboitStageResult{
+    public GpuTaskId finalTask;
+    public GpuTaskId refractionCaptureTask;
 }
 
 class FrameGraphAvboitStage : NoCopy{
@@ -72,17 +71,7 @@ class FrameGraphAvboitStage : NoCopy{
         this.m_avboitSystem = avboit;
         this.m_timingFeedback = timing;
     }
-    public Expected<GpuTaskId> declare(in FrameGraphAvboitStageInputs inputs, in FrameGraphAvboitStageTiming timing, mut ObjectGeometryCacheGraph objectGeometry);
-    private b8 declareExtinction(
-        in FrameGraphAvboitStageInputs inputs,
-        in FrameGraphAvboitStageTiming timing,
-        in GpuTaskId avboitDepthWarpCompletionTask,
-        in b8 avboitIntervalOutputsGraphOwned,
-        mut ObjectGeometryCacheGraph objectGeometry,
-        mut AvboitGeneratedGeometryReuse generatedGeometry,
-        mut AvboitUploadedStreamState uploadedStreams,
-        mut AvboitComputeEffectChainBuilder avboitComputeEffectChainBuilder
-    );
+    public Expected<FrameGraphAvboitStageResult> declare(in FrameGraphAvboitStageInputs inputs, in FrameGraphAvboitStageTiming timing, mut ObjectGeometryCacheGraph objectGeometry);
     private b8 declareAccumulation(
         in FrameGraphAvboitStageInputs inputs,
         in FrameGraphAvboitStageTiming timing,

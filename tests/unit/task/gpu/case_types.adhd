@@ -90,6 +90,10 @@ const Name s_BarrierPlanningDefaultConcurrentReadGraphics = "tests/task_graph/de
 const Name s_BarrierPlanningDefaultConcurrentReadCompute = "tests/task_graph/default_concurrent_read_compute";
 const Name s_BarrierPlanningExclusiveReadGraphics = "tests/task_graph/exclusive_read_graphics";
 const Name s_BarrierPlanningExclusiveReadCompute = "tests/task_graph/exclusive_read_compute";
+const Name s_BarrierPlanningSeededBuffer = "tests/task_graph/seeded_concurrent_read_buffer";
+const Name s_BarrierPlanningSeededGraphicsShaderRead = "tests/task_graph/seeded_graphics_shader_read";
+const Name s_BarrierPlanningSeededGraphicsIndexRead = "tests/task_graph/seeded_graphics_index_read";
+const Name s_BarrierPlanningSeededComputeShaderRead = "tests/task_graph/seeded_compute_shader_read";
 
 const Name s_DeclarationCaseResource = "tests/task_graph/resource";
 const Name s_DeclarationCasePredecessor = "tests/task_graph/predecessor";

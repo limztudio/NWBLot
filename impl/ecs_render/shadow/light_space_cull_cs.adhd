@@ -5,6 +5,7 @@
 #include "light_space_scene.adhd"
 #include "light_space_cull.adhd"
 #include "csg_shadow_resources.adhd"
+#include "impl/assets_graphics/bindless/binding_slots.adhd"
 #include "impl/ecs_render/mesh/runtime_bounds_constants.adhd"
 
 
@@ -25,15 +26,17 @@ class LightSpaceCullPipeline{
         in GpuBuffer<u32> csgContext,
         in GpuBuffer<LightSpaceCullCasterGpu> cullCasters,
         in NwbLightSpaceCullParams params,
-        mut GpuBuffer<u32> outputDrawArgs
+        mut GpuBuffer<u32> outputDrawArgs,
+        mut GpuBuffer<LightSpaceCaptureTransformGpu> outputCaptureTransforms
     ){
         const u32x3u group = GpuGroupId3();
         const u32 groupIndex = GpuGroupIndex();
         const b8 csgEnabled = NwbCsgShadowEnabled(params.csgFlags);
+        const b8 directHwOpaque = (params.csgFlags & s_ShaderCsgShadowFlagDirectHwOpaque) != 0u;
         if(groupIndex == 0u){
             if(group.y < params.viewCount){
                 g_NwbLightSpaceCullView = views[group.y];
-                if(csgEnabled)
+                if(csgEnabled && !directHwOpaque)
                     g_NwbLightSpaceCullCutterNdc = NwbLightSpaceComputeViewCutterNdc(g_NwbLightSpaceCullView, csgContext.slot);
                 else
                     g_NwbLightSpaceCullCutterNdc = NwbLightSpaceViewCutterNdc();
@@ -45,145 +48,209 @@ class LightSpaceCullPipeline{
         }
         GroupMemoryBarrierWithGroupSync();
 
-        if(group.y >= params.viewCount)
-            return;
-
         const LightSpaceCullCasterGpu caster = cullCasters[group.z];
         const u32 localCommandIndex = group.x * s_ShaderLightSpaceCullGroupSize + groupIndex;
-        const u32 firstMeshlet = localCommandIndex * s_ShaderLightSpaceMeshletsPerDraw;
         const u32 meshletCount = caster.meshletCount;
-        const LightSpaceViewGpu view = g_NwbLightSpaceCullView;
-        const b8 useMeshletChunks = ((view.light.w & s_ShaderLightSpaceFlagPoint) != 0u) && meshletCount != 0u;
-        if(localCommandIndex != 0u && (!useMeshletChunks || firstMeshlet >= meshletCount))
-            return;
+        u32 casterDrawCount = 1u;
+        if(meshletCount != 0u)
+            casterDrawCount = (meshletCount + s_ShaderLightSpaceMeshletsPerDraw - 1u) / s_ShaderLightSpaceMeshletsPerDraw;
+        const b8 active = group.y < params.viewCount && localCommandIndex < casterDrawCount;
 
-        const u32 instanceIndex = caster.instanceIndex;
-        const NwbRayTraceMaterialContextSlots contextSlots = materialContextSlots.loadUniform();
-        const NwbLightSpaceViewCutterNdc cutterNdc = g_NwbLightSpaceCullCutterNdc;
-        const NwbRtInstanceMaterial material = NwbLightSpaceMaterial(contextSlots, instanceIndex);
-        const b8 casterTransparent = (material.flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
-        const b8 casterCsg = csgEnabled && (material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
-
-        b8 checkCuts = false;
-        b8 forceTransparent = false;
-        b8 forceOpaque = false;
-        if(casterTransparent){
-            forceTransparent = true;
-        }
-        else if(!casterCsg){
-            forceOpaque = true;
-        }
-        else if(cutterNdc.noOpaqueCutters){
-            forceOpaque = true;
-        }
-        else{
-            const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(csgContext.slot);
-            const u32x4u range = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, csgHeader, instanceIndex);
-            if(
-                (range.z & s_ShaderCsgRayReceiverUnsupported) == 0u
-                && ((range.z & s_ShaderCsgRayReceiverActive) == 0u || range.y == 0u)
-            ){
-                forceOpaque = true;
-            }
-            else if(cutterNdc.valid){
-                checkCuts = true;
-            }
-            else{
-                forceTransparent = true;
-            }
-        }
-
-        u32 indexCount = 0u;
-        u32 firstIndex = 0u;
-        b8 outside = false;
-        VectorSingle minimum = VectorSingle(AsFloat(s_FloatMaxBits));
-        VectorSingle maximum = -minimum;
-        b8 cutsPossible = forceTransparent || checkCuts;
-
-        if(useMeshletChunks && meshletCount > s_ShaderLightSpaceMeshletsPerDraw){
-            const NwbBvhNode root = NwbLightSpaceMeshRoot(contextSlots, csgContext, params.csgFlags, instanceIndex);
-            outside = NwbLightSpaceBoundsOutside(contextSlots, view, instanceIndex, VectorSingle(root.aabbMin, 0.0f), VectorSingle(root.aabbMax, 0.0f));
-        }
-
-        if(!outside && useMeshletChunks){
-            const GpuBuffer<MeshletDesc> meshletDescs = GpuBuffer<MeshletDesc>(caster.meshletDescsSlot);
-            const GpuBuffer<NwbRuntimeMeshBounds> meshletBounds = GpuBuffer<NwbRuntimeMeshBounds>(caster.meshletBoundsSlot);
-            const u32 endMeshlet = firstMeshlet + Min(s_ShaderLightSpaceMeshletsPerDraw, meshletCount - firstMeshlet);
-            const MeshletDesc first = meshletDescs[firstMeshlet];
-            const MeshletDesc last = meshletDescs[endMeshlet - 1u];
-            firstIndex = first.primitiveOffset;
-            indexCount = last.primitiveOffset + MeshletPrimitiveCount(last) * s_MeshletTriangleIndexCount - firstIndex;
-            b8 boundsValid = true;
-            [loop] for(u32 meshletIndex = firstMeshlet; meshletIndex < endMeshlet; ++meshletIndex){
-                const NwbRuntimeMeshBounds mb = meshletBounds[meshletIndex];
-                if((mb.flags & s_RuntimeMeshBoundsFlagValid) == 0u){
-                    boundsValid = false;
-                    break;
-                }
-                const VectorSingle meshletMin = VectorSingle(mb.minBounds, 0.0f);
-                const VectorSingle meshletMax = VectorSingle(mb.maxBounds, 0.0f);
-                b8 subnormal = false;
-                [unroll] for(u32 axis = 0u; axis < 3u; ++axis){
-                    const u32 minBits = AsUInt(meshletMin[axis]) & s_FloatMagnitudeBitsMask;
-                    const u32 maxBits = AsUInt(meshletMax[axis]) & s_FloatMagnitudeBitsMask;
-                    if((minBits != 0u && minBits < s_FloatMinNormalBits) || (maxBits != 0u && maxBits < s_FloatMinNormalBits))
-                        subnormal = true;
-                }
-                if(!IsFinite(meshletMin) || !IsFinite(meshletMax) || Any(meshletMin.xyz > meshletMax.xyz) || subnormal){
-                    boundsValid = false;
-                    break;
-                }
-                minimum = Min(minimum, meshletMin);
-                maximum = Max(maximum, meshletMax);
-            }
-            if(boundsValid){
-                NwbLightSpaceEvaluateChunkBounds(contextSlots, view, cutterNdc, instanceIndex, minimum, maximum, checkCuts, outside, cutsPossible);
-            }
-        }
-        else if(!outside && localCommandIndex == 0u){
-            const NwbBvhNode root = NwbLightSpaceMeshRoot(contextSlots, csgContext, params.csgFlags, instanceIndex);
-            indexCount = caster.indexCount;
-            minimum = VectorSingle(root.aabbMin, 0.0f);
-            maximum = VectorSingle(root.aabbMax, 0.0f);
-            NwbLightSpaceEvaluateChunkBounds(contextSlots, view, cutterNdc, instanceIndex, minimum, maximum, checkCuts, outside, cutsPossible);
-        }
-
-        b8 goOpaque = false;
-        b8 goTransparent = false;
-        if(!outside && indexCount != 0u){
-            if(forceTransparent)
-                goTransparent = true;
-            else if(forceOpaque)
-                goOpaque = true;
-            else if(!checkCuts || !cutsPossible)
-                goOpaque = true;
-            else
-                goTransparent = true;
-        }
-
-        const u32 opaqueDrawIndex = group.y * params.captureDrawCount + caster.drawOffset + localCommandIndex;
-        const u32 transparentDrawIndex = params.viewCount * params.captureDrawCount + opaqueDrawIndex;
+        u32 opaqueDrawIndex = 0u;
+        u32 transparentDrawIndex = 0u;
         u32 opaqueIndexCount = 0u;
-        if(goOpaque)
-            opaqueIndexCount = indexCount;
         u32 transparentIndexCount = 0u;
-        if(goTransparent)
-            transparentIndexCount = indexCount;
+        u32 firstIndex = 0u;
 
-        const u32 firstInst = firstIndex / s_MeshletTriangleIndexCount;
-        const u32 opqBase = opaqueDrawIndex * s_ShaderLightSpaceDrawArgumentWords;
-        outputDrawArgs[opqBase] = opaqueIndexCount;
-        outputDrawArgs[opqBase + 1u] = 1u;
-        outputDrawArgs[opqBase + 2u] = firstIndex;
-        outputDrawArgs[opqBase + 3u] = 0u;
-        outputDrawArgs[opqBase + s_ShaderLightSpaceDrawFirstInstanceWordOffset] = firstInst;
+        b8 emitOpaqueArg = false;
+        b8 emitTransparentArg = false;
 
-        const u32 trBase = transparentDrawIndex * s_ShaderLightSpaceDrawArgumentWords;
-        outputDrawArgs[trBase] = transparentIndexCount;
-        outputDrawArgs[trBase + 1u] = 1u;
-        outputDrawArgs[trBase + 2u] = firstIndex;
-        outputDrawArgs[trBase + 3u] = 0u;
-        outputDrawArgs[trBase + s_ShaderLightSpaceDrawFirstInstanceWordOffset] = firstInst;
+        if(active){
+            const NwbRayTraceMaterialContextSlots contextSlots = materialContextSlots.loadUniform();
+            const LightSpaceViewGpu view = g_NwbLightSpaceCullView;
+            const NwbLightSpaceViewCutterNdc viewCutterNdc = g_NwbLightSpaceCullCutterNdc;
+            const u32 instanceIndex = caster.instanceIndex;
+
+            const NwbRtInstanceMaterial material = NwbLightSpaceMaterial(contextSlots, instanceIndex);
+            const b8 casterTransparent = (material.flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
+            emitOpaqueArg = !directHwOpaque;
+            emitTransparentArg = !directHwOpaque || casterTransparent;
+
+            if(!directHwOpaque || casterTransparent){
+                LightSpaceCaptureTransformGpu xform;
+                if(localCommandIndex == 0u && instanceIndex < params.instanceCount){
+                    if(view.depthRange.w != 0.0f){
+                        const NwbMeshInstanceData instXform = contextSlots.meshInstances[material.meshInstanceIndex];
+                        const VectorSingle rot = VectorSingle(instXform.rotation);
+                        const VectorSingle scl = VectorSingle(instXform.scale, 0.0f);
+                        const VectorSingle colX = NwbRotateVectorByQuaternion(VectorSingle(scl.x, 0.0f, 0.0f, 0.0f), rot);
+                        const VectorSingle colY = NwbRotateVectorByQuaternion(VectorSingle(0.0f, scl.y, 0.0f, 0.0f), rot);
+                        const VectorSingle colZ = NwbRotateVectorByQuaternion(VectorSingle(0.0f, 0.0f, scl.z, 0.0f), rot);
+                        const VectorSingle colW = VectorSingle(instXform.translation, 1.0f);
+                        const VectorSingle r0 = VectorSingle(view.worldToClipRows[0u]);
+                        const VectorSingle r1 = VectorSingle(view.worldToClipRows[1u]);
+                        const VectorSingle r2 = VectorSingle(view.worldToClipRows[2u]);
+                        const VectorSingle r3 = VectorSingle(view.worldToClipRows[3u]);
+                        const VectorSingle c0 = VectorSingle(Dot(r0.xyz, colX.xyz), Dot(r1.xyz, colX.xyz), Dot(r2.xyz, colX.xyz), Dot(r3.xyz, colX.xyz));
+                        const VectorSingle c1 = VectorSingle(Dot(r0.xyz, colY.xyz), Dot(r1.xyz, colY.xyz), Dot(r2.xyz, colY.xyz), Dot(r3.xyz, colY.xyz));
+                        const VectorSingle c2 = VectorSingle(Dot(r0.xyz, colZ.xyz), Dot(r1.xyz, colZ.xyz), Dot(r2.xyz, colZ.xyz), Dot(r3.xyz, colZ.xyz));
+                        const VectorSingle c3 = VectorSingle(Dot(r0, colW), Dot(r1, colW), Dot(r2, colW), Dot(r3, colW));
+                        if(IsFinite(c0) && IsFinite(c1) && IsFinite(c2) && IsFinite(c3) && material.positions.slot != s_BindlessInvalidSlot){
+                            xform.col0 = f32x4(c0.x, c0.y, c0.z, c0.w);
+                            xform.col1 = f32x4(c1.x, c1.y, c1.z, c1.w);
+                            xform.col2 = f32x4(c2.x, c2.y, c2.z, c2.w);
+                            xform.col3 = f32x4(c3.x, c3.y, c3.z, c3.w);
+                            xform.positionsSlot = material.positions.slot;
+                            xform.valid = 1u;
+                        }
+                    }
+                    outputCaptureTransforms[group.y * params.instanceCount + instanceIndex] = xform;
+                }
+                const b8 casterCsg = csgEnabled && (material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
+
+                b8 checkCuts = false;
+                b8 forceTransparent = false;
+                b8 forceOpaque = false;
+                if(casterTransparent){
+                    forceTransparent = true;
+                }
+                else if(!casterCsg){
+                    forceOpaque = true;
+                }
+                else if(viewCutterNdc.noOpaqueCutters){
+                    forceOpaque = true;
+                }
+                else{
+                    const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(csgContext.slot);
+                    const u32x4u range = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, csgHeader, instanceIndex);
+                    if(
+                        (range.z & s_ShaderCsgRayReceiverUnsupported) == 0u
+                        && ((range.z & s_ShaderCsgRayReceiverActive) == 0u || range.y == 0u)
+                    ){
+                        forceOpaque = true;
+                    }
+                    else if(viewCutterNdc.valid){
+                        checkCuts = true;
+                    }
+                    else{
+                        forceTransparent = true;
+                    }
+                }
+
+                NwbLightSpaceViewCutterNdc cutterNdc = viewCutterNdc;
+                if(checkCuts){
+                    const NwbBvhNode instRoot = NwbLightSpaceMeshRoot(contextSlots, csgContext, params.csgFlags, instanceIndex);
+                    const NwbMeshInstanceData instTransform = contextSlots.meshInstances[material.meshInstanceIndex];
+                    VectorSingle instWorldMin = VectorSingle(0.0f);
+                    VectorSingle instWorldMax = VectorSingle(0.0f);
+                    if(NwbLightSpaceComputeWorldAabb(instTransform, VectorSingle(instRoot.aabbMin, 0.0f), VectorSingle(instRoot.aabbMax, 0.0f), instWorldMin, instWorldMax)){
+                        const NwbLightSpaceViewCutterNdc instCutterNdc = NwbLightSpaceComputeInstanceCutterNdc(view, viewCutterNdc, instWorldMin, instWorldMax);
+                        if(instCutterNdc.valid){
+                            cutterNdc = instCutterNdc;
+                            if(cutterNdc.noOpaqueCutters){
+                                checkCuts = false;
+                                forceOpaque = true;
+                            }
+                        }
+                    }
+                }
+
+                u32 indexCount = 0u;
+                b8 outside = false;
+                VectorSingle minimum = VectorSingle(AsFloat(s_FloatMaxBits));
+                VectorSingle maximum = -minimum;
+                b8 cutsPossible = forceTransparent || checkCuts;
+
+                const b8 useMeshletChunks = (((view.light.w & s_ShaderLightSpaceFlagPoint) != 0u) || checkCuts) && meshletCount != 0u;
+                if(useMeshletChunks && meshletCount > s_ShaderLightSpaceMeshletsPerDraw){
+                    const NwbBvhNode root = NwbLightSpaceMeshRoot(contextSlots, csgContext, params.csgFlags, instanceIndex);
+                    outside = NwbLightSpaceBoundsOutside(contextSlots, view, instanceIndex, VectorSingle(root.aabbMin, 0.0f), VectorSingle(root.aabbMax, 0.0f));
+                }
+
+                if(!outside && useMeshletChunks){
+                    const GpuBuffer<MeshletDesc> meshletDescs = GpuBuffer<MeshletDesc>(caster.meshletDescsSlot);
+                    const GpuBuffer<NwbRuntimeMeshBounds> meshletBounds = GpuBuffer<NwbRuntimeMeshBounds>(caster.meshletBoundsSlot);
+                    const u32 firstMeshlet = localCommandIndex * s_ShaderLightSpaceMeshletsPerDraw;
+                    const u32 endMeshlet = firstMeshlet + Min(s_ShaderLightSpaceMeshletsPerDraw, meshletCount - firstMeshlet);
+                    const MeshletDesc first = meshletDescs[firstMeshlet];
+                    const MeshletDesc last = meshletDescs[endMeshlet - 1u];
+                    firstIndex = first.primitiveOffset;
+                    indexCount = last.primitiveOffset + MeshletPrimitiveCount(last) * s_MeshletTriangleIndexCount - firstIndex;
+                    b8 boundsValid = true;
+                    [loop] for(u32 meshletIndex = firstMeshlet; meshletIndex < endMeshlet; ++meshletIndex){
+                        const NwbRuntimeMeshBounds mb = meshletBounds[meshletIndex];
+                        if((mb.flags & s_RuntimeMeshBoundsFlagValid) == 0u){
+                            boundsValid = false;
+                            break;
+                        }
+                        const VectorSingle meshletMin = VectorSingle(mb.minBounds, 0.0f);
+                        const VectorSingle meshletMax = VectorSingle(mb.maxBounds, 0.0f);
+                        b8 subnormal = false;
+                        [unroll] for(u32 axis = 0u; axis < 3u; ++axis){
+                            const u32 minBits = AsUInt(meshletMin[axis]) & s_FloatMagnitudeBitsMask;
+                            const u32 maxBits = AsUInt(meshletMax[axis]) & s_FloatMagnitudeBitsMask;
+                            if((minBits != 0u && minBits < s_FloatMinNormalBits) || (maxBits != 0u && maxBits < s_FloatMinNormalBits))
+                                subnormal = true;
+                        }
+                        if(!IsFinite(meshletMin) || !IsFinite(meshletMax) || Any(meshletMin.xyz > meshletMax.xyz) || subnormal){
+                            boundsValid = false;
+                            break;
+                        }
+                        minimum = Min(minimum, meshletMin);
+                        maximum = Max(maximum, meshletMax);
+                    }
+                    if(boundsValid)
+                        NwbLightSpaceEvaluateChunkBounds(contextSlots, view, cutterNdc, instanceIndex, minimum, maximum, checkCuts, outside, cutsPossible);
+                }
+                else if(!outside && localCommandIndex == 0u){
+                    const NwbBvhNode root = NwbLightSpaceMeshRoot(contextSlots, csgContext, params.csgFlags, instanceIndex);
+                    indexCount = caster.indexCount;
+                    minimum = VectorSingle(root.aabbMin, 0.0f);
+                    maximum = VectorSingle(root.aabbMax, 0.0f);
+                    NwbLightSpaceEvaluateChunkBounds(contextSlots, view, cutterNdc, instanceIndex, minimum, maximum, checkCuts, outside, cutsPossible);
+                }
+
+                b8 goOpaque = false;
+                b8 goTransparent = false;
+                if(!outside && indexCount != 0u){
+                    if(forceTransparent)
+                        goTransparent = true;
+                    else if(forceOpaque)
+                        goOpaque = true;
+                    else if(!checkCuts || !cutsPossible)
+                        goOpaque = true;
+                    else
+                        goTransparent = true;
+                }
+
+                opaqueDrawIndex = group.y * params.captureDrawCount + caster.drawOffset + localCommandIndex;
+                transparentDrawIndex = params.viewCount * params.captureDrawCount + opaqueDrawIndex;
+                if(goOpaque)
+                    opaqueIndexCount = indexCount;
+                if(goTransparent)
+                    transparentIndexCount = indexCount;
+            }
+        }
+
+        u32 firstInst = firstIndex / s_MeshletTriangleIndexCount;
+        if(params.instanceCount <= s_ShaderLightSpacePackedInstanceLimit && (caster.indexCount / s_MeshletTriangleIndexCount) <= s_ShaderLightSpacePackedPrimitiveMask)
+            firstInst = (caster.instanceIndex << s_ShaderLightSpacePackedInstanceShift) | firstInst;
+        if(emitOpaqueArg){
+            const u32 opqBase = opaqueDrawIndex * s_ShaderLightSpaceDrawArgumentWords;
+            outputDrawArgs[opqBase] = opaqueIndexCount;
+            outputDrawArgs[opqBase + 1u] = 1u;
+            outputDrawArgs[opqBase + 2u] = firstIndex;
+            outputDrawArgs[opqBase + 3u] = 0u;
+            outputDrawArgs[opqBase + s_ShaderLightSpaceDrawFirstInstanceWordOffset] = firstInst;
+        }
+        if(emitTransparentArg){
+            const u32 trBase = transparentDrawIndex * s_ShaderLightSpaceDrawArgumentWords;
+            outputDrawArgs[trBase] = transparentIndexCount;
+            outputDrawArgs[trBase + 1u] = 1u;
+            outputDrawArgs[trBase + 2u] = firstIndex;
+            outputDrawArgs[trBase + 3u] = 0u;
+            outputDrawArgs[trBase + s_ShaderLightSpaceDrawFirstInstanceWordOffset] = firstInst;
+        }
     }
 }
 

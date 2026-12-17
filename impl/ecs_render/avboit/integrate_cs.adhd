@@ -22,66 +22,143 @@ class AvboitIntegratePipeline{
             return;
 
         GpuRWTexture3D<f32> transmittance = NwbAvboitTransmittanceUav(pushHeader);
-        const GpuBuffer<u32> extinction = NwbAvboitExtinction(pushHeader);
+        const GpuBuffer<u32> coverageWords = NwbAvboitCoverageWords(pushHeader);
+        const GpuBuffer<u32> depthWarp = NwbAvboitDepthWarpUav(pushHeader);
+        GpuBuffer<u32> extinction = NwbAvboitExtinction(pushHeader);
         const GpuBuffer<u32> control = NwbAvboitControl(pushHeader);
-        const GpuBuffer<u32> extinctionOverflowDepth = NwbAvboitExtinctionOverflowDepth(pushHeader);
+        GpuBuffer<u32> extinctionOverflowDepth = NwbAvboitExtinctionOverflowDepth(pushHeader);
 
+        const u32 virtualSliceCount = NwbAvboitPushVirtualSliceCount(pushHeader);
         const u32 physicalSliceCount = NwbAvboitPushPhysicalSliceCount(pushHeader);
         const u32 activePhysicalSlices = Clamp(control[s_ShaderAvboitControlActivePhysicalSlices], 1u, physicalSliceCount);
         const u32x2u lowPixel = u32x2u(lowPixelIndex % lowWidth, lowPixelIndex / lowWidth);
-        const u32 overflowSlice = extinctionOverflowDepth[lowPixelIndex];
+        const u32 overflowVirtualSlice = extinctionOverflowDepth[lowPixelIndex];
+        u32 overflowPhysicalSlice = s_ShaderAvboitOverflowInvalid;
+        if(overflowVirtualSlice < virtualSliceCount)
+            overflowPhysicalSlice = Min(depthWarp[overflowVirtualSlice], activePhysicalSlices - 1u);
+
         const f16 saturatedExtinction = cast<f16>(s_ShaderAvboitExtinctionSaturation);
         const u32 extinctionWordCount = NwbAvboitPushExtinctionWordCount(pushHeader);
+        u32 coverageWordCount = virtualSliceCount >> s_ShaderAvboitCoverageWordShift;
+        if((virtualSliceCount & s_ShaderAvboitCoverageBitMask) != 0u)
+            coverageWordCount = coverageWordCount + 1u;
+
         f16 accumulatedExtinction = 0.0h;
-        u32 cachedWordIndex = s_ShaderAvboitOverflowInvalid;
-        u32 cachedPackedWord = 0u;
-
-        u32 firstPhysicalSlice = Min(activePhysicalSlices, overflowSlice);
-        for(u32 physicalSlice = 0u; physicalSlice < firstPhysicalSlice; physicalSlice += s_ShaderAvboitExtinctionSlicesPerWord){
-            const u32 wordIndex = NwbAvboitExtinctionWordIndex(lowPixel, physicalSlice, pushHeader);
-            if(wordIndex >= extinctionWordCount)
-                continue;
-
-            const u32 packedWord = extinction[wordIndex];
-            if(packedWord != 0u){
-                firstPhysicalSlice = physicalSlice;
-                cachedWordIndex = wordIndex;
-                cachedPackedWord = packedWord;
-                break;
-            }
-        }
-        if(firstPhysicalSlice >= activePhysicalSlices)
-            return;
-
         f16 lastEvaluatedExtinction = -1.0h;
         f16 cachedTransmittance = 1.0h;
-        for(u32 physicalSlice = firstPhysicalSlice; physicalSlice < physicalSliceCount; ++physicalSlice){
-            const f16 clampedExtinction = Min(accumulatedExtinction, saturatedExtinction);
-            if(clampedExtinction != lastEvaluatedExtinction){
-                cachedTransmittance = Exp(-clampedExtinction);
-                lastEvaluatedExtinction = clampedExtinction;
+        u32 nextWritePhysicalSlice = 0u;
+        b8 hasWritten = false;
+
+        u32 activeGroupP = s_ShaderAvboitWarpInvalid;
+        f16 activeGroupExt = 0.0h;
+        u32 cachedWordIndex = s_ShaderAvboitOverflowInvalid;
+        u32 cachedPackedWord = 0u;
+        b8 stopAccumulating = false;
+
+        for(u32 covWordIdx = 0u; covWordIdx < coverageWordCount; ++covWordIdx){
+            const u32 wordBase = covWordIdx << s_ShaderAvboitCoverageWordShift;
+            const u32 validSliceCount = Min(s_ShaderAvboitCoverageSlicesPerWord, virtualSliceCount - wordBase);
+            u32 bits = coverageWords[covWordIdx] & (~0u >> (s_ShaderAvboitCoverageSlicesPerWord - validSliceCount));
+            while(bits != 0u){
+                const u32 bit = cast<u32>(CountTrailingZeros(bits));
+                bits = bits & (bits - 1u);
+                const u32 vSlice = wordBase + bit;
+
+                const u32 wordIndex = NwbAvboitExtinctionWordIndex(lowPixel, vSlice, pushHeader);
+                if(wordIndex >= extinctionWordCount)
+                    continue;
+                if(wordIndex != cachedWordIndex){
+                    if(cachedWordIndex != s_ShaderAvboitOverflowInvalid && cachedPackedWord != 0u)
+                        extinction[cachedWordIndex] = 0u;
+                    cachedPackedWord = extinction[wordIndex];
+                    cachedWordIndex = wordIndex;
+                }
+                if(stopAccumulating)
+                    continue;
+
+                const u32 pSlice = Min(depthWarp[vSlice], activePhysicalSlices - 1u);
+                if(overflowPhysicalSlice != s_ShaderAvboitOverflowInvalid && pSlice >= overflowPhysicalSlice){
+                    stopAccumulating = true;
+                    continue;
+                }
+                if(cachedPackedWord == 0u)
+                    continue;
+                const f16 sliceExt = NwbAvboitUnpackExtinctionByte(cachedPackedWord, vSlice, pushHeader);
+                if(sliceExt <= 0.0h)
+                    continue;
+
+                if(activeGroupP != s_ShaderAvboitWarpInvalid && pSlice != activeGroupP){
+                    if(hasWritten){
+                        const f16 clampedExt = Min(accumulatedExtinction, saturatedExtinction);
+                        if(clampedExt != lastEvaluatedExtinction){
+                            cachedTransmittance = Exp(-clampedExt);
+                            lastEvaluatedExtinction = clampedExt;
+                        }
+                        for(u32 s = nextWritePhysicalSlice; s <= activeGroupP; ++s)
+                            transmittance.store(u32x3u(lowPixel.x, lowPixel.y, s), cast<f32>(cachedTransmittance));
+                    }
+                    accumulatedExtinction = Min(accumulatedExtinction + activeGroupExt, saturatedExtinction);
+                    nextWritePhysicalSlice = activeGroupP + 1u;
+                    hasWritten = true;
+                    activeGroupP = pSlice;
+                    activeGroupExt = sliceExt;
+                    if(accumulatedExtinction >= saturatedExtinction)
+                        stopAccumulating = true;
+                }
+                else if(activeGroupP == pSlice){
+                    activeGroupExt = Min(activeGroupExt + sliceExt, saturatedExtinction);
+                }
+                else{
+                    activeGroupP = pSlice;
+                    activeGroupExt = sliceExt;
+                }
             }
-            transmittance.store(u32x3u(lowPixel.x, lowPixel.y, physicalSlice), cast<f32>(cachedTransmittance));
-
-            if(physicalSlice >= activePhysicalSlices || accumulatedExtinction >= saturatedExtinction)
-                continue;
-
-            if(overflowSlice != s_ShaderAvboitOverflowInvalid && physicalSlice >= overflowSlice){
-                accumulatedExtinction = saturatedExtinction;
-                continue;
-            }
-
-            const u32 wordIndex = NwbAvboitExtinctionWordIndex(lowPixel, physicalSlice, pushHeader);
-            if(wordIndex >= extinctionWordCount)
-                continue;
-
-            if(wordIndex != cachedWordIndex){
-                cachedPackedWord = extinction[wordIndex];
-                cachedWordIndex = wordIndex;
-            }
-            if(cachedPackedWord != 0u)
-                accumulatedExtinction = Min(accumulatedExtinction + NwbAvboitUnpackExtinctionByte(cachedPackedWord, physicalSlice, pushHeader), saturatedExtinction);
         }
+        if(cachedWordIndex != s_ShaderAvboitOverflowInvalid && cachedPackedWord != 0u)
+            extinction[cachedWordIndex] = 0u;
+        if(overflowVirtualSlice != s_ShaderAvboitOverflowInvalid)
+            extinctionOverflowDepth[lowPixelIndex] = s_ShaderAvboitOverflowInvalid;
+
+        if(activeGroupP != s_ShaderAvboitWarpInvalid && accumulatedExtinction < saturatedExtinction){
+            if(hasWritten){
+                const f16 clampedExt = Min(accumulatedExtinction, saturatedExtinction);
+                if(clampedExt != lastEvaluatedExtinction){
+                    cachedTransmittance = Exp(-clampedExt);
+                    lastEvaluatedExtinction = clampedExt;
+                }
+                for(u32 s = nextWritePhysicalSlice; s <= activeGroupP; ++s)
+                    transmittance.store(u32x3u(lowPixel.x, lowPixel.y, s), cast<f32>(cachedTransmittance));
+            }
+            accumulatedExtinction = Min(accumulatedExtinction + activeGroupExt, saturatedExtinction);
+            nextWritePhysicalSlice = activeGroupP + 1u;
+            hasWritten = true;
+        }
+
+        if(overflowPhysicalSlice != s_ShaderAvboitOverflowInvalid && overflowPhysicalSlice < physicalSliceCount && accumulatedExtinction < saturatedExtinction){
+            if(hasWritten && nextWritePhysicalSlice <= overflowPhysicalSlice){
+                const f16 clampedExt = Min(accumulatedExtinction, saturatedExtinction);
+                if(clampedExt != lastEvaluatedExtinction){
+                    cachedTransmittance = Exp(-clampedExt);
+                    lastEvaluatedExtinction = clampedExt;
+                }
+                for(u32 s = nextWritePhysicalSlice; s <= overflowPhysicalSlice; ++s)
+                    transmittance.store(u32x3u(lowPixel.x, lowPixel.y, s), cast<f32>(cachedTransmittance));
+            }
+            accumulatedExtinction = saturatedExtinction;
+            nextWritePhysicalSlice = overflowPhysicalSlice + 1u;
+            hasWritten = true;
+        }
+
+        if(!hasWritten)
+            return;
+
+        const f16 finalClamped = Min(accumulatedExtinction, saturatedExtinction);
+        if(finalClamped != lastEvaluatedExtinction){
+            cachedTransmittance = Exp(-finalClamped);
+            lastEvaluatedExtinction = finalClamped;
+        }
+        for(u32 s = nextWritePhysicalSlice; s < physicalSliceCount; ++s)
+            transmittance.store(u32x3u(lowPixel.x, lowPixel.y, s), cast<f32>(cachedTransmittance));
     }
 }
 

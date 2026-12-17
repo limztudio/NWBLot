@@ -47,6 +47,9 @@ Expected<LightSpacePlan> TryBuildLightSpacePlan(in SoftwareShadowSettings settin
         const u64 pixels = cast<u64>(outPlan.totalPixels) + pixelsPerView * cast<u64>(viewCount);
         const u32 newViewCount = outPlan.viewCount + viewCount;
         const u32 textureResolution = Max(outPlan.textureResolution, resolution);
+        u32 pointResolution = outPlan.pointResolution;
+        if(point)
+            pointResolution = Max(pointResolution, resolution);
         const u64 eventBytes = pixels * s_LightSpaceEventsPerTexel * s_LightSpaceEventBytes;
         const u64 countBytes = pixels * s_LightSpacePixelWordBytes;
         const u64 depthBytes = cast<u64>(textureResolution) * cast<u64>(textureResolution) * cast<u64>(newViewCount) * s_LightSpacePixelWordBytes;
@@ -88,6 +91,7 @@ Expected<LightSpacePlan> TryBuildLightSpacePlan(in SoftwareShadowSettings settin
         }
         outPlan.viewCount = newViewCount;
         outPlan.textureResolution = textureResolution;
+        outPlan.pointResolution = pointResolution;
         outPlan.totalPixels = cast<u32>(pixels);
         outPlan.eventByteSize = eventBytes;
         outPlan.countByteSize = countBytes;
@@ -115,6 +119,8 @@ b8 LightSpaceCasterEligibleForCapturePass(in b8 casterTransparent, in b8 casterC
         return false;
     if(casterTransparent)
         return passTransparent;
+    if((csgFlags & s_ShaderCsgShadowFlagDirectHwOpaque) != 0u)
+        return false;
     return casterCsg || !passTransparent;
 }
 

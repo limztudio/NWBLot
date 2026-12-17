@@ -17,9 +17,11 @@ ratios alone.
 The public `ReflectionSettings` contract is declared in
 `impl/ecs_render/reflection/settings.adhd` and applied through
 `RendererSystem::setReflectionSettings`. Material surface hooks explicitly supply
-RGB specular F0 and perceptual roughness. These values have their own G-buffer and
-primary-glass capture targets; project-defined BXDF `param0/param1` retain their
-existing meanings. Fixtures use the typed `smoke_surface` mutable fields
+RGB specular F0 and perceptual roughness for the opaque G-buffer.
+Primary glass uses the captured normal, depth, and IOR. The reflection
+shader derives its dielectric F0 from IOR and treats that surface as
+smooth. Project-defined BXDF `param0/param1` retain their existing meanings.
+Fixtures use the typed `smoke_surface` mutable fields
 `runtime.specular_f0` and `runtime.perceptual_roughness`.
 
 The routing contract keeps `Hardware` as the bounded hardware ray queue,
@@ -204,25 +206,20 @@ exercise CPU/GPU diagnostic publications and live CSG context transitions
 respectively.
 
 Use `opt` with matching cooked assets for optical counter and frame-graph
-checks. A CSG scene with closed glass runs three indirect resolve stages
-in order. The initial hardware trace handles simple hits, the optical
-trace handles certified crossings, and the final resolve processes
-deferred paths. Dense opaque receivers and scenes with only unspecified
-boundaries use a single resolve.
+checks. A split CSG optical resolve dispatches five stages in order.
+The first trace handles initial hits, then optical certification and streaming
+process eligible paths. Deferred tracing and shading complete the chain.
+Ordinary optical work uses the initial and deferred trace stages.
 
-The graph builds the initial arguments, then records the resolve stages
-in one task. Between stages, barriers make the queue and counters visible
-to the next argument build and make the arguments available for indirect
-dispatch. Three XYZ records suffice at every ray budget.
+The graph builds the initial arguments, then records each resolve chain
+in one task. Barriers make queues and counters visible to the next
+argument build and make the five XYZ records available for indirect dispatch.
 `ReflectionSmokeStagePackets` checks the ordered tasks and accepted primary
 Graphics submissions for each completed source frame. A zero ray budget
-records neither task. `ReflectionSmokeDispatches` reports the continuation
-queue lengths and counts the actual GPU workgroups in each stage. The
-optical checks match those counts to the compacted queues and require
-exact coverage of admitted rays, including partial groups and zero work.
-The boundary suite tests the 64-lane group size, the 256-group spread
-and the transition to fully populated groups at 16,384 rays. Each boundary
-has cases one ray below and one ray above it.
+records neither hardware task. `ReflectionSmokeDispatches` reports the measured
+primary and continuation queue lengths and workgroup counts available in
+the diagnostic readback. The boundary suite checks zero, one, and cases
+around the configured ray budgets, including the 64-lane dispatch boundary.
 
 The retained slab fixture has no ordinary transparent instances.
 Entry and exit checks skip the ordinary-glass query once the CSG
@@ -254,10 +251,10 @@ Current scope and limits are explicit:
 - The roughness and temporal suites validate opaque GGX reflection and strict
   static history in addition to the smooth single-bounce cases. Camera or content
   changes reject history; moving-camera reprojection is not implemented.
-- Hardware hits use the authored BXDF with linear radiance and bounded lighting
-  inputs. Additional reflection, shadow, GI, and transparent-volume transport at
-  a secondary hit are not traced. A second transparent glass surface can therefore
-  hide content that full optical transport would reveal.
+- Hardware rays can pass through supported authored optical volumes within the
+  query budget. Terminal surface shading uses the authored BXDF with linear
+  radiance and bounded lighting inputs. It omits recursive reflection, secondary
+  shadow rays, and camera-space GI and caustic samples.
 - Primary glass reflection is composited behind foreground AVBOIT. The paired
   fixture checks this order and visible reflection on glass; it is not a numerical
   proof of full reflection/refraction energy conservation or multilayer optics.
@@ -501,18 +498,18 @@ Two banks of 8x8 tile/surface-class entries occupy 172,832 bytes at 960x720,
 including their 16-byte headers, about 168.8 KiB. The 953x713 NPOT fixture has the
 same rounded tile extent. Existing classification and argument-building tasks
 write disjoint entry/header ranges; feedback adds no separate GPU dispatch.
-The shared parameter block is 176 bytes. The diagnostic readback covers the
-full 120-byte counter buffer (30 `u32` words). The two continuation counts
-start at byte 100. The three workgroup counts start at byte 108.
+The diagnostic readback copies the first 120 bytes (30 `u32` words) of the
+128-byte GPU counter buffer. The two continuation counts start at byte 100
+and three workgroup counts start at byte 108. The stream and shade counters
+at bytes 120 and 124 stay on the GPU.
 See `impl/ecs_render/reflection/frame_constants.adhd`.
-The parameter block is declared once as the unified 176-byte `class ReflectionFrameParameters`
-in `impl/ecs_render/reflection/frame_parameters_types.adhd` and verified by
-`size_of`/`offset_of` `static_assert`s in `reflection_system.adhd`.
-Payload size is a layout fact; timing qualification remains separate.
 
-It starts with four scalar `u32` fields (`width`, `height`, `traceMode`, and
-`hardwareEnabled`), followed by bindless heap slots, scalar parameters, and explicit
-trailing `padding0`/`padding1` fields for the 176-byte ABI.
+The shared 448-byte `ReflectionFrameParameters` block is defined in
+`impl/ecs_render/reflection/frame_parameters_types.adhd`, with layout assertions
+in `reflection_system.adhd`. The first four `u32` fields store dimensions, trace
+mode, and hardware admission. Bindless handles and scalar settings follow them,
+including the optical-hit and shade-record handles. Three padding words precede
+the final depth-mip dimension and reciprocal table.
 
 Run the separate 24-capture suite through
 `reflection_smoke.py --suite feedback`, using the same executable, Testing

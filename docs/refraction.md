@@ -6,18 +6,20 @@ refraction (`NwbRefractionIorEligible` in `impl/ecs_render/refraction/ior.adhd`)
 changing device capability reporting. Both settings default to enabled. `RendererSystem::setRefractionDiagnosticsEnabled(...)` and `tryGetLatestRefractionStatistics()` toggle and read completed per-frame refraction query diagnostics.
 
 The renderer retains one primary refractive instance per pixel. A depth-tested
-raster pass captures its normal, IOR, absorption tint, transparent-pass instance
-identity, and front-boundary bit (`s_ShaderAvboitRefractionFrontBoundaryBit` in
-bit 16 of `foregroundColor.x`, bound to the `RG32_FLOAT` `refraction_instance` attachment via `NwbAvboitPackRefractionIdentity`) after opaque visibility and transparent CSG
-intervals are ready. Capture uses the same authored material hook and draw
+raster pass captures its normal, IOR, absorption tint, and full ECS entity identity
+after opaque visibility and transparent CSG intervals are ready.
+`NwbAvboitPackRefractionIdentity` writes the low and high 16-bit identity words
+as numeric channels of the `RG32_FLOAT` `refraction_instance` attachment.
+Bit 16 of the first channel marks a front boundary, and bit 17 marks a
+generated CSG cap. Capture uses the same authored material hook and draw
 ordering as the other AVBOIT passes. Its depth attachment is separate from opaque
 depth, which the capture shader checks explicitly. Clear glass may have zero
 `renderCoverage`: coverage is the AVBOIT opacity parameter, not an optical
 transmission mask.
 
-The primary instance is omitted from AVBOIT occupancy, extinction, and color
-accumulation. The resolve owns its optical transmission. Other transparent
-fragments accumulate into foreground or background attachments according to the
+AVBOIT skips the primary instance in both the occupancy/extinction prepass
+and the color accumulation pass. The resolve owns its optical transmission.
+Other transparent fragments accumulate into foreground or background attachments according to the
 captured primary depth. Background color retains the existing approximate AVBOIT
 volume weights; the resolve removes the foreground transmittance before sampling
 it, and the final composite applies that transmittance once. This keeps foreground
@@ -73,21 +75,21 @@ unbounded loop.
 Capture and resolve use full resolution for sharp glass. On default hardware formats
 (`RGBA16_FLOAT` foreground color, `R16_FLOAT` foreground extinction, `RGBA16_FLOAT`
 normal/IOR, `RGBA16_FLOAT` tint/coverage, `RG32_FLOAT` instance identity,
-`RGBA16_FLOAT` primary specular/roughness, `D32` refraction depth, and `RGBA16_FLOAT`
-resolved radiance), the eight capture/resolve targets total 54 bytes per pixel in
+`D32` refraction depth, and `RGBA16_FLOAT` resolved radiance), the seven
+capture/resolve targets total 46 bytes per pixel in
 addition to existing AVBOIT resources. The capture depth gates the final
 composite. Empty pixels may retain old data because composition reads
 resolved radiance only at current glass pixels. Clear zero-coverage glass
 and partial edge tiles remain eligible.
 
 The split hardware CSG path compacts captured pixels at full resolution.
-A single graph task resets the indirect queues and records classification,
-the fast trace, streaming intersections, shading and screen fallbacks, and
-the deferred trace. Explicit barriers order the writes and indirect reads.
-The shader preserves the entry association and the existing bounce and
-background-layer limits. Separate GPU timing scopes remain available for
-each stage inside the overall refraction resolve. Avoid adding these
-stage times to the parent time.
+Separate graph tasks reset indirect arguments and classify captured pixels.
+The resolve task records fast tracing, the fast total-internal-reflection
+continuation, analytic intersections, streaming intersections, deferred
+tracing, and a finish pass for direct lighting and screen fallback.
+Barriers order the writes and indirect reads. The stages share the entry
+association, bounce limits, and background-layer limits. Compare the
+nested GPU timing scopes separately from the overall resolve time.
 
 Other paths classify 8×8 tiles and use a one-group finalizer to select
 the dense or sparse dispatch. Failed hardware preparation uses the tile
@@ -95,15 +97,16 @@ classifier and screen resolve. The list allocates four bytes per pixel
 of the padded tile extent so it can also hold individual CSG pixels.
 The 32-byte argument buffer holds the sparse and dense dispatch records.
 CSG work uses additional stream and deferred argument buffers and space
-for 39 words per padded pixel for continuation and shading records.
+for 53 words per padded pixel for continuation and shading records, including
+the fast total-internal-reflection continuation.
 Resizing replaces the queues along with the capture targets.
 
-AVBOIT integration reuses its packed extinction words to find the first active
-depth word in each low-resolution XY cell. The mandatory transmittance clear
-leaves empty cells and leading slices at neutral one, so integration skips their
-exponentials and volume stores. A finite overflow slice remains an independent
-activity signal even when packed additions wrapped a word to zero. This adds no
-producer atomics, material pass, or persistent mask allocation.
+AVBOIT integration walks active slices from the coverage mask for each
+low-resolution XY cell and skips zero packed extinction bytes. The
+transmittance clear leaves empty cells and leading slices at neutral one.
+Integration clears the packed words and overflow entries it consumes.
+A finite overflow slice independently saturates the remaining depth, even
+when packed additions wrap a word to zero.
 
 The frame graph declares all capture uploads, emulated mesh generation/raster
 boundaries, attachment transitions, trace inputs, and the resolve/composite

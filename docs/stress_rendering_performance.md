@@ -28,7 +28,7 @@ The shadow feature owns pending and accepted capture tickets and pins their geom
 
 One- or two-frame capture reuse can delay moving shadows. Finite map resolution, fitted coverage, and reduced-tap blocker estimation (`CompactCross5` or `Center1`) can alter contact detail, penumbrae and edge leakage. Temporal-one transparent sampling uses one sample only after accepted filtered history; bootstrap/reset uses three. These are explicit quality estimates, not image-equivalence claims.
 
-Caustics use their hardware/software producers and temporal phases. Photon-grid divisor 2 reduces grid area to one quarter; divisor 4 to one sixteenth, preserving energy normalization while changing noise/detail/convergence. Five wavelet dilations execute, with large dilations avoiding unused shared-memory allocation. Surfel GI uses its shared cache/resolve and backend choice. RT-disabled camera reflection/refraction use screen-space paths and existing miss handling, so arbitrary off-screen transport is unavailable. SSR defaults to 96 steps in the performance profile.
+Caustics use their hardware/software producers and temporal phases. Photon-grid divisor 2 reduces grid area to one quarter; divisor 4 to one sixteenth, preserving energy normalization while changing noise/detail/convergence. Five wavelet dilations execute, with large dilations avoiding unused shared-memory allocation. Surfel GI uses its shared cache, resolve and backend choice. Live lighting can upsample the reduced-resolution result during deferred lighting. Lagged lighting reads the separately prepared history target. RT-disabled camera reflection/refraction use screen-space paths and existing miss handling, so arbitrary off-screen transport is unavailable. SSR defaults to 96 steps in the performance profile.
 
 Each light-space culling workgroup processes a single caster in one view. Lanes can read different meshlets while sharing the same mesh buffers. The draw offsets still cover every chunk of each point-light face. Directional views draw the full caster once. Shadow receivers use stored world positions and their quantization bounds, with radial reconstruction for visible cut caps. This avoids self-shadow stripes from inverse projection at large far-to-near ratios.
 
@@ -42,21 +42,19 @@ The ray-tracing and reflection pipeline caches prefer 32-lane compute waves when
 
 ### Hardware reflection and refraction
 
-The GPU distributes short ray queues across more workgroups. With up to
-256 reflection rays or 128 refraction continuation rays, each group gets
-one ray. Longer queues use contiguous ranges of nearly equal size until
-all 64 lanes are busy. Dense dispatches then use the usual full groups
-with a partial final group. A queue of zero rays produces no work.
-The group count grows monotonically so parallel queue writers can publish
-the final count with an atomic maximum.
+Optical ray queues dispatch contiguous groups of up to 64 rays. A partial
+final group handles the remainder, and an empty queue dispatches zero
+groups. The group count grows monotonically as rays are appended, so
+parallel continuation writers can publish it with an atomic maximum.
 
-The renderer records the hardware reflection stages in one task. The
-hardware CSG refraction task includes classification, fast tracing,
-streaming, shading, screen fallback and deferred tracing. Barriers between
-dispatches publish counters, indirect arguments and results. On a
-single queue, the shared optical bounds follow the G-buffer and feed
-the GI dependency chain. Dedicated compute queues retain their existing
-scheduling.
+The renderer records each hardware reflection resolve chain in one task.
+The hardware CSG refraction path resets indirect arguments and classifies
+pixels in separate tasks before the resolve. The resolve records fast
+tracing, total-internal-reflection continuation, analytic and streaming
+intersection work, deferred tracing, and final shading with screen fallback.
+Barriers between dispatches make counters, indirect arguments, and results
+visible to the next stage. When effects need shared hardware optical scene
+reads, their bounds follow the G-buffer and feed dependent effects.
 
 When the GPU finalizes valid world bounds for 4–32 CSG receivers, it
 also builds a mask of possible receivers in each X and Z interval. The
@@ -126,7 +124,7 @@ For reference controls explicitly select reference coverage, nine-tap blockers, 
 
 The standard 20-body Stress scene and the timing harness select `waist_bands` by default. It adds two moving box cutters to the 20 bodies. Confirm that the log reports 25 scene instances, 20 CSG receivers and 10 refractive targets. The renderer can log an empty lighting pass during startup. Check the subsequent populated caustic dispatch, GI resolve, CSG shadow and reflection and refraction routes before interpreting FPS.
 
-Software shadow fallback compacts unresolved pixels into an indirect queue. Software CSG caustic tracing caps each direct batch at 128 groups of 64 lanes, preserving photon indices across batches.
+Software shadow fallback compacts unresolved pixels into an indirect queue. The direct software CSG caustic path caps each batch at 128 groups of 64 lanes and preserves photon indices across batches. When the split pipelines and queue are ready, the fast pass traces the full budget and queues unresolved photons for indirect continuation.
 
 Build the executable and cooked assets together in `fin`. Run the following acquisitions separately, without Vulkan validation or profiling layers. The hardware run requires enabled inline queries plus hardware dispatch evidence for CSG shadows, caustics, surfel GI, reflection and refraction. The software run disables hardware tracing before device creation. Each uses the direct Stress settings for that backend. The reference commands use the full photon grid and higher map and resolve quality. Both profiles inherit the direct Stress GI trace interval and reflection budgets.
 
@@ -182,33 +180,6 @@ stress=(
 
 `rt_sw` disables hardware tracing before device creation. It uses the software BVH for GI, shadow fallback and caustics, with screen-space reflection and refraction. `rt_hw` requires runtime evidence of the inline ray-query paths for all five effects. Both runs exercise the same animated CSG cuts, the same full-resolution geometry and both soft lights. An average above 120 FPS passes the test. Individual frames can take longer than 8.33 ms.
 
-### AMD BC-250 results
-
-On 2026-12-16, the AMD BC-250 (RADV GFX1013, Mesa 26.3.2, CachyOS Linux x64) ran the `fin` commands above with Vulkan validation disabled. Software ran first in pairs 1, 3 and 5, and hardware ran first in pairs 2 and 4. All ten acquisitions used identical executable, cooked volume and measurement helper hashes. Combined FPS divides total accepted native presentations by total measured seconds.
-
-| Route | Run 1 FPS | Run 2 FPS | Run 3 FPS | Run 4 FPS | Run 5 FPS | Presentations | Seconds | Combined FPS | Mean ms/frame | P95 ms range |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `rt_sw` | 135.33 | 134.85 | 135.03 | 134.81 | 134.75 | 20,246 | 150.021 | 134.95 | 7.41 | 8.55–8.59 |
-| `rt_hw` | 136.59 | 136.75 | 136.80 | 136.22 | 137.01 | 20,504 | 150.021 | 136.67 | 7.32 | 8.42–8.50 |
-
-Both routes exceeded the strict 120 FPS average target on every run. Hardware led in all five pairs and averaged 1.72 FPS (1.3%) above software. Before the optical changes, three pairs on revision `6fd5daf7b` averaged 125.75 FPS on `rt_hw` and 133.97 FPS on `rt_sw`. Hardware throughput improved by 8.7%.
-
-The 95th percentiles come from the rolling presentation history of up to 4,096 samples, which can include warmup. The FPS measurement excludes warmup. The lowest half-second interval was 128.83 FPS on `rt_sw` and 128.40 FPS on `rt_hw`. Individual frames can exceed 8.33 ms.
-
-Both paths used 25 instances, 20 CSG receivers, two moving cutters, ten refractive instances and two soft shadow lights. One light emitted caustics, with 8,192 photons per frame on `rt_sw` and 32,768 on `rt_hw`. These budgets and the scene settings matched the baseline. GPU timings confirmed GI tracing and resolve, opaque and transparent shadows with temporal filtering, photon tracing and resolve, reflection, refraction and CSG interval passes.
-
-Two additional pairs used `--caustic-photon-grid-divisor 2` on both routes to compare the same 32,768 photons per frame. Hardware averaged 136.67 FPS and software averaged 133.96 FPS. Each route ran first once. These measurements are separate from the direct Stress results above.
-
-| Hardware GPU timing | Before | After | Reduction |
-| --- | ---: | ---: | ---: |
-| Reflection hardware resolve | 1.051 ms | 0.561 ms | 46.6% |
-| Four refraction resolve stages | 1.787 ms | 1.644 ms | 8.0% |
-| Full GPU frame | 7.687 ms | 7.025 ms | 8.6% |
-
-GPU times use the final 58 half-second reporting intervals of each acquisition. For each scope, divide the sum of `total_ms` by the sum of `published_windows`. The refraction row sums only fast, stream, finish and deferred timings. The full frame includes both optical effects. CPU scheduling, queue overlap and presentation also affect the measured FPS.
-
-A separate comparison used five fixed spin angles at frame 90 on each route and the previous executable as reference. On an 8-bit scale, the mean absolute difference per color channel was 0.62 on hardware and 0.62 on software. Repeating the baseline hardware capture at three angles gave 0.64. The largest change in any channel within the body region was 14 on hardware and 16 on software.
-
 ### Shared ray traversal
 
 Hardware CSG traversal uses the triangle facing reported by the inline query for winding. It reconstructs the normal for the selected boundary. A full positive ray interval conservatively encloses every crossing of one receiver. The resolver clips that interval to the requested search window when testing whether a cutter removes the receiver. When the enclosure is uncertain the query keeps the full positive half-line. A retained pose uses the original unbounded query in the transformed space.
@@ -229,4 +200,4 @@ The optional `--cpu-diagnostics` run collects CPU and GPU timing publications to
 
 For reflection hit counts, use an `opt` build with the matching `opt` cooked assets and replace `--minimum-fps 120` with `--reflection-diagnostics` in a separate run. The `fin` build disables these debug counters. Screen-space samples can contribute below the confidence threshold, and a pass label alone does not prove optical rays traced on glass pixels.
 
-On the BC-250, the separate `opt` diagnostic recorded 10,026,898 physical reflection queries and 424,179 transparent paths in 4,016 hardware readbacks. The software diagnostic recorded 180,966,959 screen-space hits and zero hardware reflection queries in 4,524 readbacks. These counters include warmup. Neither diagnostic contributes to the `fin` rates above.
+Use matched route pairs with the same executable, cooked volume, and settings. For an equal photon-budget comparison, use the same photon-grid divisor on both routes. Combined FPS divides total accepted presentations by total measured time. The rolling frame-time percentile can include warmup. Compare nested GPU scopes without adding them to their parent scope time.

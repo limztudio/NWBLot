@@ -6,8 +6,8 @@ creation. Normal startup keeps automatic hardware ray tracing selection.
 
 Automatic selection enables inline ray queries when the device supports
 ray queries and acceleration structures. Ray tracing pipelines are selected
-independently. Use the explicit switch for software qualification even on
-devices that previously defaulted to software traversal.
+independently. Use the explicit switch to qualify the disabled policy on
+the selected adapter.
 
 The selected backend applies the disabled hardware ray tracing policy before
 device creation. The setting cannot change after instance creation; use a new

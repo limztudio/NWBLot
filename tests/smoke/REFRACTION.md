@@ -5,7 +5,7 @@ front of an opaque stripe wall. A red transparent panel sits in front of the gla
 a blue transparent panel sits behind it. The fixed camera and unlit authored BXDF
 make the image comparison independent of lighting histories.
 
-Refraction classification uses the current full-resolution capture depth: an
+The fixture's ordinary tile classifier uses the current full-resolution capture depth. An
 8x8 tile is active when any in-bounds pixel has depth below one. This preserves
 clear glass with zero AVBOIT opacity. Active tiles append to a GPU queue, with
 compact indirect rows capped at 65,535 workgroups. The sparse kernel clips the
@@ -26,6 +26,7 @@ framebuffer tiles and has no queue lookup or runtime occupancy branch. Selection
 uses exact current-frame occupancy, with no CPU readback or density threshold.
 Both screen-space and hardware tracing prepare both kernels, including the
 screen fallback pair for unavailable hardware preparation.
+The split hardware CSG resolve uses [per-pixel classification](../../docs/refraction.md).
 
 Build the scene and its cooked runtime assets through the repository launcher:
 

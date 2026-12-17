@@ -171,7 +171,7 @@ void VehicleController::advanceBodyPredState(
 }
 
 void VehicleController::applyWheelAndWindEnvironment(mut PhysicsWorld world, mut PhysicsEnvironment env, in f32 dt){
-    if(dt <= 0.0f || this.wheelDefs.empty())
+    if(!IsPositivePhysicsTimeStep(dt) || this.wheelDefs.empty())
         return;
     VectorSingle accumWind(0.0f);
     VectorSingle chassisPos(0.0f);
@@ -330,7 +330,7 @@ void VehicleController::applyWheelAndWindEnvironment(mut PhysicsWorld world, mut
 }
 
 void VehicleController::applyEnvironment(mut PhysicsWorld world, mut PhysicsEnvironment env, in f32 dt){
-    if(dt <= 0.0f || !this.chassisBodyId.valid() || !world.isValidBody(this.chassisBodyId))
+    if(!IsPositivePhysicsTimeStep(dt) || !this.chassisBodyId.valid() || !world.isValidBody(this.chassisBodyId))
         return;
     this.sanitizeTrailerLink(world);
     this.applyWheelAndWindEnvironment(world, env, dt);
@@ -434,7 +434,7 @@ void VehicleController::prepareVehicleSubstep(
 
 b8 VehicleController::beginVehicleStepFrame(in f32 dt, mut PhysicsWorld world, mut usize outWheelCount, mut Transform3D outInitChassisXf){
     this.stepEvents.clear();
-    if(dt <= 0.0f || !this.chassisBodyId.valid() || !world.isValidBody(this.chassisBodyId))
+    if(!IsPositivePhysicsTimeStep(dt) || !this.chassisBodyId.valid() || !world.isValidBody(this.chassisBodyId))
         return false;
     world.ensureCpuBroadphaseSynced();
     world.flushDirtyBodyMasses();

@@ -9,7 +9,7 @@
 
 
 b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, in f32 dt, in PhysicsResidentBodyOutReadbackMode bodyOutReadbackMode){
-    if(dt <= 0.0f)
+    if(!IsPositivePhysicsTimeStep(dt))
         return false;
     if(world.m_bulletBodyCount == 0u)
         return true;

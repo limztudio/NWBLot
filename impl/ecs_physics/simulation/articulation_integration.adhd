@@ -522,7 +522,7 @@ void Articulation::runSubstepSweptCcd(mut PhysicsWorld world, in f32 subDt){
 }
 
 void Articulation::step(mut PhysicsWorld world, in f32 dt){
-    if(dt <= 0.0f || this.linkDefs.empty())
+    if(!IsPositivePhysicsTimeStep(dt) || this.linkDefs.empty())
         return;
     this.syncDofStateInputs();
     this.ensureLinkCaches();

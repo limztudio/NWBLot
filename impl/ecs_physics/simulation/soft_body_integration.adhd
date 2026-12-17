@@ -718,7 +718,7 @@ void SoftBody::step(mut PhysicsWorld world, in f32 dt){
     this.stepTearEvents.clear();
     this.stepImpactEvents.clear();
     this.m_impactEventMapScratch.clear();
-    if(dt <= 0.0f || this.particles.empty())
+    if(!IsPositivePhysicsTimeStep(dt) || this.particles.empty())
         return;
     const usize pCountInit = this.particles.size();
     const b8 hasParallelWork =

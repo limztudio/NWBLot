@@ -1790,7 +1790,7 @@ class RagdollInstance{
     }
 
     public void stepHitReaction(in f32 dt){
-        if(dt <= 0.0f || this.hitReactions.empty())
+        if(!IsPositivePhysicsTimeStep(dt) || this.hitReactions.empty())
             return;
         usize writeIdx = 0u;
         for(usize i = 0u; i < this.hitReactions.size(); ++i){
@@ -1818,7 +1818,7 @@ class RagdollInstance{
     }
 
     public void step(mut PhysicsWorld world, in f32 dt){
-        if(dt <= 0.0f)
+        if(!IsPositivePhysicsTimeStep(dt))
             return;
         this.stepBreakEvents.clear();
         this.stepHitReaction(dt);
@@ -1942,7 +1942,7 @@ class RagdollInstance{
         in f32 strengthMultiplier,
         in f32 dt
     ){
-        if(dt <= 0.0f)
+        if(!IsPositivePhysicsTimeStep(dt))
             return;
         if(this.mode == RagdollMode::Articulation){
             const usize ac = Min(this.articulation.linkDefs.size(), targetWorldTransforms.size());
@@ -2259,7 +2259,7 @@ class RagdollInstance{
     }
 
     public void applyActiveBalance(in RagdollBalanceParams params, in f32 dt, mut PhysicsWorld world){
-        if(dt <= 0.0f || params.maxTorque <= 0.0f || this.boneBodies.empty()){
+        if(!IsPositivePhysicsTimeStep(dt) || params.maxTorque <= 0.0f || this.boneBodies.empty()){
             this.isBalanceGrounded = false;
             return;
         }
@@ -2532,7 +2532,7 @@ class RagdollInstance{
     }
 
     public void applyEnvironment(in f32 dt, mut PhysicsEnvironment env, mut PhysicsWorld world){
-        if(dt <= 0.0f || this.boneBodies.empty())
+        if(!IsPositivePhysicsTimeStep(dt) || this.boneBodies.empty())
             return;
         const b8 artMode = (this.mode == RagdollMode::Articulation);
         if(artMode)

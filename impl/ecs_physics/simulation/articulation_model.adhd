@@ -1696,7 +1696,7 @@ class Articulation{
         in b8 checkFilter,
         mut Vector<u8> gravOverrideSubtracted
     ){
-        if(!field.enabled || dt <= 0.0f || this.linkDefs.empty())
+        if(!field.enabled || !IsPositivePhysicsTimeStep(dt) || this.linkDefs.empty())
             return;
         if(checkFilter && !ShouldCollideFilters(this.contactFilter, field.filter))
             return;

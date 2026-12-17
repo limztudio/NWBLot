@@ -213,7 +213,7 @@ void CharacterController::computeCharacterFluidSubmersion(
 }
 
 void CharacterController::applyEnvironment(in PhysicsWorld world, in f32 dt, mut PhysicsEnvironment env){
-    if(dt <= 0.0f)
+    if(!IsPositivePhysicsTimeStep(dt))
         return;
     this.ensureCustomLocalBounds(world);
     this.clearWaterState();

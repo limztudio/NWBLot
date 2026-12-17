@@ -414,7 +414,7 @@ b8 PhysicsGpuDispatcherState::stepSoftBodyGpu(
     mut Aabb3D outWorldAabb
 ){
     outWorldAabb = Aabb3D();
-    if(dt <= 0.0f)
+    if(!IsPositivePhysicsTimeStep(dt))
         return false;
     const u32 particleCount = cast<u32>(softBody.particles.size());
     if(particleCount == 0u)

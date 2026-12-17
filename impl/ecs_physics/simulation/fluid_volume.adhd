@@ -762,7 +762,7 @@ class FluidVolume{
     }
 
     public void stepDynamicWaveGrid(in f32 dt){
-        if(!this.hasDynamicWaveGrid() || dt <= 0.0f)
+        if(!this.hasDynamicWaveGrid() || !IsPositivePhysicsTimeStep(dt))
             return;
         const b8 useParallel = (this.waveGridDimX * this.waveGridDimZ) >= 1024u && this.waveGridDimZ > 4u;
         this.ensureDynamicWaveGridAllocated();

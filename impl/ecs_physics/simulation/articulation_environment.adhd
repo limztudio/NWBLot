@@ -9,7 +9,7 @@
 
 
 b8 Articulation::applyFluidVolumeInternal(in PhysicsWorld world, in FluidVolume fluid, in f32 timeSec, in f32 dt){
-    if(!fluid.enabled || dt <= 0.0f || this.linkDefs.empty())
+    if(!fluid.enabled || !IsPositivePhysicsTimeStep(dt) || this.linkDefs.empty())
         return false;
     const usize n = this.linkDefs.size();
     if(n != this.linkStates.size())
@@ -175,7 +175,7 @@ b8 Articulation::applyFluidVolumeInternal(in PhysicsWorld world, in FluidVolume 
 }
 
 void Articulation::applyForceField(in PhysicsWorld world, in ForceField field, in f32 timeSec, in f32 dt){
-    if(!field.enabled || dt <= 0.0f || this.linkDefs.empty())
+    if(!field.enabled || !IsPositivePhysicsTimeStep(dt) || this.linkDefs.empty())
         return;
     if(field.type == ForceFieldType::LocalGravityOverride)
         this.m_envGravSubtractedScratch.assign(this.linkDefs.size(), 0u);
@@ -185,7 +185,7 @@ void Articulation::applyForceField(in PhysicsWorld world, in ForceField field, i
 }
 
 void Articulation::applyEnvironment(in PhysicsWorld world, in f32 dt, mut PhysicsEnvironment env){
-    if(dt <= 0.0f || this.linkDefs.empty())
+    if(!IsPositivePhysicsTimeStep(dt) || this.linkDefs.empty())
         return;
     b8 anyFluidSubmerged = false;
     for(usize fi = 0u; fi < env.fluids.size(); ++fi){

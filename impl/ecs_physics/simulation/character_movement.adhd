@@ -54,7 +54,7 @@ f32 CharacterController::pushDynamicBody(
     }
 
     const f32 approachSpeed = vB_n - vC_n;
-    if(approachSpeed <= 0.0f || !this.def.pushDynamicBodies || !applyPushImpulse || dt <= 0.0f)
+    if(approachSpeed <= 0.0f || !this.def.pushDynamicBodies || !applyPushImpulse || !IsPositivePhysicsTimeStep(dt))
         return vB_n;
 
     f32 invMB_lin = 0.0f;
@@ -554,7 +554,7 @@ void CharacterController::updateGroundState(
 
 void CharacterController::update(mut PhysicsWorld world, in f32 dt){
     this.stepEvents.clear();
-    if(dt <= 0.0f)
+    if(!IsPositivePhysicsTimeStep(dt))
         return;
     world.ensureCpuBroadphaseSynced();
     world.flushDirtyBodyMasses();

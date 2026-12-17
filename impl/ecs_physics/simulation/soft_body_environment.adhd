@@ -25,7 +25,7 @@ void SoftBody::applyFluidVolumeInternal(
     outSubVel = VectorSingle(0.0f);
     outSubRad = 0.0f;
     outSubMass = 0.0f;
-    if(!fluid.enabled || dt <= 0.0f || this.particles.empty())
+    if(!fluid.enabled || !IsPositivePhysicsTimeStep(dt) || this.particles.empty())
         return;
     if(!ShouldCollideFilters(this.collisionFilter, fluid.filter))
         return;
@@ -101,7 +101,7 @@ void SoftBody::applyFluidVolumeInternal(
 }
 
 void SoftBody::applyEnvironment(in PhysicsWorld world, in VectorSingle worldGravity, in f32 dt, mut PhysicsEnvironment env){
-    if(dt <= 0.0f || this.particles.empty() || (env.fluids.empty() && env.forceFields.empty()))
+    if(!IsPositivePhysicsTimeStep(dt) || this.particles.empty() || (env.fluids.empty() && env.forceFields.empty()))
         return;
     const b8 usePar = world.isCpuParallelEnabled() && this.particles.size() >= s_SoftBodyParallelThreshold;
     const Aabb3D sbAabb = this.computeWorldAabb();

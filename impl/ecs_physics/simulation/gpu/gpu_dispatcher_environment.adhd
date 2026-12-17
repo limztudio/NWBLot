@@ -416,7 +416,7 @@ b8 PhysicsGpuDispatcherState::applyEnvironmentGpu(
     in PhysicsEnvironment env,
     in f32 dt
 ){
-    if(dt <= 0.0f)
+    if(!IsPositivePhysicsTimeStep(dt))
         return false;
     if(env.fluids.empty() && env.forceFields.empty())
         return true;

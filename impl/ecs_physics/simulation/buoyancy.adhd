@@ -650,7 +650,7 @@ void InjectFluidDynamicWaveDisturbancesFromSamples(mut FluidVolume fluid, in Spa
 }
 
 void StepFluidDynamicWaveGridFromSamples(mut FluidVolume fluid, in Span<FluidCandidateSample> samples, in f32 dt){
-    if(!fluid.hasDynamicWaveGrid() || dt <= 0.0f)
+    if(!fluid.hasDynamicWaveGrid() || !IsPositivePhysicsTimeStep(dt))
         return;
     InjectFluidDynamicWaveDisturbancesFromSamples(fluid, samples);
     fluid.stepDynamicWaveGrid(dt);
@@ -939,7 +939,7 @@ void StepFluidVolumeWithEventsBudget(
     mut Vector<FluidSplashEvent> outEvents,
     mut FluidReconcileScratch reconcileScratch
 ){
-    if(dt <= 0.0f)
+    if(!IsPositivePhysicsTimeStep(dt))
         return;
     const VectorSingle surfNorm = fluid.normalizedSurfaceNormal();
     if(!fluid.enabled){
@@ -1135,7 +1135,7 @@ void ApplyForceFieldInternal(
     mut PhysicsWorld world,
     mut Vector<u32> gravStamps
 ){
-    if(!field.enabled || dt <= 0.0f)
+    if(!field.enabled || !IsPositivePhysicsTimeStep(dt))
         return;
 
     world.flushDirtyBodyMasses();
@@ -1386,7 +1386,7 @@ class PhysicsEnvironment{
     }
 
     public void disturbSingleFluidAndEmitSplash(in usize fluidIdx, in VectorSingle worldPos, in VectorSingle velocity, in f32 radius, in f32 mass, in f32 dt){
-        if(fluidIdx >= this.fluids.size() || dt <= 0.0f)
+        if(fluidIdx >= this.fluids.size() || !IsPositivePhysicsTimeStep(dt))
             return;
         mut FluidVolume fl = this.fluids[fluidIdx];
         if(!fl.enabled)
@@ -1422,7 +1422,7 @@ class PhysicsEnvironment{
     }
 
     public void disturbFluidAndEmitSplash(in VectorSingle worldPos, in VectorSingle velocity, in f32 radius, in f32 mass, in f32 dt){
-        if(this.fluids.empty() || dt <= 0.0f)
+        if(this.fluids.empty() || !IsPositivePhysicsTimeStep(dt))
             return;
         for(usize fi = 0u; fi < this.fluids.size(); ++fi)
             this.disturbSingleFluidAndEmitSplash(fi, worldPos, velocity, radius, mass, dt);
@@ -1462,7 +1462,7 @@ class PhysicsEnvironment{
 
     public void step(mut PhysicsWorld world, in f32 dt){
         this.stepSplashEvents.clear();
-        if(dt <= 0.0f)
+        if(!IsPositivePhysicsTimeStep(dt))
             return;
         this.elapsedTimeSec += dt;
         if(this.fluids.empty() && this.forceFields.empty()){

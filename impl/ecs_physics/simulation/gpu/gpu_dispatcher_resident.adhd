@@ -318,7 +318,7 @@ b8 PhysicsGpuDispatcherState::stepGpuResidentBodies(
     in u32 subStepCount,
     in PhysicsResidentBodyOutReadbackMode bodyOutReadbackMode
 ){
-    if(dt <= 0.0f || subStepCount == 0u)
+    if(world.m_inStep || !IsPositivePhysicsTimeStep(dt) || subStepCount == 0u)
         return false;
     if(!CanGpuHandleResidentWorldStep(world))
         return false;
@@ -1462,7 +1462,7 @@ b8 PhysicsGpuDispatcherState::ensureResidentBodyBuffers(
 }
 
 PhysicsGpuStepResult PhysicsGpuDispatcherState::stepWorldGpu(mut PhysicsWorld world, in f32 dt, in u32 subStepCount){
-    if(dt <= 0.0f || subStepCount == 0u || world.m_backendMode == PhysicsBackendMode::CpuOnly || !CanGpuHandleResidentWorldStep(world)){
+    if(world.m_inStep || !IsPositivePhysicsTimeStep(dt) || subStepCount == 0u || world.m_backendMode == PhysicsBackendMode::CpuOnly || !CanGpuHandleResidentWorldStep(world)){
         this.syncDirtyGpuResidentToWorld(world);
         return PhysicsGpuStepResult::Unavailable;
     }

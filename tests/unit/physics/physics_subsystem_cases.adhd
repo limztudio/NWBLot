@@ -1021,6 +1021,42 @@ void VerifyPhysicsEdgeCases_Wave2ASubsystemsFixesAndFeatures(){
     }
 }
 
+void VerifyPhysicsEdgeCases_NonFiniteTimeStepsPreserveSimulationState(){
+    PhysicsWorld world;
+    BodyDef def;
+    def.type = BodyType::Dynamic;
+    def.position = f32x4(0.0f, 3.0f, 0.0f, 0.0f);
+    const BodyId body = world.createBody(def).value();
+    ASSERT_TRUE(world.createSphereShape(body, ShapeDef(), MakeSphereShape(VectorSingle(0.0f), 0.5f).value()).has_value());
+    world.flushDirtyBodyMasses();
+    const u64 initialHash = ComputePhysicsWorldStateHash(world);
+    PhysicsEnvironment env;
+    CharacterController controller;
+    controller.position = f32x4(5.0f, 1.0f, 0.0f, 0.0f);
+    controller.linearVelocity = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+    SoftBody soft;
+    soft.particles.resize(1u);
+    soft.particles[0u].position = f32x4(12.0f, 4.0f, 0.0f, 0.0f);
+    soft.particles[0u].prevPosition = soft.particles[0u].position;
+    const u64 initialDeformVersion = soft.deformVersion;
+    const Array<f32, 3u> invalid(0.0f / 0.0f, 1.0f / 0.0f, -1.0f);
+    for(usize i = 0u; i < invalid.size(); ++i){
+        const f32 dt = invalid[i];
+        StepPhysicsWorld(world, dt, 2u);
+        controller.update(world, dt);
+        soft.step(world, dt);
+        env.step(world, dt);
+        EXPECT_FLOAT_EQ(env.elapsedTimeSec, 0.0f);
+        EXPECT_FLOAT_EQ(controller.position.x, 5.0f);
+        EXPECT_FLOAT_EQ(soft.particles[0u].position.y, 4.0f);
+        EXPECT_EQ(soft.deformVersion, initialDeformVersion);
+        EXPECT_EQ(ComputePhysicsWorldStateHash(world), initialHash);
+    }
+    StepPhysicsWorld(world, 1.0f / 60.0f, 2u);
+    EXPECT_LT(world.tryGetBodyTransform(body).value().position.y, 3.0f);
+    EXPECT_TRUE(IsFinite(VectorSingle(world.tryGetLinearVelocity(body).value())));
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1029,6 +1065,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, Wave3SubsystemsPartAEdgeCases, VerifyPhysicsEdg
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave4SubsystemsPartBEdgeCases, VerifyPhysicsEdgeCases_Wave4SubsystemsPartBEdgeCases)
 NWB_ADHD_GTEST(PhysicsEdgeCases, VhacdThinHullGap, VerifyVhacdThinHullGap)
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave2ASubsystemsFixesAndFeatures, VerifyPhysicsEdgeCases_Wave2ASubsystemsFixesAndFeatures)
+NWB_ADHD_GTEST(PhysicsEdgeCases, NonFiniteTimeStepsPreserveSimulationState, VerifyPhysicsEdgeCases_NonFiniteTimeStepsPreserveSimulationState)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

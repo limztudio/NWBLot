@@ -72,6 +72,8 @@ void DispatchPostSolveCallbacksCpu(in PhysicsWorld world){
 }
 
 void SolveStepCpu(mut PhysicsWorld world, in f32 dt, in u32 subStepCount){
+    if(world.m_inStep || !IsFinite(VectorSingle(dt)) || dt < 0.0f)
+        return;
     world.m_inStep = true;
     world.m_bodyMoveEvents.clear();
     world.m_contactBeginEvents.clear();

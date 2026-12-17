@@ -724,7 +724,7 @@ class SoftBody{
         in b8 allowParallel,
         mut Vector<u8> localGravApplied
     ){
-        if(!field.enabled || dt <= 0.0f || this.particles.empty())
+        if(!field.enabled || !IsPositivePhysicsTimeStep(dt) || this.particles.empty())
             return;
         if(!ShouldCollideFilters(this.collisionFilter, field.filter))
             return;

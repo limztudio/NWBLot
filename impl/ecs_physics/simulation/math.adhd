@@ -50,6 +50,10 @@ VectorSingle SymMat3MulVec(in SymMat3 m, in VectorSingle v){
     return NwbPhysicsMulSymmetric3(SymMat3PackM0(m), SymMat3PackM1(m), v);
 }
 
+b8 IsPositivePhysicsTimeStep(in f32 dt){
+    return dt > 0.0f && IsFinite(VectorSingle(dt));
+}
+
 b8 IsValidPositionVec3(in VectorSingle v){
     if(!IsFinite(v.xyz))
         return false;

@@ -1021,9 +1021,13 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                 }
 
                 declared = context.ui.beginRow("spn_r5") && declared;
+                if(context.ui.button("spn_rod", "Rod", btnOpts)){
+                    this.m_pendingSpawnKind = TestbedSpawnKind::Rod;
+                    this.m_pendingSpawn = true;
+                }
                 if(context.ui.button("spn_shoot", "Shoot (F)", btnOpts))
                     this.m_pendingShoot = true;
-                if(context.ui.button("spn_expl", "Explode (G)", btnOpts))
+                if(context.ui.button("spn_expl", "Blast (G)", btnOpts))
                     this.m_pendingExplosion = true;
                 if(context.ui.button("spn_clr", "Reset", btnOpts))
                     this.m_pendingSceneReset = true;

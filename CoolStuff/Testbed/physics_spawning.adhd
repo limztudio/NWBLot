@@ -32,6 +32,7 @@ enum<u8> TestbedSpawnKind{
     Articulation = 9u,
     Character = 10u,
     Vehicle = 11u,
+    Rod = 12u,
     kCount
 }
 
@@ -397,6 +398,25 @@ void SpawnTestbedItem(
         mut SoftBodyComponent sbc = ent.addComponent<SoftBodyComponent>();
         sbc.softBody = CreateTetrahedralBox(spawnPos, VectorSingle(0.32f, 0.32f, 0.32f, 0.0f), 2.5f, 0.002f, 0.001f);
         sbc.softBody.pressureCoeff = 0.6f;
+        TrackSpawnedTestbedEntity(ent.id(), allEntities, outSelectedEntity);
+    }
+    else if(kind == TestbedSpawnKind::Rod){
+        Array<f32x4, 13u> points;
+        const VectorSingle right = SafeNormalizeVec3(VectorSingle(basis[0u].x, 0.0f, basis[0u].z, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+        const VectorSingle center = spawnPos + VectorSingle(0.0f, 0.65f, 0.0f, 0.0f);
+        for(usize i = 0u; i < points.size(); ++i){
+            const f32 offset = (cast<f32>(i) - 6.0f) * 0.1f;
+            points[i] = f32x4(center + right * offset, 0.0f);
+        }
+        Entity ent = world.createEntity();
+        ent.addComponent<TransformComponent>();
+        mut SoftBodyComponent sbc = ent.addComponent<SoftBodyComponent>();
+        if(!sbc.softBody.initRodChain(Span<f32x4>(points.data(), points.size()), 0.10f, 0.025f, 1.0e-6f, 1.0e-3f, 1.0e-3f)){
+            world.destroyEntity(ent.id());
+            return;
+        }
+        sbc.softBody.particles[0u].isFixed = true;
+        sbc.softBody.particles[0u].invMass = 0.0f;
         TrackSpawnedTestbedEntity(ent.id(), allEntities, outSelectedEntity);
     }
     else if(kind == TestbedSpawnKind::Ragdoll){

@@ -182,7 +182,20 @@ b8 CheckResidentEcsBodyEdits(mut World world, mut PhysicsSystem system, in f32 d
         error("PhysicsStressSmoke: GPU positions after velocity, spawn, removal and component edit were {:.4f}, {:.4f}, {:.4f}, {:.4f}", afterVelocity, afterSpawn, afterRemove, afterComponent);
         return false;
     }
-    return true;
+    if(!world.tick(dt).has_value() || !system.isGpuResidentDirtyCpu())
+        return false;
+    const BodyId body = system.bodyForEntity(mover.id());
+    Vector<f32> observed;
+    system.setPreStepCallback(lambda[in body, mut observed](mut World entities, mut PhysicsWorld sim, in f32 stepDt) -> void{
+        observed.push_back(sim.tryGetBodyTransform(body).value().position.x);
+    });
+    const b8 stepped = world.tick(2.0f * dt).has_value();
+    system.clearPreStepCallback();
+    if(!stepped || observed.size() != 2u || Abs(observed[0u] - 96.0f * dt) > 1.0e-4f || Abs(observed[1u] - 99.0f * dt) > 1.0e-4f){
+        error("PhysicsStressSmoke: pre-step callback did not observe the current resident pose");
+        return false;
+    }
+    return world.tick(dt).has_value() && system.isGpuResidentDirtyCpu();
 }
 
 b8 CheckResidentModelChildPatch(

@@ -230,6 +230,7 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, in 
     ;
     b8 gpuResidentNoReadbackEligible =
         gpuResidentBaseEligible
+        && !this.m_preStepCallback.has_value()
         && !this.m_syncScratch.cachedHasDynamicBodyWithParent
     ;
     if(gpuResidentNoReadbackEligible){

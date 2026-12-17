@@ -51,7 +51,6 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         AttachProjectUiPaintEntity(this.m_world, this);
         [essential] info("ProjectTestbed: startup scene created ({})", "45-degree directional + point light, VHACD rigid-body character, tower + spheres on white ground plane");
         SyncWorldModelRuntimes(this.m_world);
-        BindTestbedPhysicsPreStepCallback(this.m_world, this);
         this.registerInputHandler();
         return true;
     }
@@ -246,6 +245,15 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             this.m_physicsStepOnce = false;
             RequestPhysicsSingleStep(this.m_world);
             tickDelta = 0.0f;
+        }
+        const b8 needsPreStep = this.m_physicsSceneMode == TestbedPhysicsSceneMode::Showcase
+            || (this.m_grabState.active && this.m_grabState.targetKind != TestbedGrabTargetKind::GizmoAxis);
+        if(needsPreStep != this.m_physicsPreStepBound){
+            if(needsPreStep)
+                BindTestbedPhysicsPreStepCallback(this.m_world, this);
+            else
+                ClearTestbedPhysicsPreStepCallback(this.m_world);
+            this.m_physicsPreStepBound = needsPreStep;
         }
         this.syncPhysicsDebugState();
         return TickProjectWorld(this.m_world, tickDelta);
@@ -1171,6 +1179,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
     private f32x4 m_camForwardCache(0.0f, 0.0f, -1.0f, 0.0f);
     private f32x4 m_camRightCache(1.0f, 0.0f, 0.0f, 0.0f);
     private TestbedGrabState m_grabState = TestbedGrabState();
+    private b8 m_physicsPreStepBound = false;
     private Vector<u8> m_physicsSnapshotBytes;
     private InstantiatedSceneEntities m_startupSceneEntities = InstantiatedSceneEntities();
     private b8 m_showPhysicsDebug = false;

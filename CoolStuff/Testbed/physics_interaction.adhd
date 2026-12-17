@@ -385,7 +385,7 @@ b8 BeginTestbedPickOrGrab(
     ReleaseTestbedGrab(outGrab);
     mut World world = worldHandle.deref();
     const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
-    if(!physicsSystem.has_value())
+    if(!physicsSystem.has_value() || !physicsSystem.value().syncGpuResidentToWorld())
         return false;
 
     VectorSingle rayOrigin(0.0f);

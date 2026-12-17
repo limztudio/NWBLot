@@ -224,9 +224,7 @@ Entity CreateRigidBodyTestbedEntity(mut World world, in VectorSingle pos, in Bod
 EntityID SpawnTestbedCharacterEntity(mut World world, in VectorSingle pos){
     Entity ent = CreatePositionedTestbedEntity(world, pos);
     mut CharacterControllerComponent cc = ent.addComponent<CharacterControllerComponent>();
-    cc.def.radius = 0.32f;
-    cc.def.halfHeight = 0.50f;
-    cc.dirty = true;
+    ConfigureTestbedCharacter(cc);
     return ent.id();
 }
 

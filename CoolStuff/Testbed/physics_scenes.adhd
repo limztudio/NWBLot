@@ -278,26 +278,8 @@ void StepTestbedShowcasePreStep(
 
     if(controlMode == TestbedControlMode::Character && refs.characterEntity.valid() && world.alive(refs.characterEntity) && world.hasComponent<CharacterControllerComponent>(refs.characterEntity)){
         mut CharacterControllerComponent cc = world.getComponent<CharacterControllerComponent>(refs.characterEntity);
-        if(cc.enabled){
-            VectorSingle fwdH = VectorSingle(camForward.x, 0.0f, camForward.z, 0.0f);
-            fwdH = SafeNormalizeVec3(fwdH, VectorSingle(0.0f, 0.0f, -1.0f, 0.0f));
-            VectorSingle rightH = VectorSingle(camRight.x, 0.0f, camRight.z, 0.0f);
-            rightH = SafeNormalizeVec3(rightH, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-            VectorSingle wishHoriz = rightH * controlAxes.x + fwdH * controlAxes.y;
-            const f32 wSq = LengthSq(VectorSingle(wishHoriz, 0.0f).xyz);
-            if(wSq > 1.0f)
-                wishHoriz = wishHoriz * Rsqrt(VectorSingle(wSq));
-            const f32 moveSpeed = 4.5f;
-            f32 vy = cc.controller.linearVelocity.y;
-            const b8 grounded = (cc.controller.groundState == CharacterGroundState::OnGround);
-            if(grounded && vy < 0.0f)
-                vy = -0.25f;
-            if(grounded && actionPressed)
-                vy = 5.6f;
-            else if(!grounded)
-                vy -= 9.81f * fixedDt;
-            cc.controller.linearVelocity = f32x4(wishHoriz.x * moveSpeed, vy, wishHoriz.z * moveSpeed, 0.0f);
-        }
+        if(cc.enabled)
+            ApplyTestbedCharacterInput(cc, controlAxes, actionPressed, camForward, camRight);
     }
     else if(controlMode == TestbedControlMode::Vehicle && refs.vehicleEntity.valid() && world.alive(refs.vehicleEntity) && world.hasComponent<VehicleComponent>(refs.vehicleEntity)){
         mut VehicleComponent vc = world.getComponent<VehicleComponent>(refs.vehicleEntity);

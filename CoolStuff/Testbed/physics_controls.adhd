@@ -8,6 +8,38 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void ConfigureTestbedCharacter(mut CharacterControllerComponent cc){
+    cc.def.radius = 0.32f;
+    cc.def.halfHeight = 0.50f;
+    cc.def.enableGravityAndSlopeSlide = true;
+    cc.dirty = true;
+}
+
+void ApplyTestbedCharacterInput(
+    mut CharacterControllerComponent cc,
+    in VectorSingle controlAxes,
+    in b8 actionPressed,
+    in VectorSingle camForward,
+    in VectorSingle camRight
+){
+    VectorSingle fwdH = VectorSingle(camForward.x, 0.0f, camForward.z, 0.0f);
+    fwdH = SafeNormalizeVec3(fwdH, VectorSingle(0.0f, 0.0f, -1.0f, 0.0f));
+    VectorSingle rightH = VectorSingle(camRight.x, 0.0f, camRight.z, 0.0f);
+    rightH = SafeNormalizeVec3(rightH, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+    VectorSingle wishHoriz = rightH * controlAxes.x + fwdH * controlAxes.y;
+    const f32 wSq = LengthSq(VectorSingle(wishHoriz, 0.0f).xyz);
+    if(wSq > 1.0f)
+        wishHoriz = wishHoriz * Rsqrt(VectorSingle(wSq));
+    const f32 moveSpeed = 4.5f;
+    f32 vy = cc.controller.linearVelocity.y;
+    const b8 grounded = (cc.controller.groundState == CharacterGroundState::OnGround);
+    if(grounded && vy < 0.0f)
+        vy = -0.25f;
+    if(grounded && actionPressed)
+        vy = 5.6f;
+    cc.controller.linearVelocity = f32x4(wishHoriz.x * moveSpeed, vy, wishHoriz.z * moveSpeed, 0.0f);
+}
+
 void ConfigureTestbedVehicle(mut ColliderComponent col, mut VehicleComponent vc){
     const VectorSingle halfExtents(0.75f, 0.25f, 1.25f, 0.0f);
     const f32 chassisMass = 1200.0f;

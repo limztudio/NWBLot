@@ -93,12 +93,36 @@ void VerifyTestbedPhysics_VehicleRideAndDrive(){
     }
 }
 
+void VerifyTestbedPhysics_CharacterUsesSceneGravity(){
+    PhysicsWorld world;
+    world.setGravity(VectorSingle(0.0f, -3.0f, 0.0f, 0.0f));
+    CharacterControllerComponent cc;
+    ConfigureTestbedCharacter(cc);
+    cc.controller.init(cc.def, VectorSingle(0.0f, 4.0f, 0.0f, 0.0f), QuaternionIdentity());
+    const f32 dt = 1.0f / 60.0f;
+    const VectorSingle forward(0.0f, 0.0f, -1.0f, 0.0f);
+    const VectorSingle right(1.0f, 0.0f, 0.0f, 0.0f);
+    for(u32 i = 0u; i < 30u; ++i)
+        cc.controller.update(world, dt);
+    EXPECT_NEAR(cc.controller.linearVelocity.y, -1.5f, 0.001f);
+    for(u32 i = 0u; i < 30u; ++i){
+        ApplyTestbedCharacterInput(cc, VectorSingle(1.0f, 1.0f, 0.0f, 0.0f), false, forward, right);
+        cc.controller.update(world, dt);
+    }
+    EXPECT_NEAR(cc.controller.linearVelocity.y, -3.0f, 0.001f);
+    EXPECT_NEAR(Length(VectorSingle(cc.controller.linearVelocity.x, 0.0f, cc.controller.linearVelocity.z, 0.0f).xyz), 4.5f, 0.001f);
+    cc.controller.groundState = CharacterGroundState::OnGround;
+    ApplyTestbedCharacterInput(cc, VectorSingle(0.0f), true, forward, right);
+    EXPECT_GT(cc.controller.linearVelocity.y, 5.0f);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 NWB_ADHD_GTEST(TestbedPhysics, ReverseAndBrake, VerifyTestbedPhysics_ReverseAndBrake)
 NWB_ADHD_GTEST(TestbedPhysics, VehicleRideAndDrive, VerifyTestbedPhysics_VehicleRideAndDrive)
+NWB_ADHD_GTEST(TestbedPhysics, CharacterUsesSceneGravity, VerifyTestbedPhysics_CharacterUsesSceneGravity)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

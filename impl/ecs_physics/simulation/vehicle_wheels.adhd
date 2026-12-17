@@ -239,8 +239,8 @@ void VehicleController::resetWheelAirborneState(in usize i, in f32 maxLen){
     wState.groundShapeId = ShapeId();
     wState.groundMaterial = SurfaceMaterial();
     wState.groundVelocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-    this.m_suspComp[i] = 0.0f;
-    this.m_normalLoads[i] = 0.0f;
+    this.m_suspensionRows[i].compression = 0.0f;
+    this.m_suspensionRows[i].load = 0.0f;
 }
 
 void VehicleController::prepareWheelTransformsAndSteer(
@@ -284,22 +284,6 @@ void VehicleController::prepareWheelTransformsAndSteer(
         wState.dynamicCamberRad = dynCamber;
         wState.dynamicToeRad = dynToe;
     }
-}
-
-b8 VehicleController::extractDynamicBodyInertia(in PhysicsWorld world, in BodyId bodyId, mut VectorSingle outCenter, mut f32 outInvMass, mut MatrixSingle outInvI)const{
-    outCenter = VectorSingle(0.0f);
-    outInvMass = 0.0f;
-    outInvI = Matrix3FromSymMat3(SymMat3());
-    if(!bodyId.valid() || !world.isValidBody(bodyId))
-        return false;
-    in Body gb = world.m_bodies[bodyId.index];
-    if(gb.type != BodyType::Dynamic || gb.setIndex >= world.m_solverSets.size() || gb.localIndex >= world.m_solverSets[gb.setIndex].sims.size())
-        return false;
-    in BodySim gsim = world.m_solverSets[gb.setIndex].sims[gb.localIndex];
-    outCenter = gsim.center();
-    outInvMass = gsim.invMass();
-    outInvI = Matrix3MaskAngularLocks(Matrix3FromSymMat3(gsim.invInertiaWorld), gb.flags);
-    return outInvMass > 0.0f;
 }
 
 void VehicleController::coupleTrackedBeltSpeeds(in usize wheelCount, in VectorSingle localSideAxis){

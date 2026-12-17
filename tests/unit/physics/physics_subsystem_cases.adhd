@@ -1057,6 +1057,19 @@ void VerifyPhysicsEdgeCases_NonFiniteTimeStepsPreserveSimulationState(){
     EXPECT_TRUE(IsFinite(VectorSingle(world.tryGetLinearVelocity(body).value())));
 }
 
+void InitSuspensionTestVehicle(in BodyId chassis, in u32 steps, mut VehicleController car){
+    Array<VehicleWheelDef, 4u> wheels;
+    wheels[0u].attachmentPoint = f32x4(-0.7f, -0.1f, 0.95f, 0.0f);
+    wheels[1u].attachmentPoint = f32x4( 0.7f, -0.1f, 0.95f, 0.0f);
+    wheels[2u].attachmentPoint = f32x4(-0.7f, -0.1f, -0.95f, 0.0f);
+    wheels[3u].attachmentPoint = f32x4( 0.7f, -0.1f, -0.95f, 0.0f);
+    VehicleEngineDef engine;
+    engine.subSteps = steps;
+    engine.dragCoeff = 0.0f;
+    engine.downforceCoeff = 0.0f;
+    car.init(chassis, engine, Span<VehicleWheelDef>(wheels.data(), wheels.size()));
+}
+
 void VerifyPhysicsEdgeCases_SuspensionTravelDoesNotPreloadSprings(){
     PhysicsWorld world;
     world.setGravity(VectorSingle(0.0f));
@@ -1101,6 +1114,44 @@ void VerifyPhysicsEdgeCases_SuspensionTravelDoesNotPreloadSprings(){
     }
 }
 
+void VerifyPhysicsEdgeCases_StiffSuspensionSettlesAtStaticLoad(){
+    for(u32 rate = 15u; rate <= 60u; rate *= 4u){
+        for(u32 steps = 1u; steps <= 4u; steps *= 4u){
+            PhysicsWorld world;
+            world.setGravity(VectorSingle(0.0f, -9.81f, 0.0f, 0.0f));
+            BodyDef road;
+            road.position = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
+            ASSERT_TRUE(world.createHullShape(world.createBody(road).value(), ShapeDef(), MakeBoxHull(20.0f, 0.5f, 20.0f, 0.0f).value()).has_value());
+            BodyDef chassis;
+            chassis.type = BodyType::Dynamic;
+            chassis.enableSleep = false;
+            chassis.position = f32x4(0.0f, 0.9f, 0.0f, 0.0f);
+            const BodyId body = world.createBody(chassis).value();
+            ShapeDef shape;
+            shape.density = 3.0f;
+            ASSERT_TRUE(world.createHullShape(body, shape, MakeBoxHull(0.75f, 0.25f, 1.25f, 0.0f).value()).has_value());
+            VehicleController car;
+            InitSuspensionTestVehicle(body, steps, car);
+            const f32 dt = 1.0f / cast<f32>(rate);
+            f32 peak = 0.0f;
+            for(u32 i = 0u; i < rate * 3u; ++i){
+                car.step(world, VehicleInput(), dt);
+                StepPhysicsWorld(world, dt, 4u);
+                peak = Max(peak, world.tryGetBodyTransform(body).value().position.y);
+            }
+            const f32 cornerWeight = 0.25f * 9.81f * world.tryGetBodyMass(body).value();
+            const f32 expectedHeight = 0.85f - cornerWeight / car.wheelDefs[0u].suspensionStiffness;
+            EXPECT_LT(peak, 0.91f);
+            EXPECT_NEAR(world.tryGetBodyTransform(body).value().position.y, expectedHeight, 0.001f);
+            EXPECT_NEAR(world.tryGetLinearVelocity(body).value().y, 0.0f, 0.005f);
+            for(in VehicleWheelState wheel : car.wheelStates){
+                EXPECT_TRUE(wheel.isGrounded);
+                EXPECT_NEAR(wheel.suspensionForce, cornerWeight, 0.25f);
+            }
+        }
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1111,6 +1162,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, VhacdThinHullGap, VerifyVhacdThinHullGap)
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave2ASubsystemsFixesAndFeatures, VerifyPhysicsEdgeCases_Wave2ASubsystemsFixesAndFeatures)
 NWB_ADHD_GTEST(PhysicsEdgeCases, NonFiniteTimeStepsPreserveSimulationState, VerifyPhysicsEdgeCases_NonFiniteTimeStepsPreserveSimulationState)
 NWB_ADHD_GTEST(PhysicsEdgeCases, SuspensionTravelDoesNotPreloadSprings, VerifyPhysicsEdgeCases_SuspensionTravelDoesNotPreloadSprings)
+NWB_ADHD_GTEST(PhysicsEdgeCases, StiffSuspensionSettlesAtStaticLoad, VerifyPhysicsEdgeCases_StiffSuspensionSettlesAtStaticLoad)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

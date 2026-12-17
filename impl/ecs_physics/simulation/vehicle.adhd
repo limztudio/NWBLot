@@ -478,6 +478,79 @@ Transform3D BuildVehicleWheelWorldTransformVectors(
     return Transform3D(visPos, visRot);
 }
 
+class VehicleSuspensionBody{
+    public BodyId id;
+    public f32x4 linear(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 angular(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 frameImpulse(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 frameAngularImpulse(0.0f, 0.0f, 0.0f, 0.0f);
+    public u32 flags = 0u;
+    public u32 wheelCount = 0u;
+
+    public void beginSubstep(in u32 bodyFlags, in VectorSingle acceleration, in VectorSingle angularAcceleration, in f32 dt){
+        this.flags = bodyFlags;
+        this.wheelCount = 0u;
+        this.linear = f32x4(ApplyLinearLocks(acceleration * dt, bodyFlags), 0.0f);
+        this.angular = f32x4(ApplyAngularLocks(angularAcceleration * dt, bodyFlags), 0.0f);
+    }
+
+    public void accumulate(in VectorSingle axis, in VectorSingle angularAxis, in f32 impulse){
+        this.frameImpulse = f32x4(VectorSingle(this.frameImpulse) + axis * impulse);
+        this.frameAngularImpulse = f32x4(VectorSingle(this.frameAngularImpulse) + angularAxis * impulse);
+    }
+}
+
+class VehicleSuspensionJacobian{
+    public f32x4 angular(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 linearResponse(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 angularResponse(0.0f, 0.0f, 0.0f, 0.0f);
+
+    public f32 prepare(in VectorSingle axis, in VectorSingle arm, in f32 invMass, in MatrixSingle invI, in u32 flags){
+        const VectorSingle torque = Cross(arm, axis);
+        const VectorSingle lin = ApplyLinearLocks(axis * invMass, flags);
+        const VectorSingle ang = Matrix3MulVec(invI, torque);
+        this.angular = f32x4(torque, 0.0f);
+        this.linearResponse = f32x4(lin, 0.0f);
+        this.angularResponse = f32x4(ang, 0.0f);
+        return Dot(axis.xyz, lin.xyz) + Dot(torque.xyz, ang.xyz);
+    }
+
+    public f32 speed(in VectorSingle axis, in VehicleSuspensionBody delta)const{
+        return Dot(axis.xyz, VectorSingle(delta.linear).xyz) + Dot(VectorSingle(this.angular).xyz, VectorSingle(delta.angular).xyz);
+    }
+
+    public void apply(in f32 impulse, mut VehicleSuspensionBody delta)const{
+        delta.linear = f32x4(VectorSingle(delta.linear) + VectorSingle(this.linearResponse) * impulse);
+        delta.angular = f32x4(VectorSingle(delta.angular) + VectorSingle(this.angularResponse) * impulse);
+    }
+}
+
+class VehicleSuspensionConstraint{
+    public VehicleSuspensionJacobian owner;
+    public VehicleSuspensionJacobian ground;
+    public usize ownerIndex = 0u;
+    public usize groundIndex = 0u;
+    public f32 compression = 0.0f;
+    public f32 velocityScale = 0.0f;
+    public f32 rhs = 0.0f;
+    public f32 inverseDiagonal = 0.0f;
+    public f32 impulse = 0.0f;
+    public f32 load = 0.0f;
+
+    public f32 relativeSpeed(in VectorSingle axis, in Vector<VehicleSuspensionBody> bodies)const{
+        f32 dv = this.owner.speed(axis, bodies[this.ownerIndex]);
+        if(this.groundIndex != 0u)
+            dv -= this.ground.speed(axis, bodies[this.groundIndex]);
+        return dv;
+    }
+
+    public void applyImpulse(in f32 change, mut Vector<VehicleSuspensionBody> bodies)const{
+        this.owner.apply(change, bodies[this.ownerIndex]);
+        if(this.groundIndex != 0u)
+            this.ground.apply(-change, bodies[this.groundIndex]);
+    }
+}
+
 class VehicleController{
     public BodyId chassisBodyId;
     public BodyId trailerBodyId;
@@ -500,8 +573,8 @@ class VehicleController{
     public b8 engineStalled = false;
     public Vector<VehicleTelemetryEvent> stepEvents;
     private f32x4 m_envWindVelocity(0.0f, 0.0f, 0.0f, 0.0f);
-    private Vector<f32> m_suspComp;
-    private Vector<f32> m_normalLoads;
+    private Vector<VehicleSuspensionConstraint> m_suspensionRows;
+    private Vector<VehicleSuspensionBody> m_suspensionBodies;
     private Vector<f32> m_prevWheelSlipMags;
     private Vector<f32> m_bumpPens;
     private Vector<f32> m_bumpImpulses;
@@ -649,8 +722,8 @@ class VehicleController{
     }
 
     private void resizeRuntimeScratch(in usize n){
-        this.m_suspComp.resize(n, 0.0f);
-        this.m_normalLoads.resize(n, 0.0f);
+        this.m_suspensionRows.resize(n);
+        this.m_suspensionBodies.reserve(n + 2u);
         this.m_prevWheelSlipMags.resize(n, 0.0f);
         this.m_bumpPens.resize(n, 0.0f);
         this.m_bumpImpulses.resize(n, 0.0f);
@@ -838,7 +911,7 @@ class VehicleController{
         if(this.wheelStates.size() != wheelCount)
             this.wheelStates.resize(wheelCount);
         if(
-            this.m_suspComp.size() != wheelCount
+            this.m_suspensionRows.size() != wheelCount
             || this.m_prevWheelSlipMags.size() != wheelCount
             || this.m_bumpPens.size() != wheelCount
             || this.m_stepFrcLong.size() != wheelCount
@@ -941,7 +1014,7 @@ class VehicleController{
         return 1;
     }
 
-    private b8 extractDynamicBodyInertia(in PhysicsWorld world, in BodyId bodyId, mut VectorSingle outCenter, mut f32 outInvMass, mut MatrixSingle outInvI)const;
+    private void solveSuspension(in usize wheelCount, in f32 dt);
 
     private i32 resolveWheelTrackSide(in VehicleWheelDef wDef, in VectorSingle localSideAxis)const{
         if(wDef.trackSide > 0)
@@ -1058,9 +1131,7 @@ class VehicleController{
         in u32 flags,
         in f32 linDamp,
         in f32 angDamp,
-        in VectorSingle gravAccel,
-        in VectorSingle baseExtForce,
-        in VectorSingle baseExtTorque,
+        in VehicleSuspensionBody suspension,
         mut VectorSingle ioPrevWorldLinVel,
         mut VectorSingle ioPrevWorldAngVel,
         mut VectorSingle ioLinVel,

@@ -127,9 +127,7 @@ void VehicleController::advanceBodyPredState(
     in u32 flags,
     in f32 linDamp,
     in f32 angDamp,
-    in VectorSingle gravAccel,
-    in VectorSingle baseExtForce,
-    in VectorSingle baseExtTorque,
+    in VehicleSuspensionBody suspension,
     mut VectorSingle ioPrevWorldLinVel,
     mut VectorSingle ioPrevWorldAngVel,
     mut VectorSingle ioLinVel,
@@ -157,8 +155,8 @@ void VehicleController::advanceBodyPredState(
             }
             const f32 linDampScale = 1.0f / (1.0f + Max(0.0f, linDamp) * subDt);
             const f32 angDampScale = 1.0f / (1.0f + Max(0.0f, angDamp) * subDt);
-            ioLinVel = ApplyLinearLocks((ioLinVel + (gravAccel + baseExtForce * invMass) * subDt + dvLin) * linDampScale, flags);
-            ioAngVel = ApplyAngularLocks((ioAngVel + Matrix3MulVec(ioInvI, baseExtTorque) * subDt + dvAng) * angDampScale, flags);
+            ioLinVel = ApplyLinearLocks((ioLinVel + VectorSingle(suspension.linear) + dvLin) * linDampScale, flags);
+            ioAngVel = ApplyAngularLocks((ioAngVel + VectorSingle(suspension.angular) + dvAng) * angDampScale, flags);
             ioPrevWorldLinVel = curWorldLin;
             ioPrevWorldAngVel = curWorldAng;
         }
@@ -587,7 +585,17 @@ void VehicleController::stepCoreLoop(
         trAngDamp
     );
 
+    this.m_suspensionBodies.clear();
+    this.m_suspensionBodies.resize(2u);
+    this.m_suspensionBodies[0u].id = this.chassisBodyId;
+    if(hasTrailer)
+        this.m_suspensionBodies[1u].id = this.trailerBodyId;
     for(u32 s = 0u; s < steps; ++s){
+        this.m_suspensionBodies[0u].beginSubstep(chFlags, chGravAccel + chBaseForce * chInvMass, Matrix3MulVec(chInvI, chBaseTorque), subDt);
+        if(hasTrailer)
+            this.m_suspensionBodies[1u].beginSubstep(trFlags, trGravAccel + trBaseForce * trInvMass, Matrix3MulVec(trInvI, trBaseTorque), subDt);
+        for(usize gi = 2u; gi < this.m_suspensionBodies.size(); ++gi)
+            this.m_suspensionBodies[gi].wheelCount = 0u;
         VectorSingle chUp(0.0f, 1.0f, 0.0f, 0.0f);
         VectorSingle chFwd(0.0f, 0.0f, 1.0f, 0.0f);
         VectorSingle chSide(1.0f, 0.0f, 0.0f, 0.0f);
@@ -638,9 +646,7 @@ void VehicleController::stepCoreLoop(
                 chFlags,
                 chLinDamp,
                 chAngDamp,
-                chGravAccel,
-                chBaseForce,
-                chBaseTorque,
+                this.m_suspensionBodies[0u],
                 chPrevWorldLin,
                 chPrevWorldAng,
                 chLinVel,
@@ -665,9 +671,7 @@ void VehicleController::stepCoreLoop(
                     trFlags,
                     trLinDamp,
                     trAngDamp,
-                    trGravAccel,
-                    trBaseForce,
-                    trBaseTorque,
+                    this.m_suspensionBodies[1u],
                     trPrevWorldLin,
                     trPrevWorldAng,
                     trLinVel,
@@ -679,6 +683,16 @@ void VehicleController::stepCoreLoop(
                 );
             }
         }
+    }
+    for(in VehicleSuspensionBody body : this.m_suspensionBodies){
+        if(!body.id.valid())
+            continue;
+        const VectorSingle impulse(body.frameImpulse);
+        const VectorSingle angularImpulse(body.frameAngularImpulse);
+        if(LengthSq(impulse.xyz) > 0.0f)
+            world.applyForce(body.id, impulse / dt, true);
+        if(LengthSq(angularImpulse.xyz) > 0.0f)
+            world.applyTorque(body.id, angularImpulse / dt, true);
     }
     if(steps > 1u)
         this.restoreFrameStartPrevWheelState(world, wheelCount, initChassisXf);

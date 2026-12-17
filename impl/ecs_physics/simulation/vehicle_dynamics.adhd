@@ -8,6 +8,67 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void VehicleController::solveSuspension(in usize wheelCount, in f32 dt){
+    for(usize i = 0u; i < wheelCount; ++i){
+        if(!this.wheelStates[i].isGrounded)
+            continue;
+        in VehicleWheelDef wheel = this.wheelDefs[i];
+        mut VehicleSuspensionConstraint row = this.m_suspensionRows[i];
+        if(wheel.antiRollPairIndex >= 0){
+            const usize pair = cast<usize>(wheel.antiRollPairIndex);
+            if(pair < wheelCount && pair != i)
+                row.rhs += dt * wheel.antiRollStiffness * (row.compression - this.m_suspensionRows[pair].compression);
+        }
+        const VectorSingle axis = -VectorSingle(this.m_suspDirW[i]);
+        const f32 rhs = row.rhs - row.velocityScale * row.relativeSpeed(axis, this.m_suspensionBodies);
+        f32 sharedInvMass = Dot(axis.xyz, VectorSingle(row.owner.linearResponse).xyz) * cast<f32>(this.m_suspensionBodies[row.ownerIndex].wheelCount);
+        if(row.groundIndex != 0u)
+            sharedInvMass += Dot(axis.xyz, VectorSingle(row.ground.linearResponse).xyz) * cast<f32>(this.m_suspensionBodies[row.groundIndex].wheelCount);
+        row.impulse = Max(0.0f, rhs / (1.0f + row.velocityScale * sharedInvMass));
+    }
+    for(usize i = 0u; i < wheelCount; ++i){
+        in VehicleSuspensionConstraint row = this.m_suspensionRows[i];
+        if(this.wheelStates[i].isGrounded && row.impulse > 0.0f)
+            row.applyImpulse(row.impulse, this.m_suspensionBodies);
+    }
+
+    for(u32 iteration = 0u; iteration < 8u; ++iteration){
+        b8 changed = false;
+        for(usize k = 0u; k < wheelCount; ++k){
+            usize i = k;
+            if((iteration & 1u) != 0u)
+                i = wheelCount - 1u - k;
+            if(!this.wheelStates[i].isGrounded)
+                continue;
+            mut VehicleSuspensionConstraint row = this.m_suspensionRows[i];
+            const VectorSingle axis = -VectorSingle(this.m_suspDirW[i]);
+            const f32 dv = row.relativeSpeed(axis, this.m_suspensionBodies);
+            const f32 residual = row.rhs - row.impulse - row.velocityScale * dv;
+            const f32 next = Max(0.0f, row.impulse + residual * row.inverseDiagonal);
+            const f32 change = next - row.impulse;
+            if(Abs(VectorSingle(change)).x <= 1.0e-6f * Max(1.0f, row.impulse))
+                continue;
+            row.impulse = next;
+            row.applyImpulse(change, this.m_suspensionBodies);
+            changed = true;
+        }
+        if(!changed)
+            break;
+    }
+
+    for(usize i = 0u; i < wheelCount; ++i){
+        if(!this.wheelStates[i].isGrounded)
+            continue;
+        mut VehicleSuspensionConstraint row = this.m_suspensionRows[i];
+        row.load = row.impulse / dt;
+        this.wheelStates[i].suspensionForce = row.load;
+        const VectorSingle axis = -VectorSingle(this.m_suspDirW[i]);
+        this.m_suspensionBodies[row.ownerIndex].accumulate(axis, VectorSingle(row.owner.angular), row.impulse);
+        if(row.groundIndex != 0u)
+            this.m_suspensionBodies[row.groundIndex].accumulate(axis, VectorSingle(row.ground.angular), -row.impulse);
+    }
+}
+
 void VehicleController::finishVehicleStep(
     in VehicleInput input,
     in f32 dt,
@@ -83,6 +144,17 @@ void VehicleController::finishVehicleStep(
 
         if(castRes.hitOk){
             ++groundedCount;
+            mut VehicleSuspensionConstraint row = this.m_suspensionRows[i];
+            row.ownerIndex = cast<usize>(wDef.attachedToTrailer);
+            ++this.m_suspensionBodies[row.ownerIndex].wheelCount;
+            row.groundIndex = 0u;
+            const VectorSingle axis = -VectorSingle(this.m_suspDirW[i]);
+            const VectorSingle arm = VectorSingle(this.m_attachW[i]) - ownerCenter;
+            f32 invEff = 0.0f;
+            if(wDef.attachedToTrailer)
+                invEff = row.owner.prepare(axis, arm, trailerInvMass, trailerInvI, this.m_suspensionBodies[1u].flags);
+            else
+                invEff = row.owner.prepare(axis, arm, chassisInvMass, chassisInvI, this.m_suspensionBodies[0u].flags);
             wState.isGrounded = true;
             if(!wasGrounded)
                 this.m_stepTouchdown[i] = 1u;
@@ -111,6 +183,31 @@ void VehicleController::finishVehicleStep(
                         in BodyState gst = gss.states[gb.localIndex];
                         gShapeRot = SafeNormalizeQuat(VectorSingle(gsim.transform.rotation));
                         gVel = VectorSingle(gst.linearVelocity) + Cross(VectorSingle(gst.angularVelocity), VectorSingle(wState.contactPoint) - gsim.center());
+                        if(gb.type == BodyType::Dynamic && gsim.invMass() > 0.0f){
+                            const MatrixSingle invI = Matrix3MaskAngularLocks(Matrix3FromSymMat3(gsim.invInertiaWorld), gb.flags);
+                            this.m_stepHasDynGround[i] = 1u;
+                            this.m_stepGbCenter[i] = f32x4(gsim.center(), 0.0f);
+                            this.m_stepGbInvMass[i] = gsim.invMass();
+                            this.m_stepGbInvI[i] = SymMat3FromMatrix3(invI);
+                            usize slot = 2u;
+                            while(slot < this.m_suspensionBodies.size() && !(this.m_suspensionBodies[slot].id == wState.groundBodyId))
+                                ++slot;
+                            if(slot == this.m_suspensionBodies.size()){
+                                VehicleSuspensionBody support;
+                                support.id = wState.groundBodyId;
+                                this.m_suspensionBodies.push_back(support);
+                            }
+                            row.groundIndex = slot;
+                            mut VehicleSuspensionBody support = this.m_suspensionBodies[slot];
+                            if(support.wheelCount == 0u){
+                                const VectorSingle accel = world.gravity() * gsim.gravityScale + gsim.force() * gsim.invMass();
+                                support.beginSubstep(gb.flags, accel, Matrix3MulVec(invI, gsim.torque()), dt);
+                            }
+                            ++support.wheelCount;
+                            gVel = gVel + ApplyLinearLocks(VectorSingle(support.frameImpulse) * gsim.invMass(), gb.flags)
+                                + Cross(Matrix3MulVec(invI, VectorSingle(support.frameAngularImpulse)), VectorSingle(wState.contactPoint) - gsim.center());
+                            invEff += row.ground.prepare(axis, VectorSingle(wState.contactPoint) - gsim.center(), gsim.invMass(), invI, gb.flags);
+                        }
                     }
                 }
                 else{
@@ -130,25 +227,18 @@ void VehicleController::finishVehicleStep(
             wState.groundVelocity = f32x4(gVel, 0.0f);
 
             const f32 compression = wDef.suspensionCompression(wState.suspensionLength);
-            this.m_suspComp[i] = compression;
+            row.compression = compression;
             wState.dynamicCamberRad = wDef.camberAngleRad + wDef.camberGainPerMeter * compression + wDef.casterAngleRad * Sin(VectorSingle(wState.steerAngle)).x;
             wState.dynamicToeRad = wDef.toeAngleRad + wDef.toeGainPerMeter * compression;
-            f32 suspVel = 0.0f;
-            if(wasGrounded){
-                suspVel = (wState.suspensionLength - wState.prevSuspensionLength) / safeDt;
-            }
-            else{
-                const VectorSingle hubPos = VectorSingle(this.m_attachW[i]) + VectorSingle(this.m_suspDirW[i]) * wState.suspensionLength;
-                const VectorSingle velHub = (ownerLinVel + Cross(ownerAngVel, hubPos - ownerCenter)) - gVel;
-                suspVel = -Dot(velHub.xyz, VectorSingle(this.m_suspDirW[i]).xyz);
-            }
-            f32 activeDamping = wDef.suspensionDamping;
+            const VectorSingle relativeVelocity = ownerLinVel + Cross(ownerAngVel, arm) - gVel;
+            const f32 suspVel = Dot(relativeVelocity.xyz, axis.xyz);
+            f32 damping = wDef.suspensionDamping;
             if(suspVel > 0.0f && wDef.suspensionReboundDamping >= 0.0f)
-                activeDamping = wDef.suspensionReboundDamping;
-            const f32 rawSpring = wDef.suspensionStiffness * compression - activeDamping * suspVel;
-            const f32 clampedSusp = Max(0.0f, rawSpring);
-            wState.suspensionForce = clampedSusp;
-            this.m_normalLoads[i] = clampedSusp;
+                damping = wDef.suspensionReboundDamping;
+            const f32 stiffness = Max(0.0f, wDef.suspensionStiffness);
+            row.velocityScale = dt * (Max(0.0f, damping) + dt * stiffness);
+            row.rhs = dt * stiffness * (wDef.suspensionRestLength - wState.suspensionLength) - row.velocityScale * suspVel;
+            row.inverseDiagonal = 1.0f / (1.0f + row.velocityScale * invEff);
 
             const f32 minLen = Max(0.02f, wDef.suspensionRestLength - wDef.suspensionMaxTravel);
             if(wState.suspensionLength < minLen){
@@ -176,32 +266,8 @@ void VehicleController::finishVehicleStep(
         }
     }
 
-    for(usize i = 0u; i < wheelCount; ++i){
-        in VehicleWheelDef wDef = this.wheelDefs[i];
-        if(!this.wheelStates[i].isGrounded || wDef.antiRollPairIndex < 0)
-            continue;
-        const usize pairIdx = cast<usize>(wDef.antiRollPairIndex);
-        if(pairIdx < wheelCount && pairIdx != i){
-            const f32 antiRoll = wDef.antiRollStiffness * (this.m_suspComp[i] - this.m_suspComp[pairIdx]);
-            this.m_normalLoads[i] = Max(0.0f, this.m_normalLoads[i] + antiRoll);
-            this.wheelStates[i].suspensionForce = this.m_normalLoads[i];
-        }
-    }
-
-    for(usize i = 0u; i < wheelCount; ++i){
-        in VehicleWheelState wState = this.wheelStates[i];
-        if(!wState.isGrounded)
-            continue;
-        VectorSingle gbCenter(0.0f);
-        f32 gbInvMass = 0.0f;
-        MatrixSingle gbInvI = Matrix3FromSymMat3(SymMat3());
-        if(this.extractDynamicBodyInertia(world, wState.groundBodyId, gbCenter, gbInvMass, gbInvI)){
-            this.m_stepHasDynGround[i] = 1u;
-            this.m_stepGbCenter[i] = f32x4(gbCenter, 0.0f);
-            this.m_stepGbInvMass[i] = gbInvMass;
-            this.m_stepGbInvI[i] = SymMat3FromMatrix3(gbInvI);
-        }
-    }
+    if(groundedCount > 0u)
+        this.solveSuspension(wheelCount, dt);
 
     if(bumpGroundedCount > 0u){
         for(usize i = 0u; i < wheelCount; ++i){
@@ -745,7 +811,7 @@ void VehicleController::finishVehicleStep(
 
         const VectorSingle hitN = VectorSingle(wState.contactNormal);
         const VectorSingle suspDirW = VectorSingle(this.m_suspDirW[i]);
-        const VectorSingle baseSuspForceVec = (-suspDirW) * this.m_normalLoads[i];
+        const VectorSingle baseSuspForceVec = (-suspDirW) * this.m_suspensionRows[i].load;
         const f32 normalLoad = Max(0.0f, Dot(baseSuspForceVec.xyz, hitN.xyz)) + (this.m_bumpImpulses[i] / safeDt);
         const f32 vLong = this.m_stepVLong[i];
         const f32 vLat = this.m_stepVLat[i];
@@ -1042,13 +1108,11 @@ void VehicleController::finishVehicleStep(
             }
             const b8 accumChassis = !useTrailer;
             const VectorSingle hitN = VectorSingle(wState.contactNormal);
-            const VectorSingle baseSuspForceVec = (-suspDirW) * this.m_normalLoads[i];
             const VectorSingle hubPos = attachW + suspDirW * wState.suspensionLength;
             const VectorSingle contactPt = VectorSingle(this.m_stepContactPt[i]);
             const VectorSingle tireForceVec = VectorSingle(this.m_stepFwdTan[i]) * this.m_stepFrcLong[i] + VectorSingle(this.m_stepSideTan[i]) * this.m_stepFrcLat[i];
             const b8 hasDynGround = (this.m_stepHasDynGround[i] != 0u);
 
-            this.applyBodyLinearVecAtPoint(ownerBodyId, accumChassis, ownerCenter, hubPos, baseSuspForceVec, dt, outSubImpLin, outSubImpAng, world);
             this.applyBodyLinearVecAtPoint(ownerBodyId, accumChassis, ownerCenter, contactPt, tireForceVec, dt, outSubImpLin, outSubImpAng, world);
             if(this.m_bumpImpulses[i] > 0.0f){
                 const VectorSingle bumpImp = hitN * this.m_bumpImpulses[i];
@@ -1061,7 +1125,7 @@ void VehicleController::finishVehicleStep(
                     world.applyLinearImpulseAtPoint(wState.groundBodyId, -bumpImp, contactPt, true);
             }
             if(hasDynGround)
-                world.applyLinearImpulseAtPoint(wState.groundBodyId, -(baseSuspForceVec + tireForceVec) * dt, contactPt, true);
+                world.applyLinearImpulseAtPoint(wState.groundBodyId, -tireForceVec * dt, contactPt, true);
             if(Abs(VectorSingle(wState.aligningTorque)).x > 1.0e-5f){
                 const VectorSingle alignTorqueVec = hitN * wState.aligningTorque;
                 this.applyBodyAngularVec(ownerBodyId, accumChassis, alignTorqueVec, dt, outSubImpAng, world);

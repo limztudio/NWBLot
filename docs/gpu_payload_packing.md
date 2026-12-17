@@ -8,7 +8,7 @@ Preserve live FP32 values, integer widths, required alignment, resource lifetime
 
 | Payload | Bytes | Preserved data |
 | --- | ---: | --- |
-| `NwbSurfelConstants` | 64 | 16 scalar 32-bit fields (`hashCellCount`, `poolCapacity`, `frameIndex`, `updateDivisor`, `f32 cellSize`, `defaultRadius`, `normalBias`, `u32 maxAccum`, `maxAge`, `raysPerSurfel`, `spawnTile`, `screenWidth`, `screenHeight`, `resolveFactor`, `pad0`, `pad1`) |
+| `NwbSurfelConstants` | 64 | 16 scalar 32-bit fields (`hashCellCount`, `poolCapacity`, `frameIndex`, `updateDivisor`, `f32 cellSize`, `defaultRadius`, `normalBias`, `u32 maxAccum`, `maxAge`, `raysPerSurfel`, `spawnTile`, `screenWidth`, `screenHeight`, `resolveFactor`, `traceIndex`, `traceScheduled`) |
 | Reflection temporal push constants | 40 | 3 bindless texture handles (`GpuRWTexture2D`, 2 × `GpuTexture2D`) and 7 `u32` scalars |
 | Main skinning push constants (`SkinningDeformPipeline`) | 64 | 12 bindless buffer handles and 4 `u32` counts/mode (`meshletCount`, `skinCount`, `jointCount`, `skinningMode`) |
 | Meshlet bounds push constants (`RuntimeMeshMeshletBoundsPipeline`) | 32 | 7 bindless buffer handles and `meshletCount` |
@@ -31,8 +31,8 @@ Compiled payload and upload byte counts are exact. Physical GPU allocation depen
 Freeze baseline executables and matching cooked assets before rebuilding the candidate, then match host, driver, resolution, shader routes, and views. Use `nwb_skinning_culling_benchmark` (`64` animated characters through `12` culling/view cases, repeated `4` times per run) and `renderer_ab_benchmark.py` paired AB/BA blocks (`8` blocks by default) where applicable. Record asset/binary hashes, diagnostics, and relevant control scopes, and establish the timing measurement floor on the current host; aggregate GPU time is distinct from presentation FPS, and a single matched pair does not establish a repeatable speedup or cross-platform performance.
 
 
-## Candidates retained at their current sizes
+## Other live payloads
 
-Removing the CSG cutter header padding leaves its compiled 96-byte stride unchanged. `NwbMeshInstanceData` occupies its full 96-byte aligned size, while `NwbSwBvhInstance` and `NwbAvboitPushHeader` tails retain their required aligned size. These cases do not justify spelling-only conversions.
+The CSG cutter record has a 96-byte stride. Its `localHalfExtentsXY` and `localHalfExtentsZFlags` words carry conservative half-extents and flags used during shape evaluation. `NwbMeshInstanceData` occupies 96 bytes with alignment. `NwbSwBvhInstance` and `NwbAvboitPushHeader` retain their required tail alignment.
 
-Three `float2` fields can shrink caustic emission targets from 32 to 24 bytes, but the checked coordinate consumer adds a load and the target list is small. The current 32-byte layout remains until a full workload comparison establishes a useful benefit. Packing does not reduce precision or bake frame parameters into shader arithmetic merely to remove more words.
+A caustic emission target stores its AABB in two 16-byte vectors for 32 bytes per target.

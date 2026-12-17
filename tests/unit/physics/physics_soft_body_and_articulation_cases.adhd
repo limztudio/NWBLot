@@ -5,6 +5,7 @@
 #include <impl/assets_physics/physics_rig_binary_codec.adhd>
 #include <impl/ecs_mesh/soft_body/cpu_mesh.adhd>
 #include <impl/ecs_physics/simulation/snapshot.adhd>
+#include <impl/ecs_physics/simulation/gpu/gpu_dispatcher.adhd>
 #include <tests/common/gtest_macros.adhd>
 
 
@@ -948,12 +949,56 @@ void VerifyPhysicsEdgeCases_Wave2B2BArticulationFixesAndFeatures(){
     }
 }
 
+void VerifyPhysicsEdgeCases_RodInitializationReplacesOnlyValidTopology(){
+    SoftBody rod = CreateClothGrid(
+        VectorSingle(0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f),
+        4u, 4u, 0.25f, 0.1f, 1.0e-5f, 1.0e-4f
+    );
+    SoftBodyAttachment attachment;
+    attachment.particleIndex = 7u;
+    rod.attachments.push_back(attachment);
+    SoftBodyTetherConstraint tether;
+    tether.particleIndex = 8u;
+    rod.tetherConstraints.push_back(tether);
+    SoftBodyGoalConstraint goal;
+    goal.particleIndex = 12u;
+    rod.goalConstraints.push_back(goal);
+    rod.isSleeping = true;
+    rod.setWorldSpaceBaked(true);
+    rod.solverIterations = 9u;
+    const u64 version = rod.topologyVersion;
+    Array<f32x4, 3u> points;
+    points[0u] = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    points[1u] = f32x4(0.5f, 0.0f, 0.0f, 0.0f);
+    points[2u] = points[1u];
+    const Span<f32x4> path(points.data(), 3u);
+    EXPECT_FALSE(rod.initRodChain(path, 0.5f, 0.01f, 0.0f, 0.0f, 0.0f));
+    points[2u].x = 0.0f / 0.0f;
+    EXPECT_FALSE(rod.initRodChain(path, 0.5f, 0.01f, 0.0f, 0.0f, 0.0f));
+    points[2u].x = 1.0f;
+    EXPECT_FALSE(rod.initRodChain(path, 0.5f, 0.01f, 0.0f, -1.0f, 0.0f));
+    EXPECT_EQ(rod.particles.size(), 16u);
+    EXPECT_EQ(rod.topologyVersion, version);
+    ASSERT_TRUE(rod.initRodChain(path, 0.5f, 0.01f, 0.0f, 0.0f, 0.0f));
+    EXPECT_EQ(rod.particles.size(), 3u);
+    EXPECT_EQ(rod.rodElements.size(), 2u);
+    EXPECT_EQ(rod.rodBendTwistConstraints.size(), 1u);
+    EXPECT_TRUE(rod.tetherConstraints.empty() && rod.attachments.empty() && rod.goalConstraints.empty());
+    EXPECT_TRUE(rod.surfaceTriangles.empty() && rod.distanceConstraints.empty() && rod.restLocalPositions.empty());
+    EXPECT_FALSE(rod.isSleeping);
+    EXPECT_FALSE(rod.isWorldSpaceBaked());
+    EXPECT_GT(rod.topologyVersion, version);
+    EXPECT_EQ(rod.solverIterations, 9u);
+    EXPECT_FALSE(CanGpuHandleSoftBody(rod, false));
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave2B2ASoftBodyFixesAndFeatures, VerifyPhysicsEdgeCases_Wave2B2ASoftBodyFixesAndFeatures)
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave2B2BArticulationFixesAndFeatures, VerifyPhysicsEdgeCases_Wave2B2BArticulationFixesAndFeatures)
+NWB_ADHD_GTEST(PhysicsEdgeCases, RodInitializationReplacesOnlyValidTopology, VerifyPhysicsEdgeCases_RodInitializationReplacesOnlyValidTopology)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

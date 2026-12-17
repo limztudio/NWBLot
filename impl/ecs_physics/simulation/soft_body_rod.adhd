@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void SoftBody::initRodChain(
+b8 SoftBody::initRodChain(
     in Span<f32x4> points,
     in f32 massPerNode,
     in f32 radius,
@@ -16,6 +16,22 @@ void SoftBody::initRodChain(
     in f32 bendCompliance,
     in f32 twistCompliance
 ){
+    if(
+        points.size() < 2u || points.size() > cast<usize>(u32.max)
+        || !IsFinite(VectorSingle(massPerNode, radius, stretchCompliance, bendCompliance))
+        || !IsFinite(VectorSingle(twistCompliance))
+        || massPerNode <= 0.0f || radius <= 0.0f
+        || stretchCompliance < 0.0f || bendCompliance < 0.0f || twistCompliance < 0.0f
+    )
+        return false;
+    for(usize i = 0u; i < points.size(); ++i){
+        const VectorSingle point(points[i], 0.0f);
+        if(!IsValidPositionVec3(point))
+            return false;
+        if(i > 0u && LengthSq((point - VectorSingle(points[i - 1u], 0.0f)).xyz) < 1.0e-8f)
+            return false;
+    }
+
     this.particles.clear();
     this.rodElements.clear();
     this.rodBendTwistConstraints.clear();
@@ -23,9 +39,14 @@ void SoftBody::initRodChain(
     this.bendingConstraints.clear();
     this.dihedralBendingConstraints.clear();
     this.volumeConstraints.clear();
+    this.anisotropicConstraints.clear();
+    this.tetherConstraints.clear();
     this.surfaceTriangles.clear();
-    if(points.size() < 2u)
-        return;
+    this.attachments.clear();
+    this.backstopConstraints.clear();
+    this.goalConstraints.clear();
+    this.cageBinding.clear();
+    this.particleSourceIndices.clear();
 
     const f32 safeMass = Max(1.0e-4f, massPerNode);
     const f32 invM = 1.0f / safeMass;
@@ -45,8 +66,8 @@ void SoftBody::initRodChain(
     this.rodElements.reserve(rodCount);
     VectorSingle prevD1(1.0f, 0.0f, 0.0f, 0.0f);
     for(usize i = 0u; i < rodCount; ++i){
-        const VectorSingle p0 = VectorSingle(points[i]);
-        const VectorSingle p1 = VectorSingle(points[i + 1u]);
+        const VectorSingle p0(this.particles[i].position);
+        const VectorSingle p1(this.particles[i + 1u].position);
         const VectorSingle delta = p1 - p0;
         const f32 len = Max(1.0e-4f, Length(VectorSingle(delta, 0.0f).xyz));
         const VectorSingle d3 = SafeNormalizeVec3(delta, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
@@ -74,7 +95,7 @@ void SoftBody::initRodChain(
         el.angularVelocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
         el.invInertia = 1.0f / rodInertia;
         el.restLength = len;
-        el.stretchShearCompliance = Max(0.0f, stretchCompliance);
+        el.stretchShearCompliance = stretchCompliance;
         this.rodElements.push_back(el);
     }
 
@@ -87,15 +108,24 @@ void SoftBody::initRodChain(
             bt.rodA = cast<u32>(i);
             bt.rodB = cast<u32>(i + 1u);
             bt.restDarboux = f32x4(SafeNormalizeQuat(QuaternionMultiply(QuaternionConjugate(qA), qB)));
-            bt.bendCompliance = Max(0.0f, bendCompliance);
-            bt.twistCompliance = Max(0.0f, twistCompliance);
+            bt.bendCompliance = bendCompliance;
+            bt.twistCompliance = twistCompliance;
             this.rodBendTwistConstraints.push_back(bt);
         }
     }
+    this.shapeMatchClusters.clear();
+    this.restLocalPositions.clear();
+    this.restSurfaceVolume = 0.0f;
+    this.m_shapeMatchQuat = f32x4(QuaternionIdentity());
+    this.m_pressureLambda = 0.0f;
+    this.m_pressureShellTorn = false;
+    this.m_hasInertialRef = false;
+    this.m_worldSpaceBaked = false;
+    this.wake();
     ++this.topologyVersion;
     ++this.deformVersion;
-    this.m_gpuTopoHashValid = false;
-    this.m_gpuRestPosHashValid = false;
+    this.resetRuntimeCaches();
+    return true;
 }
 
 void SoftBody::predictRodOrientations(in f32 h){

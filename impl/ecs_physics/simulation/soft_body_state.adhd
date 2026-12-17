@@ -125,17 +125,7 @@ void SoftBody::shiftOrigin(in VectorSingle negDelta){
     ++this.deformVersion;
 }
 
-void SoftBody::finalizeSnapshotRestore(
-    in VectorSingle shapeMatchQ,
-    in b8 pressureShellTorn,
-    in f32 sleepTimer,
-    in VectorSingle prevInertialRefPos,
-    in VectorSingle prevInertialRefRot,
-    in b8 hasInertialRef
-){
-    this.m_shapeMatchQuat = f32x4(SafeNormalizeQuat(shapeMatchQ));
-    this.m_pressureLambda = 0.0f;
-    this.m_pressureShellTorn = pressureShellTorn;
+void SoftBody::resetRuntimeCaches(){
     this.m_selfConnectedEdgeBuiltCount = 0u;
     this.m_selfConnectedEdgeTopoVer = u64.max;
     this.m_selfConnOffsets.clear();
@@ -183,9 +173,6 @@ void SoftBody::finalizeSnapshotRestore(
     this.m_tearTetBvhNodesScratch.clear();
     this.m_impactEventMapScratch.clear();
     this.m_cachedStepQueryValid = false;
-    this.m_prevInertialRefPos = f32x4(prevInertialRefPos, 0.0f);
-    this.m_prevInertialRefRot = f32x4(SafeNormalizeQuat(prevInertialRefRot));
-    this.m_hasInertialRef = hasInertialRef;
     this.m_prevWindVelocity = this.windVelocity;
     this.m_hasPrevWindVelocity = false;
     this.m_gpuTopoHashValid = false;
@@ -193,9 +180,26 @@ void SoftBody::finalizeSnapshotRestore(
     this.m_scratchPrevGoalTargets.resize(this.goalConstraints.size());
     for(usize gi = 0u; gi < this.goalConstraints.size(); ++gi)
         this.m_scratchPrevGoalTargets[gi] = this.goalConstraints[gi].targetPosition;
-    this.m_sleepTimer = sleepTimer;
     this.stepTearEvents.clear();
     this.stepImpactEvents.clear();
+}
+
+void SoftBody::finalizeSnapshotRestore(
+    in VectorSingle shapeMatchQ,
+    in b8 pressureShellTorn,
+    in f32 sleepTimer,
+    in VectorSingle prevInertialRefPos,
+    in VectorSingle prevInertialRefRot,
+    in b8 hasInertialRef
+){
+    this.m_shapeMatchQuat = f32x4(SafeNormalizeQuat(shapeMatchQ));
+    this.m_pressureLambda = 0.0f;
+    this.m_pressureShellTorn = pressureShellTorn;
+    this.m_prevInertialRefPos = f32x4(prevInertialRefPos, 0.0f);
+    this.m_prevInertialRefRot = f32x4(SafeNormalizeQuat(prevInertialRefRot));
+    this.m_hasInertialRef = hasInertialRef;
+    this.m_sleepTimer = sleepTimer;
+    this.resetRuntimeCaches();
     for(usize vi = 0u; vi < this.volumeConstraints.size(); ++vi){
         mut SoftBodyVolumeConstraint vc = this.volumeConstraints[vi];
         if(vc.hasRestFrame && !vc.hasRestEdgeLengths){

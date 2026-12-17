@@ -775,6 +775,38 @@ void VerifyPhysicsEdgeCases_InvalidBodyAndShapeSettingsAreAtomic(){
     EXPECT_EQ(ComputePhysicsWorldStateHash(world), initialHash);
 }
 
+void VerifyPhysicsEdgeCases_DoubleOriginRebaseRestoresBoundsAndCenter(){
+    WorldDef config;
+    config.enableDoublePrecisionPositions = true;
+    PhysicsWorld world(config);
+    BodyDef def;
+    def.type = BodyType::Dynamic;
+    def.useDoublePrecisionPosition = true;
+    def.positionDouble = f64x4(12.250000125, 1.0, 0.0, 0.0);
+    const BodyId body = world.createBody(def).value();
+    const SphereShape sphere = MakeSphereShape(VectorSingle(0.75f, 0.0f, 0.0f, 0.0f), 0.5f).value();
+    const ShapeId shape = world.createSphereShape(body, ShapeDef(), sphere).value();
+    world.flushDirtyBodyMasses();
+    ASSERT_FLOAT_EQ(world.tryGetWorldCenterOfMass(body).value().x, 13.0f);
+    const VectorDouble offset(1000000000.0, 0.0, 0.0, 0.0);
+    world.shiftOrigin(offset);
+    world.shiftOrigin(-offset);
+    EXPECT_NEAR(world.getBodyTransformDouble(body).value().position.x, 12.250000125, 1.0e-8);
+    EXPECT_FLOAT_EQ(world.tryGetBodyTransform(body).value().position.x, 12.25f);
+    EXPECT_FLOAT_EQ(world.tryGetWorldCenterOfMass(body).value().x, 13.0f);
+    const Aabb3D box = world.tryGetShapeAabb(shape).value();
+    EXPECT_FLOAT_EQ(box.lowerBound.x, 12.5f);
+    EXPECT_FLOAT_EQ(box.upperBound.x, 13.5f);
+    RayCastInput ray;
+    ray.origin = f32x4(13.0f, 4.0f, 0.0f, 0.0f);
+    ray.translation = f32x4(0.0f, -6.0f, 0.0f, 0.0f);
+    EXPECT_TRUE(world.rayCastClosest(ray).shapeId == shape);
+    const u64 hash = ComputePhysicsWorldStateHash(world);
+    world.shiftOrigin(VectorDouble(1.0e100, 0.0, 0.0, 0.0));
+    EXPECT_EQ(ComputePhysicsWorldStateHash(world), hash);
+    EXPECT_TRUE(world.rayCastClosest(ray).shapeId == shape);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -782,6 +814,7 @@ void VerifyPhysicsEdgeCases_InvalidBodyAndShapeSettingsAreAtomic(){
 NWB_ADHD_GTEST(PhysicsEdgeCases, AuditFixesAndParityEdgeCases, VerifyPhysicsEdgeCases_AuditFixesAndParityEdgeCases)
 NWB_ADHD_GTEST(PhysicsEdgeCases, AuditV4ParityAndLifecycle, VerifyPhysicsEdgeCases_AuditV4ParityAndLifecycle)
 NWB_ADHD_GTEST(PhysicsEdgeCases, InvalidBodyAndShapeSettingsAreAtomic, VerifyPhysicsEdgeCases_InvalidBodyAndShapeSettingsAreAtomic)
+NWB_ADHD_GTEST(PhysicsEdgeCases, DoubleOriginRebaseRestoresBoundsAndCenter, VerifyPhysicsEdgeCases_DoubleOriginRebaseRestoresBoundsAndCenter)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -783,6 +783,10 @@ class BodyMoveEvent{
         return Transform3D(VectorSingle(this.positionFlags.x, this.positionFlags.y, this.positionFlags.z, 0.0f), VectorSingle(this.rotation));
     }
 
+    public void shiftOrigin(in VectorSingle negDelta){
+        this.positionFlags = f32x3_u32(VectorSingle(this.positionFlags, 0.0f) + negDelta, this.positionFlags.w);
+    }
+
     public b8 fellAsleep()const{
         return (this.positionFlags.w & 1u) != 0u;
     }
@@ -826,6 +830,10 @@ class ContactHitEvent{
     public ShapeId shapeIdB;
     public f32x4 point(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 normalApproachSpeed(0.0f, 1.0f, 0.0f, 0.0f);
+
+    public void shiftOrigin(in VectorSingle negDelta){
+        this.point = f32x4(VectorSingle(this.point) + negDelta, this.point.w);
+    }
 
     public VectorSingle position()const{
         return VectorSingle(VectorSingle(this.point), 0.0f);

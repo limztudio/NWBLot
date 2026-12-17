@@ -8,82 +8,73 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void ShiftManifoldOrigin(in VectorSingle negDelta, mut Manifold manifold){
+    const u32 count = Min(manifold.pointCount(), cast<u32>(s_MaxManifoldPoints));
+    for(u32 i = 0u; i < count; ++i){
+        const f32 separation = manifold.points[i].separation();
+        manifold.points[i].pointSeparation = f32x4(manifold.points[i].point() + negDelta, separation);
+    }
+}
+
 void PhysicsWorld::shiftOrigin(in VectorDouble delta){
-    if(!IsFinite(delta))
+    if(!CanShiftPhysicsOrigin(delta))
         return;
-    if(delta.x == 0.0 && delta.y == 0.0 && delta.z == 0.0)
-        return;
-    const f64 dx = delta.x;
-    const f64 dy = delta.y;
-    const f64 dz = delta.z;
-    const VectorSingle negDelta(cast<f32>(-dx), cast<f32>(-dy), cast<f32>(-dz), 0.0f);
-    this.m_worldOriginOffset = f64x4(this.m_worldOriginOffset.x + dx, this.m_worldOriginOffset.y + dy, this.m_worldOriginOffset.z + dz, 0.0);
+    const VectorDouble shift(delta.x, delta.y, delta.z, 0.0);
+    const VectorSingle negDelta = -ConvertVectorDoubleToSingle(shift);
+    this.m_worldOriginOffset = f64x4(VectorDouble(this.m_worldOriginOffset) + shift);
 
     for(usize si = 0u; si < this.m_solverSets.size(); ++si){
         mut SolverSet ss = this.m_solverSets[si];
         for(usize bi = 0u; bi < ss.sims.size(); ++bi){
             mut BodySim sim = ss.sims[bi];
+            const VectorSingle previousOffset = sim.center0() - sim.center();
+            VectorSingle nextPos(0.0f);
             if(this.m_def.enableDoublePrecisionPositions){
-                const VectorDouble prevD = sim.positionDoubleValues();
-                const VectorDouble nextD(prevD.x - dx, prevD.y - dy, prevD.z - dz, 0.0);
-                sim.setPositionDoubleValues(nextD);
-                const VectorSingle nextPos(cast<f32>(nextD.x), cast<f32>(nextD.y), cast<f32>(nextD.z), 0.0f);
-                const VectorSingle posDelta = VectorSingle(nextPos - VectorSingle(sim.transform.position), 0.0f);
-                sim.transform.position = f32x4(nextPos, 0.0f);
-                sim.setCenter(sim.center() + posDelta);
-                sim.setCenter0(sim.center0() + posDelta);
+                const VectorDouble nextDouble = sim.positionDoubleValues() - shift;
+                sim.setPositionDoubleValues(nextDouble);
+                nextPos = ConvertVectorDoubleToSingle(nextDouble);
             }
             else{
-                const VectorSingle nextPos = VectorSingle(sim.transform.position) + negDelta;
-                sim.transform.position = f32x4(nextPos, 0.0f);
-                sim.setPositionDoubleValues(VectorDouble(cast<f64>(nextPos.x), cast<f64>(nextPos.y), cast<f64>(nextPos.z), 0.0));
-                sim.setCenter(sim.center() + negDelta);
-                sim.setCenter0(sim.center0() + negDelta);
+                nextPos = VectorSingle(sim.transform.position, 0.0f) + negDelta;
+                sim.setPositionDoubleValues(ConvertVectorSingleToDouble(nextPos));
             }
+            sim.transform.position = f32x4(nextPos, 0.0f);
+            const VectorSingle center = TransformPointValues(nextPos, VectorSingle(sim.transform.rotation), sim.localCenter());
+            sim.setCenter(center);
+            sim.setCenter0(center + previousOffset);
         }
         this.markSetTopologyDirty(cast<u32>(si));
     }
 
+    this.m_broadPhase.shiftOrigin(negDelta);
     for(usize i = 0u; i < this.m_shapes.size(); ++i){
         mut Shape shape = this.m_shapes[i];
-        if(shape.alive()){
-            shape.aabb.lowerBound = f32x4(VectorSingle(shape.aabb.lowerBound) + negDelta, 0.0f);
-            shape.aabb.upperBound = f32x4(VectorSingle(shape.aabb.upperBound) + negDelta, 0.0f);
-        }
+        if(!shape.alive())
+            continue;
+        in Body body = this.m_bodies[shape.bodyId];
+        in Transform3D xf = this.m_solverSets[body.setIndex].sims[body.localIndex].transform;
+        VectorSingle shapeMin(0.0f);
+        VectorSingle shapeMax(0.0f);
+        ComputeShapeWorldAabbValues(
+            shape, VectorSingle(xf.position), VectorSingle(xf.rotation),
+            this.m_hullShapes, this.m_meshShapes, this.m_heightfieldShapes, this.m_compoundShapes,
+            this.m_scaledShapes, this.m_chainShapes, this.m_sdfShapes, shapeMin, shapeMax
+        );
+        shape.aabb = Aabb3D(shapeMin, shapeMax);
+        if(shape.proxyKey != s_NullIndex)
+            this.m_broadPhase.moveProxy(shape.proxyKey, shape.aabb, VectorSingle(0.0f));
     }
-
-    this.m_broadPhase.shiftOrigin(negDelta);
+    this.m_cpuBroadphaseDirty = false;
 
     for(usize i = 0u; i < this.m_contacts.size(); ++i){
         mut Contact c = this.m_contacts[i];
-        if((c.flags & cast<u32>(ContactFlags::Alive)) == 0u)
-            continue;
-        const u32 ptCount = Min(c.manifold.pointCount(), cast<u32>(s_MaxManifoldPoints));
-        for(u32 pi = 0u; pi < ptCount; ++pi){
-            const f32 sep = c.manifold.points[pi].separation();
-            c.manifold.points[pi].pointSeparation = f32x4(c.manifold.points[pi].point() + negDelta, sep);
-        }
+        if((c.flags & cast<u32>(ContactFlags::Alive)) != 0u)
+            ShiftManifoldOrigin(negDelta, c.manifold);
     }
-
-    if(!this.m_extraContactManifolds.empty()){
-        Vector<u32> extraKeys;
-        extraKeys.reserve(this.m_extraContactManifolds.size());
-        for(in auto entry : this.m_extraContactManifolds)
-            extraKeys.push_back(entry.first);
-        for(usize ki = 0u; ki < extraKeys.size(); ++ki){
-            const u32 cId = extraKeys[ki];
-            const auto it = this.m_extraContactManifolds.find(cId);
-            if(it == this.m_extraContactManifolds.end())
-                continue;
-            mut FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> list = it.value();
-            for(usize mi = 0u; mi < list.size(); ++mi){
-                const u32 ptCount = Min(list[mi].manifold.pointCount(), cast<u32>(s_MaxManifoldPoints));
-                for(u32 pi = 0u; pi < ptCount; ++pi){
-                    const f32 sep = list[mi].manifold.points[pi].separation();
-                    list[mi].manifold.points[pi].pointSeparation = f32x4(list[mi].manifold.points[pi].point() + negDelta, sep);
-                }
-            }
-        }
+    for(in auto entry : this.m_extraContactManifolds){
+        mut FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> list = this.m_extraContactManifolds.at(entry.first);
+        for(usize mi = 0u; mi < list.size(); ++mi)
+            ShiftManifoldOrigin(negDelta, list[mi].manifold);
     }
 
     b8 shiftedPulley = false;
@@ -101,16 +92,10 @@ void PhysicsWorld::shiftOrigin(in VectorDouble delta){
     if(shiftedPulley)
         ++this.m_jointTopologyVersion;
 
-    for(usize i = 0u; i < this.m_bodyMoveEvents.size(); ++i){
-        mut BodyMoveEvent ev = this.m_bodyMoveEvents[i];
-        const VectorSingle p = VectorSingle(ev.positionFlags.x, ev.positionFlags.y, ev.positionFlags.z, 0.0f) + negDelta;
-        ev.positionFlags = f32x3_u32(p.x, p.y, p.z, ev.positionFlags.w);
-    }
-    for(usize i = 0u; i < this.m_contactHitEvents.size(); ++i){
-        mut ContactHitEvent he = this.m_contactHitEvents[i];
-        const f32 impW = he.point.w;
-        he.point = f32x4(VectorSingle(he.point) + negDelta, impW);
-    }
+    for(usize i = 0u; i < this.m_bodyMoveEvents.size(); ++i)
+        this.m_bodyMoveEvents[i].shiftOrigin(negDelta);
+    for(usize i = 0u; i < this.m_contactHitEvents.size(); ++i)
+        this.m_contactHitEvents[i].shiftOrigin(negDelta);
 
     ++this.m_poseMutationVersion;
 }

@@ -1027,8 +1027,18 @@ class Articulation{
             runningOutOff -= sub.dofCount;
             if(sub.dofCount > 0u){
                 for(u32 a = 0u; a < sub.dofCount; ++a){
-                    if(cast<usize>(runningOutOff + a) < outTorquesPacked.size())
-                        outTorquesPacked[runningOutOff + a] = SpatialDot(sub.cols[a], work[i].f);
+                    const usize dof = cast<usize>(runningOutOff + a);
+                    if(dof >= outTorquesPacked.size())
+                        continue;
+                    f32 torque = SpatialDot(sub.cols[a], work[i].f);
+                    const f32 armature = this.readLinkDofVal(VectorSingle(d.armature), a);
+                    if(!forceZeroQdd && armature > 0.0f){
+                        f32 accel = this.readLinkDofVal(VectorSingle(this.linkStates[i].qdd3), a);
+                        if(isPackedQdd)
+                            accel = targetQddPacked[dof];
+                        torque += armature * accel;
+                    }
+                    outTorquesPacked[dof] = torque;
                 }
             }
             in Transform3D rp = work[i].relXf;

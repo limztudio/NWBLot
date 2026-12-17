@@ -1106,6 +1106,43 @@ void VerifyPhysicsEdgeCases_ArticulationPoseQueriesObserveSphericalEdits(){
     EXPECT_NEAR(art.linkStates[2u].q3.x, 0.0f, 1.0e-5f);
 }
 
+void VerifyPhysicsEdgeCases_InverseDynamicsIncludesArmatureWithoutChangingBias(){
+    Array<ArticulationLinkDef, 2u> links;
+    links[0u].jointType = ArticulationJointType::Fixed;
+    links[1u].parentIndex = 0u;
+    links[1u].jointType = ArticulationJointType::Spherical;
+    links[1u].armature = f32x4(0.3f, 0.6f, 0.9f, 0.0f);
+    Articulation art;
+    ASSERT_TRUE(art.init(Transform3D(), true, Span<ArticulationLinkDef>(links.data(), 2u)));
+    Array<f32, 3u> acceleration;
+    acceleration[0u] = 2.0f;
+    acceleration[1u] = -3.0f;
+    acceleration[2u] = 0.5f;
+    Vector<f32> matrix;
+    u32 dofs = 0u;
+    art.computeMassMatrixCRBA(matrix, dofs);
+    ASSERT_EQ(dofs, 3u);
+    Vector<f32> torques;
+    SpatialVec wrench;
+    art.computeInverseDynamicsRNEA(VectorSingle(0.0f), SpatialVec(), Span<f32>(acceleration.data(), 3u), torques, wrench);
+    ASSERT_EQ(torques.size(), 3u);
+    for(usize i = 0u; i < 3u; ++i)
+        EXPECT_NEAR(torques[i], matrix[i * 3u + i] * acceleration[i], 1.0e-5f);
+    art.linkStates[1u].externalTau3 = f32x4(torques[0u], torques[1u], torques[2u], 0.0f);
+    art.computeForwardDynamicsABA(VectorSingle(0.0f));
+    EXPECT_NEAR(art.linkStates[1u].qdd3.x, acceleration[0u], 1.0e-4f);
+    EXPECT_NEAR(art.linkStates[1u].qdd3.y, acceleration[1u], 1.0e-4f);
+    EXPECT_NEAR(art.linkStates[1u].qdd3.z, acceleration[2u], 1.0e-4f);
+    Vector<f32> fromState;
+    art.computeInverseDynamicsRNEA(VectorSingle(0.0f), SpatialVec(), Span<f32>(), fromState, wrench);
+    Vector<f32> bias;
+    art.computeGravityAndCoriolisTorques(VectorSingle(0.0f), bias);
+    for(usize i = 0u; i < 3u; ++i){
+        EXPECT_NEAR(fromState[i], torques[i], 1.0e-4f);
+        EXPECT_NEAR(bias[i], 0.0f, 1.0e-6f);
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1116,6 +1153,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, RodInitializationReplacesOnlyValidTopology, Ver
 NWB_ADHD_GTEST(PhysicsEdgeCases, RodAxialStretchIsIndependentOfRotationalInertia, VerifyPhysicsEdgeCases_RodAxialStretchIsIndependentOfRotationalInertia)
 NWB_ADHD_GTEST(PhysicsEdgeCases, RodPoseRespectsNonuniformAndMirroredScale, VerifyPhysicsEdgeCases_RodPoseRespectsNonuniformAndMirroredScale)
 NWB_ADHD_GTEST(PhysicsEdgeCases, ArticulationPoseQueriesObserveSphericalEdits, VerifyPhysicsEdgeCases_ArticulationPoseQueriesObserveSphericalEdits)
+NWB_ADHD_GTEST(PhysicsEdgeCases, InverseDynamicsIncludesArmatureWithoutChangingBias, VerifyPhysicsEdgeCases_InverseDynamicsIncludesArmatureWithoutChangingBias)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

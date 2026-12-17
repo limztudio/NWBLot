@@ -72,7 +72,7 @@ class RefractionClassifyPixelsPipeline{
             baseIndex = pixelArguments.atomicAdd(s_ShaderRefractionTileCounterWordIndex, totalActive);
             const u32 endCount = Min(baseIndex + totalActive, pixelCapacity);
             const u32 groups = (endCount + s_ShaderRefractionDeferredGroupSize - 1u) / s_ShaderRefractionDeferredGroupSize;
-            const u32 ignored = pixelArguments.atomicMax(0u, groups);
+            pixelArguments.atomicMax(0u, groups);
         }
         baseIndex = WaveReadLaneFirst(baseIndex);
 

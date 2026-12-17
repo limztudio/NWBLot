@@ -1114,12 +1114,69 @@ void VerifyPhysicsEdgeCases_Wave2BVehicleRagdollCharacterArticulationSnapshot(){
     }
 }
 
+void VerifyPhysicsEdgeCases_StabilityBrakingKeepsLateralGripInBothDirections(){
+    Array<VehicleWheelDef, 4u> wheels;
+    for(u32 i = 0u; i < 4u; ++i){
+        f32 x = -0.8f;
+        f32 z = 1.2f;
+        if((i & 1u) != 0u)
+            x = 0.8f;
+        if(i >= 2u)
+            z = -1.2f;
+        wheels[i].attachmentPoint = f32x4(x, -0.1f, z, 0.0f);
+        wheels[i].axleIndex = cast<i32>(i / 2u);
+        wheels[i].isDriven = i >= 2u;
+        wheels[i].suspensionRestLength = 0.45f;
+    }
+    for(u32 rate = 30u; rate <= 120u; rate *= 2u){
+        const f32 h = 1.0f / cast<f32>(rate);
+        for(i32 direction = -1; direction <= 1; direction += 2){
+            Array<f32, 2u> yaw;
+            for(u32 mode = 0u; mode < 2u; ++mode){
+                PhysicsWorld world;
+                BodyDef ground;
+                ground.position = f32x4(0.0f, -0.25f, 0.0f, 0.0f);
+                ASSERT_TRUE(world.createHullShape(world.createBody(ground).value(), ShapeDef(), MakeBoxHull(30.0f, 0.25f, 30.0f, 0.0f).value()).has_value());
+                BodyDef chassis;
+                chassis.type = BodyType::Dynamic;
+                chassis.position = f32x4(0.0f, 0.7f, 0.0f, 0.0f);
+                const BodyId id = world.createBody(chassis).value();
+                ShapeDef shape;
+                shape.density = 180.0f;
+                ASSERT_TRUE(world.createHullShape(id, shape, MakeBoxHull(0.9f, 0.35f, 1.8f, 0.0f).value()).has_value());
+                VehicleEngineDef engine;
+                engine.enableEsp = mode == 1u;
+                engine.enableAbs = false;
+                engine.espStrength = 3.0f;
+                engine.espMaxBrakeTorque = 3000.0f;
+                VehicleController vehicle;
+                vehicle.init(id, engine, Span<VehicleWheelDef>(wheels.data(), wheels.size()));
+                for(u32 i = 0u; i < 5u; ++i){
+                    vehicle.step(world, VehicleInput(), h);
+                    StepPhysicsWorld(world, h, 1u);
+                }
+                ASSERT_TRUE(world.setLinearVelocity(id, VectorSingle(0.0f, 0.0f, 8.0f, 0.0f)));
+                ASSERT_TRUE(world.setAngularVelocity(id, VectorSingle(0.0f, 2.0f * cast<f32>(direction), 0.0f, 0.0f)));
+                for(mut VehicleWheelState wheel : vehicle.wheelStates)
+                    wheel.angularVelocity = 8.0f / 0.35f;
+                for(u32 i = 0u; i < rate / 5u; ++i){
+                    vehicle.step(world, VehicleInput(), h);
+                    StepPhysicsWorld(world, h, 1u);
+                }
+                yaw[mode] = Abs(VectorSingle(world.tryGetAngularVelocity(id).value().y)).x;
+            }
+            EXPECT_LT(yaw[1u], yaw[0u]);
+        }
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave4HighLevelSubsystemsAndSnapshot, VerifyPhysicsEdgeCases_Wave4HighLevelSubsystemsAndSnapshot)
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave2BVehicleRagdollCharacterArticulationSnapshot, VerifyPhysicsEdgeCases_Wave2BVehicleRagdollCharacterArticulationSnapshot)
+NWB_ADHD_GTEST(PhysicsEdgeCases, StabilityBrakingKeepsLateralGripInBothDirections, VerifyPhysicsEdgeCases_StabilityBrakingKeepsLateralGripInBothDirections)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -583,7 +583,8 @@ void VehicleController::finishVehicleStep(
     );
     const f32 actualYawRate = Dot(chassisAngVel.xyz, chassisUp.xyz);
     const f32 yawError = actualYawRate - desiredYawRate;
-    const b8 espActive = this.engine.enableEsp && vFwdAbs > 2.0f && Abs(VectorSingle(yawError)).x > 0.08f;
+    const b8 espActive = this.engine.enableEsp && this.engine.espStrength > 0.0f && this.engine.espMaxBrakeTorque > 0.0f
+        && vFwdAbs > 2.0f && Abs(VectorSingle(yawError)).x > 0.08f;
 
     const f32 groundedShareF = Max(1.0f, cast<f32>(groundedCount));
     for(usize i = 0u; i < wheelCount; ++i){
@@ -666,7 +667,8 @@ void VehicleController::finishVehicleStep(
                 wheelDriveTorque *= (1.0f - slipExcess);
             }
 
-            f32 serviceBrakeTorque = driverBrakeInput * wDef.maxBrakeTorque;
+            const f32 driverBrakeTorque = driverBrakeInput * wDef.maxBrakeTorque;
+            f32 stabilityBrakeTorque = 0.0f;
             f32 handbrakeTorque = 0.0f;
             if(wDef.handbrakeAffected)
                 handbrakeTorque = Clamp(input.handbrake, 0.0f, 1.0f) * wDef.maxHandbrakeTorque;
@@ -676,31 +678,26 @@ void VehicleController::finishVehicleStep(
                     brakeForceDir = 1.0f;
                 const f32 yawBrakeSign = Dot(Cross(arm, fwdTan * brakeForceDir).xyz, chassisUp.xyz);
                 if(yawBrakeSign * yawError < 0.0f){
-                    const f32 espBrake = Min(
+                    stabilityBrakeTorque = Min(
                         this.engine.espMaxBrakeTorque,
-                        Abs(VectorSingle(yawError)).x * Max(0.0f, this.engine.espStrength) * this.engine.espMaxBrakeTorque
+                        Abs(VectorSingle(yawError)).x * this.engine.espStrength * this.engine.espMaxBrakeTorque
                     );
-                    serviceBrakeTorque += espBrake;
                     wheelDriveTorque *= 0.25f;
                 }
             }
-            if(this.engine.enableAbs && serviceBrakeTorque > 0.0f && wDef.wheelRadius > 1.0e-4f){
+            f32 serviceBrakeTorque = driverBrakeTorque + stabilityBrakeTorque;
+            if((this.engine.enableAbs || stabilityBrakeTorque > 0.0f) && serviceBrakeTorque > 0.0f && wDef.wheelRadius > 1.0e-4f){
                 const f32 absSpeed = Abs(VectorSingle(vLong)).x;
                 if(absSpeed > 1.0f){
-                    const f32 targetOmega = (vLong * 0.85f) / wDef.wheelRadius;
+                    const f32 targetOmega = (absSpeed * 0.85f) / wDef.wheelRadius;
+                    f32 forwardOmega = wState.angularVelocity;
+                    if(vLong < 0.0f)
+                        forwardOmega = -forwardOmega;
                     const f32 wheelI = Max(0.1f, wDef.wheelInertia);
-                    if(vLong > 0.0f){
-                        if(wState.angularVelocity <= targetOmega)
-                            serviceBrakeTorque = 0.0f;
-                        else
-                            serviceBrakeTorque = Min(serviceBrakeTorque, (wState.angularVelocity - targetOmega) * wheelI / safeDt);
-                    }
-                    else{
-                        if(wState.angularVelocity >= targetOmega)
-                            serviceBrakeTorque = 0.0f;
-                        else
-                            serviceBrakeTorque = Min(serviceBrakeTorque, (targetOmega - wState.angularVelocity) * wheelI / safeDt);
-                    }
+                    f32 torqueLimit = Max(0.0f, forwardOmega - targetOmega) * wheelI / safeDt;
+                    if(!this.engine.enableAbs)
+                        torqueLimit = Max(driverBrakeTorque, torqueLimit);
+                    serviceBrakeTorque = Min(serviceBrakeTorque, torqueLimit);
                 }
             }
             const f32 brakeTorque = serviceBrakeTorque + handbrakeTorque;

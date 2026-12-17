@@ -32,6 +32,7 @@ class RefractionTargetBuilder : NoCopy{
         in Color transparentBlack
     );
     public b8 createTileBuffers(in u64 tileCount, mut AvboitFrameTargets avboitTargets);
+    public b8 ensureCsgBuffers(mut AvboitFrameTargets avboitTargets);
 }
 
 

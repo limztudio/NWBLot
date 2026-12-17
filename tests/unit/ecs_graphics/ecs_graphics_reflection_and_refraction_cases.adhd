@@ -10,7 +10,9 @@
 #include <impl/ecs_render/deferred/scene_shading_upload_tracker.adhd>
 #include <impl/ecs_render/mesh/runtime_mesh_pruning.adhd>
 #include <impl/ecs_render/csg/ray_constants.adhd>
+#include <impl/ecs_render/raytrace/graph_snapshots.adhd>
 #include <impl/ecs_render/raytrace/optical_dispatch.adhd>
+#include <impl/ecs_render/refraction/refraction_target_builder.adhd>
 #include <impl/ecs_render/refraction/push_constants.adhd>
 #include <impl/ecs_render/reflection/feedback.adhd>
 #include <impl/ecs_render/reflection/feedback_resources.adhd>
@@ -580,6 +582,49 @@ void VerifyReflectionSettings_BoundsScreenTraversalAndFiniteConfidenceInputs(){
     EXPECT_TRUE(ValidateReflectionSettings(settings));
 }
 
+void VerifyDeferredFrameTargets_OnlyCsgScenesRequestIntervalLayers(){
+    DeferredFrameTargets targets;
+    targets.configureCsgLayers(true);
+    EXPECT_TRUE(targets.csgIntervalsEnabled());
+    EXPECT_EQ(targets.csgPeelLayerCount, s_ShaderCsgPeelLayerCount);
+    EXPECT_EQ(targets.csgReceiverEventLayerCount, s_ShaderCsgReceiverEventLayerCount);
+    EXPECT_EQ(targets.csgReceiverSpanLayerCount, s_ShaderCsgReceiverSpanLayerCount);
+    EXPECT_EQ(targets.csgRemovedIntervalLayerCount, s_ShaderCsgRemovedIntervalLayerCount);
+    EXPECT_FALSE(targets.csgIntervalTargetsValid());
+
+    targets.configureCsgLayers(false);
+    EXPECT_FALSE(targets.csgIntervalsEnabled());
+    EXPECT_EQ(targets.csgPeelLayerCount, 0u);
+    EXPECT_EQ(targets.csgReceiverEventLayerCount, 0u);
+    EXPECT_EQ(targets.csgReceiverSpanLayerCount, 0u);
+    EXPECT_EQ(targets.csgRemovedIntervalLayerCount, 0u);
+}
+
+void VerifyRefractionTargets_OnlySplitHardwareCsgNeedsContinuationBuffers(){
+    RayTracingRefractionGraphResources resources;
+    resources.usesHardwareTrace = true;
+    resources.fastCsgPipelinesReady = true;
+    EXPECT_FALSE(resources.usesCsgPixelList());
+    resources.csgEnabled = true;
+    EXPECT_TRUE(resources.usesCsgPixelList());
+    resources.diagnosticsEnabled = true;
+    EXPECT_FALSE(resources.usesCsgPixelList());
+    resources.diagnosticsEnabled = false;
+    resources.usesHardwareTrace = false;
+    EXPECT_FALSE(resources.usesCsgPixelList());
+    resources.usesHardwareTrace = true;
+    resources.refractionEnabled = false;
+    EXPECT_FALSE(resources.usesCsgPixelList());
+    resources.refractionEnabled = true;
+    resources.fastCsgPipelinesReady = false;
+    EXPECT_FALSE(resources.usesCsgPixelList());
+
+    const auto layout = TryResolveAvboitTargetLayout(1280u, 900u, s_ShaderRefractionGroupSize);
+    ASSERT_TRUE(layout.has_value());
+    const u64 paddedPixels = 1280u * 904u;
+    EXPECT_EQ(ComputeRefractionCsgDeferredPixelsByteSize(layout.value().refractionTileCount), paddedPixels * s_ShaderRefractionDeferredRecordWords * 4u);
+}
+
 void VerifyOpticalDispatchQueue(in u32 groupSize, in u32 target){
     const u32 full = groupSize * target;
     const Array<u32, 15u> sizes(0u, 1u, 2u, groupSize - 1u, groupSize, groupSize + 1u, target - 1u, target, target + 1u,
@@ -1144,6 +1189,10 @@ NWB_ADHD_GTEST(ReflectionSettings, BoundsTemporalReferenceCountAndSpatialRadius,
 NWB_ADHD_GTEST(ReflectionSettings, RejectsNonFiniteAndUnorderedDistanceControls, VerifyReflectionSettings_RejectsNonFiniteAndUnorderedDistanceControls)
 
 NWB_ADHD_GTEST(ReflectionSettings, BoundsScreenTraversalAndFiniteConfidenceInputs, VerifyReflectionSettings_BoundsScreenTraversalAndFiniteConfidenceInputs)
+
+NWB_ADHD_GTEST(DeferredFrameTargets, OnlyCsgScenesRequestIntervalLayers, VerifyDeferredFrameTargets_OnlyCsgScenesRequestIntervalLayers)
+
+NWB_ADHD_GTEST(RefractionTargets, OnlySplitHardwareCsgNeedsContinuationBuffers, VerifyRefractionTargets_OnlySplitHardwareCsgNeedsContinuationBuffers)
 
 NWB_ADHD_GTEST(OpticalDispatch, SpreadsCompactQueuesWithoutLosingRays, VerifyOpticalDispatch_SpreadsCompactQueuesWithoutLosingRays)
 

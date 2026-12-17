@@ -3,6 +3,7 @@
 
 
 #include <impl/ecs_render/avboit/avboit_frame_targets.adhd>
+#include <impl/ecs_render/csg/constants.adhd>
 #include <impl/ecs_render/shared/frame_types.adhd>
 
 
@@ -141,7 +142,11 @@ class DeferredBindlessFrameResources{
             && this.transparentMomentsAStorage.valid()
             && this.transparentMomentsB.valid()
             && this.transparentMomentsBStorage.valid()
-            && this.slots.csgCapBackNormal.valid()
+        ;
+    }
+
+    public b8 csgIntervalDescriptorsValid()const{
+        return this.slots.csgCapBackNormal.valid()
             && this.slots.csgIntervalDepth.valid()
             && this.slots.csgIntervalId.valid()
             && this.slots.csgReceiverEventData.valid()
@@ -264,6 +269,25 @@ class DeferredFrameTargets{
     public DeferredBindlessFrameResources bindless;
     public DeferredLaggedLightingHistoryResources laggedLightingHistory;
     public AvboitFrameTargets avboit;
+
+    public void configureCsgLayers(in b8 enabled){
+        if(enabled){
+            this.csgPeelLayerCount = s_ShaderCsgPeelLayerCount;
+            this.csgReceiverEventLayerCount = s_ShaderCsgReceiverEventLayerCount;
+            this.csgReceiverSpanLayerCount = s_ShaderCsgReceiverSpanLayerCount;
+            this.csgRemovedIntervalLayerCount = s_ShaderCsgRemovedIntervalLayerCount;
+        }
+        else{
+            this.csgPeelLayerCount = 0u;
+            this.csgReceiverEventLayerCount = 0u;
+            this.csgReceiverSpanLayerCount = 0u;
+            this.csgRemovedIntervalLayerCount = 0u;
+        }
+    }
+
+    public b8 csgIntervalsEnabled()const{
+        return this.csgPeelLayerCount != 0u;
+    }
 
     public b8 csgIntervalTargetsValid()const{
         return

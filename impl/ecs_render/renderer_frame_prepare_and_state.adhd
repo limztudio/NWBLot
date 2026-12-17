@@ -13,6 +13,7 @@
 #include <impl/ecs_render/shared/frame_types.adhd>
 #include <impl/ecs_scene/components.adhd>
 #include <impl/ecs_render/reflection/statistics_types.adhd>
+#include <impl/ecs_render/refraction/refraction_target_builder.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -170,7 +171,8 @@ b8 RendererFramePipeline::validateResources(in u32 width, in u32 height, in u32 
     if(!timingScopes.prepare(this.m_graphics))
         warning("RendererSystem: GPU timing scope preparation failed; timing samples may be skipped");
 
-    b8 targetsReady = AreDeferredFrameTargetDimensionsCurrent(
+    const b8 csgEnabled = this.isCsgFeatureEnabled();
+    b8 targetsReady = this.m_frameTargets.csgIntervalsEnabled() == csgEnabled && AreDeferredFrameTargetDimensionsCurrent(
         this.m_frameTargets.valid(), this.m_frameTargets.width, this.m_frameTargets.height,
         this.m_frameTargets.surfelResolveFactor, this.m_frameTargets.shadowReceiverFactor, width, height, surfelResolveFactor, shadowReceiverFactor
     );
@@ -183,7 +185,7 @@ b8 RendererFramePipeline::validateResources(in u32 width, in u32 height, in u32 
             this.m_materialSystem.invalidateRendererPipelines();
 
         DeferredFrameTargetBuilder targetBuilder(this.m_graphics, this.m_rayTracingState, this.m_deferredSystem, this.m_avboitSystem, this.m_csgSystem, this.m_raytracingSystem);
-        auto createdTargetsResult = targetBuilder.build(width, height, shadowReceiverFactor, surfelResolveFactor);
+        auto createdTargetsResult = targetBuilder.build(width, height, shadowReceiverFactor, surfelResolveFactor, csgEnabled);
         if(!createdTargetsResult.has_value())
             return false;
         this.commitFrameTargets(createdTargetsResult.value());
@@ -215,7 +217,7 @@ b8 RendererFramePipeline::validateResources(in u32 width, in u32 height, in u32 
     if(!this.m_meshSystem.createMeshViewBuffer())
         return false;
 
-    if(this.isCsgFeatureEnabled()){
+    if(csgEnabled){
         if(!this.m_csgSystem.createCsgIntervalPeelResources(this.m_frameTargets, true))
             return false;
     }
@@ -305,7 +307,8 @@ b8 RendererFramePipeline::prepareResources(in FramebufferPtr framebuffer){
         return false;
     }
 
-    if(HasFrameTargetScaleFactorMismatch(this.m_frameTargets.surfelResolveFactor, this.m_raytracingSystem.requestedSurfelResolveFactor(), this.m_frameTargets.shadowReceiverFactor, this.m_raytracingSystem.requestedShadowReceiverFactor())){
+    if(this.m_frameTargets.csgIntervalsEnabled() != this.isCsgFeatureEnabled()
+        || HasFrameTargetScaleFactorMismatch(this.m_frameTargets.surfelResolveFactor, this.m_raytracingSystem.requestedSurfelResolveFactor(), this.m_frameTargets.shadowReceiverFactor, this.m_raytracingSystem.requestedShadowReceiverFactor())){
         in TextureDesc presentationDesc = presentationFrame.backBuffer.texture.deref().getDescription();
         if(!this.validateResources(presentationDesc.width, presentationDesc.height, presentationDesc.sampleCount))
             return false;
@@ -420,6 +423,12 @@ b8 RendererFramePipeline::prepareResources(in FramebufferPtr framebuffer){
         this.m_preparedRefractionResources.fastCsgPipelinesReady = false;
         this.m_preparedRefractionResources.usesHardwareTrace = false;
         this.m_preparedRefractionResources.tlas = GpuAccelStruct();
+    }
+
+    if(this.m_preparedRefractionActive && this.m_preparedRefractionResources.usesCsgPixelList()){
+        RefractionTargetBuilder refractionTargets(this.m_graphics);
+        if(!refractionTargets.ensureCsgBuffers(deferredTargets.avboit))
+            return false;
     }
 
     const auto outputLayerContributor = this.m_graphics.borrowTaskGraphOutputLayerContributor();

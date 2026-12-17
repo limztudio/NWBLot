@@ -78,8 +78,8 @@ b8 ValidDeferredTargetExtent(in u32 width, in u32 height){
     return width > 0u && height > 0u;
 }
 
-b8 AllDeferredTargetFormatsKnown(in b8 gbufferFormatsKnown, in b8 csgPeelFormatsKnown, in b8 csgStorageFormatsKnown){
-    return gbufferFormatsKnown && csgPeelFormatsKnown && csgStorageFormatsKnown;
+b8 AllDeferredTargetFormatsKnown(in b8 gbufferFormatsKnown, in b8 csgEnabled, in b8 csgPeelFormatsKnown, in b8 csgStorageFormatsKnown){
+    return gbufferFormatsKnown && (!csgEnabled || (csgPeelFormatsKnown && csgStorageFormatsKnown));
 }
 
 void LogUnsupportedDeferredTargetFormats(){
@@ -137,7 +137,7 @@ void RendererDeferredSystem::resetLaggedLightingHistoryResources(mut DeferredFra
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<DeferredFrameTargets> RendererDeferredSystem::createDeferredFrameTargets(in u32 width, in u32 height){
+Expected<DeferredFrameTargets> RendererDeferredSystem::createDeferredFrameTargets(in u32 width, in u32 height, in b8 csgEnabled){
     if(!ValidDeferredTargetExtent(width, height))
         return MakeUnexpected(Failure());
 
@@ -182,7 +182,7 @@ Expected<DeferredFrameTargets> RendererDeferredSystem::createDeferredFrameTarget
         && csgRemovedIntervalDataFormat != Format::UNKNOWN
         && csgRemovedIntervalCountFormat != Format::UNKNOWN
     ;
-    if(!AllDeferredTargetFormatsKnown(gbufferFormatsKnown, csgPeelFormatsKnown, csgStorageFormatsKnown)){
+    if(!AllDeferredTargetFormatsKnown(gbufferFormatsKnown, csgEnabled, csgPeelFormatsKnown, csgStorageFormatsKnown)){
         LogUnsupportedDeferredTargetFormats();
         return MakeUnexpected(Failure());
     }
@@ -214,10 +214,7 @@ Expected<DeferredFrameTargets> RendererDeferredSystem::createDeferredFrameTarget
     createdTargets.csgRemovedIntervalCapNormalFormat = csgRemovedIntervalCapNormalFormat;
     createdTargets.csgRemovedIntervalDataFormat = csgRemovedIntervalDataFormat;
     createdTargets.csgRemovedIntervalCountFormat = csgRemovedIntervalCountFormat;
-    createdTargets.csgPeelLayerCount = s_ShaderCsgPeelLayerCount;
-    createdTargets.csgReceiverEventLayerCount = s_ShaderCsgReceiverEventLayerCount;
-    createdTargets.csgReceiverSpanLayerCount = s_ShaderCsgReceiverSpanLayerCount;
-    createdTargets.csgRemovedIntervalLayerCount = s_ShaderCsgRemovedIntervalLayerCount;
+    createdTargets.configureCsgLayers(csgEnabled);
 
     const Expected<TextureHandle> albedo = CreateDeferredTargetTexture(createdTargets.width, createdTargets.height, createdTargets.albedoFormat, false, true, true, s_ClearColor, s_DeferredAlbedoTargetName, "RendererSystem: failed to create deferred albedo target", this.m_graphics);
     if(!albedo.has_value())
@@ -323,7 +320,7 @@ b8 DeferredFrameTargets::valid()const{
         && this.opaqueColorFormat != Format::UNKNOWN
         && this.compositeColorFormat != Format::UNKNOWN
         && this.depthFormat != Format::UNKNOWN
-        && this.csgIntervalTargetsValid()
+        && (!this.csgIntervalsEnabled() || (this.csgIntervalTargetsValid() && this.bindless.csgIntervalDescriptorsValid()))
         && this.albedo.valid()
         && this.normal.valid()
         && this.worldPosition.valid()

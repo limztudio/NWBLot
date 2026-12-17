@@ -99,6 +99,14 @@ b8 GraphicsRuntime::resizeBackBuffer(const u32 width, const u32 height){
         requestDeviceRecreation();
         return false;
     }
+    // The resize drain has completed. Retire command buffers holding the old
+    // render targets before validating the replacement frame at its new size.
+    auto& device = getDevice();
+    device.runGarbageCollection();
+    if(device.requiresRecreation()){
+        requestDeviceRecreation();
+        return false;
+    }
     if(!backBufferResized()){
         requestDeviceRecreation();
         return false;

@@ -33,6 +33,7 @@ class AvboitFrameTargets{
     public Format accumExtinctionFormat = Format::UNKNOWN;
     public Format transmittanceFormat = Format::UNKNOWN;
     public GpuDescriptorTracker descriptors;
+    public GpuDescriptorTracker refractionCsgDescriptors;
     public GpuBuffer<u32> coverageBufferDescriptor;
     public GpuBuffer<u32> depthWarpBufferDescriptor;
     public GpuBuffer<u32> controlBufferDescriptor;
@@ -69,6 +70,15 @@ class AvboitFrameTargets{
     public BufferHandle refractionCsgDeferredPixels;
     public BufferHandle refractionCsgStreamArgs;
     public BufferHandle refractionCsgDeferredArgs;
+
+    public b8 csgRefractionBuffersValid()const{
+        return this.refractionCsgDeferredPixels.valid()
+            && this.refractionCsgStreamArgs.valid()
+            && this.refractionCsgDeferredArgs.valid()
+            && this.refractionCsgDeferredPixelsDescriptor.valid()
+            && this.refractionCsgStreamArgsDescriptor.valid()
+            && this.refractionCsgDeferredArgsDescriptor.valid();
+    }
 
     public b8 valid()const;
 }

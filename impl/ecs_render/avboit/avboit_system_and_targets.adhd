@@ -52,6 +52,7 @@ AvboitTargetAllocationBytes ResolveAvboitTargetAllocationBytes(in AvboitTargetLa
 }
 
 void RetireAvboitTargetDescriptors(mut GpuDescriptorHeap heap, mut AvboitFrameTargets targets){
+    targets.refractionCsgDescriptors.releaseAll(heap);
     targets.descriptors.releaseAll(heap);
 }
 
@@ -76,9 +77,7 @@ b8 AvboitFrameTargets::valid()const{
         && this.extinctionOverflowBuffer.valid()
         && this.refractionTileList.valid()
         && this.refractionTileArguments.valid()
-        && this.refractionCsgDeferredPixels.valid()
-        && this.refractionCsgStreamArgs.valid()
-        && this.refractionCsgDeferredArgs.valid()
+        && (this.refractionCsgDescriptors.empty() || this.csgRefractionBuffersValid())
         && this.coverageBufferDescriptor.valid()
         && this.depthWarpBufferDescriptor.valid()
         && this.controlBufferDescriptor.valid()
@@ -87,9 +86,6 @@ b8 AvboitFrameTargets::valid()const{
         && this.transmittanceTextureStorageDescriptor.valid()
         && this.refractionTileListDescriptor.valid()
         && this.refractionTileArgumentsDescriptor.valid()
-        && this.refractionCsgDeferredPixelsDescriptor.valid()
-        && this.refractionCsgStreamArgsDescriptor.valid()
-        && this.refractionCsgDeferredArgsDescriptor.valid()
         && this.deferredSlotsBufferDescriptor.valid()
     ;
 #else
@@ -332,9 +328,6 @@ b8 RendererAvboitSystem::registerAvboitFrameTargetDescriptors(mut DeferredFrameT
     assert(avboitTargets.transmittanceTexture.valid());
     assert(avboitTargets.refractionTileList.valid());
     assert(avboitTargets.refractionTileArguments.valid());
-    assert(avboitTargets.refractionCsgDeferredPixels.valid());
-    assert(avboitTargets.refractionCsgStreamArgs.valid());
-    assert(avboitTargets.refractionCsgDeferredArgs.valid());
     assert(!avboitTargets.coverageBufferDescriptor.valid());
     assert(!avboitTargets.depthWarpBufferDescriptor.valid());
     assert(!avboitTargets.controlBufferDescriptor.valid());
@@ -343,9 +336,6 @@ b8 RendererAvboitSystem::registerAvboitFrameTargetDescriptors(mut DeferredFrameT
     assert(!avboitTargets.transmittanceTextureStorageDescriptor.valid());
     assert(!avboitTargets.refractionTileListDescriptor.valid());
     assert(!avboitTargets.refractionTileArgumentsDescriptor.valid());
-    assert(!avboitTargets.refractionCsgDeferredPixelsDescriptor.valid());
-    assert(!avboitTargets.refractionCsgStreamArgsDescriptor.valid());
-    assert(!avboitTargets.refractionCsgDeferredArgsDescriptor.valid());
 
     const b8 ok =
         AssignDescriptorHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.coverageBuffer), avboitTargets.coverageBufferDescriptor)
@@ -356,9 +346,6 @@ b8 RendererAvboitSystem::registerAvboitFrameTargetDescriptors(mut DeferredFrameT
         && AssignDescriptorHandle(avboitTargets.descriptors.registerRWTexture3D<f32>(heap, avboitTargets.transmittanceTexture, avboitTargets.transmittanceFormat, s_FramebufferSubresources, TextureDimension::Texture3D), avboitTargets.transmittanceTextureStorageDescriptor)
         && AssignDescriptorHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.refractionTileList), avboitTargets.refractionTileListDescriptor)
         && AssignDescriptorHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.refractionTileArguments), avboitTargets.refractionTileArgumentsDescriptor)
-        && AssignDescriptorHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.refractionCsgDeferredPixels), avboitTargets.refractionCsgDeferredPixelsDescriptor)
-        && AssignDescriptorHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.refractionCsgStreamArgs), avboitTargets.refractionCsgStreamArgsDescriptor)
-        && AssignDescriptorHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.refractionCsgDeferredArgs), avboitTargets.refractionCsgDeferredArgsDescriptor)
     ;
     if(!ok){
         RetireAvboitTargetDescriptors(heap, avboitTargets);

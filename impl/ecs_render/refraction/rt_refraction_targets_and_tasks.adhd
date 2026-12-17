@@ -114,15 +114,46 @@ b8 RefractionTargetBuilder::createImages(
 b8 RefractionTargetBuilder::createTileBuffers(in u64 tileCount, mut AvboitFrameTargets avboitTargets){
     Expected<BufferHandle> tileList = CreateRefractionTileBuffer(this.m_graphics, ComputeRefractionTileListByteSize(tileCount), s_RenderIdentityEngineRefractionTileList, false);
     Expected<BufferHandle> tileArguments = CreateRefractionTileBuffer(this.m_graphics, cast<u64>(s_ShaderRefractionTileArgumentBytes), s_RenderIdentityEngineRefractionTileArguments, true);
-    Expected<BufferHandle> csgDeferredPixels = CreateRefractionTileBuffer(this.m_graphics, ComputeRefractionCsgDeferredPixelsByteSize(tileCount), s_RenderIdentityEngineRefractionCsgDeferredPixels, false);
-    Expected<BufferHandle> csgStreamArgs = CreateRefractionTileBuffer(this.m_graphics, cast<u64>(s_ShaderRefractionStreamArgumentBytes), s_RenderIdentityEngineRefractionCsgStreamArgs, true);
-    Expected<BufferHandle> csgDeferredArgs = CreateRefractionTileBuffer(this.m_graphics, cast<u64>(s_ShaderRefractionFinishArgumentBytes), s_RenderIdentityEngineRefractionCsgDeferredArgs, true);
-    if(!tileList.has_value() || !tileArguments.has_value() || !csgDeferredPixels.has_value() || !csgStreamArgs.has_value() || !csgDeferredArgs.has_value()){
+    if(!tileList.has_value() || !tileArguments.has_value()){
         LogFailedRefractionTileBuffers();
         return false;
     }
     avboitTargets.refractionTileList = tileList.value();
     avboitTargets.refractionTileArguments = tileArguments.value();
+    return true;
+}
+
+b8 RefractionTargetBuilder::ensureCsgBuffers(mut AvboitFrameTargets avboitTargets){
+    if(avboitTargets.csgRefractionBuffersValid())
+        return true;
+
+    // The split hardware path can start after target creation. Keep its queues
+    // until the targets are retired so changing visibility never reallocates them.
+    const auto layout = TryResolveAvboitTargetLayout(avboitTargets.fullWidth, avboitTargets.fullHeight, s_ShaderRefractionGroupSize);
+    if(!layout.has_value())
+        return false;
+    const u64 tileCount = layout.value().refractionTileCount;
+    Expected<BufferHandle> csgDeferredPixels = CreateRefractionTileBuffer(this.m_graphics, ComputeRefractionCsgDeferredPixelsByteSize(tileCount), s_RenderIdentityEngineRefractionCsgDeferredPixels, false);
+    Expected<BufferHandle> csgStreamArgs = CreateRefractionTileBuffer(this.m_graphics, cast<u64>(s_ShaderRefractionStreamArgumentBytes), s_RenderIdentityEngineRefractionCsgStreamArgs, true);
+    Expected<BufferHandle> csgDeferredArgs = CreateRefractionTileBuffer(this.m_graphics, cast<u64>(s_ShaderRefractionFinishArgumentBytes), s_RenderIdentityEngineRefractionCsgDeferredArgs, true);
+    if(!csgDeferredPixels.has_value() || !csgStreamArgs.has_value() || !csgDeferredArgs.has_value()){
+        LogFailedRefractionTileBuffers();
+        return false;
+    }
+    mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
+    GpuDescriptorTracker staged;
+    const auto pixels = staged.registerRWBuffer<u32>(heap, csgDeferredPixels.value());
+    const auto streamArgs = staged.registerRWBuffer<u32>(heap, csgStreamArgs.value());
+    const auto deferredArgs = staged.registerRWBuffer<u32>(heap, csgDeferredArgs.value());
+    if(!pixels.has_value() || !streamArgs.has_value() || !deferredArgs.has_value()){
+        staged.releaseAll(heap);
+        error("RendererSystem: failed to register hardware CSG refraction buffers");
+        return false;
+    }
+    avboitTargets.refractionCsgDescriptors = staged;
+    avboitTargets.refractionCsgDeferredPixelsDescriptor = pixels.value();
+    avboitTargets.refractionCsgStreamArgsDescriptor = streamArgs.value();
+    avboitTargets.refractionCsgDeferredArgsDescriptor = deferredArgs.value();
     avboitTargets.refractionCsgDeferredPixels = csgDeferredPixels.value();
     avboitTargets.refractionCsgStreamArgs = csgStreamArgs.value();
     avboitTargets.refractionCsgDeferredArgs = csgDeferredArgs.value();
@@ -304,7 +335,9 @@ Expected<GpuTaskId> FrameGraphRefractionResolve::declare(in FrameGraphRefraction
         return MakeUnexpected(Failure());
     const GpuGraphResourceId tileList = tileListResult.value();
     const GpuGraphResourceId tileArguments = tileArgumentsResult.value();
-    const b8 batchCsgRefraction = refractionResources.usesHardwareTrace && refractionResources.csgEnabled && !refractionResources.diagnosticsEnabled && refractionResources.fastCsgPipelinesReady;
+    const b8 batchCsgRefraction = refractionResources.usesCsgPixelList();
+    if(batchCsgRefraction && !deferredTargets.avboit.csgRefractionBuffersValid())
+        return MakeUnexpected(Failure());
     GpuTaskId tileClearDep = inputs.avboitFinalTask;
     if(inputs.refractionCaptureTask.valid())
         tileClearDep = inputs.refractionCaptureTask;
@@ -359,7 +392,7 @@ Expected<GpuTaskId> FrameGraphRefractionResolve::declare(in FrameGraphRefraction
     const auto tileTask = tilePass.submitBatch(
         lambda[mut refractionRenderer, in targetsRef, in refractionResources, in tileHardwareReadyRef](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
             const auto resolvedResources = ResolveRefractionGraphTaskResources(refractionResources, true, tileHardwareReadyRef);
-            if(resolvedResources.usesHardwareTrace && resolvedResources.fastCsgPipelinesReady)
+            if(resolvedResources.usesCsgPixelList())
                 return refractionRenderer.recordRefractionPixelClassification(cmdCtx, targetsRef, resolvedResources);
             return refractionRenderer.recordRefractionTileClassification(cmdCtx, targetsRef, resolvedResources);
         });

@@ -40,7 +40,7 @@ Expected<void> DeferredBindlessDescriptorRegistrar::registerAll(){
         !this.registerLightingTargets().has_value()
         || !this.registerTransparencyTargets().has_value()
         || !this.registerSceneBuffers().has_value()
-        || !this.registerCsgIntervalTargets().has_value()
+        || (this.m_targets.csgIntervalsEnabled() && !this.registerCsgIntervalTargets().has_value())
         || !this.registerCausticResolveTargets().has_value()
         || !this.registerSoftShadowTargets().has_value()
     )
@@ -216,7 +216,7 @@ b8 RendererDeferredSystem::createDeferredBindlessFrameResources(mut DeferredFram
     assert(this.m_deferredState.m_sampler.valid());
     assert(this.m_deferredState.m_sceneShadingBuffer.valid());
     assert(this.m_deferredState.m_lightBuffer.valid());
-    assert(targets.csgIntervalTargetsValid());
+    assert(!targets.csgIntervalsEnabled() || targets.csgIntervalTargetsValid());
 
     mut DeferredBindlessFrameResources bindless = targets.bindless;
     DeferredBindlessDescriptorSources sources(
@@ -262,9 +262,10 @@ Expected<DeferredFrameTargets> DeferredFrameTargetBuilder::build(
     in u32 width,
     in u32 height,
     in u32 shadowReceiverFactor,
-    in u32 surfelResolveFactor
+    in u32 surfelResolveFactor,
+    in b8 csgEnabled
 ){
-    Expected<DeferredFrameTargets> createdTargetsResult = this.m_deferred.createDeferredFrameTargets(width, height);
+    Expected<DeferredFrameTargets> createdTargetsResult = this.m_deferred.createDeferredFrameTargets(width, height, csgEnabled);
     if(!createdTargetsResult.has_value())
         return MakeUnexpected(Failure());
     DeferredFrameTargets createdTargets = createdTargetsResult.value();
@@ -276,7 +277,7 @@ Expected<DeferredFrameTargets> DeferredFrameTargetBuilder::build(
         ResetCreatedDeferredFrameTargets(this.m_avboit, this.m_deferred, createdTargets);
         return MakeUnexpected(Failure());
     }
-    if(!this.m_csg.createCsgPeelTargets(createdTargets)){
+    if(csgEnabled && !this.m_csg.createCsgPeelTargets(createdTargets)){
         ResetCreatedDeferredFrameTargets(this.m_avboit, this.m_deferred, createdTargets);
         return MakeUnexpected(Failure());
     }

@@ -70,7 +70,7 @@ class RendererDeferredSystem : NoCopy{
     public b8 createDeferredLightingResources();
     public b8 createDeferredLightingPipeline();
     public Expected<GpuTaskId> declareDeferredLightingTask(in GpuTaskDesc desc, in b8 useLaggedLightingHistory, mut GpuTaskGraph graph, mut DeferredFrameTargets targets, mut GpuTimingSubmissionTicket timingTicket);
-    public Expected<DeferredFrameTargets> createDeferredFrameTargets(in u32 width, in u32 height);
+    public Expected<DeferredFrameTargets> createDeferredFrameTargets(in u32 width, in u32 height, in b8 csgEnabled);
     public b8 createDeferredFrameTargetResources(mut DeferredFrameTargets targets, mut RhiSampler avboitLinearSampler);
     public b8 createDeferredCompositeResources();
     public b8 createDeferredCompositePipeline();

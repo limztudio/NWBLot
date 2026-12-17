@@ -86,6 +86,81 @@ VectorSingle NwbPhysicsSupportCylinderLocal(in f32 radius, in f32 halfHeight, in
     return VectorSingle(0.0f, ry, 0.0f, 0.0f);
 }
 
+b8 NwbPhysicsCastRoundShapeOnBoxFace(
+    in VectorSingle queryCenter,
+    in VectorSingle queryX,
+    in VectorSingle queryY,
+    in VectorSingle queryZ,
+    in VectorSingle scaleMargin,
+    in f32 cylinderRadius,
+    in f32 halfHeight,
+    in f32 querySkin,
+    in VectorSingle translation,
+    in f32 maxFraction,
+    in VectorSingle boxCenter,
+    in VectorSingle boxX,
+    in VectorSingle boxY,
+    in VectorSingle boxZ,
+    in VectorSingle halfExtents,
+    in f32 boxSkin,
+    mut f32 outFraction,
+    mut VectorSingle outPoint,
+    mut VectorSingle outNormal
+){
+    const VectorSingle relative = queryCenter - boxCenter;
+    const f32 totalSkin = querySkin + boxSkin;
+    for(u32 axis = 0u; axis < 3u; ++axis){
+        VectorSingle normal = boxX;
+        f32 extent = halfExtents.x;
+        if(axis == 1u){
+            normal = boxY;
+            extent = halfExtents.y;
+        }
+        else if(axis == 2u){
+            normal = boxZ;
+            extent = halfExtents.z;
+        }
+        const f32 speed = Dot(translation.xyz, normal.xyz);
+        const f32 approach = Abs(speed);
+        if(approach <= 1.0e-8f)
+            continue;
+        if(speed > 0.0f)
+            normal = -normal;
+
+        VectorSingle support = relative;
+        if(cylinderRadius > 0.0f || scaleMargin.w > 0.0f){
+            const VectorSingle direction = VectorSingle(-Dot(normal.xyz, queryX.xyz), -Dot(normal.xyz, queryY.xyz), -Dot(normal.xyz, queryZ.xyz), 0.0f) * scaleMargin;
+            VectorSingle localPoint = VectorSingle(0.0f);
+            if(cylinderRadius > 0.0f){
+                f32 supportHeight = halfHeight;
+                if(Abs(direction.y * halfHeight) <= 1.0e-6f)
+                    supportHeight = 0.0f;
+                localPoint = NwbPhysicsSupportCylinderLocal(cylinderRadius, supportHeight, direction);
+            }
+            if(scaleMargin.w > 0.0f)
+                localPoint = localPoint + NwbPhysicsSafeNormal(direction, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)) * scaleMargin.w;
+            const VectorSingle scaled = localPoint * scaleMargin;
+            support = support + queryX * scaled.x + queryY * scaled.y + queryZ * scaled.z;
+        }
+        const f32 gap = Dot(support.xyz, normal.xyz) - extent - totalSkin;
+        if(gap < 0.25f * s_LinearSlop || gap > maxFraction * approach)
+            continue;
+        const f32 fraction = gap / approach;
+        const VectorSingle contact = support + translation * fraction - normal * querySkin;
+        if(
+            (axis != 0u && Abs(Dot(contact.xyz, boxX.xyz)) > halfExtents.x)
+            || (axis != 1u && Abs(Dot(contact.xyz, boxY.xyz)) > halfExtents.y)
+            || (axis != 2u && Abs(Dot(contact.xyz, boxZ.xyz)) > halfExtents.z)
+        )
+            continue;
+        outFraction = fraction;
+        outPoint = VectorSingle((boxCenter + contact).xyz, 0.0f);
+        outNormal = VectorSingle(normal.xyz, 0.0f);
+        return true;
+    }
+    return false;
+}
+
 VectorSingle NwbPhysicsSupportConeLocal(in f32 radius, in f32 halfHeight, in VectorSingle localDir){
     const f32 radialSq = localDir.x * localDir.x + localDir.z * localDir.z;
     const f32 radialLen = Sqrt(radialSq);

@@ -767,8 +767,42 @@ b8 RunGpuQueryFeatureParity(mut PhysicsGpuDispatcher gpuDispatcher){
         && rayHits[1u].shapeId == chain && rayHits[1u].segmentIndex == 1u;
 }
 
+b8 RunWideBoxCastParity(mut PhysicsGpuDispatcher gpuDispatcher){
+    PhysicsWorld world;
+    BodyDef floor;
+    floor.position = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
+    const ShapeId surface = world.createHullShape(world.createBody(floor).value(), ShapeDef(), MakeBoxHull(1000.0f, 0.5f, 1000.0f, 0.0f).value()).value();
+    const ShapeProxy wheel = MakeCylinderProxy(MakeCylinderShape(VectorSingle(0.0f), 0.09f, 0.33f, 0.02f).value());
+    const ShapeProxy ball = MakeSphereProxy(MakeSphereShape(VectorSingle(0.0f), 0.35f).value());
+    Vector<ShapeProxy> proxies;
+    Vector<ShapeCastDoubleInput> inputs;
+    for(u32 i = 0u; i < 32u; ++i){
+        const f64 x = (cast<f64>(i) - 15.5) * 62.4375;
+        ShapeCastDoubleInput input;
+        input.originTransform.position = f64x4(x, 1.0, -x, 0.0);
+        input.originTransform.rotation = f32x4(SafeNormalizeQuat(VectorSingle(0.0f, 0.0f, -1.0f, 1.0f)));
+        input.translation = f32x4(0.0f, -2.0f, 0.0f, 0.0f);
+        inputs.push_back(input);
+        inputs.push_back(input);
+        proxies.push_back(wheel);
+        proxies.push_back(ball);
+    }
+    Vector<ShapeCastDoubleHit> hits;
+    if(!gpuDispatcher.castShapeBatchGpuDouble(world, Span<ShapeProxy>(proxies), Span<ShapeCastDoubleInput>(inputs), hits) || hits.size() != inputs.size())
+        return false;
+    for(usize i = 0u; i < hits.size(); ++i){
+        in ShapeCastDoubleHit hit = hits[i];
+        const VectorSingle err = VectorSingle(hit.normal) - VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        if(!hit.hit || !(hit.shapeId == surface) || Abs(VectorSingle(hit.fraction - 0.325f)).x > 1.0e-3f || LengthSq(err.xyz) > 1.0e-5f){
+            error("PhysicsStressSmoke: wide box sweep {} fraction {} normal ({}, {}, {})", i, hit.fraction, hit.normal.x, hit.normal.y, hit.normal.z);
+            return false;
+        }
+    }
+    return true;
+}
+
 b8 RunGpuParitySpatialQueriesSubtest(mut PhysicsGpuDispatcher gpuDispatcher){
-    if(!RunGpuQueryFilterParity(gpuDispatcher) || !RunGpuQueryFeatureParity(gpuDispatcher))
+    if(!RunGpuQueryFilterParity(gpuDispatcher) || !RunGpuQueryFeatureParity(gpuDispatcher) || !RunWideBoxCastParity(gpuDispatcher))
         return false;
     PhysicsWorld qWorld;
     qWorld.setBackendMode(PhysicsBackendMode::CpuOnly);

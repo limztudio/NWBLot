@@ -1571,6 +1571,17 @@ b8 NwbPhysicsQueryConvexOrTriShapeOp(
         }
     }
 
+    if(isCast && !isRotShape && !triB && targetCache.isBox
+        && (qCache0.shapeType == cast<u32>(ShapeType::Cylinder) || qCache0.shapeType == cast<u32>(ShapeType::Sphere))){
+        if(NwbPhysicsCastRoundShapeOnBoxFace(
+            VectorSingle(qCache0.p0OrCenter), VectorSingle(qCache0.axX), VectorSingle(qCache0.axY), VectorSingle(qCache0.axZ),
+            VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), qCache0.extraParams.x, qCache0.extraParams.y, qSkinR,
+            rayDir3, maxFrac, VectorSingle(targetCache.p0OrCenter), VectorSingle(targetCache.axX), VectorSingle(targetCache.axY), VectorSingle(targetCache.axZ),
+            VectorSingle(targetCache.p1OrExtent), bSkinR, outT, outPoint, outNormal
+        ))
+            return true;
+    }
+
     const f32 totalR = qSkinR + bSkinR;
     const VectorSingle zeroVec = VectorSingle(0.0f);
     f32 t = tEnter;

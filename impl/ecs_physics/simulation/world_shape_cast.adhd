@@ -171,41 +171,37 @@ LocalRayHit CastAgainstBoxFace(
     LocalRayHit hit;
     const VectorSingle center = TransformPointValues(boxPosition, boxRotation, box.centroid());
     const VectorSingle rot = SafeNormalizeQuat(QuaternionMultiply(boxRotation, VectorSingle(box.boxRotation)));
-    const VectorSingle motion = Vector3InverseRotate(translation, rot);
-    const VectorSingle halfExtents = box.halfExtents();
-    const VectorSingle relativeOrigin = origin - center;
-    const f32 radius = box.radius() + query.radius;
-    for(usize axis = 0u; axis < 3u; ++axis){
-        const f32 speed = ExtractAxisComponent(motion, axis);
-        const f32 approach = Abs(VectorSingle(speed)).x;
-        if(approach <= 1.0e-8f)
-            continue;
-        VectorSingle unit(0.0f, 0.0f, 1.0f, 0.0f);
-        if(axis == 0u)
-            unit = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-        else if(axis == 1u)
-            unit = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-        VectorSingle normal = Vector3Rotate(unit, rot);
-        if(speed > 0.0f)
-            normal = -normal;
-        const VectorSingle localDir = Vector3InverseRotate(-normal, orientation);
-        u8 supportIndex = 0xffu;
-        VectorSingle localSupport = ComputeProxyViewSupport(query, localDir, supportIndex);
-        if(query.kind == ProxyKind::Cylinder && query.scaleMinMargin.w < 0.0f && Abs(VectorSingle(localDir.y * query.param1.x)).x <= 1.0e-6f)
-            localSupport = VectorSingle(localSupport.x, query.param0.y, localSupport.z, 0.0f);
-        const VectorSingle support = relativeOrigin + Vector3Rotate(localSupport, orientation);
-        const f32 gap = Dot(support.xyz, normal.xyz) - ExtractAxisComponent(halfExtents, axis) - radius;
-        if(gap < 0.25f * s_LinearSlop || gap > maxFraction * approach)
-            continue;
-        const f32 fraction = gap / approach;
-        const VectorSingle contact = support + translation * fraction - normal * query.radius;
-        const VectorSingle localContact = Vector3InverseRotate(contact, rot);
-        const VectorSingle lateral = localContact * (VectorSingle(1.0f) - unit);
-        if(!Vector3LessOrEqual(Abs(lateral), halfExtents))
-            continue;
-        hit.pointFraction = f32x4(center + contact, fraction);
+    VectorSingle qX(1.0f, 0.0f, 0.0f, 0.0f);
+    VectorSingle qY(0.0f, 1.0f, 0.0f, 0.0f);
+    VectorSingle qZ(0.0f, 0.0f, 1.0f, 0.0f);
+    VectorSingle bX(0.0f);
+    VectorSingle bY(0.0f);
+    VectorSingle bZ(0.0f);
+    NwbPhysicsQuatToAxes(rot, bX, bY, bZ);
+    VectorSingle scaleMargin(1.0f, 1.0f, 1.0f, 0.0f);
+    if(query.scaleMinMargin.w >= 0.0f)
+        scaleMargin = VectorSingle(query.scaleMinMargin);
+    VectorSingle localCenter(query.param0, 0.0f);
+    f32 coreRadius = 0.0f;
+    f32 halfHeight = 0.0f;
+    if(query.kind == ProxyKind::Cylinder){
+        coreRadius = query.param0.w;
+        halfHeight = query.param1.x;
+    }
+    else
+        localCenter = VectorSingle(query.points[0u], 0.0f);
+    if(coreRadius > 0.0f || scaleMargin.w > 0.0f)
+        NwbPhysicsQuatToAxes(orientation, qX, qY, qZ);
+    const VectorSingle queryCenter = TransformPointValues(origin, orientation, localCenter * scaleMargin);
+    f32 t = 0.0f;
+    VectorSingle point(0.0f);
+    VectorSingle normal(0.0f);
+    if(NwbPhysicsCastRoundShapeOnBoxFace(
+        queryCenter, qX, qY, qZ, scaleMargin, coreRadius, halfHeight, query.radius,
+        translation, maxFraction, center, bX, bY, bZ, box.halfExtents(), box.radius(), t, point, normal
+    )){
+        hit.pointFraction = f32x4(point, t);
         hit.normalHit = f32x3_u32(-normal, 1u);
-        return hit;
     }
     return hit;
 }

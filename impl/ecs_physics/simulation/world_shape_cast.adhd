@@ -946,7 +946,8 @@ void PhysicsWorld::shapeCastCollectViewImpl(
     in ShapeProxyView queryView,
     in ShapeCastInput input,
     in Optional<ShapeQueryFilterCallback> queryFilter,
-    in ShapeCastCollectorCallback collector
+    in ShapeCastCollectorCallback collector,
+    mut f32 curMaxFrac
 )const{
     if(
         !this.validateShapeQueryProxyView(queryView)
@@ -978,7 +979,6 @@ void PhysicsWorld::shapeCastCollectViewImpl(
     u8 reqNodeFlags = s_TreeNodeHasNonSensor;
     if(input.hitSensors)
         reqNodeFlags = 0u;
-    f32 curMaxFrac = 1.0f;
     b8 stopped = false;
     in ShapeProxyView effectiveViewRef = effectiveView;
     in ShapeCastInput inputRef = input;
@@ -1017,7 +1017,8 @@ void PhysicsWorld::shapeCastCollectImpl(
     in Optional<ShapeQueryFilterCallback> queryFilter,
     in ShapeCastCollectorCallback collector
 )const{
-    this.shapeCastCollectViewImpl(MakeShapeProxyView(queryProxy), input, queryFilter, collector);
+    f32 maxFraction = 1.0f;
+    this.shapeCastCollectViewImpl(MakeShapeProxyView(queryProxy), input, queryFilter, collector, maxFraction);
 }
 
 

@@ -2409,6 +2409,7 @@ class PhysicsWorld{
         mut Vector<ShapeCastHit> outHits
     )const{
         outHits.clear();
+        f32 maxFraction = 1.0f;
         this.shapeCastCollectViewImpl(
             queryView,
             input,
@@ -2416,7 +2417,9 @@ class PhysicsWorld{
             lambda[mut outHits](in ShapeCastHit hit) -> f32{
                 outHits.push_back(hit);
                 return 1.0f;
-            });
+            },
+            maxFraction
+        );
         SortSequence<ShapeCastHit>(outHits, lambda[](in ShapeCastHit lhs, in ShapeCastHit rhs) -> b8{
             return lhs.fraction < rhs.fraction;
         });
@@ -2464,7 +2467,8 @@ class PhysicsWorld{
         in ShapeProxyView queryView,
         in ShapeCastInput input,
         in Optional<ShapeQueryFilterCallback> queryFilter,
-        in ShapeCastCollectorCallback collector
+        in ShapeCastCollectorCallback collector,
+        mut f32 curMaxFrac
     )const;
     private void shapeCastCollectImpl(
         in ShapeProxy queryProxy,

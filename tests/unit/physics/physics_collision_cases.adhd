@@ -1421,6 +1421,38 @@ void VerifyPhysicsEdgeCases_OffsetRotationFollowsTheBodyPivot(){
     }
 }
 
+void VerifyPhysicsEdgeCases_CompoundCastCollectorClipsAllLeaves(){
+    PhysicsWorld world;
+    const SphereShape sphere = MakeSphereShape(VectorSingle(0.0f), 0.5f).value();
+    Array<CompoundSubShape, 2u> leaves;
+    leaves[0u].setSphere(sphere);
+    leaves[1u].setSphere(sphere);
+    leaves[1u].localTransform.position = f32x4(-2.0f, 0.0f, 0.0f, 0.0f);
+    const BodyId owner = world.createBody(BodyDef()).value();
+    const ShapeId query = world.createCompoundShape(owner, ShapeDef(), Span<CompoundSubShape>(leaves.data(), 2u)).value();
+    BodyDef target;
+    target.position = f32x4(4.0f, 0.0f, 0.0f, 0.0f);
+    ASSERT_TRUE(world.createSphereShape(world.createBody(target).value(), ShapeDef(), sphere).has_value());
+    ShapeCastInput input;
+    input.translation = f32x4(10.0f, 0.0f, 0.0f, 0.0f);
+    Vector<ShapeCastHit> all;
+    world.shapeCastAllShape(query, input, all);
+    ASSERT_EQ(all.size(), 2u);
+    EXPECT_LT(all[0u].fraction, all[1u].fraction);
+    u32 calls = 0u;
+    world.shapeCastCollectShape(query, input, lambda[mut calls](in ShapeCastHit hit) -> f32{
+        ++calls;
+        return 0.0f;
+    });
+    EXPECT_EQ(calls, 1u);
+    calls = 0u;
+    world.shapeCastCollectShape(query, input, lambda[mut calls](in ShapeCastHit hit) -> f32{
+        ++calls;
+        return hit.fraction;
+    });
+    EXPECT_EQ(calls, 1u);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1437,6 +1469,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, WorldHandleIsolation, VerifyPhysicsEdgeCases_Wo
 NWB_ADHD_GTEST(PhysicsEdgeCases, BatchedCastsPreserveOrderAndCallbackAffinity, VerifyPhysicsEdgeCases_BatchedCastsPreserveOrderAndCallbackAffinity)
 NWB_ADHD_GTEST(PhysicsEdgeCases, CompoundLeafLayerFiltering, VerifyPhysicsEdgeCases_CompoundLeafLayerFiltering)
 NWB_ADHD_GTEST(PhysicsEdgeCases, OffsetRotationFollowsTheBodyPivot, VerifyPhysicsEdgeCases_OffsetRotationFollowsTheBodyPivot)
+NWB_ADHD_GTEST(PhysicsEdgeCases, CompoundCastCollectorClipsAllLeaves, VerifyPhysicsEdgeCases_CompoundCastCollectorClipsAllLeaves)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

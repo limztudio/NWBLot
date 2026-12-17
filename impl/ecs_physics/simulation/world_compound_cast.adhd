@@ -418,6 +418,7 @@ void PhysicsWorld::shapeCastCollectShapeImpl(
 )const{
     if(!this.isValidShape(queryShapeId))
         return;
+    f32 curMaxFrac = 1.0f;
     ShapeCastInput effInput = input;
     if(!effInput.ignoreShapeId.valid())
         effInput.ignoreShapeId = queryShapeId;
@@ -429,21 +430,21 @@ void PhysicsWorld::shapeCastCollectShapeImpl(
             if(shape.hasLocalTransform()){
                 FixedVector<f32x3u, s_MaxHullVertices> shiftedPoints;
                 const ShapeCastInput subIn = this.makeSubShapeCastInput(effInput, shape.localTransform, shiftedPoints, pv);
-                this.shapeCastCollectViewImpl(pv, subIn, queryFilter, collector);
+                this.shapeCastCollectViewImpl(pv, subIn, queryFilter, collector, curMaxFrac);
             }
             else
-                this.shapeCastCollectViewImpl(pv, effInput, queryFilter, collector);
+                this.shapeCastCollectViewImpl(pv, effInput, queryFilter, collector, curMaxFrac);
             return;
         }
     }
     Vector<ShapeProxy> leafProxies;
     Vector<Transform3D> leafTransforms;
     if(this.gatherCastQueryLeavesForShapeId(queryShapeId, leafProxies, leafTransforms)){
-        for(usize li = 0u; li < leafProxies.size(); ++li){
+        for(usize li = 0u; li < leafProxies.size() && curMaxFrac > 0.0f; ++li){
             FixedVector<f32x3u, s_MaxHullVertices> shiftedPoints;
             ShapeProxyView pv = MakeShapeProxyView(leafProxies[li]);
             const ShapeCastInput subIn = this.makeSubShapeCastInput(effInput, leafTransforms[li], shiftedPoints, pv);
-            this.shapeCastCollectViewImpl(pv, subIn, queryFilter, collector);
+            this.shapeCastCollectViewImpl(pv, subIn, queryFilter, collector, curMaxFrac);
         }
         return;
     }
@@ -461,7 +462,6 @@ void PhysicsWorld::shapeCastCollectShapeImpl(
     if(!this.prepareNonConvexShapeCastQuery(shape, effInput, startPos, startRot, endRot, trans, queryMask, queryLayerMask, reqNodeFlags, castCenterOrigin, castHalfExtent, effQuery))
         return;
 
-    f32 curMaxFrac = 1.0f;
     b8 stopped = false;
     in ShapeCastInput inputRef = effInput;
     in Optional<ShapeQueryFilterCallback> filterRef = queryFilter;

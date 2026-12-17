@@ -1064,6 +1064,29 @@ void VerifyPhysicsEdgeCases_Wave3BGpuSubsystems(){
     }
 }
 
+void VerifyPhysicsEdgeCases_GpuReadbackUpdatesDoubleBodyOrigin(){
+    PhysicsWorld world;
+    world.shiftOrigin(VectorDouble(1000000.0, 0.0, 0.0, 0.0));
+    BodyDef def;
+    def.type = BodyType::Dynamic;
+    const BodyId id = world.createBody(def).value();
+    const SphereShape ball = MakeSphereShape(VectorSingle(0.75f, 0.0f, 0.0f, 0.0f), 0.5f).value();
+    ASSERT_TRUE(world.createSphereShape(id, ShapeDef(), ball).has_value());
+    world.flushDirtyBodyMasses();
+    GpuPhysicsBodyOut output;
+    output.positionSleepTime = f32x4(9.0f, 3.0f, 1.0f, 0.375f);
+    output.rotation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
+    mut Body body = world.m_bodies[id.index];
+    mut SolverSet set = world.m_solverSets[body.setIndex];
+    ApplyGpuBodyOutToBody(output, body, set.sims[body.localIndex], set.states[body.localIndex]);
+    const Transform3DDouble pose = world.getBodyTransformDouble(id).value();
+    EXPECT_NEAR(pose.position.x, 1000008.25, 1.0e-8);
+    EXPECT_NEAR(pose.position.y, 3.0, 1.0e-8);
+    EXPECT_NEAR(pose.position.z, 1.0, 1.0e-8);
+    EXPECT_NEAR(pose.position.w, 0.0, 1.0e-8);
+    EXPECT_FLOAT_EQ(body.sleepTime, 0.375f);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1079,6 +1102,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, Phase2BGpuResidentSubsystemsAndColoring, Verify
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave4CGpuExportAndSoftBodyMesh, VerifyPhysicsEdgeCases_Wave4CGpuExportAndSoftBodyMesh)
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave3BGpuSubsystems, VerifyPhysicsEdgeCases_Wave3BGpuSubsystems)
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave4GpuParityAndFixes, VerifyPhysicsEdgeCases_Wave4GpuParityAndFixes)
+NWB_ADHD_GTEST(PhysicsEdgeCases, GpuReadbackUpdatesDoubleBodyOrigin, VerifyPhysicsEdgeCases_GpuReadbackUpdatesDoubleBodyOrigin)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

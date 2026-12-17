@@ -2745,6 +2745,17 @@ class PhysicsWorld{
         in VectorSingle posB,
         in VectorSingle rotB
     )const;
+    private Expected<DistanceOutput> projectClosestShapePair(
+        in Shape sA,
+        in VectorSingle posA,
+        in VectorSingle rotA,
+        in Shape sB,
+        in VectorSingle posB,
+        in VectorSingle rotB,
+        in VectorSingle seedMin,
+        in VectorSingle seedMax,
+        in f32 lowerBoundSq
+    )const;
     private b8 evalCompoundChildDistance(
         in CompoundSubShape ch,
         in VectorSingle posA,

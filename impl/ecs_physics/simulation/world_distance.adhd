@@ -114,30 +114,50 @@ Expected<DistanceOutput> PhysicsWorld::computeAlternatingClosestPairDistance(
     VectorSingle aMaxW(0.0f);
     ComputeShapeWorldAabbValues(sA, posA, rotA, this.m_hullShapes, this.m_meshShapes, this.m_heightfieldShapes, this.m_compoundShapes, this.m_scaledShapes, this.m_chainShapes, this.m_sdfShapes, aMinW, aMaxW);
 
-    const VectorSingle bCenter = (bMinW + bMaxW) * 0.5f;
-    const VectorSingle aCenter = (aMinW + aMaxW) * 0.5f;
-    Array<f32x4, 7u> seeds;
-    seeds[0u] = f32x4(bCenter, 0.0f);
+    const f32 boundSq = AabbPairMinDistanceSq(aMinW, aMaxW, bMinW, bMaxW);
     if(sB.type == ShapeType::Plane && !sB.planeShape().isFiniteExtent()){
-        seeds[0u] = f32x4(aCenter, 0.0f);
-        for(usize si = 1u; si < 7u; ++si)
-            seeds[si] = f32x4(aCenter, 0.0f);
+        const VectorSingle center = (aMinW + aMaxW) * 0.5f;
+        return this.projectClosestShapePair(sA, posA, rotA, sB, posB, rotB, center, center, boundSq);
     }
-    else{
-        seeds[1u] = f32x4(bMinW.x, bCenter.y, bCenter.z, 0.0f);
-        seeds[2u] = f32x4(bMaxW.x, bCenter.y, bCenter.z, 0.0f);
-        seeds[3u] = f32x4(bCenter.x, bMinW.y, bCenter.z, 0.0f);
-        seeds[4u] = f32x4(bCenter.x, bMaxW.y, bCenter.z, 0.0f);
-        seeds[5u] = f32x4(bCenter.x, bCenter.y, bMinW.z, 0.0f);
-        seeds[6u] = f32x4(bCenter.x, bCenter.y, bMaxW.z, 0.0f);
+    const Expected<DistanceOutput> forward = this.projectClosestShapePair(sA, posA, rotA, sB, posB, rotB, bMinW, bMaxW, boundSq);
+    if(sA.type != sB.type || IsConvexShapeForProxy(sB, this.m_scaledShapes))
+        return forward;
+    if(forward.has_value() && forward.value().distance() * forward.value().distance() <= boundSq)
+        return forward;
+    const Expected<DistanceOutput> reverse = this.projectClosestShapePair(sB, posB, rotB, sA, posA, rotA, aMinW, aMaxW, boundSq);
+    if(reverse.has_value() && (!forward.has_value() || reverse.value().distance() < forward.value().distance()))
+        return this.flipDistanceOutput(reverse.value());
+    return forward;
+}
+
+Expected<DistanceOutput> PhysicsWorld::projectClosestShapePair(
+    in Shape sA,
+    in VectorSingle posA,
+    in VectorSingle rotA,
+    in Shape sB,
+    in VectorSingle posB,
+    in VectorSingle rotB,
+    in VectorSingle seedMin,
+    in VectorSingle seedMax,
+    in f32 lowerBoundSq
+)const{
+    const VectorSingle center = (seedMin + seedMax) * 0.5f;
+    Array<f32x4, 7u> seeds;
+    seeds[0u] = f32x4(center, 0.0f);
+    usize seedLimit = 1u;
+    if(LengthSq((seedMax - seedMin).xyz) > 0.0f){
+        seeds[1u] = f32x4(seedMin.x, center.y, center.z, 0.0f);
+        seeds[2u] = f32x4(seedMax.x, center.y, center.z, 0.0f);
+        seeds[3u] = f32x4(center.x, seedMin.y, center.z, 0.0f);
+        seeds[4u] = f32x4(center.x, seedMax.y, center.z, 0.0f);
+        seeds[5u] = f32x4(center.x, center.y, seedMin.z, 0.0f);
+        seeds[6u] = f32x4(center.x, center.y, seedMax.z, 0.0f);
+        seedLimit = 7u;
     }
 
     b8 found = false;
     DistanceOutput bestOut;
     bestOut.pointADistance = f32x4(0.0f, 0.0f, 0.0f, s_MaxF32);
-    usize seedLimit = 7u;
-    if(sB.type == ShapeType::Plane && !sB.planeShape().isFiniteExtent())
-        seedLimit = 1u;
     for(usize si = 0u; si < seedLimit; ++si){
         VectorSingle curW(seeds[si], 0.0f);
         VectorSingle lastA(0.0f);
@@ -182,7 +202,7 @@ Expected<DistanceOutput> PhysicsWorld::computeAlternatingClosestPairDistance(
                 bestOut.pointADistance = f32x4(lastA, dist);
                 bestOut.pointB = f32x4(lastB, 0.0f);
                 bestOut.normalIterations = f32x3_u32(wn, iterations);
-                if(dist <= 0.0f)
+                if(dist * dist <= lowerBoundSq)
                     return bestOut;
             }
         }

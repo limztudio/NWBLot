@@ -1798,6 +1798,27 @@ void VerifyPhysicsEdgeCases_NonconvexDistanceStopsAtAStablePair(){
     EXPECT_LE(distance.iterations(), 2u);
 }
 
+void VerifyPhysicsEdgeCases_SdfPairDistanceIsSymmetricAcrossRotations(){
+    PhysicsWorld world;
+    const SdfGeometryId sdf = world.createSdfGeometryFromMesh(BuildClosedCubeMesh(0.5f).value(), 9u, 9u, 9u, 0.25f, 0.0f).value();
+    const BodyId left = world.createBody(BodyDef()).value();
+    const BodyId right = world.createBody(BodyDef()).value();
+    const ShapeId a = world.createSdfShapeFromGeometry(left, ShapeDef(), sdf).value();
+    const ShapeId b = world.createSdfShapeFromGeometry(right, ShapeDef(), sdf).value();
+    for(u32 i = 0u; i < 16u; ++i){
+        const VectorSingle qA = QuaternionRotationNormal(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), 0.04f * cast<f32>(i));
+        const VectorSingle qB = QuaternionRotationNormal(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), 0.03f * cast<f32>(i));
+        ASSERT_TRUE(world.setBodyTransform(left, VectorSingle(1.0f, 0.35f, 0.25f, 0.0f), qA));
+        ASSERT_TRUE(world.setBodyTransform(right, VectorSingle(6.0f, 0.1f, -0.2f, 0.0f), qB));
+        const DistanceOutput forward = world.shapeDistance(a, b).value();
+        const DistanceOutput reverse = world.shapeDistance(b, a).value();
+        EXPECT_GT(forward.distance(), 3.0f);
+        EXPECT_NEAR(forward.distance(), reverse.distance(), 1.0e-5f);
+        const VectorSingle separation = VectorSingle(forward.pointB) - forward.pointA();
+        EXPECT_NEAR(Length(separation.xyz), forward.distance(), 1.0e-5f);
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1825,6 +1846,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, NonconvexDistanceAppliesEachLocalTransformOnce,
 NWB_ADHD_GTEST(PhysicsEdgeCases, ScaledMeshDistanceMatchesBakedGeometry, VerifyPhysicsEdgeCases_ScaledMeshDistanceMatchesBakedGeometry)
 NWB_ADHD_GTEST(PhysicsEdgeCases, ScaledBoundsKeepThinIntervals, VerifyPhysicsEdgeCases_ScaledBoundsKeepThinIntervals)
 NWB_ADHD_GTEST(PhysicsEdgeCases, NonconvexDistanceStopsAtAStablePair, VerifyPhysicsEdgeCases_NonconvexDistanceStopsAtAStablePair)
+NWB_ADHD_GTEST(PhysicsEdgeCases, SdfPairDistanceIsSymmetricAcrossRotations, VerifyPhysicsEdgeCases_SdfPairDistanceIsSymmetricAcrossRotations)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

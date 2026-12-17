@@ -125,6 +125,12 @@ NwbLightSpaceEvent NwbLightSpaceLoadEvent(in GpuBuffer<u32> events, in LightSpac
     return event;
 }
 
+void NwbLightSpaceLoadEventHeader(in GpuBuffer<u32> events, in LightSpaceViewGpu view, in u32x2u pixel, in u32 eventIndex, out f32 outDepth, out u32 outInstanceAndFacing){
+    const u32 base = NwbLightSpaceEventWordBase(view, pixel, eventIndex);
+    outDepth = AsFloat(events[base + 0u]);
+    outInstanceAndFacing = events[base + 1u];
+}
+
 NwbLightSpaceEvent NwbLightSpaceLoadEventMut(mut GpuBuffer<u32> events, in LightSpaceViewGpu view, in u32x2u pixel, in u32 eventIndex){
     const u32 base = NwbLightSpaceEventWordBase(view, pixel, eventIndex);
     NwbLightSpaceEvent event;

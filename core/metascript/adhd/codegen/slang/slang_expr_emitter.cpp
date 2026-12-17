@@ -759,21 +759,44 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
         break;
     }
     case ExprKind::Index:{
-        if(!options.isLValue && m_uniformityInfo && expr.lhs && expr.rhs){
+        if(m_uniformityInfo && expr.lhs && expr.rhs){
             const GpuHandleKind::Enum recvKind = resolveGpuHandleKind(*expr.lhs);
-            const b8 supportsUniformSubscript =
-                recvKind == GpuHandleKind::Buffer
-                || recvKind == GpuHandleKind::Span
-                || recvKind == GpuHandleKind::RWTexture1D
-                || recvKind == GpuHandleKind::RWTexture2D
-                || recvKind == GpuHandleKind::RWTexture3D
-                || recvKind == GpuHandleKind::RWTexture2DArray;
-            if(supportsUniformSubscript && m_uniformityInfo->isExprUniform(*expr.lhs, m_activeMethod, m_ownerClass, symbols, m_typeEmitter)){
-                emitUniformHandleReceiver(out, *expr.lhs);
-                out.append(".loadUniform(");
-                emitExpr(out, *expr.rhs);
-                out.push_back(')');
-                break;
+            if(!options.isLValue){
+                const b8 supportsUniformSubscript =
+                    recvKind == GpuHandleKind::Buffer
+                    || recvKind == GpuHandleKind::Span
+                    || recvKind == GpuHandleKind::RWTexture1D
+                    || recvKind == GpuHandleKind::RWTexture2D
+                    || recvKind == GpuHandleKind::RWTexture3D
+                    || recvKind == GpuHandleKind::RWTexture2DArray;
+                if(supportsUniformSubscript && m_uniformityInfo->isExprUniform(*expr.lhs, m_activeMethod, m_ownerClass, symbols, m_typeEmitter)){
+                    emitUniformHandleReceiver(out, *expr.lhs);
+                    out.append(".loadUniform(");
+                    emitExpr(out, *expr.rhs);
+                    out.push_back(')');
+                    break;
+                }
+            }
+            else if(m_uniformityInfo->isExprUniform(*expr.lhs, m_activeMethod, m_ownerClass, symbols, m_typeEmitter)){
+                if(recvKind == GpuHandleKind::Buffer){
+                    emitUniformHandleReceiver(out, *expr.lhs);
+                    out.append(".asStructuredBufferUniform()[");
+                    emitExpr(out, *expr.rhs);
+                    out.push_back(']');
+                    break;
+                }
+                if(
+                    recvKind == GpuHandleKind::RWTexture1D
+                    || recvKind == GpuHandleKind::RWTexture2D
+                    || recvKind == GpuHandleKind::RWTexture3D
+                    || recvKind == GpuHandleKind::RWTexture2DArray
+                ){
+                    emitUniformHandleReceiver(out, *expr.lhs);
+                    out.append(".rawTextureUniform()[");
+                    emitExpr(out, *expr.rhs);
+                    out.push_back(']');
+                    break;
+                }
             }
         }
         if(expr.lhs)
@@ -2035,6 +2058,42 @@ b8 SlangUniformityInfo::isExprUniform(
         if(const ClassDecl* cls = resolveClassForExpr(*expr.lhs)){
             if(uniformClassFields.find({ cls, 0u, expr.text }) != uniformClassFields.end())
                 return true;
+        }
+        if(expr.lhs->kind == ExprKind::Call && expr.lhs->lhs && !expr.lhs->isBuiltinCall && !expr.lhs->isFuncInvocation && !expr.lhs->isGpuLoadMaterial() && !expr.lhs->isGpuDispatchInterface()){
+            const Expr& callExpr = *expr.lhs;
+            const MethodDecl* callee = callExpr.resolvedCallee;
+            if(!callee){
+                const usize argCount = callExpr.arguments.size();
+                if(callExpr.isUserCallableCall && callExpr.lhs->kind == ExprKind::Identifier){
+                    callee = symbols.findFreeFunction(callExpr.lhs->text, &argCount);
+                    if(!callee)
+                        callee = symbols.findFreeFunction(callExpr.lhs->text);
+                }
+                else if(callExpr.lhs->kind == ExprKind::ThisMember && ownerClass){
+                    callee = symbols.findClassMethod(*ownerClass, callExpr.lhs->text, &argCount);
+                    if(!callee)
+                        callee = symbols.findClassMethod(*ownerClass, callExpr.lhs->text);
+                }
+                else if(callExpr.lhs->kind == ExprKind::MemberAccess && callExpr.lhs->lhs){
+                    if(const ClassDecl* recvCls = resolveClassForExpr(*callExpr.lhs->lhs)){
+                        callee = symbols.findClassMethod(*recvCls, callExpr.lhs->text, &argCount);
+                        if(!callee)
+                            callee = symbols.findClassMethod(*recvCls, callExpr.lhs->text);
+                    }
+                }
+                else if(callExpr.lhs->kind == ExprKind::ScopeAccess && callExpr.lhs->scopeChain.size() == 2u){
+                    if(const ClassDecl* scopeCls = symbols.findClass(symbols.resolveBaseTypeName(callExpr.lhs->scopeChain[0]))){
+                        callee = symbols.findClassMethod(*scopeCls, callExpr.lhs->scopeChain[1], &argCount);
+                        if(!callee)
+                            callee = symbols.findClassMethod(*scopeCls, callExpr.lhs->scopeChain[1]);
+                    }
+                }
+            }
+            if(callee && !callee->isExtern && !callee->isSlangExtern && callee->hasBody
+                && uniformReturnFields.find({ callee, 0u, expr.text }) != uniformReturnFields.end())
+            {
+                return true;
+            }
         }
         return false;
     }

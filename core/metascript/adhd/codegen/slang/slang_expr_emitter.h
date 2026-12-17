@@ -211,6 +211,7 @@ struct SlangUniformityInfo{
     HashMap<SlangUniformFieldKey, u8, MetaArena, SlangUniformFieldKeyHash> uniformLocalFields;
     HashMap<SlangUniformFieldKey, u8, MetaArena, SlangUniformFieldKeyHash> uniformParamFields;
     HashMap<SlangUniformFieldKey, u8, MetaArena, SlangUniformFieldKeyHash> uniformClassFields;
+    HashMap<SlangUniformFieldKey, u8, MetaArena, SlangUniformFieldKeyHash> uniformReturnFields;
 
     explicit SlangUniformityInfo(MetaArena& arena)noexcept
         : uniformLocals(arena)
@@ -224,6 +225,7 @@ struct SlangUniformityInfo{
         , uniformLocalFields(arena)
         , uniformParamFields(arena)
         , uniformClassFields(arena)
+        , uniformReturnFields(arena)
     {}
 
     [[nodiscard]] b8 isLocalUniform(const Stmt* decl)const noexcept{

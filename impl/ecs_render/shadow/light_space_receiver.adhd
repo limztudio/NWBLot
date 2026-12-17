@@ -90,8 +90,25 @@ b8 NwbLightSpaceReceiverPosition<const b8 highPrecisionPositionError>(
                         if(IsFinite(nextPos)){
                             const VectorSingle cameraPos = VectorSingle(VectorSingle(view.cameraPosition).xyz, 0.0f);
                             const f32 roundoff = s_LightSpaceReceiverRoundoffEpsilons * s_FloatEpsilon;
-                            position = reconstructed;
-                            positionError = Abs(nextPos - reconstructed) + (Abs(cameraPos) + Abs(reconstructed - cameraPos)) * roundoff;
+                            const VectorSingle reconError = Abs(nextPos - reconstructed) + (Abs(cameraPos) + Abs(reconstructed - cameraPos)) * roundoff;
+                            const VectorSingle fp16Lo = fp16Pos - fp16Quant;
+                            const VectorSingle fp16Hi = fp16Pos + fp16Quant;
+                            const VectorSingle reconLo = reconstructed - reconError;
+                            const VectorSingle reconHi = reconstructed + reconError;
+                            const VectorSingle lo = Max(fp16Lo, reconLo);
+                            const VectorSingle hi = Min(fp16Hi, reconHi);
+                            if(All(lo.xyz <= hi.xyz)){
+                                position = VectorSingle(((lo + hi) * 0.5f).xyz, 0.0f);
+                                positionError = VectorSingle(((hi - lo) * 0.5f).xyz, 0.0f);
+                            }
+                            else{
+                                const f32 reconMax = Max(reconError.x, Max(reconError.y, reconError.z));
+                                const f32 fp16Max = Max(fp16Quant.x, Max(fp16Quant.y, fp16Quant.z));
+                                if(reconMax < fp16Max){
+                                    position = reconstructed;
+                                    positionError = reconError;
+                                }
+                            }
                         }
                     }
                 }

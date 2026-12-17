@@ -54,6 +54,7 @@ class RendererGpuTimingScopeReservations{
             && ReserveGpuTimingScope(Name("render.avboit.refraction_tile_arguments_clear"), s_GpuTimingRefractionTileScopeQueryBudget, graphics)
             && ReserveGpuTimingScope(Name("render.avboit.refraction_resolve"), s_GpuTimingQueriesPerRange, graphics)
             && ReserveGpuTimingScope(Name("render.avboit.refraction_resolve_fast"), s_GpuTimingQueriesPerRange, graphics)
+            && ReserveGpuTimingScope(Name("render.avboit.refraction_resolve_fast_tir"), s_GpuTimingQueriesPerRange, graphics)
             && ReserveGpuTimingScope(Name("render.avboit.refraction_resolve_analytic"), s_GpuTimingQueriesPerRange, graphics)
             && ReserveGpuTimingScope(Name("render.avboit.refraction_resolve_stream"), s_GpuTimingQueriesPerRange, graphics)
             && ReserveGpuTimingScope(Name("render.avboit.refraction_resolve_deferred"), s_GpuTimingQueriesPerRange, graphics)

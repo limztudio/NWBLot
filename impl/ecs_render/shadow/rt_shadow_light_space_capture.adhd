@@ -31,7 +31,7 @@ static_assert(size_of<DrawIndexedIndirectArguments>() == s_ShaderLightSpaceDrawA
 u32 ResolveLightSpaceCaptureDrawCount(in u32 viewLightFlags, in b8 casterCsg, in b8 casterTransparent, in u32 csgFlags, in u32 casterDrawCount){
     if((viewLightFlags & cast<u32>(LightSpaceFlag::Point)) != 0u)
         return casterDrawCount;
-    if((csgFlags & s_ShaderCsgShadowFlagEnabled) != 0u && casterCsg)
+    if((csgFlags & s_ShaderCsgShadowFlagEnabled) != 0u && casterCsg && !casterTransparent)
         return casterDrawCount;
     return 1u;
 }

@@ -1551,6 +1551,7 @@ void EmitTypedTextureOrSamplerHandleDecl(
             out.append("struct ").append(fullStruct).append("\r\n{\r\n");
             EmitSlotHandleMembers(out, fullStruct);
             emitGetDimensions(arrName, dimCount, false);
+            out.append("    ").append(resT).append(" rawTextureUniform() { return ").append(arrName).append("[slot]; }\r\n");
             out.append("    ").append(slangT).append(" load(").append(coordType).append(" coord) { return ").append(arrName).append("[NonUniformResourceIndex(slot)][coord]; }\r\n");
             out.append("    ").append(slangT).append(" loadUniform(").append(coordType).append(" coord) { return ").append(arrName).append("[slot][coord]; }\r\n");
             out.append("    void store(").append(coordType).append(" coord, ").append(slangT).append(" value) { ").append(arrName).append("[NonUniformResourceIndex(slot)][coord] = value; }\r\n");
@@ -5679,6 +5680,7 @@ void SlangDeclEmitter::buildUniformityInfo(
     };
     MVector<PendingMutArgCheck> pendingMutArgs(m_arena);
     HashMap<const MethodDecl*, u8, MetaArena> methodsWithDispatchInterface(m_arena);
+    b8 hasUnresolvedDispatchInterface = false;
     b8 hasUnresolvedTemplateMemberCall = false;
     const auto interfaceMatches = [&](const auto& self, const InterfaceDecl* const candidate, const InterfaceDecl* const target, const u32 depth) -> b8{
         if(!candidate || !target || depth > 16u)
@@ -5730,8 +5732,49 @@ void SlangDeclEmitter::buildUniformityInfo(
                 markLValueMutation(*expr->lhs, m, cls, divDepth, loopDepth, simpleRhs);
             }
             else if(expr->kind == ExprKind::Call){
-                if(expr->isGpuDispatchInterface())
-                    methodsWithDispatchInterface.try_emplace(m, 1u);
+                b8 handledDispatchInterface = false;
+                if(expr->isGpuDispatchInterface()){
+                    if(expr->resolvedDispatchInterface && expr->resolvedCallee){
+                        for(const CollectedMethod& cand : methods){
+                            const MethodDecl* const candMethod = cand.method;
+                            if(!cand.ownerClass || !candMethod || !candMethod->hasBody || candMethod->isExtern || candMethod->isSlangExtern)
+                                continue;
+                            if(candMethod->name != expr->resolvedCallee->name || !candMethod->acceptsArgCount(expr->arguments.size()))
+                                continue;
+                            if(!classImplementsTargetInterface(classImplementsTargetInterface, cand.ownerClass, expr->resolvedDispatchInterface, 0u))
+                                continue;
+                            handledDispatchInterface = true;
+                            callSites.push_back(CallSiteRecord{
+                                m, cls, candMethod, nullptr, Span<const Expr* const>(expr->arguments.data(), expr->arguments.size())
+                            });
+                            for(usize ai = 0u; ai < expr->arguments.size(); ++ai){
+                                const Expr* arg = expr->arguments[ai];
+                                if(!arg)
+                                    continue;
+                                const ParamDecl* param = ai < candMethod->params.size() ? &candMethod->params[ai] : nullptr;
+                                const b8 isMutOrOut = (param && (param->mode == ParamPassingMode::Mut || param->mode == ParamPassingMode::Out))
+                                    || arg->isMutArg;
+                                if(isMutOrOut){
+                                    const b8 canCheckCalleeGpuHandle =
+                                        outInfo.escapedFunctions.find(candMethod) == outInfo.escapedFunctions.end()
+                                        && param
+                                        && (param->mode == ParamPassingMode::Mut || param->mode == ParamPassingMode::Out)
+                                        && ai < 64u
+                                        && resolveTypeGpuHandle(param->type) != GpuHandleKind::None
+                                        && resolveTypeGpuHandle(arg->cachedTypeRef) != GpuHandleKind::None;
+                                    if(canCheckCalleeGpuHandle)
+                                        pendingMutArgs.push_back(PendingMutArgCheck{ arg, m, cls, candMethod, ai });
+                                    else
+                                        markLValueMutation(*arg, m, cls, divDepth, loopDepth, nullptr);
+                                }
+                            }
+                        }
+                    }
+                    else{
+                        hasUnresolvedDispatchInterface = true;
+                        methodsWithDispatchInterface.try_emplace(m, 1u);
+                    }
+                }
                 const MethodDecl* callee = resolveCallTarget(*expr, cls);
                 b8 handledInterfaceArgs = false;
                 if((!callee || !callee->hasBody)
@@ -5837,7 +5880,7 @@ void SlangDeclEmitter::buildUniformityInfo(
                         m, cls, callee, recv, Span<const Expr* const>(expr->arguments.data(), expr->arguments.size())
                     });
                 }
-                if(!handledInterfaceArgs){
+                if(!handledInterfaceArgs && !handledDispatchInterface){
                     for(usize ai = 0u; ai < expr->arguments.size(); ++ai){
                         const Expr* arg = expr->arguments[ai];
                         if(!arg)
@@ -5975,7 +6018,7 @@ void SlangDeclEmitter::buildUniformityInfo(
     b8 enqueuedInterfaceImpls = false;
     for(usize wi = 0u; wi < reachWorklist.size(); ++wi){
         const MethodDecl* const cur = reachWorklist[wi];
-        if(!enqueuedInterfaceImpls && methodsWithDispatchInterface.find(cur) != methodsWithDispatchInterface.end()){
+        if(hasUnresolvedDispatchInterface && !enqueuedInterfaceImpls && methodsWithDispatchInterface.find(cur) != methodsWithDispatchInterface.end()){
             enqueuedInterfaceImpls = true;
             for(const CollectedMethod& cm : methods){
                 const MethodDecl* const m = cm.method;
@@ -5989,7 +6032,7 @@ void SlangDeclEmitter::buildUniformityInfo(
         }
     }
 
-    if(enqueuedInterfaceImpls || hasUnresolvedTemplateMemberCall){
+    if((hasUnresolvedDispatchInterface && enqueuedInterfaceImpls) || hasUnresolvedTemplateMemberCall){
         for(const CollectedMethod& cm : methods){
             const MethodDecl* m = cm.method;
             if(m->isOverride || m->isOpenVirtualContract || (cm.ownerClass && !cm.ownerClass->implementedInterfaces.empty()))
@@ -6061,19 +6104,30 @@ void SlangDeclEmitter::buildUniformityInfo(
             ++callCounts[cs.callee];
     }
 
-    const auto hasUniformReturnFlow = [&](const CollectedMethod& cm) -> b8{
+    const auto hasUserDefinedCtor = [&](const ClassDecl& targetCls)noexcept -> b8{
+        for(const MethodDecl* m : targetCls.methods){
+            if(m && m->isConstructor && m->hasBody)
+                return true;
+        }
+        return false;
+    };
+
+    const auto collectUniformReturnStmts = [&](const CollectedMethod& cm, MVector<const Stmt*>& outReturns) -> b8{
+        outReturns.clear();
         const MethodDecl* m = cm.method;
         const ClassDecl* cls = cm.ownerClass;
         u32 returnCount = 0u;
-        b8 allReturnsUniform = true;
+        b8 allReturnsClean = true;
 
         const auto walkReturn = [&](const auto& self, const Stmt* const stmt, const u32 divDepth, const u32 loopDepth) -> void{
             if(!stmt)
                 return;
             if(stmt->kind == StmtKind::Return){
                 ++returnCount;
-                if(divDepth != 0u || loopDepth != 0u || !stmt->expr || !outInfo.isExprUniform(*stmt->expr, m, cls, m_symbols, m_typeEmitter))
-                    allReturnsUniform = false;
+                if(divDepth != 0u || loopDepth != 0u || !stmt->expr)
+                    allReturnsClean = false;
+                else
+                    outReturns.push_back(stmt);
                 return;
             }
             if(stmt->kind == StmtKind::If){
@@ -6106,21 +6160,134 @@ void SlangDeclEmitter::buildUniformityInfo(
         };
         for(const Stmt* s : m->body)
             walkReturn(walkReturn, s, 0u, 0u);
-        return returnCount > 0u && allReturnsUniform;
+        return returnCount > 0u && allReturnsClean && !outReturns.empty();
     };
 
-    const auto checkStmtFlow = [&](const CollectedMethod& cm) -> void{
-        if(hasUniformReturnFlow(cm))
-            outInfo.returnsUniform.try_emplace(cm.method, 1u);
+    const auto hasUniformReturnFlow = [&](const CollectedMethod& cm) -> b8{
+        MVector<const Stmt*> returns(m_arena);
+        if(!collectUniformReturnStmts(cm, returns))
+            return false;
+        for(const Stmt* s : returns){
+            if(!s->expr || !outInfo.isExprUniform(*s->expr, cm.method, cm.ownerClass, m_symbols, m_typeEmitter))
+                return false;
+        }
+        return true;
     };
 
-    for(u32 iter = 0u; iter < 8u; ++iter){
+    const auto checkStmtFlow = [&](const CollectedMethod& cm, b8& changed) -> void{
+        MVector<const Stmt*> returns(m_arena);
+        if(!collectUniformReturnStmts(cm, returns))
+            return;
+
+        b8 wholeUniform = true;
+        for(const Stmt* s : returns){
+            if(!s->expr || !outInfo.isExprUniform(*s->expr, cm.method, cm.ownerClass, m_symbols, m_typeEmitter)){
+                wholeUniform = false;
+                break;
+            }
+        }
+        if(wholeUniform){
+            if(outInfo.returnsUniform.try_emplace(cm.method, 1u).second)
+                changed = true;
+            return;
+        }
+
+        const MethodDecl* const m = cm.method;
+        const ClassDecl* const cls = cm.ownerClass;
+        if(!m || !m->returnType || outInfo.escapedFunctions.find(m) != outInfo.escapedFunctions.end())
+            return;
+        const ClassDecl* const retCls = resolveTypeClass(m->returnType);
+        if(!retCls || retCls->isExtern)
+            return;
+        const b8 retClsHasUserCtor = hasUserDefinedCtor(*retCls);
+        MVector<const FieldDecl*> retFields(m_arena);
+        for(const FieldDecl* f : retCls->fields){
+            if(f && !f->isStatic)
+                retFields.push_back(f);
+        }
+        if(retFields.empty())
+            return;
+
+        for(usize fi = 0u; fi < retFields.size(); ++fi){
+            const MStringView fieldName = retFields[fi]->name;
+            const SlangUniformFieldKey retKey{ m, 0u, fieldName };
+            if(outInfo.uniformReturnFields.find(retKey) != outInfo.uniformReturnFields.end())
+                continue;
+            b8 allFieldUniform = true;
+            for(const Stmt* s : returns){
+                const Expr* const retExpr = s->expr;
+                if(!retExpr){
+                    allFieldUniform = false;
+                    break;
+                }
+                if(outInfo.isExprUniform(*retExpr, m, cls, m_symbols, m_typeEmitter))
+                    continue;
+                b8 fieldOk = false;
+                if(retExpr->kind == ExprKind::Identifier && !retExpr->isBuiltinConstant){
+                    if(retExpr->resolvedLocalDecl){
+                        fieldOk = outInfo.uniformLocalFields.find({ retExpr->resolvedLocalDecl, 0u, fieldName }) != outInfo.uniformLocalFields.end();
+                    }
+                    else{
+                        for(usize pi = 0u; pi < m->params.size(); ++pi){
+                            if(m->params[pi].name == retExpr->text){
+                                fieldOk = outInfo.uniformParamFields.find({ m, static_cast<u32>(pi), fieldName }) != outInfo.uniformParamFields.end();
+                                break;
+                            }
+                        }
+                    }
+                }
+                else if(retExpr->kind == ExprKind::Call){
+                    const MethodDecl* const retCallee = resolveCallTarget(*retExpr, cls);
+                    if(retCallee){
+                        fieldOk = !retCallee->isExtern && !retCallee->isSlangExtern && retCallee->hasBody
+                            && outInfo.uniformReturnFields.find({ retCallee, 0u, fieldName }) != outInfo.uniformReturnFields.end();
+                    }
+                    else if(!retClsHasUserCtor && retExpr->lhs && retExpr->lhs->kind == ExprKind::Identifier){
+                        if(m_symbols.findClass(m_symbols.resolveBaseTypeName(retExpr->lhs->text)) == retCls
+                            && fi < retExpr->arguments.size() && retExpr->arguments[fi])
+                        {
+                            fieldOk = outInfo.isExprUniform(*retExpr->arguments[fi], m, cls, m_symbols, m_typeEmitter);
+                        }
+                    }
+                }
+                if(!fieldOk){
+                    allFieldUniform = false;
+                    break;
+                }
+            }
+            if(allFieldUniform){
+                if(outInfo.uniformReturnFields.try_emplace(retKey, 1u).second)
+                    changed = true;
+            }
+        }
+    };
+
+    for(u32 iter = 0u; iter < 64u; ++iter){
         b8 changed = false;
 
         for(const VarDeclRecord& vr : varDecls){
             if(outInfo.reassignedLocals.find(vr.stmt) != outInfo.reassignedLocals.end())
                 continue;
             const b8 isAlreadyUniform = outInfo.uniformLocals.find(vr.stmt) != outInfo.uniformLocals.end();
+
+            MVector<MStringView> writtenFields(m_arena);
+            HashMap<MStringView, u8, MetaArena, MStringViewHash> badFields(m_arena);
+            if(vr.varClass){
+                for(const LocalFieldWriteRecord& fw : localFieldWrites){
+                    if(fw.varDecl != vr.stmt)
+                        continue;
+                    if(!ContainsStringView(writtenFields, fw.fieldName))
+                        writtenFields.push_back(fw.fieldName);
+                    if(!fw.rhs
+                        || fw.writeDivDepth > vr.declDivDepth
+                        || fw.writeLoopDepth > vr.declLoopDepth
+                        || !outInfo.isExprUniform(*fw.rhs, fw.method, fw.ownerClass, m_symbols, m_typeEmitter))
+                    {
+                        badFields.try_emplace(fw.fieldName, 1u);
+                    }
+                }
+            }
+
             b8 initUniform = false;
             if(vr.stmt->expr){
                 initUniform = outInfo.isExprUniform(*vr.stmt->expr, vr.method, vr.ownerClass, m_symbols, m_typeEmitter);
@@ -6135,21 +6302,6 @@ void SlangDeclEmitter::buildUniformityInfo(
                 }
             }
             else if(vr.varClass){
-                MVector<MStringView> writtenFields(m_arena);
-                HashMap<MStringView, u8, MetaArena, MStringViewHash> badFields(m_arena);
-                for(const LocalFieldWriteRecord& fw : localFieldWrites){
-                    if(fw.varDecl != vr.stmt)
-                        continue;
-                    if(!ContainsStringView(writtenFields, fw.fieldName))
-                        writtenFields.push_back(fw.fieldName);
-                    if(!fw.rhs
-                        || fw.writeDivDepth > vr.declDivDepth
-                        || fw.writeLoopDepth > vr.declLoopDepth
-                        || !outInfo.isExprUniform(*fw.rhs, fw.method, fw.ownerClass, m_symbols, m_typeEmitter))
-                    {
-                        badFields.try_emplace(fw.fieldName, 1u);
-                    }
-                }
                 for(const MStringView fn : writtenFields){
                     if(badFields.find(fn) == badFields.end()){
                         if(outInfo.uniformLocalFields.try_emplace(SlangUniformFieldKey{ vr.stmt, 0u, fn }, 1u).second)
@@ -6157,9 +6309,87 @@ void SlangDeclEmitter::buildUniformityInfo(
                     }
                 }
             }
-            if(initUniform && !isAlreadyUniform){
-                outInfo.uniformLocals.try_emplace(vr.stmt, 1u);
-                changed = true;
+
+            if(initUniform){
+                if(badFields.empty()){
+                    if(!isAlreadyUniform){
+                        outInfo.uniformLocals.try_emplace(vr.stmt, 1u);
+                        changed = true;
+                    }
+                }
+                else if(vr.varClass){
+                    for(const FieldDecl* f : vr.varClass->fields){
+                        if(f && !f->isStatic && badFields.find(f->name) == badFields.end()){
+                            if(outInfo.uniformLocalFields.try_emplace(SlangUniformFieldKey{ vr.stmt, 0u, f->name }, 1u).second)
+                                changed = true;
+                        }
+                    }
+                }
+            }
+            else if(vr.varClass && !isAlreadyUniform){
+                const b8 vrClsHasUserCtor = hasUserDefinedCtor(*vr.varClass);
+                MVector<const FieldDecl*> varFields(m_arena);
+                for(const FieldDecl* f : vr.varClass->fields){
+                    if(f && !f->isStatic)
+                        varFields.push_back(f);
+                }
+                const auto markFieldIfNotBad = [&](const MStringView fieldName){
+                    if(badFields.find(fieldName) == badFields.end()){
+                        if(outInfo.uniformLocalFields.try_emplace(SlangUniformFieldKey{ vr.stmt, 0u, fieldName }, 1u).second)
+                            changed = true;
+                    }
+                };
+                for(const MStringView fn : writtenFields){
+                    if(badFields.find(fn) == badFields.end())
+                        markFieldIfNotBad(fn);
+                }
+                if(vr.stmt->expr){
+                    const Expr& initExpr = *vr.stmt->expr;
+                    if(initExpr.kind == ExprKind::Identifier && !initExpr.isBuiltinConstant){
+                        if(initExpr.resolvedLocalDecl){
+                            for(const FieldDecl* f : varFields){
+                                if(outInfo.uniformLocalFields.find({ initExpr.resolvedLocalDecl, 0u, f->name }) != outInfo.uniformLocalFields.end())
+                                    markFieldIfNotBad(f->name);
+                            }
+                        }
+                        else if(vr.method){
+                            for(usize pi = 0u; pi < vr.method->params.size(); ++pi){
+                                if(vr.method->params[pi].name == initExpr.text){
+                                    for(const FieldDecl* f : varFields){
+                                        if(outInfo.uniformParamFields.find({ vr.method, static_cast<u32>(pi), f->name }) != outInfo.uniformParamFields.end())
+                                            markFieldIfNotBad(f->name);
+                                    }
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    else if(initExpr.kind == ExprKind::Call){
+                        const MethodDecl* const initCallee = resolveCallTarget(initExpr, vr.ownerClass);
+                        if(initCallee){
+                            if(!initCallee->isExtern && !initCallee->isSlangExtern && initCallee->hasBody){
+                                for(const FieldDecl* f : varFields){
+                                    if(outInfo.uniformReturnFields.find({ initCallee, 0u, f->name }) != outInfo.uniformReturnFields.end())
+                                        markFieldIfNotBad(f->name);
+                                }
+                            }
+                        }
+                        else if(!vr.varClass->isExtern && !vrClsHasUserCtor && initExpr.lhs && initExpr.lhs->kind == ExprKind::Identifier){
+                            if(m_symbols.findClass(m_symbols.resolveBaseTypeName(initExpr.lhs->text)) == vr.varClass){
+                                for(usize fi = 0u; fi < varFields.size() && fi < initExpr.arguments.size(); ++fi){
+                                    if(initExpr.arguments[fi] && outInfo.isExprUniform(*initExpr.arguments[fi], vr.method, vr.ownerClass, m_symbols, m_typeEmitter))
+                                        markFieldIfNotBad(varFields[fi]->name);
+                                }
+                            }
+                        }
+                    }
+                }
+                else if(vr.stmt->isCtorInit && !vr.stmt->arguments.empty() && !vr.varClass->isExtern && !vrClsHasUserCtor){
+                    for(usize fi = 0u; fi < varFields.size() && fi < vr.stmt->arguments.size(); ++fi){
+                        if(vr.stmt->arguments[fi] && outInfo.isExprUniform(*vr.stmt->arguments[fi], vr.method, vr.ownerClass, m_symbols, m_typeEmitter))
+                            markFieldIfNotBad(varFields[fi]->name);
+                    }
+                }
             }
         }
 
@@ -6245,8 +6475,15 @@ void SlangDeclEmitter::buildUniformityInfo(
                         }
                     }
                     if(!fieldArgUniform && arg){
-                        if(const ClassDecl* argCls = resolveExprClass(*arg))
-                            fieldArgUniform = outInfo.uniformClassFields.find({ argCls, 0u, pf.fieldName }) != outInfo.uniformClassFields.end();
+                        if(arg->kind == ExprKind::Call){
+                            const MethodDecl* const argCallee = resolveCallTarget(*arg, cs.callerClass);
+                            if(argCallee && !argCallee->isExtern && !argCallee->isSlangExtern && argCallee->hasBody)
+                                fieldArgUniform = outInfo.uniformReturnFields.find({ argCallee, 0u, pf.fieldName }) != outInfo.uniformReturnFields.end();
+                        }
+                        if(!fieldArgUniform){
+                            if(const ClassDecl* argCls = resolveExprClass(*arg))
+                                fieldArgUniform = outInfo.uniformClassFields.find({ argCls, 0u, pf.fieldName }) != outInfo.uniformClassFields.end();
+                        }
                     }
                     if(!fieldArgUniform)
                         badParamFields.try_emplace(pf, 1u);
@@ -6269,19 +6506,9 @@ void SlangDeclEmitter::buildUniformityInfo(
             }
         }
 
-        for(const CollectedMethod& cm : methods){
-            const usize prevSize = outInfo.returnsUniform.size();
-            checkStmtFlow(cm);
-            if(outInfo.returnsUniform.size() != prevSize)
-                changed = true;
-        }
+        for(const CollectedMethod& cm : methods)
+            checkStmtFlow(cm, changed);
 
-        if(!changed)
-            break;
-    }
-
-    for(u32 pureIter = 0u; pureIter < 4u; ++pureIter){
-        b8 pureChanged = false;
         for(const CollectedMethod& cm : methods){
             const MethodDecl* const m = cm.method;
             if(
@@ -6310,7 +6537,7 @@ void SlangDeclEmitter::buildUniformityInfo(
                 outInfo.uniformThisMethods.try_emplace(m, 1u);
 
             MVector<const Stmt*> addedTempLocals(m_arena);
-            for(u32 lp = 0u; lp < 4u; ++lp){
+            for(u32 lp = 0u; lp < 16u; ++lp){
                 b8 localAdded = false;
                 for(const VarDeclRecord& vr : varDecls){
                     if(vr.method != m)
@@ -6344,7 +6571,7 @@ void SlangDeclEmitter::buildUniformityInfo(
 
             if(hasUniformReturnFlow(cm)){
                 outInfo.returnsUniformIfArgsUniform.try_emplace(m, 1u);
-                pureChanged = true;
+                changed = true;
             }
 
             for(const Stmt* const s : addedTempLocals)
@@ -6356,7 +6583,8 @@ void SlangDeclEmitter::buildUniformityInfo(
             else
                 outInfo.uniformParamMasks.erase(m);
         }
-        if(!pureChanged)
+
+        if(!changed)
             break;
     }
 }

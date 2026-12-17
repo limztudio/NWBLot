@@ -1182,6 +1182,32 @@ void VerifyPhysicsEdgeCases_NonDynamicContactRuleTransitions(){
     EXPECT_FALSE(world.isBodyAwake(sleeper));
 }
 
+void VerifyPhysicsEdgeCases_SmallMotionWithLargeCenterOffset(){
+    for(u32 precision = 0u; precision < 2u; ++precision){
+        WorldDef settings;
+        settings.enableSleep = false;
+        settings.enableDoublePrecisionPositions = precision == 1u;
+        settings.gravity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        PhysicsWorld world(settings);
+        BodyDef moving;
+        moving.type = BodyType::Dynamic;
+        moving.linearVelocity = f32x4(0.03f, 0.0f, 0.0f, 0.0f);
+        const BodyId positive = world.createBody(moving).value();
+        const SphereShape offset = MakeSphereShape(VectorSingle(32768.0f, 0.0f, 0.0f, 0.0f), 0.5f).value();
+        ASSERT_TRUE(world.createSphereShape(positive, ShapeDef(), offset).has_value());
+        moving.position = f32x4(-32768.0f, 0.0f, 0.0f, 0.0f);
+        const BodyId negative = world.createBody(moving).value();
+        ASSERT_TRUE(world.createSphereShape(negative, ShapeDef(), offset).has_value());
+        for(u32 i = 0u; i < 120u; ++i)
+            StepPhysicsWorld(world, 1.0f / 60.0f, 1u);
+        EXPECT_NEAR(world.tryGetBodyTransform(positive).value().position.x, 0.06f, 1.0e-6f);
+        EXPECT_NEAR(world.getBodyTransformDouble(positive).value().position.x, 0.06, 1.0e-6);
+        EXPECT_NEAR(world.tryGetWorldCenterOfMass(positive).value().x, 32768.06f, 0.002f);
+        EXPECT_NEAR(world.tryGetBodyTransform(negative).value().position.x, -32767.94f, 0.002f);
+        EXPECT_NEAR(world.tryGetWorldCenterOfMass(negative).value().x, 0.06f, 1.0e-6f);
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1195,6 +1221,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, WakeupsEventsGettersPreSolveAndHullMerge, Verif
 NWB_ADHD_GTEST(PhysicsEdgeCases, PostMergeSolverLocksToiAndQueries, VerifyPhysicsEdgeCases_PostMergeSolverLocksToiAndQueries)
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave1CoreFixesAndFeatures, VerifyPhysicsEdgeCases_Wave1CoreFixesAndFeatures)
 NWB_ADHD_GTEST(PhysicsEdgeCases, NonDynamicContactRuleTransitions, VerifyPhysicsEdgeCases_NonDynamicContactRuleTransitions)
+NWB_ADHD_GTEST(PhysicsEdgeCases, SmallMotionWithLargeCenterOffset, VerifyPhysicsEdgeCases_SmallMotionWithLargeCenterOffset)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

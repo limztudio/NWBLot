@@ -578,33 +578,7 @@ void ResolveSortedBulletToiResultsForStep(mut PhysicsWorld world, in Span<Bullet
             }
             const VectorSingle dP = v * remDt;
             const VectorSingle dQ = IntegrateDeltaQuaternion(VectorSingle(0.0f, 0.0f, 0.0f, 1.0f), w, remDt);
-            const VectorSingle oldRot(sim.rotation0);
-            const VectorSingle nextQ = SafeNormalizeQuat(QuaternionMultiply(dQ, oldRot));
-            const VectorSingle lc = sim.localCenter();
-            const b8 hasLc = (lc.x != 0.0f || lc.y != 0.0f || lc.z != 0.0f);
-            VectorSingle newCenterOffset(0.0f);
-            if(hasLc)
-                newCenterOffset = Vector3Rotate(lc, nextQ);
-            VectorSingle nextC(0.0f);
-            VectorSingle nextPos(0.0f);
-            if(world.m_def.enableDoublePrecisionPositions){
-                VectorSingle deltaOrigin = dP;
-                if(hasLc)
-                    deltaOrigin = dP + Vector3Rotate(lc, oldRot) - newCenterOffset;
-                const VectorDouble posD = sim.positionDoubleValues() + VectorDouble(cast<f64>(deltaOrigin.x), cast<f64>(deltaOrigin.y), cast<f64>(deltaOrigin.z), 0.0);
-                sim.setPositionDoubleValues(posD);
-                nextPos = VectorSingle(cast<f32>(posD.x), cast<f32>(posD.y), cast<f32>(posD.z), 0.0f);
-                nextC = VectorSingle(cast<f32>(posD.x + cast<f64>(newCenterOffset.x)), cast<f32>(posD.y + cast<f64>(newCenterOffset.y)), cast<f32>(posD.z + cast<f64>(newCenterOffset.z)), 0.0f);
-            }
-            else{
-                nextC = hitC + dP;
-                nextPos = nextC - newCenterOffset;
-                sim.setPositionDoubleValues(VectorDouble(cast<f64>(nextPos.x), cast<f64>(nextPos.y), cast<f64>(nextPos.z), 0.0));
-            }
-            sim.setCenter(nextC);
-            sim.transform.rotation = f32x4(nextQ);
-            sim.transform.position = f32x4(nextPos, 0.0f);
-            sim.invInertiaWorld = SymMat3FromMatrix3(RotateSymMatrix3(nextQ, Matrix3FromSymMat3(sim.invInertiaLocal)));
+            ApplyBodyPoseDelta(dP, dQ, world.m_def.enableDoublePrecisionPositions, sim);
         }
 
         activeAwakeIndices.clear();

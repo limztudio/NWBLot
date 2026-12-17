@@ -2087,39 +2087,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             const b8 hasPosChange = (deltaP.x != 0.0f || deltaP.y != 0.0f || deltaP.z != 0.0f);
             const b8 hasRotChange = (deltaQ.x != 0.0f || deltaQ.y != 0.0f || deltaQ.z != 0.0f);
             if(hasPosChange || hasRotChange){
-                const VectorSingle prevCenter = outSim.center();
-                const VectorSingle prevRot = VectorSingle(outSim.transform.rotation);
-                VectorSingle newRot = prevRot;
-                if(hasRotChange)
-                    newRot = SafeNormalizeQuat(QuaternionMultiply(deltaQ, newRot));
-                const VectorSingle localCenter = outSim.localCenter();
-                const b8 hasLocalCenter = (localCenter.x != 0.0f || localCenter.y != 0.0f || localCenter.z != 0.0f);
-                VectorSingle newCenter(0.0f);
-                VectorSingle newPos(0.0f);
-                if(enableDoublePrecisionPositions){
-                    VectorSingle deltaPos = deltaP;
-                    VectorSingle newCenterOffset(0.0f);
-                    if(hasLocalCenter){
-                        const VectorSingle oldCenterOffset = Vector3Rotate(localCenter, prevRot);
-                        newCenterOffset = Vector3Rotate(localCenter, newRot);
-                        deltaPos = deltaP + oldCenterOffset - newCenterOffset;
-                    }
-                    const VectorDouble posD = outSim.positionDoubleValues() + VectorDouble(cast<f64>(deltaPos.x), cast<f64>(deltaPos.y), cast<f64>(deltaPos.z), 0.0);
-                    outSim.setPositionDoubleValues(posD);
-                    newPos = VectorSingle(cast<f32>(posD.x), cast<f32>(posD.y), cast<f32>(posD.z), 0.0f);
-                    newCenter = VectorSingle(cast<f32>(posD.x + cast<f64>(newCenterOffset.x)), cast<f32>(posD.y + cast<f64>(newCenterOffset.y)), cast<f32>(posD.z + cast<f64>(newCenterOffset.z)), 0.0f);
-                }
-                else{
-                    newCenter = prevCenter + deltaP;
-                    newPos = newCenter;
-                    if(hasLocalCenter)
-                        newPos = newCenter - Vector3Rotate(localCenter, newRot);
-                    outSim.setPositionDoubleValues(VectorDouble(cast<f64>(newPos.x), cast<f64>(newPos.y), cast<f64>(newPos.z), 0.0));
-                }
-                outSim.setCenter(newCenter);
-                outSim.transform = Transform3D(newPos, newRot);
-                if(hasRotChange)
-                    outSim.invInertiaWorld = SymMat3FromMatrix3(RotateSymMatrix3(newRot, Matrix3FromSymMat3(outSim.invInertiaLocal)));
+                ApplyBodyPoseDelta(deltaP, deltaQ, enableDoublePrecisionPositions, outSim);
                 const VectorSingle xfPos(outSim.transform.position);
                 const VectorSingle xfRot(outSim.transform.rotation);
                 u32 sId = bRef.headShapeId;

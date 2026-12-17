@@ -180,6 +180,45 @@ void IntegrateFreeBodySubSteps(
     CommitBodyStepTransformAndSleep(dt, VectorSingle(v, 0.0f), VectorSingle(w, 0.0f), outFlags, world.m_def.enableDoublePrecisionPositions, body, sim, state);
 }
 
+void ApplyBodyPoseDelta(
+    in VectorSingle deltaP,
+    in VectorSingle deltaQ,
+    in b8 enableDoublePrecisionPositions,
+    mut BodySim sim
+){
+    const VectorSingle prevRot(sim.transform.rotation);
+    VectorSingle newRot = prevRot;
+    const b8 hasRotChange = deltaQ.x != 0.0f || deltaQ.y != 0.0f || deltaQ.z != 0.0f;
+    if(hasRotChange)
+        newRot = SafeNormalizeQuat(QuaternionMultiply(deltaQ, prevRot));
+
+    const VectorSingle localCenter = sim.localCenter();
+    const b8 hasLocalCenter = localCenter.x != 0.0f || localCenter.y != 0.0f || localCenter.z != 0.0f;
+    if(hasLocalCenter || enableDoublePrecisionPositions){
+        VectorDouble delta = ConvertVectorSingleToDouble(deltaP);
+        VectorDouble offset(0.0);
+        if(hasLocalCenter){
+            offset = ConvertVectorSingleToDouble(Vector3Rotate(localCenter, newRot));
+            if(hasRotChange)
+                delta = delta + (ConvertVectorSingleToDouble(Vector3Rotate(localCenter, prevRot)) - offset);
+        }
+        const VectorDouble pos = sim.positionDoubleValues() + delta;
+        sim.setPositionDoubleValues(pos);
+        sim.transform.position = f32x4(ConvertVectorDoubleToSingle(pos), 0.0f);
+        sim.setCenter(ConvertVectorDoubleToSingle(pos + offset));
+    }
+    else{
+        const VectorSingle pos = sim.center() + deltaP;
+        sim.setPositionDoubleValues(ConvertVectorSingleToDouble(pos));
+        sim.transform.position = f32x4(pos, 0.0f);
+        sim.setCenter(pos);
+    }
+    if(hasRotChange){
+        sim.transform.rotation = f32x4(newRot);
+        sim.invInertiaWorld = SymMat3FromMatrix3(RotateSymMatrix3(newRot, Matrix3FromSymMat3(sim.invInertiaLocal)));
+    }
+}
+
 void CommitBodyStepTransformAndSleep(
     in f32 dt,
     in VectorSingle v,
@@ -193,46 +232,9 @@ void CommitBodyStepTransformAndSleep(
     const VectorSingle deltaP = VectorSingle(state.deltaPositionFlags, 0.0f);
     const VectorSingle deltaQ = VectorSingle(state.deltaRotation);
 
-    const VectorSingle prevCenter = VectorSingle(sim.centerInvMass, 0.0f);
-    sim.center0MaxExtent.x = prevCenter.x;
-    sim.center0MaxExtent.y = prevCenter.y;
-    sim.center0MaxExtent.z = prevCenter.z;
+    sim.setCenter0(sim.center());
     sim.rotation0 = sim.transform.rotation;
-
-    const VectorSingle prevRot = VectorSingle(sim.transform.rotation);
-    VectorSingle newRot = prevRot;
-    const b8 hasRotChange = (deltaQ.x != 0.0f || deltaQ.y != 0.0f || deltaQ.z != 0.0f);
-    if(hasRotChange)
-        newRot = SafeNormalizeQuat(QuaternionMultiply(deltaQ, newRot));
-    const VectorSingle localCenter = VectorSingle(sim.localCenterMinExtent, 0.0f);
-    const b8 hasLocalCenter = (localCenter.x != 0.0f || localCenter.y != 0.0f || localCenter.z != 0.0f);
-    VectorSingle newCenter(0.0f);
-    VectorSingle newPos(0.0f);
-    if(enableDoublePrecisionPositions){
-        VectorSingle deltaPos = deltaP;
-        VectorSingle newCenterOffset(0.0f);
-        if(hasLocalCenter){
-            const VectorSingle oldCenterOffset = Vector3Rotate(localCenter, prevRot);
-            newCenterOffset = Vector3Rotate(localCenter, newRot);
-            deltaPos = deltaP + oldCenterOffset - newCenterOffset;
-        }
-        const VectorDouble posD = sim.positionDoubleValues() + VectorDouble(cast<f64>(deltaPos.x), cast<f64>(deltaPos.y), cast<f64>(deltaPos.z), 0.0);
-        sim.setPositionDoubleValues(posD);
-        newPos = VectorSingle(cast<f32>(posD.x), cast<f32>(posD.y), cast<f32>(posD.z), 0.0f);
-        newCenter = VectorSingle(cast<f32>(posD.x + cast<f64>(newCenterOffset.x)), cast<f32>(posD.y + cast<f64>(newCenterOffset.y)), cast<f32>(posD.z + cast<f64>(newCenterOffset.z)), 0.0f);
-    }
-    else{
-        newCenter = prevCenter + deltaP;
-        newPos = newCenter;
-        if(hasLocalCenter)
-            newPos = newCenter - Vector3Rotate(localCenter, newRot);
-        sim.setPositionDoubleValues(VectorDouble(cast<f64>(newPos.x), cast<f64>(newPos.y), cast<f64>(newPos.z), 0.0));
-    }
-
-    sim.centerInvMass = f32x4(newCenter, sim.centerInvMass.w);
-    sim.transform = Transform3D(newPos, newRot);
-    if(hasRotChange)
-        sim.invInertiaWorld = SymMat3FromMatrix3(RotateSymMatrix3(newRot, Matrix3FromSymMat3(sim.invInertiaLocal)));
+    ApplyBodyPoseDelta(deltaP, deltaQ, enableDoublePrecisionPositions, sim);
     sim.forceLinearDamping = f32x4(0.0f, 0.0f, 0.0f, sim.forceLinearDamping.w);
     sim.torqueAngularDamping = f32x4(0.0f, 0.0f, 0.0f, sim.torqueAngularDamping.w);
 

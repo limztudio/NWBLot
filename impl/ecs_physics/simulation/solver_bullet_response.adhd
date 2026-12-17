@@ -3,6 +3,7 @@
 
 
 #include <impl/ecs_physics/simulation/solver_bullet_queries.adhd>
+#include <impl/ecs_physics/simulation/solver_integration.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -203,38 +204,7 @@ void SolveBulletToiCoupledJoints(
         const b8 hasLin = (dP.x != 0.0f || dP.y != 0.0f || dP.z != 0.0f);
         const b8 hasRot = (dQ.x != 0.0f || dQ.y != 0.0f || dQ.z != 0.0f);
         if(hasLin || hasRot){
-            const VectorSingle oldRot = VectorSingle(sim.transform.rotation);
-            VectorSingle newRot = oldRot;
-            if(hasRot)
-                newRot = SafeNormalizeQuat(QuaternionMultiply(dQ, newRot));
-            const VectorSingle localCenter = VectorSingle(sim.localCenterMinExtent, 0.0f);
-            const b8 hasLocalCenter = (localCenter.x != 0.0f || localCenter.y != 0.0f || localCenter.z != 0.0f);
-            VectorSingle newCenter(0.0f);
-            VectorSingle newPos(0.0f);
-            if(world.m_def.enableDoublePrecisionPositions){
-                VectorSingle deltaOrigin = dP;
-                VectorSingle newCenterOffset(0.0f);
-                if(hasLocalCenter){
-                    const VectorSingle oldCenterOffset = Vector3Rotate(localCenter, oldRot);
-                    newCenterOffset = Vector3Rotate(localCenter, newRot);
-                    deltaOrigin = dP + oldCenterOffset - newCenterOffset;
-                }
-                const VectorDouble posD = sim.positionDoubleValues() + VectorDouble(cast<f64>(deltaOrigin.x), cast<f64>(deltaOrigin.y), cast<f64>(deltaOrigin.z), 0.0);
-                sim.setPositionDoubleValues(posD);
-                newPos = VectorSingle(cast<f32>(posD.x), cast<f32>(posD.y), cast<f32>(posD.z), 0.0f);
-                newCenter = VectorSingle(cast<f32>(posD.x + cast<f64>(newCenterOffset.x)), cast<f32>(posD.y + cast<f64>(newCenterOffset.y)), cast<f32>(posD.z + cast<f64>(newCenterOffset.z)), 0.0f);
-            }
-            else{
-                newCenter = VectorSingle(sim.centerInvMass, 0.0f) + dP;
-                newPos = newCenter;
-                if(hasLocalCenter)
-                    newPos = newCenter - Vector3Rotate(localCenter, newRot);
-                sim.setPositionDoubleValues(VectorDouble(cast<f64>(newPos.x), cast<f64>(newPos.y), cast<f64>(newPos.z), 0.0));
-            }
-            sim.centerInvMass = f32x4(newCenter, sim.centerInvMass.w);
-            sim.transform = Transform3D(newPos, newRot);
-            if(hasRot)
-                sim.invInertiaWorld = SymMat3FromMatrix3(RotateSymMatrix3(newRot, Matrix3FromSymMat3(sim.invInertiaLocal)));
+            ApplyBodyPoseDelta(dP, dQ, world.m_def.enableDoublePrecisionPositions, sim);
             st.setDeltaPosition(VectorSingle(0.0f));
             st.deltaRotation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
         }

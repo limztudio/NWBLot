@@ -104,7 +104,6 @@ class LightSpaceCullPipeline{
                             xform.valid = 1u;
                         }
                     }
-                    outputCaptureTransforms[group.y * params.instanceCount + instanceIndex] = xform;
                 }
                 const b8 casterCsg = csgEnabled && (material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
 
@@ -153,6 +152,38 @@ class LightSpaceCullPipeline{
                             }
                         }
                     }
+                }
+                if(localCommandIndex == 0u && instanceIndex < params.instanceCount){
+                    if(xform.valid != 0u && view.depthRange.w != 0.0f){
+                        if(forceOpaque || (cutterNdc.valid && cutterNdc.noOpaqueCutters)){
+                            xform.cutFlags |= s_ShaderLightSpaceCutFlagNoOpaqueCutters;
+                        }
+                        else if(!forceTransparent && cutterNdc.valid && cutterNdc.allCutFront){
+                            const f32 mapW = cast<f32>(view.map.x);
+                            const f32 mapH = cast<f32>(view.map.y);
+                            const f32 roundoff = s_LightSpaceCullRoundoffEpsilons * s_FloatEpsilon;
+                            const f32 depthPad = Max(s_ShaderCsgBoundsEpsilon * 4.0f, roundoff * 256.0f + 1.0e-3f);
+                            const f32 minPxX = (cutterNdc.cutNdcMinMax.x * 0.5f + 0.5f) * mapW - 4.0f;
+                            const f32 maxPxX = (cutterNdc.cutNdcMinMax.z * 0.5f + 0.5f) * mapW + 4.0f;
+                            const f32 minPxY = (0.5f - cutterNdc.cutNdcMinMax.w * 0.5f) * mapH - 4.0f;
+                            const f32 maxPxY = (0.5f - cutterNdc.cutNdcMinMax.y * 0.5f) * mapH + 4.0f;
+                            const f32 minDepth = cutterNdc.minDepth - depthPad;
+                            if(
+                                IsFinite(minPxX)
+                                && IsFinite(maxPxX)
+                                && IsFinite(minPxY)
+                                && IsFinite(maxPxY)
+                                && IsFinite(minDepth)
+                                && minPxX <= maxPxX
+                                && minPxY <= maxPxY
+                            ){
+                                xform.cutPixelMinMax = f32x4(minPxX, minPxY, maxPxX, maxPxY);
+                                xform.cutMinDepth = minDepth;
+                                xform.cutFlags |= s_ShaderLightSpaceCutFlagBoundsValid;
+                            }
+                        }
+                    }
+                    outputCaptureTransforms[group.y * params.instanceCount + instanceIndex] = xform;
                 }
 
                 u32 indexCount = 0u;

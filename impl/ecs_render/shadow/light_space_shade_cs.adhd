@@ -21,32 +21,40 @@
 
 
 class LightSpaceShadeArgsPipeline{
-    [numthreads(8u, 8u, 1u)]
+    [numthreads(s_ShaderLightSpaceShadeGroupSize)]
     public void compute(
         in GpuBuffer<LightSpaceViewGpu> views,
         in GpuBuffer<u32> counts,
         in u32 viewCount,
+        in u32 totalPixels,
         mut GpuBuffer<u32> activeTexels,
         mut GpuBuffer<u32> shadeArgs
     ){
         const u32x3u groupId = GpuGroupId3();
-        const u32x3u localId = GpuLocalIndex3();
-        if(groupId.z >= viewCount)
-            return;
-        const LightSpaceViewGpu view = views[groupId.z];
-        if(groupId.x * 8u >= view.map.x || groupId.y * 8u >= view.map.y)
+        const u32 localIndex = GpuGroupIndex();
+        const u32 groupsTotal = (totalPixels + s_ShaderLightSpaceShadeGroupSize - 1u) / s_ShaderLightSpaceShadeGroupSize;
+        const u32 groupsX = Max(Min(groupsTotal, s_ShaderLightSpaceShadeMaxGroupsX), 1u);
+        const u32 pixelIndex = (groupId.y * groupsX + groupId.x) * s_ShaderLightSpaceShadeGroupSize + localIndex;
+        b8 active = pixelIndex < totalPixels && counts[pixelIndex] != 0u;
+        if(!WaveActiveAnyTrue(active))
             return;
 
-        const u32x2u pixel = u32x2u(groupId.x * 8u + localId.x, groupId.y * 8u + localId.y);
-        const b8 inBounds = pixel.x < view.map.x && pixel.y < view.map.y;
         u32 packedTexel = 0u;
-        b8 active = false;
-        if(inBounds){
-            const u32 pixelIndex = NwbLightSpacePixelIndex(view, pixel);
-            if(counts[pixelIndex] != 0u){
-                active = true;
-                packedTexel = NwbLightSpacePackTexel(groupId.z, pixel);
+        if(active){
+            b8 found = false;
+            for(u32 viewIndex = 0u; viewIndex < viewCount; ++viewIndex){
+                const LightSpaceViewGpu view = views[viewIndex];
+                const u32 pixelsPerView = view.map.x * view.map.y;
+                const u32 localPixel = pixelIndex - view.map.z;
+                if(pixelIndex >= view.map.z && localPixel < pixelsPerView && view.map.x != 0u){
+                    const u32x2u pixel = u32x2u(localPixel % view.map.x, localPixel / view.map.x);
+                    packedTexel = NwbLightSpacePackTexel(viewIndex, pixel);
+                    found = true;
+                    break;
+                }
             }
+            if(!found)
+                active = false;
         }
         const u32 waveCount = WaveActiveCountBits(active);
         const u32 prefix = WavePrefixCountBits(active);
@@ -67,6 +75,7 @@ class LightSpaceShadePipeline{
     [numthreads(s_ShaderLightSpaceShadeGroupSize)]
     public void compute(
         in GpuBuffer<LightSpaceViewGpu> views,
+        in GpuBuffer<LightSpaceCaptureTransformGpu> captureTransforms,
         in GpuBuffer<u32> activeTexels,
         in GpuBuffer<u32> activeShadeArgs,
         in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
@@ -82,13 +91,14 @@ class LightSpaceShadePipeline{
         const u32 activeCount = activeShadeArgs[3u];
         b8 active = itemIndex < activeCount;
         u32 packedTexel = 0u;
+        u32 viewIndex = 0u;
         u32x2u pixel = u32x2u(0u);
         LightSpaceViewGpu view = LightSpaceViewGpu();
         u32 pixelIndex = 0u;
         u32 count = 0u;
         if(active){
             packedTexel = activeTexels[itemIndex];
-            const u32 viewIndex = NwbLightSpaceUnpackTexelView(packedTexel);
+            viewIndex = NwbLightSpaceUnpackTexelView(packedTexel);
             pixel = NwbLightSpaceUnpackTexelCoord(packedTexel);
             if(viewIndex >= params.viewCount){
                 active = false;
@@ -112,8 +122,8 @@ class LightSpaceShadePipeline{
                 const NwbRayTraceMaterialContextSlots overflowSlots = materialContextSlots.loadUniform();
                 b8 hasOpaque = false;
                 [loop] for(u32 record = 0u; record < s_ShaderLightSpaceEventsPerTexel; ++record){
-                    const u32 ovfBase = NwbLightSpaceEventWordBase(view, pixel, record);
-                    const u32 inst = events[ovfBase + 1u] & s_ShaderLightSpaceEventInstanceMask;
+                    const u32 ovfPrimary = NwbLightSpaceEventPrimaryBase(view, pixel, record);
+                    const u32 inst = events[ovfPrimary + 1u] & s_ShaderLightSpaceEventInstanceMask;
                     if(inst >= params.instanceCount || (NwbLightSpaceMaterial(overflowSlots, inst).flags & s_ShaderRtInstanceMaterialFlagTransparent) == 0u){
                         hasOpaque = true;
                         break;
@@ -143,6 +153,7 @@ class LightSpaceShadePipeline{
             b8 hasOpaqueCsg = false;
             b8 hasTransparentCsg = false;
             b8 cachedInstIsCsg = false;
+            u32x4u cachedCsgRange = u32x4u(0u);
             f32 rawMinDepth = AsFloat(s_FloatMaxBits);
             f32 rawMaxDepth = 0.0f;
 #endif
@@ -150,11 +161,14 @@ class LightSpaceShadePipeline{
             NwbRtInstanceMaterial material = NwbRtInstanceMaterial();
             NwbSwBvhInstance instance = NwbSwBvhInstance();
             NwbMeshInstanceData transform = NwbMeshInstanceData();
+            LightSpaceCaptureTransformGpu cachedXform = LightSpaceCaptureTransformGpu();
             [loop] for(u32 record = 0u; record < count; ++record){
-                const u32 eventBase = NwbLightSpaceEventWordBase(view, pixel, record);
-                const f32 depth = AsFloat(events[eventBase + 0u]);
-                const u32 instanceIndex = events[eventBase + 1u];
-                const u32 primitive = events[eventBase + 2u];
+                const u32 chunkBase = NwbLightSpaceEventChunkBase(view, pixel, record);
+                const u32 slot = record & 3u;
+                const u32 primaryBase = chunkBase + slot * s_ShaderLightSpaceEventPrimaryWords;
+                const f32 depth = AsFloat(events[primaryBase + 0u]);
+                const u32 instanceIndex = events[primaryBase + 1u];
+                const u32 primitive = events[chunkBase + s_ShaderLightSpaceEventChunkPrimaryWords + slot];
                 NwbLightSpaceEvent shadedEvent;
                 shadedEvent.depth = AsFloat(s_FloatQuietNanBits);
                 shadedEvent.instanceAndFacing = instanceIndex;
@@ -169,12 +183,24 @@ class LightSpaceShadePipeline{
                         material = NwbLightSpaceMaterial(contextSlots, instanceIndex);
                         instance = NwbLightSpaceInstance(contextSlots, csgContext, params.csgFlags, instanceIndex);
                         transform = contextSlots.meshInstances[material.meshInstanceIndex];
+                        cachedXform = captureTransforms.loadUniform(viewIndex * params.instanceCount + instanceIndex);
 #if NWB_LIGHT_SPACE_CSG_SHADE
-                        if(csgEnabled)
-                            cachedInstIsCsg = (NwbCsgRayReceiverRangeFromHeader(csgContext.slot, csgHeader, instanceIndex).z & s_ShaderCsgRayReceiverActive) != 0u;
+                        if(csgEnabled){
+                            cachedCsgRange = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, csgHeader, instanceIndex);
+                            cachedInstIsCsg = (cachedCsgRange.z & s_ShaderCsgRayReceiverActive) != 0u;
+                        }
+                        else{
+                            cachedCsgRange = u32x4u(0u);
+                            cachedInstIsCsg = false;
+                        }
 #endif
                     }
                     if(primitive < instance.primitiveCount){
+                        u32 closedFlag = 0u;
+#if NWB_LIGHT_SPACE_CSG_SHADE
+                        if(cachedInstIsCsg && NwbCsgShadowEventClosedFromHeader(csgContext, csgHeader, cachedCsgRange, primitive))
+                            closedFlag = s_ShaderLightSpaceEventClosed;
+#endif
                         const u32 indexBase = primitive * s_RaytraceTriangleCornerCount;
                         const GpuBuffer<u32> indexBuffer = material.indices;
                         const u32 i0 = indexBuffer[indexBase + 0u];
@@ -197,7 +223,7 @@ class LightSpaceShadePipeline{
                                 if(Dot(geometric.xyz, objectDirection.xyz) < 0.0f)
                                     facing = s_ShaderLightSpaceEventEntering;
                                 shadedEvent.depth = depth;
-                                shadedEvent.instanceAndFacing = instanceIndex | facing;
+                                shadedEvent.instanceAndFacing = instanceIndex | facing | closedFlag;
                                 rawMinDepth = Min(rawMinDepth, depth);
                                 rawMaxDepth = Max(rawMaxDepth, depth);
                                 if(cachedInstIsCsg)
@@ -208,9 +234,23 @@ class LightSpaceShadePipeline{
                         else{
 #endif
                         VectorSingle weights = VectorSingle(0.0f);
-                        const VectorSingle clip0 = NwbLightSpaceProject(view, NwbLightSpaceWorldPosition(transform, p0));
-                        const VectorSingle clip1 = NwbLightSpaceProject(view, NwbLightSpaceWorldPosition(transform, p1));
-                        const VectorSingle clip2 = NwbLightSpaceProject(view, NwbLightSpaceWorldPosition(transform, p2));
+                        VectorSingle clip0 = VectorSingle(0.0f);
+                        VectorSingle clip1 = VectorSingle(0.0f);
+                        VectorSingle clip2 = VectorSingle(0.0f);
+                        if(cachedXform.valid != 0u){
+                            const VectorSingle col0 = VectorSingle(cachedXform.col0);
+                            const VectorSingle col1 = VectorSingle(cachedXform.col1);
+                            const VectorSingle col2 = VectorSingle(cachedXform.col2);
+                            const VectorSingle col3 = VectorSingle(cachedXform.col3);
+                            clip0 = Fma(col0, VectorSingle(p0.x), Fma(col1, VectorSingle(p0.y), Fma(col2, VectorSingle(p0.z), col3)));
+                            clip1 = Fma(col0, VectorSingle(p1.x), Fma(col1, VectorSingle(p1.y), Fma(col2, VectorSingle(p1.z), col3)));
+                            clip2 = Fma(col0, VectorSingle(p2.x), Fma(col1, VectorSingle(p2.y), Fma(col2, VectorSingle(p2.z), col3)));
+                        }
+                        else{
+                            clip0 = NwbLightSpaceProject(view, NwbLightSpaceWorldPosition(transform, p0));
+                            clip1 = NwbLightSpaceProject(view, NwbLightSpaceWorldPosition(transform, p1));
+                            clip2 = NwbLightSpaceProject(view, NwbLightSpaceWorldPosition(transform, p2));
+                        }
                         if(NwbLightSpaceInterpolateBarycentrics(pixel, u32x2u(view.map.x, view.map.y), clip0, clip1, clip2, weights)){
                             const NwbRayTraceVertexAttrib a0 = NwbSwShadowLoadVertexAttrib(material.attributes, primitive * s_RaytraceTriangleCornerCount);
                             const NwbRayTraceVertexAttrib a1 = NwbSwShadowLoadVertexAttrib(material.attributes, primitive * s_RaytraceTriangleCornerCount + 1u);
@@ -263,7 +303,7 @@ class LightSpaceShadePipeline{
 #endif
                                 eventEvaluated = true;
                             }
-                            shadedEvent.instanceAndFacing = instanceIndex | facing;
+                            shadedEvent.instanceAndFacing = instanceIndex | facing | closedFlag;
                             shadedEvent.absorptionRG = NwbPackHalf2x16(cast<f32>(absorption.x), cast<f32>(absorption.y));
                             shadedEvent.absorptionBInterface = NwbPackHalf2x16(cast<f32>(absorption.z), cast<f32>(fresnel));
                         }
@@ -276,11 +316,7 @@ class LightSpaceShadePipeline{
                 if(!eventEvaluated)
                     anyInvalid = true;
 #endif
-                events[eventBase + 0u] = AsUInt(shadedEvent.depth);
-                events[eventBase + 1u] = shadedEvent.instanceAndFacing;
-                events[eventBase + 2u] = shadedEvent.primitive;
-                events[eventBase + 3u] = shadedEvent.absorptionRG;
-                events[eventBase + 4u] = shadedEvent.absorptionBInterface;
+                NwbLightSpaceStoreEvent(events, view, pixel, record, shadedEvent);
             }
             NwbLightSpaceSortEvents(events, view, pixel, count);
 #if NWB_LIGHT_SPACE_CSG_SHADE
@@ -304,11 +340,19 @@ class LightSpaceShadePipeline{
                         const u32 cutterCount = csgHeader.cutterCount;
                         u32 first = 0u;
                         while(first < count && !needsCut){
-                            const NwbLightSpaceEvent firstEv = NwbLightSpaceLoadEventMut(events, view, pixel, first);
-                            const u32 inst = firstEv.instanceAndFacing & s_ShaderLightSpaceEventInstanceMask;
+                            f32 firstDepth = 0.0f;
+                            u32 firstInstAndFacing = 0u;
+                            NwbLightSpaceLoadEventHeaderMut(events, view, pixel, first, firstDepth, firstInstAndFacing);
+                            const u32 inst = firstInstAndFacing & s_ShaderLightSpaceEventInstanceMask;
                             u32 end = first + 1u;
-                            while(end < count && (NwbLightSpaceLoadEventMut(events, view, pixel, end).instanceAndFacing & s_ShaderLightSpaceEventInstanceMask) == inst)
+                            while(end < count){
+                                f32 nextDepth = 0.0f;
+                                u32 nextInstAndFacing = 0u;
+                                NwbLightSpaceLoadEventHeaderMut(events, view, pixel, end, nextDepth, nextInstAndFacing);
+                                if((nextInstAndFacing & s_ShaderLightSpaceEventInstanceMask) != inst)
+                                    break;
                                 ++end;
+                            }
                             const u32x4u range = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, csgHeader, inst);
                             if((range.z & s_ShaderCsgRayReceiverActive) != 0u){
                                 const u32 runCount = end - first;
@@ -324,18 +368,20 @@ class LightSpaceShadePipeline{
                                 }
                                 f32 prevFarDepth = 0.0f;
                                 for(u32 k = first; k < end; ++k){
-                                    const NwbLightSpaceEvent ev = NwbLightSpaceLoadEventMut(events, view, pixel, k);
-                                    const b8 entering = (ev.instanceAndFacing & s_ShaderLightSpaceEventEntering) != 0u;
+                                    f32 evDepth = 0.0f;
+                                    u32 evInstAndFacing = 0u;
+                                    NwbLightSpaceLoadEventHeaderMut(events, view, pixel, k, evDepth, evInstAndFacing);
+                                    const b8 entering = (evInstAndFacing & s_ShaderLightSpaceEventEntering) != 0u;
                                     const b8 evenIndex = ((k - first) & 1u) == 0u;
-                                    if(!NwbCsgShadowEventClosedFromHeader(csgContext, csgHeader, range, ev.primitive) || entering != evenIndex){
+                                    if((evInstAndFacing & s_ShaderLightSpaceEventClosed) == 0u || entering != evenIndex){
                                         needsCut = true;
                                         break;
                                     }
                                     if(evenIndex){
-                                        prevFarDepth = ev.depth;
+                                        prevFarDepth = evDepth;
                                     }
                                     else{
-                                        const f32 nearDepth = ev.depth;
+                                        const f32 nearDepth = evDepth;
                                         if(!(prevFarDepth > nearDepth) || NwbShadowCrossingMatchesEndpoint(prevFarDepth, nearDepth)){
                                             needsCut = true;
                                             break;

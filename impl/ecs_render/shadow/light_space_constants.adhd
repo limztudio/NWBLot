@@ -4,7 +4,8 @@
 
 const u32 s_ShaderLightSpaceEventsPerTexel = 16u;
 const u32 s_ShaderLightSpaceEventBytes = 20u;
-const u32 s_ShaderLightSpaceEventInstanceMask = 0x7fffffffu;
+const u32 s_ShaderLightSpaceEventInstanceMask = 0x3fffffffu;
+const u32 s_ShaderLightSpaceEventClosed = 0x40000000u;
 const u32 s_ShaderLightSpaceEventEntering = 0x80000000u;
 const u32 s_ShaderLightSpacePixelWordBytes = 4u;
 const u32 s_ShaderLightSpaceViewRowCount = 4u;
@@ -30,6 +31,8 @@ const u32 s_ShaderLightSpaceCullMaxGroupsX = 65535u;
 const u32 s_ShaderLightSpaceMeshletsPerDraw = 32u;
 const u32 s_ShaderLightSpaceShadeGroupSize = 64u;
 const u32 s_ShaderLightSpaceShadeMaxGroupsX = 65535u;
+const u32 s_ShaderLightSpaceCutFlagBoundsValid = 1u << 0u;
+const u32 s_ShaderLightSpaceCutFlagNoOpaqueCutters = 1u << 1u;
 const u32 s_ShaderLightSpacePackedPrimitiveMask = 0xfffffu;
 const u32 s_ShaderLightSpacePackedInstanceShift = 20u;
 const u32 s_ShaderLightSpacePackedInstanceLimit = 4095u;

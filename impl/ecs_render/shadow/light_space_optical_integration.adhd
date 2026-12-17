@@ -16,7 +16,6 @@
 
 b8 NwbLightSpaceOpticalIntegrateInstance(
     in GpuBuffer<u32> events,
-    in GpuBuffer<u32> csgContext,
     in LightSpaceViewGpu view,
     in u32x2u pixel,
     in u32 end,
@@ -39,7 +38,7 @@ b8 NwbLightSpaceOpticalIntegrateInstance(
     u32 crossings = 0u;
     b8 inside = false;
     while(index < end){
-        const NwbLightSpaceEvent event = NwbLightSpaceLoadEvent(events, view, pixel, index);
+        const NwbLightSpaceEvent event = NwbLightSpaceLoadEventPrimary(events, view, pixel, index);
         const u32 evInst = event.instanceAndFacing & s_ShaderLightSpaceEventInstanceMask;
         if(!IsFinite(event.depth) || evInst >= instanceCount)
             return false;
@@ -48,7 +47,7 @@ b8 NwbLightSpaceOpticalIntegrateInstance(
         ++index;
         if(event.depth >= receiverDepth - s_ShadowRayMinDistance)
             continue;
-        if(csg && NwbCsgShadowEventClosed(csgContext, csgRange, event.primitive) != closed)
+        if(csg && ((event.instanceAndFacing & s_ShaderLightSpaceEventClosed) != 0u) != closed)
             continue;
 
         const f32 distance = receiverDepth - event.depth;
@@ -56,13 +55,13 @@ b8 NwbLightSpaceOpticalIntegrateInstance(
         if((event.instanceAndFacing & s_ShaderLightSpaceEventEntering) != 0u)
             facing = s_ShadowFacingEntering;
         while(index < end){
-            const NwbLightSpaceEvent next = NwbLightSpaceLoadEvent(events, view, pixel, index);
+            const NwbLightSpaceEvent next = NwbLightSpaceLoadEventPrimary(events, view, pixel, index);
             const u32 nextInst = next.instanceAndFacing & s_ShaderLightSpaceEventInstanceMask;
             if(!IsFinite(next.depth) || nextInst >= instanceCount)
                 return false;
             if(nextInst != instance || !NwbShadowCrossingMatchesEndpoint(distance, receiverDepth - next.depth))
                 break;
-            if(!csg || NwbCsgShadowEventClosed(csgContext, csgRange, next.primitive) == closed){
+            if(!csg || ((next.instanceAndFacing & s_ShaderLightSpaceEventClosed) != 0u) == closed){
                 if((next.instanceAndFacing & s_ShaderLightSpaceEventEntering) != 0u)
                     facing |= s_ShadowFacingEntering;
                 else
@@ -146,18 +145,18 @@ b8 NwbLightSpaceOpticalSample(
             csgRange = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, csgHeader, instance);
         if((csgRange.z & s_ShaderCsgRayReceiverActive) != 0u){
             const u32 begin = index;
-            if(!NwbLightSpaceOpticalIntegrateInstance(events, csgContext, view, pixel, count, instanceCount, instance, receiverDepth, csgRange, true, index, opticalDepth, interfaceProduct))
+            if(!NwbLightSpaceOpticalIntegrateInstance(events, view, pixel, count, instanceCount, instance, receiverDepth, csgRange, true, index, opticalDepth, interfaceProduct))
                 return false;
             if((csgRange.z & s_ShaderCsgRayReceiverAllClosed) == 0u){
                 u32 openIndex = begin;
-                if(!NwbLightSpaceOpticalIntegrateInstance(events, csgContext, view, pixel, index, instanceCount, instance, receiverDepth, csgRange, false, openIndex, opticalDepth, interfaceProduct))
+                if(!NwbLightSpaceOpticalIntegrateInstance(events, view, pixel, index, instanceCount, instance, receiverDepth, csgRange, false, openIndex, opticalDepth, interfaceProduct))
                     return false;
             }
         }
         else{
             const u32 mode = NwbShadowOpticalBoundaryMode(contextSlots.opticalScene.slot, contextSlots.opticalInstanceCount, instance);
             const b8 closed = NwbShadowIsClosedOpticalBoundary(mode);
-            if(!NwbLightSpaceOpticalIntegrateInstance(events, csgContext, view, pixel, count, instanceCount, instance, receiverDepth, csgRange, closed, index, opticalDepth, interfaceProduct))
+            if(!NwbLightSpaceOpticalIntegrateInstance(events, view, pixel, count, instanceCount, instance, receiverDepth, csgRange, closed, index, opticalDepth, interfaceProduct))
                 return false;
         }
     }

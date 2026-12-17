@@ -40,6 +40,7 @@ class ReflectionDepthReduceMip0To2Pipeline{
         [groupshared] Array<f32, s_ReflectionDepthPyramidHaloTexels> g_DepthHalo;
         [groupshared] Array<f32, s_ReflectionDepthPyramidTileTexels> g_DepthMinA;
         [groupshared] Array<f32, s_ReflectionDepthPyramidTileTexels> g_DepthMaxA;
+        [groupshared] Array<u32, 6u> g_DepthWaveMode;
 
         const u32x3u groupId = GpuGroupId3();
         const u32x3u localId = GpuLocalIndex3();
@@ -81,6 +82,26 @@ class ReflectionDepthReduceMip0To2Pipeline{
             }
             g_DepthHalo[bDst] = NwbReflectionLoadValidDepth(sourceTexture, groupOrigin, maxSrc, bhx, bhy);
         }
+        const u32 waveLane = WaveGetLaneIndex();
+        u32 waveMode = 0u;
+        if(WaveGetLaneCount() == 64u){
+            if(!WaveActiveAnyTrue(lane != ((WaveReadLaneFirst(lane) & ~63u) | waveLane)))
+                waveMode = 1u;
+            else if(!WaveActiveAnyTrue(((lx >> 3u) != WaveReadLaneFirst(lx >> 3u)) || ((ly >> 3u) != WaveReadLaneFirst(ly >> 3u)) || (waveLane != (((ly & 7u) << 3u) | (lx & 7u)))))
+                waveMode = 2u;
+        }
+        if(lane == 0u)
+            g_DepthWaveMode[0u] = waveMode;
+        else if(lane == 8u)
+            g_DepthWaveMode[1u] = waveMode;
+        else if(lane == 64u)
+            g_DepthWaveMode[2u] = waveMode;
+        else if(lane == 128u)
+            g_DepthWaveMode[3u] = waveMode;
+        else if(lane == 136u)
+            g_DepthWaveMode[4u] = waveMode;
+        else if(lane == 192u)
+            g_DepthWaveMode[5u] = waveMode;
         GroupMemoryBarrierWithGroupSync();
 
         f32 depthMin = 1.0f;
@@ -96,15 +117,54 @@ class ReflectionDepthReduceMip0To2Pipeline{
         const u32 dst0Y = groupOriginY + ly;
         if(dst0X < width0 && dst0Y < height0)
             dstMip0.store(u32x2u(dst0X, dst0Y), f32x4(depthMin, depthMax, 0.0f, 0.0f));
-        g_DepthMinA[lane] = depthMin;
-        g_DepthMaxA[lane] = depthMax;
 
         if(mipWriteCount < 2u)
             return;
-        GroupMemoryBarrierWithGroupSync();
 
         const u32 w1 = Max(width0 >> 1u, 1u);
         const u32 h1 = Max(height0 >> 1u, 1u);
+        const u32 w2 = Max(w1 >> 1u, 1u);
+        const u32 h2 = Max(h1 >> 1u, 1u);
+        const b8 waveMip1 = width0 > w1 && height0 > h1;
+        const b8 waveMip2 = waveMip1 && mipWriteCount >= 3u && w1 > w2 && h1 > h2;
+        const b8 groupLinear64 = g_DepthWaveMode[0u] == 1u && g_DepthWaveMode[2u] == 1u && g_DepthWaveMode[3u] == 1u && g_DepthWaveMode[5u] == 1u;
+        const b8 groupTile8x8 = g_DepthWaveMode[0u] == 2u && g_DepthWaveMode[1u] == 2u && g_DepthWaveMode[3u] == 2u && g_DepthWaveMode[4u] == 2u;
+        if((groupLinear64 || groupTile8x8) && waveMip1 && (mipWriteCount < 3u || waveMip2)){
+            u32 yStep1 = 16u;
+            u32 yStep2 = 32u;
+            if(groupTile8x8){
+                yStep1 = 8u;
+                yStep2 = 16u;
+            }
+            const f32 minH = Min(depthMin, WaveReadLaneAt(depthMin, waveLane ^ 1u));
+            const f32 maxH = Max(depthMax, WaveReadLaneAt(depthMax, waveLane ^ 1u));
+            const f32 min1 = Min(minH, WaveReadLaneAt(minH, waveLane ^ yStep1));
+            const f32 max1 = Max(maxH, WaveReadLaneAt(maxH, waveLane ^ yStep1));
+            if((lx & 1u) == 0u && (ly & 1u) == 0u){
+                const u32 dst1X = (groupOriginX >> 1u) + (lx >> 1u);
+                const u32 dst1Y = (groupOriginY >> 1u) + (ly >> 1u);
+                if(dst1X < w1 && dst1Y < h1)
+                    dstMip1.store(u32x2u(dst1X, dst1Y), f32x4(min1, max1, 0.0f, 0.0f));
+            }
+            if(waveMip2){
+                const f32 min2H = Min(min1, WaveReadLaneAt(min1, waveLane ^ 2u));
+                const f32 max2H = Max(max1, WaveReadLaneAt(max1, waveLane ^ 2u));
+                const f32 min2 = Min(min2H, WaveReadLaneAt(min2H, waveLane ^ yStep2));
+                const f32 max2 = Max(max2H, WaveReadLaneAt(max2H, waveLane ^ yStep2));
+                if((lx & 3u) == 0u && (ly & 3u) == 0u){
+                    const u32 dst2X = (groupOriginX >> 2u) + (lx >> 2u);
+                    const u32 dst2Y = (groupOriginY >> 2u) + (ly >> 2u);
+                    if(dst2X < w2 && dst2Y < h2)
+                        dstMip2.store(u32x2u(dst2X, dst2Y), f32x4(min2, max2, 0.0f, 0.0f));
+                }
+            }
+            return;
+        }
+
+        g_DepthMinA[lane] = depthMin;
+        g_DepthMaxA[lane] = depthMax;
+        GroupMemoryBarrierWithGroupSync();
+
         if(lx < 8u && ly < 8u){
             const u32 dst1X = groupId.x * 8u + lx;
             const u32 dst1Y = groupId.y * 8u + ly;
@@ -135,8 +195,6 @@ class ReflectionDepthReduceMip0To2Pipeline{
             return;
         GroupMemoryBarrierWithGroupSync();
 
-        const u32 w2 = Max(w1 >> 1u, 1u);
-        const u32 h2 = Max(h1 >> 1u, 1u);
         if(lx < 4u && ly < 4u){
             const u32 dst2X = groupId.x * 4u + lx;
             const u32 dst2Y = groupId.y * 4u + ly;
@@ -177,8 +235,7 @@ class ReflectionDepthReduceChainPipeline{
         out GpuRWTexture2D<f32x4> dstMip3,
         out GpuRWTexture2D<f32x4> dstMip4
     ){
-        [groupshared] Array<f32, s_ReflectionDepthPyramidTileTexels + 64u> g_Min;
-        [groupshared] Array<f32, s_ReflectionDepthPyramidTileTexels + 64u> g_Max;
+        [groupshared] Array<f32x2u, s_ReflectionDepthPyramidTileTexels + 64u> g_DepthBounds;
 
         const u32x3u dispatchThreadId = GpuIndex3();
         const u32x3u groupId = GpuGroupId3();
@@ -205,15 +262,14 @@ class ReflectionDepthReduceChainPipeline{
             f32 max0 = 0.0f;
             for(u32 y = 0u; y < spanY; ++y){
                 for(u32 x = 0u; x < spanX; ++x){
-                    const VectorSingle interval = VectorSingle(sourceTexture.load(i32x3u(cast<i32>(beginX + x), cast<i32>(beginY + y), 0)));
-                    min0 = Min(min0, interval.x);
-                    max0 = Max(max0, interval.y);
+                    const VectorSingle v = VectorSingle(sourceTexture.load(i32x3u(cast<i32>(beginX + x), cast<i32>(beginY + y), 0)));
+                    min0 = Min(min0, v.x);
+                    max0 = Max(max0, v.y);
                 }
             }
             dstMip0.store(u32x2u(dst0X, dst0Y), f32x4(min0, max0, 0.0f, 0.0f));
             const u32 ldsIdx = ly * s_ShaderReflectionDepthPyramidGroupSize + lx;
-            g_Min[ldsIdx] = min0;
-            g_Max[ldsIdx] = max0;
+            g_DepthBounds[ldsIdx] = f32x2u(min0, max0);
         }
 
         const b8 singleWg = dst0Width <= s_ShaderReflectionDepthPyramidGroupSize && dst0Height <= s_ShaderReflectionDepthPyramidGroupSize;
@@ -256,9 +312,9 @@ class ReflectionDepthReduceChainPipeline{
                     f32 vMax = 0.0f;
                     for(u32 y = 0u; y < spanY; ++y){
                         for(u32 x = 0u; x < spanX; ++x){
-                            const u32 srcIdx = inBase + (srcLy + y) * inStride + (srcLx + x);
-                            vMin = Min(vMin, g_Min[srcIdx]);
-                            vMax = Max(vMax, g_Max[srcIdx]);
+                            const f32x2u bounds = g_DepthBounds[inBase + (srcLy + y) * inStride + (srcLx + x)];
+                            vMin = Min(vMin, bounds.x);
+                            vMax = Max(vMax, bounds.y);
                         }
                     }
                     const u32x2u outCoord = u32x2u(dstX, dstY);
@@ -272,8 +328,7 @@ class ReflectionDepthReduceChainPipeline{
                     else
                         dstMip4.store(outCoord, outValue);
                     const u32 outIdx = outBase + ly * outStride + lx;
-                    g_Min[outIdx] = vMin;
-                    g_Max[outIdx] = vMax;
+                    g_DepthBounds[outIdx] = f32x2u(vMin, vMax);
                 }
             }
 

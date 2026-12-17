@@ -716,15 +716,19 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
             return GpuGraphPassGuardResult::Fail;
         return GpuGraphPassGuardResult::Proceed;
     });
+    const u32 shadeArgsTotalGroups = DivideUp(snapshot.plan.totalPixels, s_ShaderLightSpaceShadeGroupSize);
+    const u32 shadeArgsGroupsX = Max(Min(shadeArgsTotalGroups, s_ShaderLightSpaceShadeMaxGroupsX), 1u);
+    const u32 shadeArgsGroupsY = DivideUp(shadeArgsTotalGroups, shadeArgsGroupsX);
     const auto shadeArgsResult = GpuGraphDispatchGroups(
         shadeArgsPass,
         LightSpaceShadeArgsPipeline,
-        DivideUp(snapshot.plan.textureResolution, 8u),
-        DivideUp(snapshot.plan.textureResolution, 8u),
-        snapshot.plan.viewCount,
+        shadeArgsGroupsX,
+        shadeArgsGroupsY,
+        1u,
         snapshot.viewsDescriptor,
         snapshot.countsDescriptor,
         snapshot.plan.viewCount,
+        snapshot.plan.totalPixels,
         snapshot.activeTexelsDescriptor,
         snapshot.activeShadeArgsDescriptor
     );
@@ -737,6 +741,7 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
     if(csg)
         uses.push_back(ReadUse(result.csgContext, ResourceStates::ShaderResource));
     uses.push_back(ReadUse(result.views, ResourceStates::ShaderResource));
+    uses.push_back(ReadUse(captureTransformsRes, ResourceStates::ShaderResource));
     if(csg)
         uses.push_back(ReadWriteUse(result.counts, ResourceStates::UnorderedAccess));
     else
@@ -805,6 +810,7 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
         snapshot.activeShadeArgs,
         0u,
         snapshot.viewsDescriptor,
+        snapshot.captureTransformsDescriptor,
         snapshot.activeTexelsDescriptor,
         snapshot.activeShadeArgsDescriptor,
         snapshot.materialContextDescriptor,

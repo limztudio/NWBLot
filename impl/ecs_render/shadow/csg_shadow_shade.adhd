@@ -74,9 +74,9 @@ b8 NwbCsgShadowCapEvent(
         return false;
 
     event.depth = depth;
-    event.instanceAndFacing = instance;
+    event.instanceAndFacing = instance | s_ShaderLightSpaceEventClosed;
     if(entering)
-        event.instanceAndFacing = instance | s_ShaderLightSpaceEventEntering;
+        event.instanceAndFacing = instance | s_ShaderLightSpaceEventEntering | s_ShaderLightSpaceEventClosed;
     event.primitive = s_ShaderCsgShadowCapPrimitive;
     event.absorptionRG = NwbPackHalf2x16(cast<f32>(absorption.x), cast<f32>(absorption.y));
     event.absorptionBInterface = NwbPackHalf2x16(cast<f32>(absorption.z), cast<f32>(transmission));
@@ -111,8 +111,8 @@ b8 NwbCsgShadowEmitSpan(
 
     NwbLightSpaceEvent outputFar = farEvent;
     NwbLightSpaceEvent outputNear = nearEvent;
-    outputFar.instanceAndFacing = instance | s_ShaderLightSpaceEventEntering;
-    outputNear.instanceAndFacing = instance;
+    outputFar.instanceAndFacing = instance | s_ShaderLightSpaceEventEntering | s_ShaderLightSpaceEventClosed;
+    outputNear.instanceAndFacing = instance | s_ShaderLightSpaceEventClosed;
     if(farCutter != s_ShaderCsgRayInvalidIndex && !NwbCsgShadowCapEvent(contextSlots, csgContext, instance, farCutter, farEvent.depth, true, rayOrigin, rayDirection, outputFar))
         return false;
     if(nearCutter != s_ShaderCsgRayInvalidIndex && !NwbCsgShadowCapEvent(contextSlots, csgContext, instance, nearCutter, nearEvent.depth, false, rayOrigin, rayDirection, outputNear))

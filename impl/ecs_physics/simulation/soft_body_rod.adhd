@@ -164,8 +164,9 @@ void SoftBody::solveRodConstraints(in f32 invDt2){
         const f32 invL = 1.0f / L;
         const f32 wq = Max(0.0f, el.invInertia);
         const f32 alpha = Max(0.0f, el.stretchShearCompliance) * invDt2;
-        const f32 denom = (w0 + w1) * (invL * invL) + wq + alpha;
-        if(denom <= 1.0e-12f)
+        const f32 axialDenom = (w0 + w1) * (invL * invL) + alpha;
+        const f32 shearDenom = axialDenom + wq;
+        if(shearDenom <= 1.0e-12f)
             continue;
         VectorSingle q = VectorSingle(el.orientation);
         const VectorSingle d3 = Vector3Rotate(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), q);
@@ -173,7 +174,13 @@ void SoftBody::solveRodConstraints(in f32 invDt2){
         const VectorSingle x1 = VectorSingle(this.particles[el.p1].position);
         const VectorSingle C = (x1 - x0) * invL - d3;
         const VectorSingle lam = VectorSingle(el.stretchShearLambda);
-        const VectorSingle dLam = (VectorSingle(0.0f) - C - lam * alpha) * (1.0f / denom);
+        const VectorSingle rhs = -C - lam * alpha;
+        const f32 shearMass = 1.0f / shearDenom;
+        VectorSingle dLam = rhs * shearMass;
+        if(wq > 0.0f && axialDenom > 1.0e-12f){
+            const f32 axialMass = 1.0f / axialDenom;
+            dLam = dLam + d3 * (Dot(rhs.xyz, d3.xyz) * (axialMass - shearMass));
+        }
         el.stretchShearLambda = f32x4(lam + dLam, 0.0f);
         if(w0 > 0.0f)
             this.particles[el.p0].position = f32x4(x0 - dLam * (w0 * invL), 0.0f);

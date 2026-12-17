@@ -992,6 +992,37 @@ void VerifyPhysicsEdgeCases_RodInitializationReplacesOnlyValidTopology(){
     EXPECT_FALSE(CanGpuHandleSoftBody(rod, false));
 }
 
+void VerifyPhysicsEdgeCases_RodAxialStretchIsIndependentOfRotationalInertia(){
+    PhysicsWorld world;
+    world.setGravity(VectorSingle(0.0f));
+    Array<f32x4, 2u> points;
+    points[0u] = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    points[1u] = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
+    for(u32 i = 0u; i < 3u; ++i){
+        SoftBody rod;
+        f32 compliance = 0.0f;
+        if(i == 2u)
+            compliance = 1.0f / 3600.0f;
+        ASSERT_TRUE(rod.initRodChain(Span<f32x4>(points.data(), 2u), 1.0f, 0.01f, compliance, 0.0f, 0.0f));
+        rod.particles[0u].isFixed = true;
+        rod.particles[0u].invMass = 0.0f;
+        rod.particles[1u].position.z = 1.5f;
+        rod.particles[1u].prevPosition = rod.particles[1u].position;
+        rod.collideWithWorld = false;
+        rod.subSteps = 1u;
+        rod.solverIterations = 1u;
+        if(i == 1u)
+            rod.rodElements[0u].invInertia = 0.0f;
+        rod.step(world, 1.0f / 60.0f);
+        f32 expected = 1.0f;
+        if(i == 2u)
+            expected = 1.25f;
+        EXPECT_NEAR(rod.particles[1u].position.z, expected, 1.0e-5f);
+        EXPECT_EQ(rod.particles[0u].position.z, 0.0f);
+        EXPECT_NEAR(Length(VectorSingle(rod.rodElements[0u].angularVelocity).xyz), 0.0f, 1.0e-5f);
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -999,6 +1030,7 @@ void VerifyPhysicsEdgeCases_RodInitializationReplacesOnlyValidTopology(){
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave2B2ASoftBodyFixesAndFeatures, VerifyPhysicsEdgeCases_Wave2B2ASoftBodyFixesAndFeatures)
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave2B2BArticulationFixesAndFeatures, VerifyPhysicsEdgeCases_Wave2B2BArticulationFixesAndFeatures)
 NWB_ADHD_GTEST(PhysicsEdgeCases, RodInitializationReplacesOnlyValidTopology, VerifyPhysicsEdgeCases_RodInitializationReplacesOnlyValidTopology)
+NWB_ADHD_GTEST(PhysicsEdgeCases, RodAxialStretchIsIndependentOfRotationalInertia, VerifyPhysicsEdgeCases_RodAxialStretchIsIndependentOfRotationalInertia)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

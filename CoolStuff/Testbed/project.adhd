@@ -11,7 +11,7 @@
 
 const usize s_HudHistoryCapacity = 96u;
 const f32 s_OverviewMargin = 18.0f;
-const f32 s_OverviewWidth = 360.0f;
+const f32 s_OverviewWidth = 408.0f;
 const f32 s_OverviewHeight = 160.0f;
 
 
@@ -676,19 +676,18 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                         backendName = "CPU";
                     else if(stats.backendUsed == cast<u8>(ExecutionBackendUsed::Gpu))
                         backendName = "GPU";
-                    hudLinesOk = this.m_cachedPhysicsLine.assign("Physics: ") && hudLinesOk;
+                    hudLinesOk = this.m_cachedPhysicsLine.assign("Bodies ") && hudLinesOk;
                     AppendUnsignedU64Text(this.m_cachedPhysicsLine, cast<u64>(stats.bodyCount));
-                    hudLinesOk = this.m_cachedPhysicsLine.append(" bodies (") && hudLinesOk;
+                    hudLinesOk = this.m_cachedPhysicsLine.append("  |  Awake ") && hudLinesOk;
                     AppendUnsignedU64Text(this.m_cachedPhysicsLine, cast<u64>(stats.awakeBodyCount));
-                    hudLinesOk = this.m_cachedPhysicsLine.append(" awake), ") && hudLinesOk;
+                    hudLinesOk = this.m_cachedPhysicsLine.append("  |  Contacts ") && hudLinesOk;
                     AppendUnsignedU64Text(this.m_cachedPhysicsLine, cast<u64>(stats.contactCount));
-                    hudLinesOk = this.m_cachedPhysicsLine.append(" contacts, ") && hudLinesOk;
-                    AppendUnsignedU64Text(this.m_cachedPhysicsLine, cast<u64>(stats.jointCount));
-                    hudLinesOk = this.m_cachedPhysicsLine.append("j/") && hudLinesOk;
-                    AppendUnsignedU64Text(this.m_cachedPhysicsLine, cast<u64>(stats.islandCount));
-                    hudLinesOk = this.m_cachedPhysicsLine.append("i (") && hudLinesOk;
-                    hudLinesOk = this.m_cachedPhysicsLine.append(backendName) && hudLinesOk;
-                    hudLinesOk = this.m_cachedPhysicsLine.append(")") && hudLinesOk;
+                    hudLinesOk = this.m_cachedConstraintLine.assign("Joints ") && hudLinesOk;
+                    AppendUnsignedU64Text(this.m_cachedConstraintLine, cast<u64>(stats.jointCount));
+                    hudLinesOk = this.m_cachedConstraintLine.append("  |  Islands ") && hudLinesOk;
+                    AppendUnsignedU64Text(this.m_cachedConstraintLine, cast<u64>(stats.islandCount));
+                    hudLinesOk = this.m_cachedConstraintLine.append("  |  Solver ") && hudLinesOk;
+                    hudLinesOk = this.m_cachedConstraintLine.append(backendName) && hudLinesOk;
                 }
                 const f64 clampedStepMs = ClampNonNegativeFiniteF64(stats.stepMs, 1.0e9);
                 const i64 stepCentis = cast<i64>(clampedStepMs * 100.0 + 0.5);
@@ -700,7 +699,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                 const b8 needSplitLine = !this.m_hasCachedHudStats || countsChanged || stepCentis != this.m_cachedStepCentis;
                 if(needSplitLine){
                     this.m_cachedStepCentis = stepCentis;
-                    hudLinesOk = this.m_cachedSplitLine.assign("Split: CPU ") && hudLinesOk;
+                    hudLinesOk = this.m_cachedSplitLine.assign("CPU ") && hudLinesOk;
                     AppendUnsignedU64Text(this.m_cachedSplitLine, cast<u64>(stats.cpuSolvedBodyCount));
                     hudLinesOk = this.m_cachedSplitLine.append("b/") && hudLinesOk;
                     AppendUnsignedU64Text(this.m_cachedSplitLine, cast<u64>(stats.cpuSolvedIslandCount));
@@ -722,7 +721,11 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                 this.m_hasCachedHudStats = hudLinesOk;
             }
 
-            b8 declared = context.ui.label("state_summary", this.m_cachedStateLine.view());
+            LabelOptions hudLabel;
+            hudLabel.width = LayoutSize(LayoutSizePolicy::Stretch, 1.0f);
+            hudLabel.wrapMode = TextWrapMode::Word;
+            hudLabel.maxWidth = Max(1.0f, this.m_uiWindow.bounds.width - 16.0f);
+            b8 declared = context.ui.label("state_summary", this.m_cachedStateLine.view(), hudLabel);
             WidgetOptions btnOpts = WidgetOptions();
             btnOpts.width = LayoutSize(LayoutSizePolicy::Stretch, 1.0f);
 
@@ -730,7 +733,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             Array<StringView, 5u> tabIds;
             tabIds[0u] = "tab_sim"; tabIds[1u] = "tab_debug"; tabIds[2u] = "tab_spawn"; tabIds[3u] = "tab_params"; tabIds[4u] = "tab_inspect";
             Array<StringView, 5u> tabLabels;
-            tabLabels[0u] = "Sim"; tabLabels[1u] = "Dbg"; tabLabels[2u] = "Spn"; tabLabels[3u] = "Prm"; tabLabels[4u] = "Ins";
+            tabLabels[0u] = "Sim"; tabLabels[1u] = "Debug"; tabLabels[2u] = "Spawn"; tabLabels[3u] = "Params"; tabLabels[4u] = "Inspect";
             Array<TestbedUiTab, 5u> tabEnums;
             tabEnums[0u] = TestbedUiTab::Sim; tabEnums[1u] = TestbedUiTab::Debug; tabEnums[2u] = TestbedUiTab::Spawn; tabEnums[3u] = TestbedUiTab::Params; tabEnums[4u] = TestbedUiTab::Inspect;
             for(usize ti = 0u; ti < tabIds.size(); ++ti){
@@ -743,36 +746,31 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             declared = context.ui.separator("tab_sep", separator) && declared;
 
             if(this.m_activeTab == TestbedUiTab::Sim){
-                declared = context.ui.label("physics", this.m_cachedPhysicsLine.view()) && declared;
-                declared = context.ui.label("physics_split", this.m_cachedSplitLine.view()) && declared;
+                declared = context.ui.label("physics", this.m_cachedPhysicsLine.view(), hudLabel) && declared;
+                declared = context.ui.label("physics_constraints", this.m_cachedConstraintLine.view(), hudLabel) && declared;
+                declared = context.ui.label("physics_split", this.m_cachedSplitLine.view(), hudLabel) && declared;
                 if(this.m_showPhysicsDebug){
                     if(!this.m_hasCachedPhaseLine)
                         this.m_hasCachedPhaseLine = this.formatPhaseLine(stats);
-                    declared = context.ui.label("physics_debug_phases", this.m_cachedPhaseLine.view()) && declared;
+                    declared = context.ui.label("physics_debug_phases", this.m_cachedPhaseLine.view(), hudLabel) && declared;
                 }
-                declared = context.ui.beginRow("physics_scene_row") && declared;
+                ContainerOptions sceneRow;
+                sceneRow.alignItems = LayoutAlign::Center;
+                declared = context.ui.beginRow("physics_scene_row", sceneRow) && declared;
                 Array<StringView, 3u> sceneIds;
                 sceneIds[0u] = "scene_default"; sceneIds[1u] = "scene_stress"; sceneIds[2u] = "scene_showcase";
                 Array<StringView, 3u> sceneLabels;
                 sceneLabels[0u] = "Default"; sceneLabels[1u] = "Stress"; sceneLabels[2u] = "Showcase";
-                Array<StringView, 3u> sceneActiveLabels;
-                sceneActiveLabels[0u] = "[Default]"; sceneActiveLabels[1u] = "[Stress]"; sceneActiveLabels[2u] = "[Showcase]";
                 Array<TestbedPhysicsSceneMode, 3u> sceneModes;
                 sceneModes[0u] = TestbedPhysicsSceneMode::Default; sceneModes[1u] = TestbedPhysicsSceneMode::Stress; sceneModes[2u] = TestbedPhysicsSceneMode::Showcase;
                 for(usize si = 0u; si < sceneIds.size(); ++si){
-                    StringView lbl = sceneLabels[si];
-                    if(this.m_physicsSceneMode == sceneModes[si])
-                        lbl = sceneActiveLabels[si];
-                    if(context.ui.button(sceneIds[si], lbl, btnOpts)){
+                    const b8 active = this.m_physicsSceneMode == sceneModes[si];
+                    if(context.ui.selectable(sceneIds[si], sceneLabels[si], active, btnOpts)){
                         this.m_pendingSceneMode = sceneModes[si];
                         this.m_pendingSceneSwitch = true;
                     }
                 }
-                StringView debugLabel = "Debug: Off";
-                if(this.m_showPhysicsDebug)
-                    debugLabel = "Debug: On";
-                if(context.ui.button("physics_debug_toggle", debugLabel, btnOpts)){
-                    this.m_showPhysicsDebug = !this.m_showPhysicsDebug;
+                if(context.ui.checkbox("physics_debug_toggle", "Debug", btnOpts, this.m_showPhysicsDebug)){
                     if(this.m_showPhysicsDebug)
                         this.m_hasCachedPhaseLine = false;
                     this.m_uiWindow.requestContentRefit();
@@ -784,15 +782,11 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                 backendIds[0u] = "backend_auto"; backendIds[1u] = "backend_cpu"; backendIds[2u] = "backend_gpu";
                 Array<StringView, 3u> backendLabels;
                 backendLabels[0u] = "Auto"; backendLabels[1u] = "CPU"; backendLabels[2u] = "GPU";
-                Array<StringView, 3u> backendActiveLabels;
-                backendActiveLabels[0u] = "[Auto]"; backendActiveLabels[1u] = "[CPU]"; backendActiveLabels[2u] = "[GPU]";
                 Array<TestbedPhysicsBackendChoice, 3u> backendChoices;
                 backendChoices[0u] = TestbedPhysicsBackendChoice::Auto; backendChoices[1u] = TestbedPhysicsBackendChoice::CpuOnly; backendChoices[2u] = TestbedPhysicsBackendChoice::GpuFull;
                 for(usize bi = 0u; bi < backendIds.size(); ++bi){
-                    StringView lbl = backendLabels[bi];
-                    if(this.m_physicsBackendChoice == backendChoices[bi])
-                        lbl = backendActiveLabels[bi];
-                    if(context.ui.button(backendIds[bi], lbl, btnOpts)){
+                    const b8 active = this.m_physicsBackendChoice == backendChoices[bi];
+                    if(context.ui.selectable(backendIds[bi], backendLabels[bi], active, btnOpts)){
                         this.m_pendingBackendChoice = backendChoices[bi];
                         this.m_pendingBackendSwitch = true;
                     }
@@ -804,7 +798,9 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                     timeLabel = "Time: 0.5x";
                 else if(this.m_physicsTimeScale > 1.5f)
                     timeLabel = "Time: 2x";
-                if(context.ui.button("physics_time_scale", timeLabel, btnOpts)){
+                WidgetOptions timeOptions = btnOpts;
+                timeOptions.width = LayoutSize(LayoutSizePolicy::Stretch, 1.35f);
+                if(context.ui.button("physics_time_scale", timeLabel, timeOptions)){
                     if(this.m_physicsTimeScale > 1.5f)
                         this.m_physicsTimeScale = 1.0f;
                     else if(this.m_physicsTimeScale > 0.75f)
@@ -827,7 +823,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                         this.m_pendingPauseToggle = true;
                     this.m_physicsStepOnce = true;
                 }
-                if(context.ui.button("physics_snap_capture", "Snap", btnOpts))
+                if(context.ui.button("physics_snap_capture", "Save", btnOpts))
                     this.m_pendingSnapCapture = true;
                 WidgetOptions loadBtnOpts = btnOpts;
                 loadBtnOpts.enabled = !this.m_physicsSnapshotBytes.empty();
@@ -849,7 +845,13 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                         this.m_cameraMode = TestbedCameraMode::Fly;
                 }
                 declared = context.ui.endContainer() && declared;
-                declared = context.ui.label("hotkeys_legend", "Space Pause . Step R Reset F5/F9 Snap Tab Mode") && declared;
+                StringView actionKeys = "Space Pause  |  . Step  |  R Reset  |  Tab Mode";
+                if(this.m_controlMode == TestbedControlMode::Character)
+                    actionKeys = "Space Jump  |  . Step  |  R Reset  |  Tab Mode";
+                else if(this.m_controlMode == TestbedControlMode::Vehicle)
+                    actionKeys = "Space Handbrake  |  . Step  |  R Reset  |  Tab Mode";
+                declared = context.ui.label("hotkeys_legend", actionKeys, hudLabel) && declared;
+                declared = context.ui.label("hotkeys_actions", "F Shoot  |  G Blast  |  F5 Save  |  F9 Load", hudLabel) && declared;
             }
             else if(this.m_activeTab == TestbedUiTab::Debug){
                 debugTabRendered = true;
@@ -1048,7 +1050,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                         iOk = AppendPhysicsDebugCentisText(this.m_cachedTempLine, Max(info.speed, 0.0f)) && iOk;
                     }
                     if(iOk)
-                        declared = context.ui.label("ins_hdr", this.m_cachedTempLine.view()) && declared;
+                        declared = context.ui.label("ins_hdr", this.m_cachedTempLine.view(), hudLabel) && declared;
 
                     b8 pOk = this.m_cachedInspectPosLine.assign("Pos (");
                     pOk = AppendPhysicsDebugCentisText(this.m_cachedInspectPosLine, info.position.x) && pOk;
@@ -1058,7 +1060,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                     pOk = AppendPhysicsDebugCentisText(this.m_cachedInspectPosLine, info.position.z) && pOk;
                     pOk = this.m_cachedInspectPosLine.append(")") && pOk;
                     if(pOk)
-                        declared = context.ui.label("ins_pos", this.m_cachedInspectPosLine.view()) && declared;
+                        declared = context.ui.label("ins_pos", this.m_cachedInspectPosLine.view(), hudLabel) && declared;
 
                     WidgetOptions bodyOpts = btnOpts;
                     bodyOpts.enabled = info.hasBody;
@@ -1189,6 +1191,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
     private TestbedPhysicsHudStats m_cachedHudStats = TestbedPhysicsHudStats();
     private CompactString m_cachedStateLine;
     private CompactString m_cachedPhysicsLine;
+    private CompactString m_cachedConstraintLine;
     private CompactString m_cachedSplitLine;
     private CompactString m_cachedPhaseLine;
     private CompactString m_cachedTempLine;

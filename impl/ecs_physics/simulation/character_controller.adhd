@@ -500,8 +500,7 @@ class CharacterController{
             Shape cShape;
             cShape.type = ShapeType::Compound;
             cShape.geometryIndex = inDef.customCompoundGeometryId.index;
-            world.collectConvexQueryLeavesRecursive(cShape, Transform3D(), scaleVec, 0u, outMultiProxies, outMultiTransforms);
-            if(!outMultiProxies.empty()){
+            if(world.collectConvexQueryLeavesRecursive(cShape, Transform3D(), scaleVec, 0u, outMultiProxies, outMultiTransforms)){
                 for(usize li = 0u; li < outMultiProxies.size(); ++li)
                     outMultiProxies[li].radius += extra;
                 return true;

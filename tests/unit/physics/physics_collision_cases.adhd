@@ -1453,6 +1453,43 @@ void VerifyPhysicsEdgeCases_CompoundCastCollectorClipsAllLeaves(){
     EXPECT_EQ(calls, 1u);
 }
 
+void VerifyPhysicsEdgeCases_MixedCompoundQueryUsesEveryChild(){
+    PhysicsWorld world;
+    const MeshGeometryId mesh = world.createMeshGeometry(BuildQuadMeshFloor(2.0f, 0.0f, true).value()).value();
+    const SphereShape sphere = MakeSphereShape(VectorSingle(0.0f), 0.4f).value();
+    Array<CompoundSubShape, 2u> leaves;
+    leaves[0u].setSphere(sphere);
+    leaves[0u].localTransform.position = f32x4(6.0f, 0.0f, 0.0f, 0.0f);
+    leaves[1u].type = ShapeType::Mesh;
+    leaves[1u].geometryIndex = mesh.index;
+    BodyDef ownerDef;
+    ownerDef.position = f32x4(0.0f, 100.0f, 0.0f, 0.0f);
+    const BodyId owner = world.createBody(ownerDef).value();
+    const ShapeId query = world.createCompoundShape(owner, ShapeDef(), Span<CompoundSubShape>(leaves.data(), 2u)).value();
+    BodyDef targetDef;
+    targetDef.position = f32x4(0.5f, 0.15f, 0.0f, 0.0f);
+    const ShapeId floorTarget = world.createSphereShape(world.createBody(targetDef).value(), ShapeDef(), sphere).value();
+
+    Vector<ShapeId> overlaps;
+    world.overlapShapeById(query, Transform3D(), Filter(), false, overlaps);
+    ASSERT_EQ(overlaps.size(), 1u);
+    EXPECT_TRUE(overlaps[0u] == floorTarget);
+    ShapeCastInput input;
+    input.originTransform.position = f32x4(0.0f, 2.0f, 0.0f, 0.0f);
+    input.translation = f32x4(0.0f, -4.0f, 0.0f, 0.0f);
+    EXPECT_TRUE(world.shapeCastAnyShape(query, input));
+    const ShapeCastHit closest = world.shapeCastClosestShape(query, input);
+    EXPECT_TRUE(closest.shapeId == floorTarget);
+    EXPECT_NEAR(closest.fraction, 0.3625f, 0.01f);
+    targetDef.position = f32x4(6.0f, 0.15f, 0.0f, 0.0f);
+    const ShapeId ballTarget = world.createSphereShape(world.createBody(targetDef).value(), ShapeDef(), sphere).value();
+    Vector<ShapeCastHit> hits;
+    world.shapeCastAllShape(query, input, hits);
+    ASSERT_EQ(hits.size(), 2u);
+    EXPECT_TRUE(hits[0u].shapeId == ballTarget);
+    EXPECT_TRUE(hits[1u].shapeId == floorTarget);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1470,6 +1507,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, BatchedCastsPreserveOrderAndCallbackAffinity, V
 NWB_ADHD_GTEST(PhysicsEdgeCases, CompoundLeafLayerFiltering, VerifyPhysicsEdgeCases_CompoundLeafLayerFiltering)
 NWB_ADHD_GTEST(PhysicsEdgeCases, OffsetRotationFollowsTheBodyPivot, VerifyPhysicsEdgeCases_OffsetRotationFollowsTheBodyPivot)
 NWB_ADHD_GTEST(PhysicsEdgeCases, CompoundCastCollectorClipsAllLeaves, VerifyPhysicsEdgeCases_CompoundCastCollectorClipsAllLeaves)
+NWB_ADHD_GTEST(PhysicsEdgeCases, MixedCompoundQueryUsesEveryChild, VerifyPhysicsEdgeCases_MixedCompoundQueryUsesEveryChild)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

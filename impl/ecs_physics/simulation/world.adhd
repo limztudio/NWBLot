@@ -2494,7 +2494,7 @@ class PhysicsWorld{
         this.shapeCastCollectImpl(queryProxy, input, queryFilter, collector);
     }
 
-    public void collectConvexQueryLeavesRecursive(
+    public b8 collectConvexQueryLeavesRecursive(
         in Shape shape,
         in Transform3D relXf,
         in VectorSingle relScale,
@@ -2503,7 +2503,7 @@ class PhysicsWorld{
         mut Vector<Transform3D> outTransforms
     )const{
         if(depth >= 8u)
-            return;
+            return false;
         if(IsConvexTypeForProxy(shape.type)){
             Shape evalShape = shape;
             evalShape.setFlag(ShapeFlags::HasLocalTransform, false);
@@ -2521,7 +2521,7 @@ class PhysicsWorld{
                 outProxies.push_back(MakeShapeProxyFromShape(evalShape, this.m_hullShapes, this.m_scaledShapes));
             }
             outTransforms.push_back(relXf);
-            return;
+            return true;
         }
         if(shape.type == ShapeType::Plane && shape.planeShape().isFiniteExtent()){
             Array<f32x3u, 4u> quadPts;
@@ -2537,21 +2537,21 @@ class PhysicsWorld{
             }
             outProxies.push_back(baseProxy);
             outTransforms.push_back(relXf);
-            return;
+            return true;
         }
         if(shape.type == ShapeType::Scaled){
             Shape leafShape;
             VectorSingle totalScale(1.0f, 1.0f, 1.0f, 0.0f);
             VectorSingle invS(1.0f, 1.0f, 1.0f, 0.0f);
             if(!this.unwrapScaledShapeForQuery(shape, leafShape, totalScale, invS))
-                return;
-            this.collectConvexQueryLeavesRecursive(leafShape, relXf, relScale * totalScale, depth + 1u, outProxies, outTransforms);
-            return;
+                return false;
+            return this.collectConvexQueryLeavesRecursive(leafShape, relXf, relScale * totalScale, depth + 1u, outProxies, outTransforms);
         }
         if(shape.type == ShapeType::Compound){
             if(shape.geometryIndex >= this.m_compoundShapes.size())
-                return;
+                return false;
             in CompoundShape comp = this.m_compoundShapes[shape.geometryIndex];
+            const usize firstLeaf = outProxies.size();
             for(usize ci = 0u; ci < comp.children.size(); ++ci){
                 in CompoundSubShape ch = comp.children[ci];
                 Shape chShape;
@@ -2564,9 +2564,15 @@ class PhysicsWorld{
                 const VectorSingle relPos(relXf.position);
                 const VectorSingle relRot(relXf.rotation);
                 const Transform3D nextXf(relPos + Vector3Rotate(chPos * relScale, relRot), SafeNormalizeQuat(QuaternionMultiply(relRot, chRot)));
-                this.collectConvexQueryLeavesRecursive(chShape, nextXf, relScale, depth + 1u, outProxies, outTransforms);
+                if(!this.collectConvexQueryLeavesRecursive(chShape, nextXf, relScale, depth + 1u, outProxies, outTransforms)){
+                    outProxies.resize(firstLeaf);
+                    outTransforms.resize(firstLeaf);
+                    return false;
+                }
             }
+            return outProxies.size() > firstLeaf;
         }
+        return false;
     }
 
     public ShapeCastInput makeSubShapeCastInput(
@@ -2585,8 +2591,7 @@ class PhysicsWorld{
         Transform3D rootRelXf;
         if(shape.hasLocalTransform())
             rootRelXf = shape.localTransform;
-        this.collectConvexQueryLeavesRecursive(shape, rootRelXf, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), 0u, outProxies, outTransforms);
-        return !outProxies.empty();
+        return this.collectConvexQueryLeavesRecursive(shape, rootRelXf, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), 0u, outProxies, outTransforms);
     }
 
     private b8 tryCollideQueryShapeAt(

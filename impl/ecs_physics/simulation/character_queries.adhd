@@ -94,12 +94,12 @@ b8 CharacterController::ensureCompoundLeavesCached(in PhysicsWorld world){
     Shape cShape;
     cShape.type = ShapeType::Compound;
     cShape.geometryIndex = this.def.customCompoundGeometryId.index;
-    world.collectConvexQueryLeavesRecursive(cShape, Transform3D(), scaleVec, 0u, this.m_cachedCompoundLeafProxies, this.m_cachedCompoundLeafTransforms);
+    const b8 complete = world.collectConvexQueryLeavesRecursive(cShape, Transform3D(), scaleVec, 0u, this.m_cachedCompoundLeafProxies, this.m_cachedCompoundLeafTransforms);
     this.m_cachedLeavesCompId = this.def.customCompoundGeometryId;
     this.m_cachedLeavesScale = f32x4(scaleVec, 0.0f);
     this.m_cachedLeavesPoolVersion = world.m_compoundPoolVersion;
     this.m_hasCachedCompoundLeaves = true;
-    return !this.m_cachedCompoundLeafProxies.empty();
+    return complete;
 }
 
 void CharacterController::ensureCustomLocalBounds(in PhysicsWorld world){

@@ -863,50 +863,103 @@ b8 PhysicsWorld::destroyCompoundGeometry(in CompoundGeometryId id){
     return true;
 }
 
-b8 PhysicsWorld::finalizeCompoundMutationAtSlot(in u32 slot, in b8 updateBodyMass){
-    if(!RebuildCompoundShapeBvh(
-        slot,
-        this.m_hullShapes,
-        this.m_meshShapes,
-        this.m_heightfieldShapes,
-        this.m_compoundShapes,
-        this.m_scaledShapes,
-        this.m_chainShapes,
-        this.m_sdfShapes,
-        this.m_compoundShapes[slot]
-    ))
-        return false;
-    this.m_compoundShapes[slot].cachedBuoyancyVolume = ComputeCompoundGeometricVolume(
-        this.m_compoundShapes[slot],
-        this.m_hullShapes,
-        this.m_meshShapes,
-        this.m_heightfieldShapes,
-        this.m_compoundShapes,
-        this.m_scaledShapes,
-        this.m_sdfShapes,
-        this.m_chainShapes
-    );
-    ++this.m_compoundPoolVersion;
-    ++this.m_geomDataStamp;
-    for(usize si = 0u; si < this.m_shapes.size(); ++si){
-        in Shape s = this.m_shapes[si];
-        if(s.alive() && s.type == ShapeType::Compound && s.geometryIndex == slot){
-            this.refreshShapeGeometryAndContacts(cast<u32>(si), updateBodyMass);
-            this.refreshContactMaterialsForShape(cast<u32>(si));
-        }
-    }
-    return true;
+enum<u8> CompoundDependency{
+    Unvisited,
+    Independent,
+    Dependent
 }
 
-b8 PhysicsWorld::validateCompoundSlotForAddDynamicCheck(in u32 slot, in CompoundSubShape subShape)const{
-    for(usize si = 0u; si < this.m_shapes.size(); ++si){
-        in Shape s = this.m_shapes[si];
-        if(!s.alive() || s.type != ShapeType::Compound || s.geometryIndex != slot)
-            continue;
-        if(s.bodyId < this.m_bodies.size() && this.m_bodies[s.bodyId].type == BodyType::Dynamic){
-            if(!this.shapeAllowsDynamicBody(subShape.type, VectorSingle(subShape.geom0), VectorSingle(subShape.geom1), subShape.geometryIndex, 1u))
+class GeometryDependents{
+    public ShapeType sourceType = ShapeType::Compound;
+    public u32 sourceSlot = s_NullIndex;
+    public Vector<CompoundDependency> states;
+    public Vector<u32> compoundOrder;
+
+    public b8 visit(in PhysicsWorld world, in ShapeType type, in u32 slot){
+        if(type == ShapeType::Scaled && slot < world.m_scaledShapes.size()){
+            in ScaledShape scaled = world.m_scaledShapes[slot];
+            return this.visit(world, scaled.childType, scaled.childGeometryIndex);
+        }
+        if(type != ShapeType::Compound || slot >= this.states.size())
+            return type == this.sourceType && slot == this.sourceSlot;
+        if(this.states[slot] != CompoundDependency::Unvisited)
+            return this.states[slot] == CompoundDependency::Dependent;
+
+        this.states[slot] = CompoundDependency::Independent;
+        b8 affected = type == this.sourceType && slot == this.sourceSlot;
+        for(in CompoundSubShape sub : world.m_compoundShapes[slot].children){
+            if(this.visit(world, sub.type, sub.geometryIndex))
+                affected = true;
+        }
+        if(affected){
+            this.states[slot] = CompoundDependency::Dependent;
+            this.compoundOrder.push_back(slot);
+        }
+        return affected;
+    }
+}
+
+b8 PhysicsWorld::refreshGeometryDependents(in ShapeType sourceType, in u32 slot, in b8 updateBodyMass){
+    GeometryDependents affected;
+    affected.sourceType = sourceType;
+    affected.sourceSlot = slot;
+    affected.states.resize(this.m_compoundShapes.size(), CompoundDependency::Unvisited);
+    for(usize ci = 0u; ci < this.m_compoundShapes.size(); ++ci)
+        affected.visit(this, ShapeType::Compound, cast<u32>(ci));
+
+    if(sourceType == ShapeType::Compound){
+        for(in u32 index : affected.compoundOrder){
+            if(!this.validateCompoundShapeWithSelfIndex(this.m_compoundShapes[index], index))
                 return false;
         }
+    }
+    Vector<u32> scaledSlots;
+    for(usize si = 0u; si < this.m_scaledShapes.size(); ++si){
+        in ScaledShape scaled = this.m_scaledShapes[si];
+        if(!affected.visit(this, scaled.childType, scaled.childGeometryIndex))
+            continue;
+        if(sourceType == ShapeType::Compound && !this.validateScaledShape(scaled))
+            return false;
+        scaledSlots.push_back(cast<u32>(si));
+    }
+    Vector<u32> shapeSlots;
+    for(usize si = 0u; si < this.m_shapes.size(); ++si){
+        in Shape shape = this.m_shapes[si];
+        if(!shape.alive() || !affected.visit(this, shape.type, shape.geometryIndex))
+            continue;
+        if(
+            sourceType == ShapeType::Compound
+            && this.m_bodies[shape.bodyId].type == BodyType::Dynamic
+            && !this.shapeAllowsDynamicBody(shape.type, VectorSingle(shape.geom0), VectorSingle(shape.geom1), shape.geometryIndex, 0u)
+        )
+            return false;
+        shapeSlots.push_back(cast<u32>(si));
+    }
+
+    for(in u32 index : scaledSlots)
+        this.m_scaledShapes[index].cachedBuoyancyVolume = -1.0f;
+    if(!scaledSlots.empty())
+        ++this.m_scaledPoolVersion;
+    for(in u32 index : affected.compoundOrder){
+        mut CompoundShape compound = this.m_compoundShapes[index];
+        BuildCompoundShapeBvh(
+            this.m_hullShapes, this.m_meshShapes, this.m_heightfieldShapes,
+            this.m_compoundShapes, this.m_scaledShapes, this.m_chainShapes, this.m_sdfShapes,
+            compound
+        );
+        compound.cachedBuoyancyVolume = ComputeCompoundGeometricVolume(
+            compound, this.m_hullShapes, this.m_meshShapes, this.m_heightfieldShapes,
+            this.m_compoundShapes, this.m_scaledShapes, this.m_sdfShapes, this.m_chainShapes
+        );
+    }
+    if(!affected.compoundOrder.empty())
+        ++this.m_compoundPoolVersion;
+    ++this.m_geomDataStamp;
+    for(in u32 index : shapeSlots){
+        const b8 dynamicBody = this.m_bodies[this.m_shapes[index].bodyId].type == BodyType::Dynamic;
+        this.refreshShapeGeometryAndContacts(index, updateBodyMass && dynamicBody);
+        if(sourceType == ShapeType::Compound)
+            this.refreshContactMaterialsForShape(index);
     }
     return true;
 }
@@ -914,15 +967,13 @@ b8 PhysicsWorld::validateCompoundSlotForAddDynamicCheck(in u32 slot, in Compound
 b8 PhysicsWorld::addCompoundSubShapeToSlot(in u32 slot, in CompoundSubShape subShape, in b8 updateBodyMass){
     if(!this.validateCompoundSubShapeNode(subShape, slot))
         return false;
-    if(!this.validateCompoundSlotForAddDynamicCheck(slot, subShape))
-        return false;
     this.m_compoundShapes[slot].children.push_back(subShape);
-    this.retainChildGeometryRef(subShape.type, subShape.geometryIndex);
-    if(!this.finalizeCompoundMutationAtSlot(slot, updateBodyMass)){
+    if(!this.refreshGeometryDependents(ShapeType::Compound, slot, updateBodyMass)){
         this.m_compoundShapes[slot].children.pop_back();
-        this.releaseChildGeometryRef(subShape.type, subShape.geometryIndex);
         return false;
     }
+    in CompoundSubShape added = this.m_compoundShapes[slot].children[this.m_compoundShapes[slot].children.size() - 1u];
+    this.retainChildGeometryRef(added.type, added.geometryIndex);
     return true;
 }
 
@@ -933,7 +984,7 @@ b8 PhysicsWorld::removeCompoundSubShapeFromSlot(in u32 slot, in usize childIndex
     for(usize i = childIndex + 1u; i < this.m_compoundShapes[slot].children.size(); ++i)
         this.m_compoundShapes[slot].children[i - 1u] = this.m_compoundShapes[slot].children[i];
     this.m_compoundShapes[slot].children.pop_back();
-    if(!this.finalizeCompoundMutationAtSlot(slot, updateBodyMass)){
+    if(!this.refreshGeometryDependents(ShapeType::Compound, slot, updateBodyMass)){
         this.m_compoundShapes[slot].children.push_back(removed);
         for(usize i = this.m_compoundShapes[slot].children.size() - 1u; i > childIndex; --i)
             this.m_compoundShapes[slot].children[i] = this.m_compoundShapes[slot].children[i - 1u];
@@ -953,7 +1004,7 @@ b8 PhysicsWorld::updateCompoundSubShapeTransformAtSlot(in u32 slot, in usize chi
         return false;
     const Transform3D oldXf = this.m_compoundShapes[slot].children[childIndex].localTransform;
     this.m_compoundShapes[slot].children[childIndex].localTransform = Transform3D(VectorSingle(localTransform.position), SafeNormalizeQuat(VectorSingle(localTransform.rotation)));
-    if(!this.finalizeCompoundMutationAtSlot(slot, updateBodyMass)){
+    if(!this.refreshGeometryDependents(ShapeType::Compound, slot, updateBodyMass)){
         this.m_compoundShapes[slot].children[childIndex].localTransform = oldXf;
         return false;
     }
@@ -993,7 +1044,7 @@ b8 PhysicsWorld::refitCompoundShape(in ShapeId shapeId, in b8 updateBodyMass){
     const u32 slot = this.m_shapes[shapeId.index].geometryIndex;
     if(slot >= this.m_compoundShapes.size())
         return false;
-    return this.finalizeCompoundMutationAtSlot(slot, updateBodyMass);
+    return this.refreshGeometryDependents(ShapeType::Compound, slot, updateBodyMass);
 }
 
 b8 PhysicsWorld::isScaledGeometryValid(in ScaledGeometryId id)const{

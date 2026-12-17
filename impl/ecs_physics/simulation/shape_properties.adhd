@@ -458,8 +458,7 @@ b8 ValidateShapeChildNodeInternal(
     return true;
 }
 
-b8 RebuildCompoundShapeBvh(
-    in u32 selfCompoundIndex,
+void BuildCompoundShapeBvh(
     in Vector<HullShape> hullShapes,
     in Vector<MeshShape> meshShapes,
     in Vector<HeightfieldShape> heightfieldShapes,
@@ -469,9 +468,6 @@ b8 RebuildCompoundShapeBvh(
     in Vector<SdfShape> sdfShapes,
     mut CompoundShape compound
 ){
-    if(compound.children.empty())
-        return false;
-
     const usize count = compound.children.size();
     compound.childLocalAabbs.resize(count);
     compound.bvhChildOrder.resize(count);
@@ -481,21 +477,13 @@ b8 RebuildCompoundShapeBvh(
     VectorSingle totalMax(-s_MaxF32);
     for(usize i = 0u; i < count; ++i){
         in CompoundSubShape sub = compound.children[i];
-        if(!IsFinite(VectorSingle(sub.localTransform.position)) || !IsFinite(VectorSingle(sub.localTransform.rotation)))
-            return false;
-        const VectorSingle lRot = VectorSingle(sub.localTransform.rotation);
-        if(LengthSq(lRot) <= 1.0e-12f)
-            return false;
-        if(!ValidateShapeChildNodeInternal(sub.type, VectorSingle(sub.geom0), VectorSingle(sub.geom1), sub.geometryIndex, selfCompoundIndex, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes))
-            return false;
-
         const Shape leaf = MakeShapeFromCompoundSubShape(sub);
         VectorSingle cMin(0.0f);
         VectorSingle cMax(0.0f);
         ComputeShapeWorldAabbValues(
             leaf,
             VectorSingle(sub.localTransform.position),
-            SafeNormalizeQuat(lRot),
+            SafeNormalizeQuat(VectorSingle(sub.localTransform.rotation)),
             hullShapes,
             meshShapes,
             heightfieldShapes,
@@ -515,7 +503,6 @@ b8 RebuildCompoundShapeBvh(
     compound.localAabb = Aabb3D(totalMin, totalMax);
     BuildAabbBvhRecursive(Span<Aabb3D>(compound.childLocalAabbs), 4u, 0u, count, 0u, compound.nodes, compound.bvhChildOrder);
     compound.cachedBuoyancyVolume = -1.0f;
-    return !compound.nodes.empty();
 }
 
 Expected<CompoundShape> MakeCompoundShape(
@@ -533,11 +520,17 @@ Expected<CompoundShape> MakeCompoundShape(
 
     CompoundShape c;
     c.children.reserve(children.size());
-    for(usize i = 0u; i < children.size(); ++i)
-        c.children.push_back(children[i]);
-
-    if(!RebuildCompoundShapeBvh(s_NullIndex, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, c))
-        return MakeUnexpected(Failure());
+    for(in CompoundSubShape sub : children){
+        if(!IsFinite(VectorSingle(sub.localTransform.position)) || !IsFinite(VectorSingle(sub.localTransform.rotation)))
+            return MakeUnexpected(Failure());
+        const VectorSingle lRot = VectorSingle(sub.localTransform.rotation);
+        if(LengthSq(lRot) <= 1.0e-12f)
+            return MakeUnexpected(Failure());
+        if(!ValidateShapeChildNodeInternal(sub.type, VectorSingle(sub.geom0), VectorSingle(sub.geom1), sub.geometryIndex, s_NullIndex, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes))
+            return MakeUnexpected(Failure());
+        c.children.push_back(sub);
+    }
+    BuildCompoundShapeBvh(hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, c);
     return c;
 }
 

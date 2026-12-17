@@ -1490,6 +1490,93 @@ void VerifyPhysicsEdgeCases_MixedCompoundQueryUsesEveryChild(){
     EXPECT_TRUE(hits[1u].shapeId == floorTarget);
 }
 
+void VerifyPhysicsEdgeCases_SharedCompoundEditsReachEveryParent(){
+    PhysicsWorld world;
+    Array<CompoundSubShape, 1u> child;
+    child[0u].setSphere(MakeSphereShape(VectorSingle(0.0f), 0.5f).value());
+    const CompoundShape single = MakeCompoundShape(
+        Span<CompoundSubShape>(child.data(), 1u), world.m_hullShapes, world.m_meshShapes,
+        world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes
+    ).value();
+    const CompoundGeometryId recycled = world.createCompoundGeometry(single).value();
+    const CompoundGeometryId geometry = world.createCompoundGeometry(single).value();
+    ASSERT_TRUE(world.destroyCompoundGeometry(recycled));
+    Array<CompoundSubShape, 1u> wrapper;
+    wrapper[0u].type = ShapeType::Compound;
+    wrapper[0u].geometryIndex = geometry.index;
+    BodyDef dynamicDef;
+    dynamicDef.type = BodyType::Dynamic;
+    const BodyId body = world.createBody(dynamicDef).value();
+    const ShapeId nested = world.createCompoundShape(body, ShapeDef(), Span<CompoundSubShape>(wrapper.data(), 1u)).value();
+    const f32 originalMass = world.tryGetBodyMass(body).value();
+    const ScaledShape scaled = MakeScaledShape(
+        ShapeType::Compound, VectorSingle(0.0f), VectorSingle(0.0f), geometry.index, VectorSingle(2.0f, 2.0f, 2.0f, 0.0f)
+    ).value();
+    const ShapeId second = world.createScaledShape(world.createBody(BodyDef()).value(), ShapeDef(), scaled).value();
+    RayCastInput ray;
+    ray.origin = f32x4(0.0f, 2.0f, 0.0f, 0.0f);
+    ray.translation = f32x4(0.0f, -4.0f, 0.0f, 0.0f);
+    EXPECT_TRUE(world.rayCastAny(ray));
+    const PhysicsQuerySnapshot frozen = world.captureQuerySnapshot();
+    Transform3D moved;
+    moved.position = f32x4(10.0f, 0.0f, 0.0f, 0.0f);
+    ASSERT_TRUE(world.updateCompoundSubShapeTransform(geometry, 0u, moved));
+    EXPECT_TRUE(frozen.rayCastAny(ray));
+    EXPECT_FALSE(world.rayCastAny(ray));
+    ray.origin.x = 10.0f;
+    EXPECT_TRUE(world.rayCastClosest(ray).shapeId == nested);
+    EXPECT_NEAR(world.tryGetShapeAabb(nested).value().upperBound.x, 10.5f, 1.0e-4f);
+    EXPECT_NEAR(world.tryGetBodyMassData(body).value().center().x, 10.0f, 1.0e-4f);
+    ray.origin.x = 20.0f;
+    EXPECT_TRUE(world.rayCastClosest(ray).shapeId == second);
+    EXPECT_NEAR(world.tryGetShapeAabb(second).value().upperBound.x, 21.0f, 1.0e-4f);
+
+    CompoundSubShape plane;
+    plane.setPlane(MakePlaneShape(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), 0.0f, VectorSingle(0.0f)).value());
+    EXPECT_FALSE(world.addCompoundSubShape(geometry, plane));
+    EXPECT_EQ(world.getCompoundGeometry(geometry).value().children.size(), 1u);
+    ASSERT_TRUE(world.addCompoundSubShape(geometry, child[0u]));
+    EXPECT_NEAR(world.tryGetBodyMass(body).value(), 2.0f * originalMass, 1.0e-4f);
+    EXPECT_NEAR(world.tryGetShapeAabb(nested).value().lowerBound.x, -0.5f, 1.0e-4f);
+    ASSERT_TRUE(world.removeCompoundSubShape(geometry, 1u));
+    EXPECT_NEAR(world.tryGetBodyMass(body).value(), originalMass, 1.0e-4f);
+    EXPECT_NEAR(world.tryGetShapeAabb(nested).value().lowerBound.x, 9.5f, 1.0e-4f);
+}
+
+void VerifyPhysicsEdgeCases_SharedMeshRefitThroughScaledCompound(){
+    PhysicsWorld world;
+    const MeshGeometryId mesh = world.createMeshGeometry(BuildClosedCubeMesh(0.5f).value()).value();
+    const ScaledShape scaled = MakeScaledShape(
+        ShapeType::Mesh, VectorSingle(0.0f), VectorSingle(0.0f), mesh.index, VectorSingle(2.0f, 1.0f, 1.0f, 0.0f)
+    ).value();
+    const ScaledGeometryId geometry = world.createScaledGeometry(scaled).value();
+    Array<CompoundSubShape, 1u> wrapper;
+    wrapper[0u].type = ShapeType::Scaled;
+    wrapper[0u].geometryIndex = geometry.index;
+    const BodyId body = world.createBody(BodyDef()).value();
+    const ShapeId nested = world.createCompoundShape(body, ShapeDef(), Span<CompoundSubShape>(wrapper.data(), 1u)).value();
+    const ShapeId direct = world.createMeshShapeFromGeometry(body, ShapeDef(), mesh).value();
+    const f32 volume = world.tryGetCompoundShape(nested).value().cachedBuoyancyVolume;
+    Vector<f32x4> vertices;
+    Vector<u32> indices;
+    AppendClosedCubeVerticesIndices(1.0f, vertices, indices);
+    for(mut f32x4 vertex : vertices)
+        vertex.x += 6.0f;
+    ASSERT_TRUE(world.updateMeshGeometryVertices(mesh, Span<f32x4>(vertices)));
+    EXPECT_NEAR(world.tryGetShapeAabb(direct).value().upperBound.x, 7.0f, 1.0e-4f);
+    EXPECT_NEAR(world.tryGetShapeAabb(nested).value().upperBound.x, 14.0f, 1.0e-4f);
+    EXPECT_NEAR(world.tryGetCompoundShape(nested).value().cachedBuoyancyVolume, 8.0f * volume, 1.0e-4f);
+    RayCastInput ray;
+    ray.origin = f32x4(12.0f, 3.0f, 0.0f, 0.0f);
+    ray.translation = f32x4(0.0f, -6.0f, 0.0f, 0.0f);
+    EXPECT_TRUE(world.rayCastClosest(ray).shapeId == nested);
+    Vector<u8> snapshot;
+    ASSERT_TRUE(SerializePhysicsWorldSnapshot(world, snapshot));
+    PhysicsWorld restored;
+    ASSERT_TRUE(RestorePhysicsWorldSnapshot(Span<u8>(snapshot), restored));
+    EXPECT_EQ(restored.rayCastClosest(ray).shapeId.index, nested.index);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1508,6 +1595,8 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, CompoundLeafLayerFiltering, VerifyPhysicsEdgeCa
 NWB_ADHD_GTEST(PhysicsEdgeCases, OffsetRotationFollowsTheBodyPivot, VerifyPhysicsEdgeCases_OffsetRotationFollowsTheBodyPivot)
 NWB_ADHD_GTEST(PhysicsEdgeCases, CompoundCastCollectorClipsAllLeaves, VerifyPhysicsEdgeCases_CompoundCastCollectorClipsAllLeaves)
 NWB_ADHD_GTEST(PhysicsEdgeCases, MixedCompoundQueryUsesEveryChild, VerifyPhysicsEdgeCases_MixedCompoundQueryUsesEveryChild)
+NWB_ADHD_GTEST(PhysicsEdgeCases, SharedCompoundEditsReachEveryParent, VerifyPhysicsEdgeCases_SharedCompoundEditsReachEveryParent)
+NWB_ADHD_GTEST(PhysicsEdgeCases, SharedMeshRefitThroughScaledCompound, VerifyPhysicsEdgeCases_SharedMeshRefitThroughScaledCompound)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

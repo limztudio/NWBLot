@@ -323,6 +323,36 @@ void VerifyPhysicsCook_SubsystemDiagnosticsNewFieldsAndGenerators(){
         EXPECT_TRUE(tetraSb.particles[0u].isFixed);
         EXPECT_NEAR(tetraSb.damping, 0.08f, 1.0e-5f);
 
+        const StringView rodScript =
+            "soft_body_component asset;\nasset.rod_chain = {\n  \"points\": [[0, 0, 0], [1, 0, 0], [1, 1, 0]], \"mass_per_node\": 0.25,\n  \"stretch_shear_compliance\": 0.0002, \"bend_compliance\": 0.003, \"twist_compliance\": 0.005, \"fixed_particles\": [0]\n};\nasset.particle_radius = 0.04;\n";
+        MetascriptDocument docRod(testArena);
+        MetascriptValue valRod(testArena);
+        ASSERT_TRUE(ParseAssetValueFromScript(rodScript, docRod, valRod));
+        const auto rodRes = ParseSoftBodyComponentCookMetadata(vPath, metaFile, valRod);
+        ASSERT_TRUE(rodRes.has_value());
+        in SoftBody rod = rodRes.value().component.softBody;
+        ASSERT_EQ(rod.particles.size(), 3u);
+        ASSERT_EQ(rod.rodElements.size(), 2u);
+        ASSERT_EQ(rod.rodBendTwistConstraints.size(), 1u);
+        EXPECT_TRUE(rod.particles[0u].isFixed);
+        EXPECT_EQ(rod.particles[0u].invMass, 0.0f);
+        EXPECT_EQ(rod.particles[1u].invMass, 4.0f);
+        EXPECT_NEAR(rod.particleRadius, 0.04f, 1.0e-6f);
+        EXPECT_NEAR(rod.rodElements[0u].stretchShearCompliance, 0.0002f, 1.0e-7f);
+        EXPECT_NEAR(rod.rodBendTwistConstraints[0u].bendCompliance, 0.003f, 1.0e-6f);
+        EXPECT_NEAR(rod.rodBendTwistConstraints[0u].twistCompliance, 0.005f, 1.0e-6f);
+
+        MetascriptDocument docStandalone(testArena);
+        MetascriptValue valStandalone(testArena);
+        ASSERT_TRUE(ParseAssetValueFromScript("soft_body asset; asset.rod_chain = { \"points\": [[0,0,0], [0,1,0]] };", docStandalone, valStandalone));
+        const auto standaloneRod = ParseSoftBodyCookMetadata(vPath, metaFile, valStandalone);
+        ASSERT_TRUE(standaloneRod.has_value());
+        EXPECT_EQ(standaloneRod.value().softBody.rodElements.size(), 1u);
+        MetascriptDocument docBadRod(testArena);
+        MetascriptValue valBadRod(testArena);
+        ASSERT_TRUE(ParseAssetValueFromScript("soft_body asset; asset.rod_chain = { \"points\": [[1,0,0], [1,0,0]] };", docBadRod, valBadRod));
+        EXPECT_FALSE(ParseSoftBodyCookMetadata(vPath, metaFile, valBadRod).has_value());
+
         const StringView badCombo1 = "soft_body_component asset; asset.particles = [{ \"position\": [0.0, 0.0, 0.0] }]; asset.cloth_grid = { \"rows\": 2, \"cols\": 2 };";
         MetascriptDocument docBc1(testArena); MetascriptValue valBc1(testArena);
         ASSERT_TRUE(ParseAssetValueFromScript(badCombo1, docBc1, valBc1));

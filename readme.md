@@ -149,6 +149,21 @@ The following `physics_world_config_component` fields control contacts. All four
 | `enable_static_static_sensor_events` | Reports overlaps between two static bodies when a sensor requests events. |
 | `enable_kinematic_static_contacts` | Allows contacts between kinematic and static bodies and between two kinematic bodies. |
 
+Use `rod_chain` in a `soft_body` or `soft_body_component` asset to connect a sequence of local points. The CPU solver models stretch, shear, bending, and twist. Give it at least two points with nonzero separation between neighbors. The indices in `fixed_particles` start at zero. The following example pins the first end.
+
+```text
+soft_body asset;
+asset.particle_radius = 0.02;
+asset.rod_chain = {
+    "points": [[0, 2, 0], [0.5, 2, 0], [1, 2, 0]],
+    "mass_per_node": 0.25,
+    "stretch_shear_compliance": 0.00001,
+    "bend_compliance": 0.001,
+    "twist_compliance": 0.001,
+    "fixed_particles": [0]
+};
+```
+
 In the default Testbed scene the character moves as one dynamic rigid body. The [compound hull](CoolStuff/Testbed/assets/characters/female_collision.nwb) is cooked from the same mesh in its bind pose. The pieces move together and do not follow individual bones. In camera mode, press `Space` to pause, `R` to reset, and `.` to advance one physics step. Press `F` to launch a sphere toward the center of the view. In `opt` and `dbg`, press `F1` to inspect the collision shapes.
 
 For a `compound_hull` built from triangles, `vhacd_voxel_resolution` sets the number of cells along the longest mesh dimension. The cooker accepts 8–256, defaults to 64 and caps the total grid size. Finer grids help distinguish narrow gaps between nearby surfaces and increase cooking cost. Testbed uses 128 for the character.

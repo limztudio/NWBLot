@@ -237,6 +237,13 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
 
     b8 hasClothGrid = false;
     b8 hasTetraBox = false;
+    b8 hasRodChain = false;
+    Vector<f32x4> rodPoints;
+    Vector<u32> rodFixed;
+    f32 rodMass = 0.2f;
+    f32 rodStretch = 1.0e-5f;
+    f32 rodBend = 1.0e-3f;
+    f32 rodTwist = 1.0e-3f;
     b8 hasExplicitTopology = false;
     SoftBody generatedBody;
     Vector<u32> fixedParticleList;
@@ -330,6 +337,7 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
         mut hasSourceTetMesh, mut sourceTetMesh, mut srcOpts,
         mut tetTotalMass, mut tetEdgeCompliance, mut tetVolumeCompliance, mut tetYoungsModulus, mut tetPoissonsRatio,
         mut hasClothGrid, mut hasTetraBox, mut hasExplicitTopology, mut generatedBody,
+        mut hasRodChain, mut rodPoints, mut rodFixed, mut rodMass, mut rodStretch, mut rodBend, mut rodTwist,
         mut fixedParticleList, mut hasFixedParticleList,
         mut buildAnisoCloth, mut anisoWarp, mut anisoWeft, mut anisoShear, mut anisoUvs,
         mut buildTethers, mut tetherMaxStretch, mut tetherCompliance,
@@ -484,6 +492,25 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
             });
         }
 
+        if(key == "rod_chain"){
+            if(hasRodChain || !fieldVal.isMap()){
+                error("{} '{}': expected one 'rod_chain' map", prefix, PathToString(file));
+                return false;
+            }
+            hasRodChain = true;
+            return fieldVal.forEachMapEntry(lambda[
+                in file, in prefix, mut rodPoints, mut rodFixed, mut rodMass, mut rodStretch, mut rodBend, mut rodTwist
+            ](in StringView rodKey, in MetascriptValue rodVal) -> b8{
+                if(rodKey == "points") return ReadPhysicsFloat3ArrayValue(file, rodVal, prefix, rodKey, rodPoints);
+                if(rodKey == "mass_per_node") return ReadPhysicsF32Value(file, rodVal, prefix, rodKey, rodMass);
+                if(rodKey == "stretch_shear_compliance") return ReadPhysicsF32Value(file, rodVal, prefix, rodKey, rodStretch);
+                if(rodKey == "bend_compliance") return ReadPhysicsF32Value(file, rodVal, prefix, rodKey, rodBend);
+                if(rodKey == "twist_compliance") return ReadPhysicsF32Value(file, rodVal, prefix, rodKey, rodTwist);
+                if(rodKey == "fixed_particles") return ReadPhysicsU32ArrayValue(file, rodVal, prefix, rodKey, rodFixed);
+                error("{} '{}': unsupported rod_chain field '{}'", prefix, PathToString(file), rodKey);
+                return false;
+            });
+        }
         if(key == "cloth_grid"){
             if(!fieldVal.isMap()){
                 error("{} '{}': field 'cloth_grid' must be a map", prefix, PathToString(file));
@@ -989,6 +1016,7 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
     if(hasSourceTetMesh) ++generatorCount;
     if(hasClothGrid) ++generatorCount;
     if(hasTetraBox) ++generatorCount;
+    if(hasRodChain) ++generatorCount;
     if(generatorCount > 1u || (generatorCount > 0u && hasExplicitTopology)){
         error("{} '{}': soft body topology generators and explicit topology cannot be mixed", prefix, PathToString(file));
         return false;
@@ -1061,12 +1089,26 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
             return false;
     }
 
+    if(hasRodChain){
+        if(!generatedBody.initRodChain(Span<f32x4>(rodPoints), rodMass, particleRadiusVal, rodStretch, rodBend, rodTwist)){
+            error("{} '{}': invalid 'rod_chain' points, mass, radius or compliance", prefix, PathToString(file));
+            return false;
+        }
+        particleRadiusVal = generatedBody.particleRadius;
+        for(in u32 fixedIndex : rodFixed)
+            fixedParticleList.push_back(fixedIndex);
+        if(!rodFixed.empty())
+            hasFixedParticleList = true;
+    }
+
     if(generatorCount > 0u){
         outSb.particles = generatedBody.particles;
         outSb.distanceConstraints = generatedBody.distanceConstraints;
         outSb.bendingConstraints = generatedBody.bendingConstraints;
         outSb.dihedralBendingConstraints = generatedBody.dihedralBendingConstraints;
         outSb.volumeConstraints = generatedBody.volumeConstraints;
+        outSb.rodElements = generatedBody.rodElements;
+        outSb.rodBendTwistConstraints = generatedBody.rodBendTwistConstraints;
         if(!hasExplicitAniso)
             outSb.anisotropicConstraints = generatedBody.anisotropicConstraints;
         if(!hasExplicitTethers)

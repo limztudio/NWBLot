@@ -1152,6 +1152,54 @@ void VerifyPhysicsEdgeCases_StiffSuspensionSettlesAtStaticLoad(){
     }
 }
 
+void VerifyPhysicsEdgeCases_SuspensionTracksMovingSupports(){
+    for(u32 steps = 1u; steps <= 4u; steps *= 4u){
+        PhysicsWorld world;
+        world.setGravity(VectorSingle(0.0f));
+        BodyDef platform;
+        platform.type = BodyType::Dynamic;
+        platform.position = f32x4(0.0f, -0.1f, 0.0f, 0.0f);
+        const BodyId ground = world.createBody(platform).value();
+        ASSERT_TRUE(world.createHullShape(ground, ShapeDef(), MakeBoxHull(3.0f, 0.1f, 3.0f, 0.0f).value()).has_value());
+        BodyDef chassis;
+        chassis.type = BodyType::Dynamic;
+        chassis.position = f32x4(0.0f, 0.84f, 0.0f, 0.0f);
+        const BodyId body = world.createBody(chassis).value();
+        ShapeDef shape;
+        shape.density = 640.0f;
+        ASSERT_TRUE(world.createHullShape(body, shape, MakeBoxHull(0.75f, 0.25f, 1.25f, 0.0f).value()).has_value());
+        ASSERT_TRUE(world.setLinearVelocity(body, VectorSingle(0.0f, -1.5f, 0.0f, 0.0f)));
+        ASSERT_TRUE(world.setLinearVelocity(ground, VectorSingle(0.0f, 0.5f, 0.0f, 0.0f)));
+        VehicleController car;
+        InitSuspensionTestVehicle(body, steps, car);
+        const f32 dt = 1.0f / 15.0f;
+        car.step(world, VehicleInput(), dt);
+        StepPhysicsWorld(world, dt, 4u);
+        const f32 chassisMass = world.tryGetBodyMass(body).value();
+        const f32 groundMass = world.tryGetBodyMass(ground).value();
+        const f32 vChassis = world.tryGetLinearVelocity(body).value().y;
+        const f32 vGround = world.tryGetLinearVelocity(ground).value().y;
+        EXPECT_NEAR(chassisMass * (vChassis + 1.5f), groundMass * (0.5f - vGround), 0.005f);
+        EXPECT_GT(vChassis, -1.5f);
+        EXPECT_LT(vGround, 0.5f);
+        EXPECT_NEAR(world.tryGetAngularVelocity(body).value().x, 0.0f, 0.0001f);
+        EXPECT_NEAR(world.tryGetAngularVelocity(body).value().z, 0.0f, 0.0001f);
+
+        const f32 h = dt / cast<f32>(steps);
+        const f32 stiffness = 4.0f * car.wheelDefs[0u].suspensionStiffness;
+        const f32 damping = 4.0f * car.wheelDefs[0u].suspensionDamping;
+        const f32 mass = chassisMass * groundMass / (chassisMass + groundMass);
+        f32 compression = 0.01f;
+        f32 speed = -2.0f;
+        for(u32 i = 0u; i < steps; ++i){
+            const f32 nextSpeed = (mass * speed + h * stiffness * compression) / (mass + h * damping + h * h * stiffness);
+            speed = Max(speed, nextSpeed);
+            compression -= h * speed;
+        }
+        EXPECT_NEAR(vChassis - vGround, speed, 0.002f);
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1163,6 +1211,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, Wave2ASubsystemsFixesAndFeatures, VerifyPhysics
 NWB_ADHD_GTEST(PhysicsEdgeCases, NonFiniteTimeStepsPreserveSimulationState, VerifyPhysicsEdgeCases_NonFiniteTimeStepsPreserveSimulationState)
 NWB_ADHD_GTEST(PhysicsEdgeCases, SuspensionTravelDoesNotPreloadSprings, VerifyPhysicsEdgeCases_SuspensionTravelDoesNotPreloadSprings)
 NWB_ADHD_GTEST(PhysicsEdgeCases, StiffSuspensionSettlesAtStaticLoad, VerifyPhysicsEdgeCases_StiffSuspensionSettlesAtStaticLoad)
+NWB_ADHD_GTEST(PhysicsEdgeCases, SuspensionTracksMovingSupports, VerifyPhysicsEdgeCases_SuspensionTracksMovingSupports)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

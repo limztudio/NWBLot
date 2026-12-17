@@ -607,6 +607,7 @@ void VehicleController::stepCoreLoop(
         this.finishVehicleStep(
             input,
             subDt,
+            s,
             chCenter,
             chLinVel,
             chAngVel,

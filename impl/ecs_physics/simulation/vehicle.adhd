@@ -528,6 +528,7 @@ class VehicleSuspensionJacobian{
 class VehicleSuspensionConstraint{
     public VehicleSuspensionJacobian owner;
     public VehicleSuspensionJacobian ground;
+    public f32x4 supportTravel(0.0f, 0.0f, 0.0f, 0.0f);
     public usize ownerIndex = 0u;
     public usize groundIndex = 0u;
     public f32 compression = 0.0f;
@@ -1014,6 +1015,16 @@ class VehicleController{
         return 1;
     }
 
+    private f32 prepareSuspensionSupport(
+        in usize i,
+        in Body gb,
+        in BodySim gsim,
+        in VectorSingle gravity,
+        in VectorSingle axis,
+        in u32 subStep,
+        in f32 dt,
+        mut VectorSingle gVel
+    );
     private void solveSuspension(in usize wheelCount, in f32 dt);
 
     private i32 resolveWheelTrackSide(in VehicleWheelDef wDef, in VectorSingle localSideAxis)const{
@@ -1068,6 +1079,7 @@ class VehicleController{
     private void finishVehicleStep(
         in VehicleInput input,
         in f32 dt,
+        in u32 subStep,
         in VectorSingle chassisCenter,
         in VectorSingle chassisLinVel,
         in VectorSingle chassisAngVel,

@@ -8,6 +8,45 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+f32 VehicleController::prepareSuspensionSupport(
+    in usize i,
+    in Body gb,
+    in BodySim gsim,
+    in VectorSingle gravity,
+    in VectorSingle axis,
+    in u32 subStep,
+    in f32 dt,
+    mut VectorSingle gVel
+){
+    mut VehicleSuspensionConstraint row = this.m_suspensionRows[i];
+    in VehicleWheelState wState = this.wheelStates[i];
+    const MatrixSingle invI = Matrix3MaskAngularLocks(Matrix3FromSymMat3(gsim.invInertiaWorld), gb.flags);
+    this.m_stepHasDynGround[i] = 1u;
+    this.m_stepGbCenter[i] = f32x4(gsim.center(), 0.0f);
+    this.m_stepGbInvMass[i] = gsim.invMass();
+    this.m_stepGbInvI[i] = SymMat3FromMatrix3(invI);
+    usize slot = 2u;
+    while(slot < this.m_suspensionBodies.size() && !(this.m_suspensionBodies[slot].id == wState.groundBodyId))
+        ++slot;
+    if(slot == this.m_suspensionBodies.size()){
+        VehicleSuspensionBody body;
+        body.id = wState.groundBodyId;
+        this.m_suspensionBodies.push_back(body);
+    }
+    row.groundIndex = slot;
+    mut VehicleSuspensionBody support = this.m_suspensionBodies[slot];
+    if(support.wheelCount == 0u){
+        const VectorSingle accel = gravity * gsim.gravityScale + gsim.force() * gsim.invMass();
+        support.beginSubstep(gb.flags, accel, Matrix3MulVec(invI, gsim.torque()), dt);
+    }
+    ++support.wheelCount;
+    const f32 elapsedSteps = cast<f32>(subStep);
+    const VectorSingle dv = ApplyLinearLocks(VectorSingle(support.frameImpulse) * gsim.invMass(), gb.flags) + VectorSingle(support.linear) * elapsedSteps;
+    const VectorSingle dw = Matrix3MulVec(invI, VectorSingle(support.frameAngularImpulse)) + VectorSingle(support.angular) * elapsedSteps;
+    gVel = gVel + dv + Cross(dw, VectorSingle(wState.contactPoint) - gsim.center());
+    return row.ground.prepare(axis, VectorSingle(wState.contactPoint) - gsim.center(), gsim.invMass(), invI, gb.flags);
+}
+
 void VehicleController::solveSuspension(in usize wheelCount, in f32 dt){
     for(usize i = 0u; i < wheelCount; ++i){
         if(!this.wheelStates[i].isGrounded)
@@ -64,14 +103,20 @@ void VehicleController::solveSuspension(in usize wheelCount, in f32 dt){
         this.wheelStates[i].suspensionForce = row.load;
         const VectorSingle axis = -VectorSingle(this.m_suspDirW[i]);
         this.m_suspensionBodies[row.ownerIndex].accumulate(axis, VectorSingle(row.owner.angular), row.impulse);
-        if(row.groundIndex != 0u)
-            this.m_suspensionBodies[row.groundIndex].accumulate(axis, VectorSingle(row.ground.angular), -row.impulse);
+        if(row.groundIndex != 0u){
+            mut VehicleSuspensionBody support = this.m_suspensionBodies[row.groundIndex];
+            support.accumulate(axis, VectorSingle(row.ground.angular), -row.impulse);
+            const VectorSingle arm = VectorSingle(this.wheelStates[i].contactPoint) - VectorSingle(this.m_stepGbCenter[i]);
+            const VectorSingle dv = VectorSingle(support.linear) + Cross(VectorSingle(support.angular), arm);
+            row.supportTravel = f32x4(VectorSingle(row.supportTravel) + dv * dt, 0.0f);
+        }
     }
 }
 
 void VehicleController::finishVehicleStep(
     in VehicleInput input,
     in f32 dt,
+    in u32 subStep,
     in VectorSingle chassisCenter,
     in VectorSingle chassisLinVel,
     in VectorSingle chassisAngVel,
@@ -122,7 +167,8 @@ void VehicleController::finishVehicleStep(
     for(usize i = 0u; i < wheelCount; ++i){
         in VehicleWheelDef wDef = this.wheelDefs[i];
         mut VehicleWheelState wState = this.wheelStates[i];
-        in VehicleWheelCastResult castRes = this.m_castResults[i];
+        mut VehicleWheelCastResult castRes = this.m_castResults[i];
+        mut VehicleSuspensionConstraint row = this.m_suspensionRows[i];
         const f32 maxLen = wDef.suspensionRestLength + wDef.suspensionMaxTravel;
         const b8 wasGrounded = wState.isGrounded;
         const f32 prevSlipMag = Max(Abs(VectorSingle(wState.longitudinalSlip)).x, Abs(VectorSingle(wState.lateralSlip)).x);
@@ -142,13 +188,25 @@ void VehicleController::finishVehicleStep(
             ownerAngVel = trailerAngVel;
         }
 
+        const VectorSingle axis = -VectorSingle(this.m_suspDirW[i]);
+        if(subStep == 0u || !castRes.hitOk || !wasGrounded || !(wState.groundShapeId == castRes.hitShape))
+            row.supportTravel = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        else if(LengthSq(VectorSingle(row.supportTravel).xyz) > 0.0f){
+            const VectorSingle normal(castRes.hitNormal);
+            const f32 normalProjection = Dot(axis.xyz, normal.xyz);
+            if(normalProjection > 1.0e-4f && maxLen > 0.0f){
+                const f32 travel = Dot(VectorSingle(row.supportTravel).xyz, normal.xyz) / normalProjection;
+                const f32 length = castRes.hitFraction * maxLen - travel;
+                castRes.hitOk = length <= maxLen;
+                castRes.hitFraction = Clamp(length / maxLen, 0.0f, 1.0f);
+                castRes.hitPoint = f32x4(VectorSingle(castRes.hitPoint) + axis * travel, 0.0f);
+            }
+        }
         if(castRes.hitOk){
             ++groundedCount;
-            mut VehicleSuspensionConstraint row = this.m_suspensionRows[i];
             row.ownerIndex = cast<usize>(wDef.attachedToTrailer);
             ++this.m_suspensionBodies[row.ownerIndex].wheelCount;
             row.groundIndex = 0u;
-            const VectorSingle axis = -VectorSingle(this.m_suspDirW[i]);
             const VectorSingle arm = VectorSingle(this.m_attachW[i]) - ownerCenter;
             f32 invEff = 0.0f;
             if(wDef.attachedToTrailer)
@@ -184,30 +242,10 @@ void VehicleController::finishVehicleStep(
                         gShapeRot = SafeNormalizeQuat(VectorSingle(gsim.transform.rotation));
                         gVel = VectorSingle(gst.linearVelocity) + Cross(VectorSingle(gst.angularVelocity), VectorSingle(wState.contactPoint) - gsim.center());
                         if(gb.type == BodyType::Dynamic && gsim.invMass() > 0.0f){
-                            const MatrixSingle invI = Matrix3MaskAngularLocks(Matrix3FromSymMat3(gsim.invInertiaWorld), gb.flags);
-                            this.m_stepHasDynGround[i] = 1u;
-                            this.m_stepGbCenter[i] = f32x4(gsim.center(), 0.0f);
-                            this.m_stepGbInvMass[i] = gsim.invMass();
-                            this.m_stepGbInvI[i] = SymMat3FromMatrix3(invI);
-                            usize slot = 2u;
-                            while(slot < this.m_suspensionBodies.size() && !(this.m_suspensionBodies[slot].id == wState.groundBodyId))
-                                ++slot;
-                            if(slot == this.m_suspensionBodies.size()){
-                                VehicleSuspensionBody support;
-                                support.id = wState.groundBodyId;
-                                this.m_suspensionBodies.push_back(support);
-                            }
-                            row.groundIndex = slot;
-                            mut VehicleSuspensionBody support = this.m_suspensionBodies[slot];
-                            if(support.wheelCount == 0u){
-                                const VectorSingle accel = world.gravity() * gsim.gravityScale + gsim.force() * gsim.invMass();
-                                support.beginSubstep(gb.flags, accel, Matrix3MulVec(invI, gsim.torque()), dt);
-                            }
-                            ++support.wheelCount;
-                            gVel = gVel + ApplyLinearLocks(VectorSingle(support.frameImpulse) * gsim.invMass(), gb.flags)
-                                + Cross(Matrix3MulVec(invI, VectorSingle(support.frameAngularImpulse)), VectorSingle(wState.contactPoint) - gsim.center());
-                            invEff += row.ground.prepare(axis, VectorSingle(wState.contactPoint) - gsim.center(), gsim.invMass(), invI, gb.flags);
+                            invEff += this.prepareSuspensionSupport(i, gb, gsim, world.gravity(), axis, subStep, dt, gVel);
                         }
+                        if(gb.type != BodyType::Static)
+                            row.supportTravel = f32x4(VectorSingle(row.supportTravel) + gVel * dt, 0.0f);
                     }
                 }
                 else{

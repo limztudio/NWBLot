@@ -1577,6 +1577,39 @@ void VerifyPhysicsEdgeCases_SharedMeshRefitThroughScaledCompound(){
     EXPECT_EQ(restored.rayCastClosest(ray).shapeId.index, nested.index);
 }
 
+void VerifyPhysicsEdgeCases_CompoundRefitUpdatesInternalNodes(){
+    PhysicsWorld world;
+    const SphereShape sphere = MakeSphereShape(VectorSingle(0.0f), 0.25f).value();
+    Array<CompoundSubShape, 32u> children;
+    for(usize i = 0u; i < children.size(); ++i){
+        children[i].setSphere(sphere);
+        children[i].localTransform.position = f32x4(cast<f32>(i), 0.0f, 0.0f, 0.0f);
+    }
+    const BodyId body = world.createBody(BodyDef()).value();
+    const ShapeId shape = world.createCompoundShape(body, ShapeDef(), Span<CompoundSubShape>(children.data(), children.size())).value();
+    const CompoundShape initial = world.tryGetCompoundShape(shape).value();
+    ASSERT_GT(initial.nodes.size(), 1u);
+    RayCastInput ray;
+    ray.translation = f32x4(0.0f, -1.0f, 0.0f, 0.0f);
+    for(usize i = 0u; i < children.size(); ++i){
+        const usize index = (i * 17u) % children.size();
+        Transform3D moved = children[index].localTransform;
+        moved.position.y = 5.0f;
+        ASSERT_TRUE(world.updateCompoundSubShapeTransform(shape, index, moved, false));
+        ray.origin = f32x4(moved.position.x, 0.5f, 0.0f, 0.0f);
+        EXPECT_FALSE(world.rayCastAny(ray));
+        ray.origin.y = 5.5f;
+        EXPECT_TRUE(world.rayCastClosest(ray).shapeId == shape);
+    }
+    const CompoundShape updated = world.tryGetCompoundShape(shape).value();
+    EXPECT_NEAR(updated.localAabb.lowerBound.y, 4.75f, 1.0e-5f);
+    EXPECT_NEAR(updated.localAabb.upperBound.y, 5.25f, 1.0e-5f);
+    EXPECT_EQ(updated.cachedBuoyancyVolume, initial.cachedBuoyancyVolume);
+    ASSERT_EQ(updated.bvhChildOrder.size(), initial.bvhChildOrder.size());
+    for(usize i = 0u; i < initial.bvhChildOrder.size(); ++i)
+        EXPECT_EQ(updated.bvhChildOrder[i], initial.bvhChildOrder[i]);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1597,6 +1630,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, CompoundCastCollectorClipsAllLeaves, VerifyPhys
 NWB_ADHD_GTEST(PhysicsEdgeCases, MixedCompoundQueryUsesEveryChild, VerifyPhysicsEdgeCases_MixedCompoundQueryUsesEveryChild)
 NWB_ADHD_GTEST(PhysicsEdgeCases, SharedCompoundEditsReachEveryParent, VerifyPhysicsEdgeCases_SharedCompoundEditsReachEveryParent)
 NWB_ADHD_GTEST(PhysicsEdgeCases, SharedMeshRefitThroughScaledCompound, VerifyPhysicsEdgeCases_SharedMeshRefitThroughScaledCompound)
+NWB_ADHD_GTEST(PhysicsEdgeCases, CompoundRefitUpdatesInternalNodes, VerifyPhysicsEdgeCases_CompoundRefitUpdatesInternalNodes)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

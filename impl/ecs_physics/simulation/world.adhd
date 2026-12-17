@@ -702,7 +702,7 @@ class PhysicsWorld{
         return this.m_compoundShapes[id.index];
     }
 
-    private b8 refreshGeometryDependents(in ShapeType sourceType, in u32 slot, in b8 updateBodyMass);
+    private b8 refreshGeometryDependents(in ShapeType sourceType, in u32 slot, in b8 updateBodyMass, in u32 movedChild);
     private b8 addCompoundSubShapeToSlot(in u32 slot, in CompoundSubShape subShape, in b8 updateBodyMass);
     private b8 removeCompoundSubShapeFromSlot(in u32 slot, in usize childIndex, in b8 updateBodyMass);
     private b8 updateCompoundSubShapeTransformAtSlot(in u32 slot, in usize childIndex, in Transform3D localTransform, in b8 updateBodyMass);
@@ -734,7 +734,7 @@ class PhysicsWorld{
     public b8 refitCompoundShape(in CompoundGeometryId id){
         if(!this.isCompoundGeometryValid(id))
             return false;
-        return this.refreshGeometryDependents(ShapeType::Compound, id.index, true);
+        return this.refreshGeometryDependents(ShapeType::Compound, id.index, true, s_NullIndex);
     }
 
     public b8 refitCompoundShape(in ShapeId shapeId, in b8 updateBodyMass);

@@ -672,7 +672,7 @@ b8 PhysicsWorld::updateMeshSlotVerticesInternal(in u32 meshSlot, in Span<f32x4> 
         }
         return true;
     }
-    return this.refreshGeometryDependents(ShapeType::Mesh, meshSlot, true);
+    return this.refreshGeometryDependents(ShapeType::Mesh, meshSlot, true, s_NullIndex);
 }
 
 b8 PhysicsWorld::updateShapeMeshVertices(in ShapeId shapeId, in Span<f32x4> newVertices){

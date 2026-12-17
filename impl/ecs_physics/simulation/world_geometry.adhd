@@ -899,15 +899,20 @@ class GeometryDependents{
     }
 }
 
-b8 PhysicsWorld::refreshGeometryDependents(in ShapeType sourceType, in u32 slot, in b8 updateBodyMass){
+b8 PhysicsWorld::refreshGeometryDependents(in ShapeType sourceType, in u32 slot, in b8 updateBodyMass, in u32 movedChild){
+    const b8 structureChanged = sourceType == ShapeType::Compound && movedChild == s_NullIndex;
     GeometryDependents affected;
     affected.sourceType = sourceType;
     affected.sourceSlot = slot;
     affected.states.resize(this.m_compoundShapes.size(), CompoundDependency::Unvisited);
+    if(sourceType == ShapeType::Compound){
+        affected.states[slot] = CompoundDependency::Dependent;
+        affected.compoundOrder.push_back(slot);
+    }
     for(usize ci = 0u; ci < this.m_compoundShapes.size(); ++ci)
         affected.visit(this, ShapeType::Compound, cast<u32>(ci));
 
-    if(sourceType == ShapeType::Compound){
+    if(structureChanged){
         for(in u32 index : affected.compoundOrder){
             if(!this.validateCompoundShapeWithSelfIndex(this.m_compoundShapes[index], index))
                 return false;
@@ -918,7 +923,7 @@ b8 PhysicsWorld::refreshGeometryDependents(in ShapeType sourceType, in u32 slot,
         in ScaledShape scaled = this.m_scaledShapes[si];
         if(!affected.visit(this, scaled.childType, scaled.childGeometryIndex))
             continue;
-        if(sourceType == ShapeType::Compound && !this.validateScaledShape(scaled))
+        if(structureChanged && !this.validateScaledShape(scaled))
             return false;
         scaledSlots.push_back(cast<u32>(si));
     }
@@ -928,7 +933,7 @@ b8 PhysicsWorld::refreshGeometryDependents(in ShapeType sourceType, in u32 slot,
         if(!shape.alive() || !affected.visit(this, shape.type, shape.geometryIndex))
             continue;
         if(
-            sourceType == ShapeType::Compound
+            structureChanged
             && this.m_bodies[shape.bodyId].type == BodyType::Dynamic
             && !this.shapeAllowsDynamicBody(shape.type, VectorSingle(shape.geom0), VectorSingle(shape.geom1), shape.geometryIndex, 0u)
         )
@@ -936,21 +941,28 @@ b8 PhysicsWorld::refreshGeometryDependents(in ShapeType sourceType, in u32 slot,
         shapeSlots.push_back(cast<u32>(si));
     }
 
-    for(in u32 index : scaledSlots)
-        this.m_scaledShapes[index].cachedBuoyancyVolume = -1.0f;
+    if(movedChild == s_NullIndex){
+        for(in u32 index : scaledSlots)
+            this.m_scaledShapes[index].cachedBuoyancyVolume = -1.0f;
+    }
     if(!scaledSlots.empty())
         ++this.m_scaledPoolVersion;
     for(in u32 index : affected.compoundOrder){
         mut CompoundShape compound = this.m_compoundShapes[index];
+        u32 child = s_NullIndex;
+        if(index == slot && sourceType == ShapeType::Compound)
+            child = movedChild;
         BuildCompoundShapeBvh(
             this.m_hullShapes, this.m_meshShapes, this.m_heightfieldShapes,
             this.m_compoundShapes, this.m_scaledShapes, this.m_chainShapes, this.m_sdfShapes,
-            compound
+            child, compound
         );
-        compound.cachedBuoyancyVolume = ComputeCompoundGeometricVolume(
-            compound, this.m_hullShapes, this.m_meshShapes, this.m_heightfieldShapes,
-            this.m_compoundShapes, this.m_scaledShapes, this.m_sdfShapes, this.m_chainShapes
-        );
+        if(movedChild == s_NullIndex){
+            compound.cachedBuoyancyVolume = ComputeCompoundGeometricVolume(
+                compound, this.m_hullShapes, this.m_meshShapes, this.m_heightfieldShapes,
+                this.m_compoundShapes, this.m_scaledShapes, this.m_sdfShapes, this.m_chainShapes
+            );
+        }
     }
     if(!affected.compoundOrder.empty())
         ++this.m_compoundPoolVersion;
@@ -968,7 +980,7 @@ b8 PhysicsWorld::addCompoundSubShapeToSlot(in u32 slot, in CompoundSubShape subS
     if(!this.validateCompoundSubShapeNode(subShape, slot))
         return false;
     this.m_compoundShapes[slot].children.push_back(subShape);
-    if(!this.refreshGeometryDependents(ShapeType::Compound, slot, updateBodyMass)){
+    if(!this.refreshGeometryDependents(ShapeType::Compound, slot, updateBodyMass, s_NullIndex)){
         this.m_compoundShapes[slot].children.pop_back();
         return false;
     }
@@ -984,7 +996,7 @@ b8 PhysicsWorld::removeCompoundSubShapeFromSlot(in u32 slot, in usize childIndex
     for(usize i = childIndex + 1u; i < this.m_compoundShapes[slot].children.size(); ++i)
         this.m_compoundShapes[slot].children[i - 1u] = this.m_compoundShapes[slot].children[i];
     this.m_compoundShapes[slot].children.pop_back();
-    if(!this.refreshGeometryDependents(ShapeType::Compound, slot, updateBodyMass)){
+    if(!this.refreshGeometryDependents(ShapeType::Compound, slot, updateBodyMass, s_NullIndex)){
         this.m_compoundShapes[slot].children.push_back(removed);
         for(usize i = this.m_compoundShapes[slot].children.size() - 1u; i > childIndex; --i)
             this.m_compoundShapes[slot].children[i] = this.m_compoundShapes[slot].children[i - 1u];
@@ -1004,7 +1016,7 @@ b8 PhysicsWorld::updateCompoundSubShapeTransformAtSlot(in u32 slot, in usize chi
         return false;
     const Transform3D oldXf = this.m_compoundShapes[slot].children[childIndex].localTransform;
     this.m_compoundShapes[slot].children[childIndex].localTransform = Transform3D(VectorSingle(localTransform.position), SafeNormalizeQuat(VectorSingle(localTransform.rotation)));
-    if(!this.refreshGeometryDependents(ShapeType::Compound, slot, updateBodyMass)){
+    if(!this.refreshGeometryDependents(ShapeType::Compound, slot, updateBodyMass, cast<u32>(childIndex))){
         this.m_compoundShapes[slot].children[childIndex].localTransform = oldXf;
         return false;
     }
@@ -1044,7 +1056,7 @@ b8 PhysicsWorld::refitCompoundShape(in ShapeId shapeId, in b8 updateBodyMass){
     const u32 slot = this.m_shapes[shapeId.index].geometryIndex;
     if(slot >= this.m_compoundShapes.size())
         return false;
-    return this.refreshGeometryDependents(ShapeType::Compound, slot, updateBodyMass);
+    return this.refreshGeometryDependents(ShapeType::Compound, slot, updateBodyMass, s_NullIndex);
 }
 
 b8 PhysicsWorld::isScaledGeometryValid(in ScaledGeometryId id)const{

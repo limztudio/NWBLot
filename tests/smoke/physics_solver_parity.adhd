@@ -74,7 +74,66 @@ b8 BuildGpuParityCoreScene(mut PhysicsWorld w, mut Vector<BodyId> outDynBodies){
     return true;
 }
 
+b8 RunGpuLiveShapeEdits(mut PhysicsGpuDispatcher dispatcher){
+    PhysicsWorld world;
+    ConfigureGpuParityWorld(world, false, true);
+    world.setGravity(VectorSingle(0.0f));
+    const f32 dt = 1.0f / 60.0f;
+    const SphereShape ball = MakeSphereShape(VectorSingle(0.0f), 0.5f).value();
+    ShapeDef sensor;
+    sensor.isSensor = true;
+    const BodyId sensorBody = world.createBody(BodyDef()).value();
+    const ShapeId sensorId = world.createSphereShape(sensorBody, sensor, ball).value();
+    BodyDef dynamicDef;
+    dynamicDef.type = BodyType::Dynamic;
+    dynamicDef.enableSleep = false;
+    dynamicDef.position = f32x4(0.0f, 0.6f, 0.0f, 0.0f);
+    const BodyId visitor = world.createBody(dynamicDef).value();
+    const ShapeId visitorId = world.createSphereShape(visitor, ShapeDef(), ball).value();
+    BodyDef baseDef;
+    baseDef.position = f32x4(4.0f, 0.0f, 0.0f, 0.0f);
+    const ShapeId base = world.createSphereShape(world.createBody(baseDef).value(), ShapeDef(), ball).value();
+    dynamicDef.position = f32x4(4.0f, 1.65f, 0.0f, 0.0f);
+    dynamicDef.linearVelocity = f32x4(0.0f, -6.0f, 0.0f, 0.0f);
+    const BodyId falling = world.createBody(dynamicDef).value();
+    if(!world.createSphereShape(falling, ShapeDef(), ball).has_value())
+        return false;
+
+    if(dispatcher.stepWorldGpu(world, dt, 4u) != PhysicsGpuStepResult::Completed || !world.sensorBeginEvents().empty())
+        return false;
+    if(!world.setShapeEnableSensorEvents(sensorId, true))
+        return false;
+    if(dispatcher.stepWorldGpu(world, dt, 4u) != PhysicsGpuStepResult::Completed || world.sensorBeginEvents().size() != 1u
+        || !(world.sensorBeginEvents()[0u].sensorShapeId == sensorId) || !(world.sensorBeginEvents()[0u].visitorShapeId == visitorId)){
+        error("PhysicsStressSmoke: resident GPU ignored the live sensor flag");
+        return false;
+    }
+
+    SurfaceMaterial material;
+    material.restitution = 1.0f;
+    if(!world.setShapeMaterial(base, material))
+        return false;
+    for(u32 i = 0u; i < 9u; ++i){
+        if(dispatcher.stepWorldGpu(world, dt, 4u) != PhysicsGpuStepResult::Completed || world.sensorStayEvents().size() != 1u)
+            return false;
+    }
+    const f32 yVelocity = world.tryGetLinearVelocity(falling).value().y;
+    if(!IsFinite(VectorSingle(yVelocity)) || yVelocity < 2.0f){
+        error("PhysicsStressSmoke: changed restitution did not reach the resident solver (v_y={:.3f})", yVelocity);
+        return false;
+    }
+    const Transform3D single = world.tryGetBodyTransform(falling).value();
+    const Transform3DDouble precise = world.getBodyTransformDouble(falling).value();
+    if(Abs(cast<f64>(single.position.y) - precise.position.y) > 1.0e-6){
+        error("PhysicsStressSmoke: GPU readback left a stale double-precision position");
+        return false;
+    }
+    return true;
+}
+
 b8 RunGpuParityCoreSubtest(mut PhysicsGpuDispatcher gpuDispatcher, mut f32 outHullY){
+    if(!RunGpuLiveShapeEdits(gpuDispatcher))
+        return false;
     PhysicsWorld cpuWorld;
     cpuWorld.setBackendMode(PhysicsBackendMode::CpuOnly);
     PhysicsWorld gpuWorld;

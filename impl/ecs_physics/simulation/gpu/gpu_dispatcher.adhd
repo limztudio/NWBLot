@@ -128,6 +128,7 @@ class PhysicsGpuDispatcherState{
 
     private b8 m_resCollisionSetupValid = false;
     private u64 m_cachedResidentTopologyVersion = 0u;
+    private u64 m_cachedResidentMaterialVersion = 0u;
     private b8 m_resJointSetupValid = false;
     private u64 m_cachedResidentJointVersion = 0u;
     private f32 m_cachedResidentJointDt = 0.0f;

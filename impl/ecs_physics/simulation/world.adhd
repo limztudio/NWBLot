@@ -98,6 +98,8 @@ class PhysicsWorld{
     public Vector<u32> m_sensorContactIds;
     public Vector<u32> m_sensorSlotByContactId;
     public u64 m_topologyVersion = 1u;
+    public u64 m_shapeMaterialVersion = 1u;
+    public u32 m_lastChangedShapeMaterial = s_NullIndex;
     public u64 m_jointTopologyVersion = 1u;
     public u64 m_staticSetStamp = 1u;
     public u64 m_sleepingSetStamp = 1u;
@@ -275,6 +277,11 @@ class PhysicsWorld{
     private void wakeShapeNeighbors(in u32 shapeIdx);
     private void zeroShapeContactWarmStart(in u32 shapeIdx);
     private void refreshShapeContactEventFlags(in u32 shapeIdx);
+
+    private void markShapeMaterialDirty(in u32 shapeIdx){
+        ++this.m_shapeMaterialVersion;
+        this.m_lastChangedShapeMaterial = shapeIdx;
+    }
 
     public b8 isFilterGpuUnsupported(in Filter filter)const{
         return (filter.categoryBits >> 32u) != 0u || (filter.maskBits != u64.max && (filter.maskBits >> 32u) != 0u) || filter.broadPhaseLayer != 0u;

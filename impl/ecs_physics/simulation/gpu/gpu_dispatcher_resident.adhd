@@ -490,6 +490,7 @@ b8 PhysicsGpuDispatcherState::stepGpuResidentBodies(
     Span<GpuPhysicsMeshTriangle> meshTriSpan;
     Span<u32> nonCollideSpan;
     Span<GpuPhysicsShapeMaterial> shapeMatSpan;
+    u64 shapeMatOffset = 0u;
     u32 hullUpOff = 0u;
     u32 nodeUpOff = 0u;
     u32 triUpOff = 0u;
@@ -561,7 +562,6 @@ b8 PhysicsGpuDispatcherState::stepGpuResidentBodies(
         if(totalShapeCount == 0u)
             return false;
 
-        FillResidentShapeMaterialsScratch(world, this.m_residentBodyIdToSlotScratch, this.m_resShapeMatsScratch);
 
         this.refreshNonCollidePairHashCache(
             world,
@@ -708,8 +708,6 @@ b8 PhysicsGpuDispatcherState::stepGpuResidentBodies(
             sleepingShapeSpan = Span<GpuPhysicsShapeProxy>(this.m_cachedSleepingShapes.data(), this.m_cachedSleepingShapes.size());
         if(!this.m_cachedAwakeShapes.empty())
             awakeShapeSpan = Span<GpuPhysicsShapeProxy>(this.m_cachedAwakeShapes.data(), this.m_cachedAwakeShapes.size());
-        if(!this.m_resShapeMatsScratch.empty())
-            shapeMatSpan = Span<GpuPhysicsShapeMaterial>(this.m_resShapeMatsScratch.data(), this.m_resShapeMatsScratch.size());
 
         hullUpOff = this.m_geomArenaUploadedBytes;
         nodeUpOff = this.m_meshNodeUploadedCount;
@@ -717,7 +715,20 @@ b8 PhysicsGpuDispatcherState::stepGpuResidentBodies(
         geomArenaSpan = this.sliceTailSpan<u8>(this.m_cachedGeomArenaBytes, hullUpOff);
         meshNodeSpan = this.sliceTailSpan<GpuPhysicsMeshBvhNode>(this.m_cachedMeshNodes, nodeUpOff);
         meshTriSpan = this.sliceTailSpan<GpuPhysicsMeshTriangle>(this.m_cachedMeshTris, triUpOff);
+    }
 
+    if(hasShapes && (!warmCollision || this.m_cachedResidentMaterialVersion != world.m_shapeMaterialVersion)){
+        const u32 changed = world.m_lastChangedShapeMaterial;
+        if(warmCollision && this.m_cachedResidentMaterialVersion + 1u == world.m_shapeMaterialVersion
+            && changed < world.m_shapes.size() && changed < this.m_resShapeMatsScratch.size()){
+            this.m_resShapeMatsScratch[changed] = PackResidentShapeMaterial(world, this.m_residentBodyIdToSlotScratch, world.m_shapes[changed]);
+            shapeMatSpan = Span<GpuPhysicsShapeMaterial>(this.m_resShapeMatsScratch).subspan(changed, 1u);
+            shapeMatOffset = cast<u64>(changed) * cast<u64>(size_of<GpuPhysicsShapeMaterial>());
+        }
+        else{
+            FillResidentShapeMaterialsScratch(world, this.m_residentBodyIdToSlotScratch, this.m_resShapeMatsScratch);
+            shapeMatSpan = Span<GpuPhysicsShapeMaterial>(this.m_resShapeMatsScratch);
+        }
         world.m_lastStats.gpuUploadMs = DurationInMS<f32>(TimerNow(), tStepStart);
     }
 
@@ -918,7 +929,6 @@ b8 PhysicsGpuDispatcherState::stepGpuResidentBodies(
             && this.appendDeferredUploadTyped<GpuPhysicsShapeProxy>(this.m_shapeSlot.buffer(), staticShapeSpan, 0u, ResourceStates::UnorderedAccess)
             && this.appendDeferredUploadTyped<GpuPhysicsShapeProxy>(this.m_shapeSlot.buffer(), sleepingShapeSpan, cast<u64>(cast<u32>(this.m_cachedStaticShapes.size())) * shapeStride, ResourceStates::UnorderedAccess)
             && this.appendDeferredUploadTyped<GpuPhysicsShapeProxy>(this.m_shapeSlot.buffer(), awakeShapeSpan, cast<u64>(this.m_resAwakeShapeOffset) * shapeStride, ResourceStates::UnorderedAccess)
-            && this.appendDeferredUploadTyped<GpuPhysicsShapeMaterial>(this.m_shapeMatSlot.buffer(), shapeMatSpan, 0u, ResourceStates::UnorderedAccess)
         ;
         if(prepOk && !nonCollideSpan.empty() && this.m_nonCollideHashSlot.hasValidUav())
             prepOk = this.appendDeferredUploadTyped<u32>(this.m_nonCollideHashSlot.buffer(), nonCollideSpan, 0u, ResourceStates::UnorderedAccess);
@@ -929,6 +939,8 @@ b8 PhysicsGpuDispatcherState::stepGpuResidentBodies(
             prepOk = this.appendDeferredStaticGeomTailUploads(hullUpOff, nodeUpOff, triUpOff, uploadHulls, uploadNodes, uploadTris);
         }
     }
+    if(prepOk && !shapeMatSpan.empty())
+        prepOk = this.appendDeferredUploadTyped<GpuPhysicsShapeMaterial>(this.m_shapeMatSlot.buffer(), shapeMatSpan, shapeMatOffset, ResourceStates::UnorderedAccess);
     if(prepOk && uploadJoints && this.m_resJointCount > 0u){
         prepOk =
             this.appendDeferredUploadTyped<GpuPhysicsJointConstraint>(this.m_resJointConstraintSlot.buffer(), jointConstraintSpan, 0u, ResourceStates::UnorderedAccess)
@@ -1132,6 +1144,7 @@ b8 PhysicsGpuDispatcherState::stepGpuResidentBodies(
     world.m_lastStats.gpuDispatchMs = DurationInMS<f32>(TimerNow(), tDispatchStart);
 
     if(hasShapes){
+        this.m_cachedResidentMaterialVersion = world.m_shapeMaterialVersion;
         if(!warmCollision){
             this.markStaticGeomUploaded();
             this.m_staticBodyGpuValid = true;

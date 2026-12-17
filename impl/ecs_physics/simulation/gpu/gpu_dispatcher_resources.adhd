@@ -237,6 +237,7 @@ void PhysicsGpuDispatcherState::invalidateWorldCaches(){
     this.m_cachedResidentStepPoseVersion = 0u;
     this.m_resCollisionSetupValid = false;
     this.m_cachedResidentTopologyVersion = 0u;
+    this.m_cachedResidentMaterialVersion = 0u;
     this.m_resJointSetupValid = false;
     this.m_cachedResidentJointVersion = 0u;
     this.m_cachedResidentJointDt = 0.0f;

@@ -71,6 +71,7 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
     if(
         this.m_resCollisionSetupValid
         && this.m_cachedResidentTopologyVersion == world.m_topologyVersion
+        && this.m_cachedResidentMaterialVersion == world.m_shapeMaterialVersion
         && !world.m_customFilterCallback.has_value()
         && this.m_bodyPoseSlot.hasValidUav()
         && this.m_shapeSlot.hasValidUav()
@@ -424,7 +425,8 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
     }
 
     b8 needUploadShapeMats = false;
-    if(!this.m_resCollisionSetupValid || !this.m_shapeMatSlot.hasValidUav() || cast<usize>(this.m_shapeMatSlot.capacity) < world.m_shapes.size()){
+    if(!this.m_resCollisionSetupValid || this.m_cachedResidentMaterialVersion != world.m_shapeMaterialVersion
+        || this.m_cachedResidentTopologyVersion != world.m_topologyVersion || !this.m_shapeMatSlot.hasValidUav() || this.m_shapeMatSlot.capacity < world.m_shapes.size()){
         const usize shapeVecSize = Max(world.m_shapes.size(), cast<usize>(1u));
         if(!this.ensureTypedBuffer<GpuPhysicsShapeMaterial>(Name("physics/gpu/shape_mats"), cast<u32>(shapeVecSize), false, graphics, device, heap, this.m_shapeMatSlot))
             return false;

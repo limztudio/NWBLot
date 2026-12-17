@@ -77,6 +77,7 @@ b8 PhysicsWorld::setShapeEnableContactEvents(in ShapeId shapeId, in b8 enabled){
     if(this.m_shapes[shapeId.index].enableContactEvents() == enabled)
         return true;
     this.m_shapes[shapeId.index].setFlag(ShapeFlags::EnableContactEvents, enabled);
+    this.markShapeMaterialDirty(shapeId.index);
     this.refreshShapeContactEventFlags(shapeId.index);
     return true;
 }
@@ -91,6 +92,7 @@ b8 PhysicsWorld::setShapeEnableHitEvents(in ShapeId shapeId, in b8 enabled){
         ++this.m_hitEventShapeCount;
     else if(this.m_hitEventShapeCount > 0u)
         --this.m_hitEventShapeCount;
+    this.markShapeMaterialDirty(shapeId.index);
     this.refreshShapeContactEventFlags(shapeId.index);
     return true;
 }
@@ -110,6 +112,7 @@ b8 PhysicsWorld::setShapeEnableSensorEvents(in ShapeId shapeId, in b8 enabled){
         --this.m_sensorEventShapeCount;
     if(shape.proxyKey != s_NullIndex)
         this.m_broadPhase.setNodeFlags(shape.proxyKey, this.computeShapeTreeNodeFlags(shape));
+    this.markShapeMaterialDirty(shapeId.index);
     this.refreshShapeContactEventFlags(shapeId.index);
     return true;
 }
@@ -180,6 +183,7 @@ b8 PhysicsWorld::setShapeMaterial(in ShapeId shapeId, in SurfaceMaterial materia
             --this.m_restitutionShapeCount;
     }
     this.m_shapes[shapeIdx].material = material;
+    this.markShapeMaterialDirty(shapeIdx);
     const u32 bodyIdx = this.m_shapes[shapeIdx].bodyId;
     if(bodyIdx < this.m_bodies.size() && this.m_bodies[bodyIdx].alive){
         this.wakeBody(this.makeBodyId(bodyIdx));

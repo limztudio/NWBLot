@@ -513,33 +513,30 @@ b8 AllocatePhysicsGpuRawBuffer<HandleT>(
     return true;
 }
 
+GpuPhysicsShapeMaterial PackResidentShapeMaterial(in PhysicsWorld world, in Vector<u32> residentBodyIdToSlot, in Shape shape){
+    if(!shape.alive() || shape.bodyId >= world.m_bodies.size())
+        return GpuPhysicsShapeMaterial();
+    u32 resBodySlot = s_NullIndex;
+    if(shape.bodyId < residentBodyIdToSlot.size())
+        resBodySlot = residentBodyIdToSlot[shape.bodyId];
+    VectorSingle worldRot = QuaternionIdentity();
+    b8 isCpuSleeping = false;
+    in Body body = world.m_bodies[shape.bodyId];
+    if(body.alive && body.setIndex < world.m_solverSets.size() && body.localIndex < world.m_solverSets[body.setIndex].sims.size()){
+        worldRot = VectorSingle(world.m_solverSets[body.setIndex].sims[body.localIndex].transform.rotation);
+        isCpuSleeping = body.setIndex > s_AwakeSetIndex && body.type == BodyType::Dynamic;
+    }
+    return PackGpuShapeMaterial(shape, resBodySlot, worldRot, isCpuSleeping, resBodySlot == s_NullIndex);
+}
+
 void FillResidentShapeMaterialsScratch(
     in PhysicsWorld world,
     in Vector<u32> residentBodyIdToSlot,
     mut Vector<GpuPhysicsShapeMaterial> outShapeMats
 ){
-    const usize shapeVecSize = Max(world.m_shapes.size(), cast<usize>(1u));
-    outShapeMats.clear();
-    outShapeMats.resize(shapeVecSize);
-    for(usize sId = 0u; sId < world.m_shapes.size(); ++sId){
-        in Shape shape = world.m_shapes[sId];
-        if(!shape.alive())
-            continue;
-        u32 resBodySlot = s_NullIndex;
-        if(cast<usize>(shape.bodyId) < residentBodyIdToSlot.size())
-            resBodySlot = residentBodyIdToSlot[shape.bodyId];
-        VectorSingle worldRot(0.0f, 0.0f, 0.0f, 1.0f);
-        b8 isCpuSleeping = false;
-        b8 preRotateToWorld = (resBodySlot == s_NullIndex);
-        if(cast<usize>(shape.bodyId) < world.m_bodies.size()){
-            in Body b = world.m_bodies[shape.bodyId];
-            if(b.alive && b.setIndex < world.m_solverSets.size() && b.localIndex < world.m_solverSets[b.setIndex].sims.size()){
-                worldRot = VectorSingle(world.m_solverSets[b.setIndex].sims[b.localIndex].transform.rotation);
-                isCpuSleeping = (b.setIndex > s_AwakeSetIndex) && (b.type == BodyType::Dynamic);
-            }
-        }
-        outShapeMats[sId] = PackGpuShapeMaterial(shape, resBodySlot, worldRot, isCpuSleeping, preRotateToWorld);
-    }
+    outShapeMats.resize(Max(world.m_shapes.size(), cast<usize>(1u)));
+    for(usize i = 0u; i < world.m_shapes.size(); ++i)
+        outShapeMats[i] = PackResidentShapeMaterial(world, residentBodyIdToSlot, world.m_shapes[i]);
 }
 
 

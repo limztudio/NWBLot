@@ -31,13 +31,17 @@ Expected<DistanceOutput> PhysicsWorld::shapeDistance(in ShapeId shapeIdA, in Sha
 }
 
 Expected<DistanceOutput> PhysicsWorld::computeAlternatingClosestPairDistance(
-    in Shape sA,
+    in Shape shapeA,
     in VectorSingle posA,
     in VectorSingle rotA,
-    in Shape sB,
+    in Shape shapeB,
     in VectorSingle posB,
     in VectorSingle rotB
 )const{
+    Shape sA = shapeA;
+    Shape sB = shapeB;
+    sA.setFlag(ShapeFlags::HasLocalTransform, false);
+    sB.setFlag(ShapeFlags::HasLocalTransform, false);
     Optional<TriangleFilterCallback> noTriFilter;
     Optional<SubShapeFilterCallback> noSubFilter;
     Manifold ovM;
@@ -128,13 +132,6 @@ Expected<DistanceOutput> PhysicsWorld::computeAlternatingClosestPairDistance(
         seeds[6u] = f32x4(bCenter.x, bCenter.y, bMaxW.z, 0.0f);
     }
 
-    VectorSingle effPosA(0.0f);
-    VectorSingle effRotA(0.0f, 0.0f, 0.0f, 1.0f);
-    sA.worldTransformValues(posA, rotA, effPosA, effRotA);
-    VectorSingle effPosB(0.0f);
-    VectorSingle effRotB(0.0f, 0.0f, 0.0f, 1.0f);
-    sB.worldTransformValues(posB, rotB, effPosB, effRotB);
-
     b8 found = false;
     DistanceOutput bestOut;
     bestOut.pointADistance = f32x4(0.0f, 0.0f, 0.0f, s_MaxF32);
@@ -153,23 +150,23 @@ Expected<DistanceOutput> PhysicsWorld::computeAlternatingClosestPairDistance(
             u32 triA = s_NullIndex;
             u32 subA = s_NullIndex;
             u32 segA = s_NullIndex;
-            if(!this.closestPointLocalForShape(sA, ShapeId(), InverseTransformPointValues(effPosA, effRotA, curW), Filter(), false, s_NullIndex, s_MaxF32, s_MaxF32, clA, nA, triA, subA, segA)){
+            if(!this.closestPointLocalForShape(sA, ShapeId(), InverseTransformPointValues(posA, rotA, curW), Filter(), false, s_NullIndex, s_MaxF32, s_MaxF32, clA, nA, triA, subA, segA)){
                 seedValid = false;
                 break;
             }
-            lastA = TransformPointValues(effPosA, effRotA, clA);
+            lastA = TransformPointValues(posA, rotA, clA);
 
             VectorSingle clB(0.0f);
             VectorSingle nB(0.0f, 1.0f, 0.0f, 0.0f);
             u32 triB = s_NullIndex;
             u32 subB = s_NullIndex;
             u32 segB = s_NullIndex;
-            if(!this.closestPointLocalForShape(sB, ShapeId(), InverseTransformPointValues(effPosB, effRotB, lastA), Filter(), false, s_NullIndex, s_MaxF32, s_MaxF32, clB, nB, triB, subB, segB)){
+            if(!this.closestPointLocalForShape(sB, ShapeId(), InverseTransformPointValues(posB, rotB, lastA), Filter(), false, s_NullIndex, s_MaxF32, s_MaxF32, clB, nB, triB, subB, segB)){
                 seedValid = false;
                 break;
             }
-            lastB = TransformPointValues(effPosB, effRotB, clB);
-            lastNB = SafeNormalizeVec3(Vector3Rotate(nB, effRotB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            lastB = TransformPointValues(posB, rotB, clB);
+            lastNB = SafeNormalizeVec3(Vector3Rotate(nB, rotB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
             curW = lastB;
         }
         if(seedValid){
@@ -199,16 +196,10 @@ b8 PhysicsWorld::evalCompoundChildDistance(
     mut b8 ioFound,
     mut DistanceOutput ioBestOut
 )const{
-    Shape chShape;
-    chShape.type = ch.type;
-    chShape.geom0 = ch.geom0;
-    chShape.geom1 = ch.geom1;
-    chShape.geometryIndex = ch.geometryIndex;
-    chShape.localTransform = ch.localTransform;
-    chShape.setFlag(ShapeFlags::HasLocalTransform, !IsIdentityTransform(ch.localTransform));
+    const Shape chShape = MakeShapeFromCompoundSubShape(ch);
     VectorSingle chPos(0.0f);
-    VectorSingle chRot(0.0f, 0.0f, 0.0f, 1.0f);
-    chShape.worldTransformValues(posA, rotA, chPos, chRot);
+    VectorSingle chRot = QuaternionIdentity();
+    ComposeTransformValues(posA, rotA, VectorSingle(ch.localTransform.position), SafeNormalizeQuat(VectorSingle(ch.localTransform.rotation)), chPos, chRot);
     const Expected<DistanceOutput> cand = this.shapePairDistanceInternal(chShape, chPos, chRot, sB, posB, rotB);
     if(cand.has_value() && (!ioFound || cand.value().distance() < ioBestOut.distance())){
         ioFound = true;

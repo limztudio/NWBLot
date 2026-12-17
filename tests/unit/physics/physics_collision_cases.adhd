@@ -1704,6 +1704,42 @@ void VerifyPhysicsEdgeCases_WideBoxFaceCastsKeepNormalsAndFractions(){
     EXPECT_NEAR(Dot(up.xyz, VectorSingle(rotated.normal).xyz), 1.0f, 1.0e-5f);
 }
 
+void VerifyPhysicsEdgeCases_NonconvexDistanceAppliesEachLocalTransformOnce(){
+    PhysicsWorld world;
+    const MeshShape cube = BuildClosedCubeMesh(0.5f).value();
+    const MeshGeometryId mesh = world.createMeshGeometry(cube).value();
+    const SdfGeometryId sdf = world.createSdfGeometryFromMesh(cube, 9u, 9u, 9u, 0.25f, 0.0f).value();
+    const BodyId origin = world.createBody(BodyDef()).value();
+    BodyDef moved;
+    moved.position = f32x4(1.0f, 0.35f, 0.25f, 0.0f);
+    moved.rotation = f32x4(0.0f, 0.6f, 0.0f, 0.8f);
+    const BodyId offsetBody = world.createBody(moved).value();
+    ShapeDef offsetShape;
+    offsetShape.localTransform = Transform3D(VectorSingle(moved.position), VectorSingle(moved.rotation));
+    const ShapeId local = world.createMeshShapeFromGeometry(origin, offsetShape, mesh).value();
+    const ShapeId placed = world.createMeshShapeFromGeometry(offsetBody, ShapeDef(), mesh).value();
+    Array<CompoundSubShape, 1u> child;
+    child[0u].type = ShapeType::Mesh;
+    child[0u].geometryIndex = mesh.index;
+    child[0u].localTransform = offsetShape.localTransform;
+    const ShapeId nested = world.createCompoundShape(origin, ShapeDef(), Span<CompoundSubShape>(child.data(), 1u)).value();
+    BodyDef targetDef;
+    targetDef.position = f32x4(6.0f, 0.1f, -0.2f, 0.0f);
+    targetDef.rotation = f32x4(0.6f, 0.0f, 0.0f, 0.8f);
+    const BodyId target = world.createBody(targetDef).value();
+    Array<ShapeId, 2u> shapes;
+    shapes[0u] = world.createSdfShapeFromGeometry(target, ShapeDef(), sdf).value();
+    const ScaledShape nonuniform = MakeScaledShape(ShapeType::Mesh, VectorSingle(0.0f), VectorSingle(0.0f), mesh.index, VectorSingle(1.25f, 0.75f, 1.1f, 0.0f)).value();
+    shapes[1u] = world.createScaledShape(target, ShapeDef(), nonuniform).value();
+    for(in ShapeId other : shapes){
+        const f32 expected = world.shapeDistance(placed, other).value().distance();
+        EXPECT_GT(expected, 3.0f);
+        EXPECT_NEAR(world.shapeDistance(local, other).value().distance(), expected, 1.0e-4f);
+        EXPECT_NEAR(world.shapeDistance(other, local).value().distance(), expected, 1.0e-4f);
+        EXPECT_NEAR(world.shapeDistance(nested, other).value().distance(), expected, 1.0e-4f);
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1727,6 +1763,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, SharedMeshRefitThroughScaledCompound, VerifyPhy
 NWB_ADHD_GTEST(PhysicsEdgeCases, CompoundRefitUpdatesInternalNodes, VerifyPhysicsEdgeCases_CompoundRefitUpdatesInternalNodes)
 NWB_ADHD_GTEST(PhysicsEdgeCases, NestedGeometryValidationIsAtomic, VerifyPhysicsEdgeCases_NestedGeometryValidationIsAtomic)
 NWB_ADHD_GTEST(PhysicsEdgeCases, WideBoxFaceCastsKeepNormalsAndFractions, VerifyPhysicsEdgeCases_WideBoxFaceCastsKeepNormalsAndFractions)
+NWB_ADHD_GTEST(PhysicsEdgeCases, NonconvexDistanceAppliesEachLocalTransformOnce, VerifyPhysicsEdgeCases_NonconvexDistanceAppliesEachLocalTransformOnce)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -16,8 +16,10 @@ class OpaqueCsgIntervalClearInputs{
     public u32 height = 0u;
     public GpuGraphResourceId csgIntervalId;
     public GpuGraphResourceId csgReceiverEventCount;
+    public GpuGraphResourceId csgRemovedIntervalCount;
     public TextureSubresourceSet csgPeelSubresources;
     public TextureSubresourceSet csgReceiverEventCountSubresources;
+    public TextureSubresourceSet csgRemovedIntervalCountSubresources;
     public GpuTaskId dependencyTask;
     public b8 hasOpaqueCsgFrameWork = false;
 }
@@ -29,10 +31,15 @@ class CsgIntervalRectClearDesc{
     public Name receiverEventClearIdentity = s_NameNone;
     public StringView receiverEventClearMarkerLabel = "";
     public StringView receiverEventClearWarningMessage = "";
+    public Name removedIntervalClearIdentity = s_NameNone;
+    public StringView removedIntervalClearMarkerLabel = "";
+    public StringView removedIntervalClearWarningMessage = "";
     public GpuGraphResourceId csgIntervalId;
     public GpuGraphResourceId csgReceiverEventCount;
+    public GpuGraphResourceId csgRemovedIntervalCount;
     public TextureSubresourceSet csgPeelSubresources;
     public TextureSubresourceSet csgReceiverEventCountSubresources;
+    public TextureSubresourceSet csgRemovedIntervalCountSubresources;
     public Rect clearRect;
     public GpuTaskId dependencyTask;
 }
@@ -58,23 +65,38 @@ Expected<OpaqueCsgIntervalClearResult> DeclareCsgIntervalRectClearTasks(
     scheduling.allowPacketMerge = true;
     scheduling.mergeWithPrevious = true;
     scheduling.allowMergeAcrossConsumerFrontier = true;
-    GpuTaskDesc tailDesc;
-    tailDesc.setIdentity(desc.receiverEventClearIdentity).setMarkerLabel(desc.receiverEventClearMarkerLabel).setScheduling(scheduling);
-    tailDesc.setDependency(desc.dependencyTask);
-    GpuClearTextureRectUIntTaskDesc clear;
-    clear.destination = desc.csgReceiverEventCount;
-    clear.subresources = desc.csgReceiverEventCountSubresources;
-    clear.rect = desc.clearRect;
-    clear.uintValue = UIntColor(0u);
-    clear.recordHooks = clearTimingState.hooks(true, true);
-    const auto tailTask = graph.addClearTextureRectUIntTask(tailDesc, clear);
-    if(!tailTask.has_value()){
+    GpuTaskDesc firstDesc;
+    firstDesc.setIdentity(desc.receiverEventClearIdentity).setMarkerLabel(desc.receiverEventClearMarkerLabel).setScheduling(scheduling);
+    firstDesc.setDependency(desc.dependencyTask);
+    GpuClearTextureRectUIntTaskDesc receiverClear;
+    receiverClear.destination = desc.csgReceiverEventCount;
+    receiverClear.subresources = desc.csgReceiverEventCountSubresources;
+    receiverClear.rect = desc.clearRect;
+    receiverClear.uintValue = UIntColor(0u);
+    receiverClear.recordHooks = clearTimingState.hooks(true, false);
+    const auto firstTask = graph.addClearTextureRectUIntTask(firstDesc, receiverClear);
+    if(!firstTask.has_value()){
         warning("{}", desc.receiverEventClearWarningMessage);
         return MakeUnexpected(Failure());
     }
 
+    GpuTaskDesc tailDesc;
+    tailDesc.setIdentity(desc.removedIntervalClearIdentity).setMarkerLabel(desc.removedIntervalClearMarkerLabel).setScheduling(scheduling);
+    tailDesc.setDependency(firstTask.value());
+    GpuClearTextureRectUIntTaskDesc removedClear;
+    removedClear.destination = desc.csgRemovedIntervalCount;
+    removedClear.subresources = desc.csgRemovedIntervalCountSubresources;
+    removedClear.rect = desc.clearRect;
+    removedClear.uintValue = UIntColor(0u);
+    removedClear.recordHooks = clearTimingState.hooks(false, true);
+    const auto tailTask = graph.addClearTextureRectUIntTask(tailDesc, removedClear);
+    if(!tailTask.has_value()){
+        warning("{}", desc.removedIntervalClearWarningMessage);
+        return MakeUnexpected(Failure());
+    }
+
     OpaqueCsgIntervalClearResult result;
-    result.clearFirstTask = tailTask.value();
+    result.clearFirstTask = firstTask.value();
     result.clearTask = tailTask.value();
     return result;
 }
@@ -86,7 +108,7 @@ Expected<OpaqueCsgIntervalClearResult> OpaqueCsgIntervalClearBuilder::declare(in
         return MakeUnexpected(Failure());
     if(!inputs.hasOpaqueCsgFrameWork)
         return result;
-    if(!inputs.csgReceiverEventCount.valid())
+    if(!inputs.csgReceiverEventCount.valid() || !inputs.csgRemovedIntervalCount.valid())
         return MakeUnexpected(Failure());
     CsgIntervalRectClearDesc desc;
     desc.intervalClearIdentity = s_RenderNameRenderGraphicsPrefixCsgIntervalClear;
@@ -95,10 +117,15 @@ Expected<OpaqueCsgIntervalClearResult> OpaqueCsgIntervalClearBuilder::declare(in
     desc.receiverEventClearIdentity = s_RenderNameRenderGraphicsPrefixCsgReceiverEventCountClear;
     desc.receiverEventClearMarkerLabel = "CSG Receiver Event Count Clear";
     desc.receiverEventClearWarningMessage = "RendererSystem: could not declare graph-owned opaque CSG receiver-event clear";
+    desc.removedIntervalClearIdentity = s_RenderNameRenderGraphicsPrefixCsgRemovedIntervalCountClear;
+    desc.removedIntervalClearMarkerLabel = "CSG Removed Interval Count Clear";
+    desc.removedIntervalClearWarningMessage = "RendererSystem: could not declare graph-owned opaque CSG removed-interval-count clear";
     desc.csgIntervalId = inputs.csgIntervalId;
     desc.csgReceiverEventCount = inputs.csgReceiverEventCount;
+    desc.csgRemovedIntervalCount = inputs.csgRemovedIntervalCount;
     desc.csgPeelSubresources = inputs.csgPeelSubresources;
     desc.csgReceiverEventCountSubresources = inputs.csgReceiverEventCountSubresources;
+    desc.csgRemovedIntervalCountSubresources = inputs.csgRemovedIntervalCountSubresources;
     desc.clearRect = ToCoreRect(inputs.workRegion.resolveRect(inputs.width, inputs.height));
     desc.dependencyTask = inputs.dependencyTask;
     return DeclareCsgIntervalRectClearTasks(desc, this.m_graph, clearTimingState);

@@ -174,7 +174,7 @@ Expected<FrameGraphTransparentCsgTaskResult> FrameGraphTransparentCsgTasks::decl
             WriteTextureUse(inputs.resources.transparentCsgRemovedIntervalDepth, inputs.resources.csgRemovedIntervalSubresources, ResourceStates::UnorderedAccess),
             WriteTextureUse(inputs.resources.transparentCsgRemovedIntervalCapNormal, inputs.resources.csgRemovedIntervalSubresources, ResourceStates::UnorderedAccess),
             WriteTextureUse(inputs.resources.transparentCsgRemovedIntervalData, inputs.resources.csgRemovedIntervalSubresources, ResourceStates::UnorderedAccess),
-            WriteTextureUse(inputs.resources.transparentCsgRemovedIntervalCount, inputs.resources.csgRemovedIntervalCountSubresources, ResourceStates::UnorderedAccess)
+            ReadWriteTextureUse(inputs.resources.transparentCsgRemovedIntervalCount, inputs.resources.csgRemovedIntervalCountSubresources, ResourceStates::UnorderedAccess)
         );
         GpuTaskSchedulingHint avboitIntervalCombineScheduling;
         avboitIntervalCombineScheduling.cost = GpuTaskCostHint::Medium;
@@ -481,10 +481,15 @@ Expected<TransparentCsgIntervalProducerResult> TransparentCsgIntervalBuilder::de
         clearDesc.receiverEventClearIdentity = Name(s_RenderNameRenderAvboitTransparentCsgReceiverEventCountClear);
         clearDesc.receiverEventClearMarkerLabel = "Transparent CSG Receiver Event Count Clear";
         clearDesc.receiverEventClearWarningMessage = "RendererSystem: could not declare graph-owned transparent CSG receiver-event clear";
+        clearDesc.removedIntervalClearIdentity = Name(s_RenderNameRenderAvboitTransparentCsgRemovedIntervalCountClear);
+        clearDesc.removedIntervalClearMarkerLabel = "Transparent CSG Removed Interval Count Clear";
+        clearDesc.removedIntervalClearWarningMessage = "RendererSystem: could not declare graph-owned transparent CSG removed-interval-count clear";
         clearDesc.csgIntervalId = inputs.resources.csgIntervalId;
         clearDesc.csgReceiverEventCount = inputs.resources.csgReceiverEventCount;
+        clearDesc.csgRemovedIntervalCount = inputs.resources.transparentCsgRemovedIntervalCount;
         clearDesc.csgPeelSubresources = inputs.resources.csgPeelSubresources;
         clearDesc.csgReceiverEventCountSubresources = inputs.resources.csgReceiverEventCountSubresources;
+        clearDesc.csgRemovedIntervalCountSubresources = inputs.resources.csgRemovedIntervalCountSubresources;
         clearDesc.clearRect = ToCoreRect(avboitPrePayload.transparentCsgSnapshot.frameData.workRegion.resolveRect(inputs.targets.width, inputs.targets.height));
         clearDesc.dependencyTask = result.uploadTask;
         const Expected<OpaqueCsgIntervalClearResult> clearResult = DeclareCsgIntervalRectClearTasks(

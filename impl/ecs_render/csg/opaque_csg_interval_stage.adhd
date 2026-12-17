@@ -24,10 +24,12 @@ class OpaqueCsgIntervalStageInputs{
     public BufferRange csgReceiverRange;
     public BufferRange csgCutterRange;
     public GpuTaskId dependencyTask;
+    public GpuGraphResourceSetId regularComputeEmulationOutputSet;
     public usize instanceCount = 0u;
     public usize materialTypedByteCount = 0u;
     public b8 hasOpaqueDrawItems = false;
     public b8 hasCsgFrameGpuWork = false;
+    public b8 regularComputeEmulationOutputStatesGraphOwned = false;
 
     public OpaqueCsgIntervalStageInputs(
         in DeferredGraphResourceImportResult resources,

@@ -112,6 +112,7 @@ class MaterialDrawGather{
     private in CsgShapeRegistry m_registry;
     private in RendererOpticalVolumeSelection m_opticalVolumes;
     private mut Framebuffer m_framebuffer;
+    private mut Framebuffer m_surfaceFramebuffer;
     private MaterialPipelinePass m_pass;
     private b8 m_transparent;
     private RendererResourceLookupMode m_lookupMode;
@@ -133,6 +134,7 @@ class MaterialDrawGather{
         mut RendererMeshSystem meshes,
         mut RendererCsgSystem csg,
         mut Framebuffer framebuffer,
+        mut Framebuffer surfaceFramebuffer,
         mut MaterialTypedStager typedStager
     ){
         this.m_system = system;
@@ -142,6 +144,7 @@ class MaterialDrawGather{
         this.m_registry = registry;
         this.m_opticalVolumes = opticalVolumes;
         this.m_framebuffer = framebuffer;
+        this.m_surfaceFramebuffer = surfaceFramebuffer;
         this.m_pass = pass;
         this.m_transparent = transparent;
         this.m_lookupMode = lookupMode;
@@ -172,10 +175,14 @@ class MaterialDrawGather{
         return PrepareMaterialPassGeometry(this.m_lookupMode, resources, this.m_meshes, mesh);
     }
 
-    private Expected<mut MaterialPipelineResources> pipeline(in MaterialSurfaceInfo material, in MaterialPipelineKey key){
+    private Expected<mut MaterialPipelineResources> pipelineForFramebuffer(in MaterialSurfaceInfo material, in MaterialPipelineKey key, mut Framebuffer framebuffer){
         if(this.m_lookupMode == RendererResourceLookupMode::CreateMissing)
-            return this.m_system.createRendererPipeline(material, key, this.m_framebuffer);
+            return this.m_system.createRendererPipeline(material, key, framebuffer);
         return this.m_system.findRendererPipeline(key);
+    }
+
+    private Expected<mut MaterialPipelineResources> pipeline(in MaterialSurfaceInfo material, in MaterialPipelineKey key){
+        return this.pipelineForFramebuffer(material, key, this.m_framebuffer);
     }
 
     private b8 appendDraw(in EntityID entity, in CsgReceiverDrawState receiver, in Optional<in CsgFrameReceiverLookup> lookup, mut MaterialSurfaceInfo material, mut MeshResources mesh){
@@ -219,8 +226,10 @@ class MaterialDrawGather{
         if(surfaceActive){
             surfaceKey.pass = MaterialPipelinePass::CsgReceiverSurface;
             Expected<mut MaterialPipelineResources> surface = primary;
-            if(this.m_pass != MaterialPipelinePass::CsgReceiverSurface)
-                surface = this.pipeline(material, surfaceKey);
+            if(this.m_pass != MaterialPipelinePass::CsgReceiverSurface){
+                surfaceKey.framebufferInfo = FramebufferInfo(this.m_surfaceFramebuffer.getFramebufferInfo());
+                surface = this.pipelineForFramebuffer(material, surfaceKey, this.m_surfaceFramebuffer);
+            }
             if(!surface.has_value() || !this.prepareGeometry(mesh, surface.value()))
                 return false;
             surfacePath = surface.value().renderPath;
@@ -755,6 +764,7 @@ void CopyPreparedCsgFrameData(in CsgFrameGpuData source, mut CsgFrameGpuData des
 b8 MatchesPreparedPassCacheSlot(
     in PreparedMaterialPassCacheSlot slot,
     in Framebuffer framebuffer,
+    in Framebuffer surfaceFramebuffer,
     in b8 transparent,
     in CsgFrameState csgFrameState,
     in b8 csgActiveForPass,
@@ -763,7 +773,13 @@ b8 MatchesPreparedPassCacheSlot(
     if(!slot.valid || slot.transparent != transparent)
         return false;
     in FramebufferInfoEx fbInfo = framebuffer.getFramebufferInfo();
-    if(slot.framebufferInfo != FramebufferInfo(fbInfo) || slot.framebufferWidth != fbInfo.width || slot.framebufferHeight != fbInfo.height)
+    in FramebufferInfoEx surfaceFbInfo = surfaceFramebuffer.getFramebufferInfo();
+    if(
+        slot.framebufferInfo != FramebufferInfo(fbInfo)
+        || slot.surfaceFramebufferInfo != FramebufferInfo(surfaceFbInfo)
+        || slot.framebufferWidth != fbInfo.width
+        || slot.framebufferHeight != fbInfo.height
+    )
         return false;
     if(!EqualCsgFrameState(slot.csgFrameState, csgFrameState))
         return false;
@@ -777,6 +793,7 @@ b8 MatchesPreparedPassCacheSlot(
 void StampPreparedPassCacheSlot(
     mut PreparedMaterialPassCacheSlot slot,
     in Framebuffer framebuffer,
+    in Framebuffer surfaceFramebuffer,
     in b8 transparent,
     in CsgFrameState csgFrameState,
     in Optional<in NwbMeshViewBuffer> meshViewState,
@@ -784,6 +801,7 @@ void StampPreparedPassCacheSlot(
 ){
     in FramebufferInfoEx fbInfo = framebuffer.getFramebufferInfo();
     slot.framebufferInfo = FramebufferInfo(fbInfo);
+    slot.surfaceFramebufferInfo = FramebufferInfo(surfaceFramebuffer.getFramebufferInfo());
     slot.framebufferWidth = fbInfo.width;
     slot.framebufferHeight = fbInfo.height;
     slot.csgFrameState = csgFrameState;
@@ -823,6 +841,7 @@ void AppendMaterialDrawItem(in RenderPath path, mut MaterialPassDrawItem item, m
 
 void RendererMaterialSystem::gatherDraws(
     in FramebufferHandle framebuffer,
+    in FramebufferHandle surfaceFramebuffer,
     in MaterialPipelinePass pass,
     in b8 transparent,
     in CsgFrameState csgFrameState,
@@ -834,6 +853,10 @@ void RendererMaterialSystem::gatherDraws(
     if(!framebuffer.valid())
         return;
 
+    FramebufferHandle effectiveSurfaceFramebuffer = framebuffer;
+    if(surfaceFramebuffer.valid())
+        effectiveSurfaceFramebuffer = surfaceFramebuffer;
+
     CsgReceiverPass receiverPass = CsgReceiverPass::Opaque;
     if(transparent)
         receiverPass = CsgReceiverPass::Transparent;
@@ -841,7 +864,7 @@ void RendererMaterialSystem::gatherDraws(
 
     if(lookupMode == RendererResourceLookupMode::PreparedOnly){
         in PreparedMaterialPassCacheSlot slot = this.m_materialState.m_preparedPassCache[cast<usize>(pass)];
-        if(MatchesPreparedPassCacheSlot(slot, framebuffer.deref(), transparent, csgFrameState, csgActiveForPass, csgWorkRegionMeshViewState)){
+        if(MatchesPreparedPassCacheSlot(slot, framebuffer.deref(), effectiveSurfaceFramebuffer.deref(), transparent, csgFrameState, csgActiveForPass, csgWorkRegionMeshViewState)){
             if(slot.usesSharedTransparentStreams){
                 in PreparedMaterialStreamCache streams = this.m_materialState.m_preparedTransparentStreams;
                 AssignPreparedPassCacheOutputs(slot, streams, outputs);
@@ -873,7 +896,7 @@ void RendererMaterialSystem::gatherDraws(
     outputs.materialTypedBytes.reserve(ResolveMaterialTypedReserve(capacity));
     MaterialTypedStager stager(lookupMode, capacity, this, this.m_world, outputs.materialTypedBytes);
     MaterialDrawGather gather(this.m_csgShapeRegistry, this.m_opticalVolumes, pass, transparent, lookupMode, csgWorkRegionMeshViewState, outputs,
-        this, this.m_world, this.m_meshSystem, this.m_csgSystem, framebuffer.deref(), stager);
+        this, this.m_world, this.m_meshSystem, this.m_csgSystem, framebuffer.deref(), effectiveSurfaceFramebuffer.deref(), stager);
     if(csgActiveForPass){
         CsgFrameReceiverLookup lookup(this.m_world);
         if(!lookup.empty()){
@@ -895,23 +918,28 @@ void RendererMaterialSystem::gatherDraws(
 }
 
 b8 RendererMaterialSystem::prepareMaterialPassResources(in FramebufferHandle framebuffer, in MaterialPipelinePass pass, in b8 transparent, in CsgFrameState csgFrameState){
-    return this.prepareMaterialPassResourcesImpl(framebuffer, pass, transparent, csgFrameState, false, Optional<in NwbMeshViewBuffer>());
+    return this.prepareMaterialPassResourcesImpl(framebuffer, FramebufferHandle(), pass, transparent, csgFrameState, false, Optional<in NwbMeshViewBuffer>());
 }
 
 b8 RendererMaterialSystem::prepareMaterialPassResources(in FramebufferHandle framebuffer, in MaterialPipelinePass pass, in b8 transparent, in CsgFrameState csgFrameState, in Optional<in NwbMeshViewBuffer> csgWorkRegionMeshViewState){
-    return this.prepareMaterialPassResourcesImpl(framebuffer, pass, transparent, csgFrameState, false, csgWorkRegionMeshViewState);
+    return this.prepareMaterialPassResourcesImpl(framebuffer, FramebufferHandle(), pass, transparent, csgFrameState, false, csgWorkRegionMeshViewState);
+}
+
+b8 RendererMaterialSystem::prepareMaterialPassResources(in FramebufferHandle framebuffer, in FramebufferHandle surfaceFramebuffer, in MaterialPipelinePass pass, in b8 transparent, in CsgFrameState csgFrameState, in Optional<in NwbMeshViewBuffer> csgWorkRegionMeshViewState){
+    return this.prepareMaterialPassResourcesImpl(framebuffer, surfaceFramebuffer, pass, transparent, csgFrameState, false, csgWorkRegionMeshViewState);
 }
 
 b8 RendererMaterialSystem::prepareMaterialPassResources(in FramebufferHandle framebuffer, in MaterialPipelinePass pass, in b8 transparent, in CsgFrameState csgFrameState, in AvboitFrameTargets avboitTargets){
-    return this.prepareMaterialPassResourcesImpl(framebuffer, pass, transparent, csgFrameState, avboitTargets.valid(), Optional<in NwbMeshViewBuffer>());
+    return this.prepareMaterialPassResourcesImpl(framebuffer, FramebufferHandle(), pass, transparent, csgFrameState, avboitTargets.valid(), Optional<in NwbMeshViewBuffer>());
 }
 
 b8 RendererMaterialSystem::prepareMaterialPassResources(in FramebufferHandle framebuffer, in MaterialPipelinePass pass, in b8 transparent, in CsgFrameState csgFrameState, in AvboitFrameTargets avboitTargets, in Optional<in NwbMeshViewBuffer> csgWorkRegionMeshViewState){
-    return this.prepareMaterialPassResourcesImpl(framebuffer, pass, transparent, csgFrameState, avboitTargets.valid(), csgWorkRegionMeshViewState);
+    return this.prepareMaterialPassResourcesImpl(framebuffer, FramebufferHandle(), pass, transparent, csgFrameState, avboitTargets.valid(), csgWorkRegionMeshViewState);
 }
 
 b8 RendererMaterialSystem::prepareMaterialPassResourcesImpl(
     in FramebufferHandle framebuffer,
+    in FramebufferHandle surfaceFramebuffer,
     in MaterialPipelinePass pass,
     in b8 transparent,
     in CsgFrameState csgFrameState,
@@ -921,11 +949,16 @@ b8 RendererMaterialSystem::prepareMaterialPassResourcesImpl(
     if(!CanPrepareMaterialPassTargets(framebuffer.valid(), pass, avboitTargetsValid))
         return false;
 
+    FramebufferHandle effectiveSurfaceFramebuffer = framebuffer;
+    if(surfaceFramebuffer.valid())
+        effectiveSurfaceFramebuffer = surfaceFramebuffer;
+
     mut PreparedMaterialPassCacheSlot slot = this.m_materialState.m_preparedPassCache[cast<usize>(pass)];
     slot.clear();
 
     this.gatherMaterialPassDrawItems(
         framebuffer,
+        effectiveSurfaceFramebuffer,
         pass,
         transparent,
         csgFrameState,
@@ -939,7 +972,7 @@ b8 RendererMaterialSystem::prepareMaterialPassResourcesImpl(
     );
     ++this.m_materialState.m_preparedStreamGeneration;
     slot.ownedStreams.streamToken = this.m_materialState.m_preparedStreamGeneration;
-    StampPreparedPassCacheSlot(slot, framebuffer.deref(), transparent, csgFrameState, csgWorkRegionMeshViewState, false);
+    StampPreparedPassCacheSlot(slot, framebuffer.deref(), effectiveSurfaceFramebuffer.deref(), transparent, csgFrameState, csgWorkRegionMeshViewState, false);
 
     if(slot.drawItems.empty())
         return true;
@@ -978,7 +1011,7 @@ b8 RendererMaterialSystem::prepareTransparentMaterialPasses(
         this.m_materialState.m_preparedTransparentStreams.streamToken = this.m_materialState.m_preparedStreamGeneration;
         for(usize p = 0u; p < passes.size(); ++p){
             mut PreparedMaterialPassCacheSlot slot = this.m_materialState.m_preparedPassCache[cast<usize>(passes[p].pass)];
-            StampPreparedPassCacheSlot(slot, passes[p].framebuffer.deref(), true, csgFrameState, csgWorkRegionMeshViewState, true);
+            StampPreparedPassCacheSlot(slot, passes[p].framebuffer.deref(), passes[p].framebuffer.deref(), true, csgFrameState, csgWorkRegionMeshViewState, true);
         }
         return true;
     }
@@ -1088,7 +1121,7 @@ b8 RendererMaterialSystem::prepareTransparentMaterialPassesImpl(
         if(lookup.has_value())
             CopyPreparedCsgFrameData(dimFrames[dimIndexPerPass[p]], slot.csgFrameData);
         SortMaterialPassDrawItemPartitions(slot.drawItems);
-        StampPreparedPassCacheSlot(slot, passes[p].framebuffer.deref(), true, csgFrameState, csgWorkRegionMeshViewState, true);
+        StampPreparedPassCacheSlot(slot, passes[p].framebuffer.deref(), passes[p].framebuffer.deref(), true, csgFrameState, csgWorkRegionMeshViewState, true);
         if(!slot.drawItems.empty())
             anyNonFallbackDraws = true;
     }
@@ -1112,7 +1145,7 @@ b8 RendererMaterialSystem::prepareTransparentMaterialPassesImpl(
     for(usize p = 0u; p < passCount; ++p){
         if(!fallbackPass[p])
             continue;
-        if(!this.prepareMaterialPassResourcesImpl(passes[p].framebuffer, passes[p].pass, true, csgFrameState, true, csgWorkRegionMeshViewState))
+        if(!this.prepareMaterialPassResourcesImpl(passes[p].framebuffer, FramebufferHandle(), passes[p].pass, true, csgFrameState, true, csgWorkRegionMeshViewState))
             allReady = false;
     }
 

@@ -298,7 +298,7 @@ void VerifyAvboitClearChain_FailedDeclarationResetsStageAndLeavesGraphClean(){
 
     const GpuGraphResourceId resource = MakeGpuResourceId(1u, 1u);
     AvboitClearChainInputs inputs(
-        resource, resource, resource, resource, resource, resource,
+        resource, resource, resource, resource, resource,
         resource, resource, resource, resource, resource,
         uploadTask, true
     );
@@ -329,7 +329,7 @@ void VerifyOpaqueGbufferResourceUses_CsgSparseValidityKeepsReadWriteRangesWithou
     inputs.hasOpaqueCsgFrameWork = true;
     Vector<GpuTaskResourceUse> uses;
     AppendOpaqueGbufferResourceUses(resources, inputs, uses);
-    ASSERT_EQ(uses.size(), 8u);
+    ASSERT_EQ(uses.size(), 4u);
     EXPECT_EQ(uses[1u].resource, resources.csgReceiverEventData);
     EXPECT_EQ(uses[1u].access, GpuTaskResourceAccess::Write);
     EXPECT_EQ(uses[1u].range.textureSubresources, events);

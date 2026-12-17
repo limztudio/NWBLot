@@ -28,6 +28,7 @@ const Name s_RenderNameRenderAvboitTransparentCsgReceiverSpan = "render.avboit.t
 const Name s_RenderNameRenderAvboitTransparentCsgIntervalCombine = "render.avboit.transparent_csg.interval_combine";
 const Name s_RenderNameRenderGraphicsPrefixCsgIntervalClear = "render.graphics_prefix.csg_interval_clear";
 const Name s_RenderNameRenderGraphicsPrefixCsgReceiverEventCountClear = "render.graphics_prefix.csg_receiver_event_count_clear";
+const Name s_RenderNameRenderGraphicsPrefixCsgRemovedIntervalCountClear = "render.graphics_prefix.csg_removed_interval_count_clear";
 const Name s_RenderNameRenderGraphicsPrefixCsgReceiverSpan = "render.graphics_prefix.csg_receiver_span";
 const Name s_RenderNameRenderGraphicsPrefixCsgIntervalCombine = "render.graphics_prefix.csg_interval_combine";
 const Name s_RenderNameRenderGraphicsPrefixCsgIntervalSampleMaterialGeometry = "render.graphics_prefix.csg_interval_sample.material_geometry";
@@ -46,6 +47,7 @@ const Name s_RenderNameRenderAvboitTransparentCsgClipContextSlotsUpload = "rende
 const Name s_RenderNameRenderAvboitTransparentCsgIntervalSampleStateUpload = "render.avboit.transparent_csg.interval_sample_state_upload";
 const Name s_RenderNameRenderAvboitTransparentCsgIntervalClear = "render.avboit.transparent_csg.interval_clear";
 const Name s_RenderNameRenderAvboitTransparentCsgReceiverEventCountClear = "render.avboit.transparent_csg.receiver_event_count_clear";
+const Name s_RenderNameRenderAvboitTransparentCsgRemovedIntervalCountClear = "render.avboit.transparent_csg.removed_interval_count_clear";
 
 class TransparentCsgIntervalProducerResult{
     public GpuTaskId uploadTask = GpuTaskId();

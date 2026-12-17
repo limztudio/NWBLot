@@ -33,6 +33,7 @@ class PreparedMaterialPassCacheSlot{
     public CsgFrameGpuData csgFrameData;
     public PreparedMaterialStreamCache ownedStreams;
     public FramebufferInfo framebufferInfo;
+    public FramebufferInfo surfaceFramebufferInfo;
     public CsgFrameState csgFrameState;
     public NwbMeshViewBuffer meshView;
     public u32 framebufferWidth = 0u;
@@ -49,6 +50,7 @@ class PreparedMaterialPassCacheSlot{
         this.csgFrameData.workRegion = CsgFrameWorkRegion();
         this.ownedStreams.clear();
         this.framebufferInfo = FramebufferInfo();
+        this.surfaceFramebufferInfo = FramebufferInfo();
         this.csgFrameState = CsgFrameState();
         this.meshView = NwbMeshViewBuffer();
         this.framebufferWidth = 0u;

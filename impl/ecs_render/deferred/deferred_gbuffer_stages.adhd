@@ -16,9 +16,6 @@ b8 GbufferGraphTask::record(mut CommandList commands)const{
     if(!this.opaqueDrawSnapshot.passes.captured)
         return false;
 
-    ViewportState deferredViewportState;
-    deferredViewportState.addViewportAndScissorRect(this.targets.framebuffer.deref().getFramebufferInfo().getViewport());
-
     const b8 frameSetupReady = FrameSetupReady(this.meshViewSetupReady, this.sceneShadingSetupReady);
     MaterialPassDrawItemPartitionsView opaqueDrawItems;
     CsgFrameGpuDataView csgFrameData;
@@ -29,12 +26,43 @@ b8 GbufferGraphTask::record(mut CommandList commands)const{
 
     const b8 hasDeferredDrawItems = !opaqueDrawItems.empty() || (frameSetupReady && this.opaqueDrawSnapshot.hasCsgDraws);
     const b8 deferredResourcesReady = hasDeferredDrawItems && this.materialDrawBuffersUploaded && this.frameBindings.frameReady(this.opaqueDrawSnapshot.passes.instanceCount, this.opaqueDrawSnapshot.passes.materialTypedByteCount);
+
+    if(this.csgReceiverOnly){
+        const b8 csgResourcesReady = deferredResourcesReady && (!csgFrameData.hasWork() || (this.csgFrameBuffersUploaded && this.csgResources.frameReady(csgFrameData) && this.frameBindings.bindingValid()));
+        const b8 csgReceiverSurfaceDrawResourcesReady = csgResourcesReady && (opaqueDrawItems.csgReceiverSurface.empty() || this.materialSystem.drawRecorder().materialPassDrawResourcesReady(opaqueDrawItems.csgReceiverSurface, this.frameBindings));
+
+        RenderPassParameters renderPassParameters;
+        renderPassParameters.depthClearValue = 1.0f;
+        renderPassParameters.depthAttachmentActions.loadAction = RenderPassLoadAction::Clear;
+        renderPassParameters.depthAttachmentActions.storeAction = RenderPassStoreAction::None;
+        commands.beginRenderPass(this.targets.depthOnlyFramebuffer.deref(), renderPassParameters);
+
+        if(csgResourcesReady && csgReceiverSurfaceDrawResourcesReady && !opaqueDrawItems.csgReceiverSurface.empty()){
+            ViewportState csgIntervalViewportState;
+            csgIntervalViewportState.addViewport(this.targets.depthOnlyFramebuffer.deref().getFramebufferInfo().getViewport()).addScissorRect(ToCoreRect(csgFrameData.workRegion.resolveRect(this.targets.width, this.targets.height)));
+            MaterialPassDrawContext csgReceiverSurfaceDrawContext(
+                commands,
+                csgIntervalViewportState,
+                this.frameBindings,
+                MaterialPipelinePass::CsgReceiverSurface,
+                this.csgReceiverComputeEmulationOutputStatesGraphOwned
+            );
+            csgReceiverSurfaceDrawContext.setFramebuffer(this.targets.depthOnlyFramebuffer).setCsgResources(this.csgResources);
+            GpuTimingMeasure timing(this.graphics.gpuTiming(), s_TimingScopeOpaqueCsgReceiverSurface, this.graphics.getDevice(), commands);
+
+            this.materialSystem.drawRecorder().renderMaterialPassDrawItems(csgReceiverSurfaceDrawContext, opaqueDrawItems.csgReceiverSurface);
+        }
+        commands.endRenderPass();
+        return true;
+    }
+
+    ViewportState deferredViewportState;
+    deferredViewportState.addViewportAndScissorRect(this.targets.framebuffer.deref().getFramebufferInfo().getViewport());
+
     const b8 regularDrawResourcesReady = deferredResourcesReady && this.materialSystem.drawRecorder().materialPassDrawResourcesReady(opaqueDrawItems.regular, this.frameBindings);
     MaterialPassDrawItemsView regularDrawItemsForGbuffer(opaqueDrawItems.regular.meshDrawItems, opaqueDrawItems.regular.indexedDrawItems, opaqueDrawItems.regular.computeDrawItems);
     if(this.regularSharedComputeEmulationDrawsGraphOwned)
         regularDrawItemsForGbuffer.computeDrawItems = Span<MaterialPassDrawItem>();
-    const b8 csgResourcesReady = deferredResourcesReady && (!csgFrameData.hasWork() || (this.csgFrameBuffersUploaded && this.csgResources.frameReady(csgFrameData) && this.frameBindings.bindingValid()));
-    const b8 csgReceiverSurfaceDrawResourcesReady = csgResourcesReady && (opaqueDrawItems.csgReceiverSurface.empty() || this.materialSystem.drawRecorder().materialPassDrawResourcesReady(opaqueDrawItems.csgReceiverSurface, this.frameBindings));
     if(regularDrawResourcesReady && this.regularSharedComputeEmulationDrawsGraphOwned && (!this.regularSharedComputeEmulationTiming.has_value() || this.regularSharedComputeEmulationTiming.value().has_value()))
         return false;
 
@@ -70,22 +98,6 @@ b8 GbufferGraphTask::record(mut CommandList commands)const{
 
                 this.materialSystem.drawRecorder().renderMaterialPassDrawItems(opaqueDrawContext, regularDrawItemsForGbuffer);
             }
-        }
-
-        ViewportState csgIntervalViewportState;
-        csgIntervalViewportState.addViewport(this.targets.framebuffer.deref().getFramebufferInfo().getViewport()).addScissorRect(ToCoreRect(csgFrameData.workRegion.resolveRect(this.targets.width, this.targets.height)));
-        MaterialPassDrawContext csgReceiverSurfaceDrawContext(
-            commands,
-            csgIntervalViewportState,
-            this.frameBindings,
-            MaterialPipelinePass::CsgReceiverSurface,
-            this.csgReceiverComputeEmulationOutputStatesGraphOwned
-        );
-        csgReceiverSurfaceDrawContext.setFramebuffer(this.targets.framebuffer).setCsgResources(this.csgResources);
-        if(csgResourcesReady && csgReceiverSurfaceDrawResourcesReady && !opaqueDrawItems.csgReceiverSurface.empty()){
-            GpuTimingMeasure timing(this.graphics.gpuTiming(), s_TimingScopeOpaqueCsgReceiverSurface, this.graphics.getDevice(), commands);
-
-            this.materialSystem.drawRecorder().renderMaterialPassDrawItems(csgReceiverSurfaceDrawContext, opaqueDrawItems.csgReceiverSurface);
         }
     }
     commands.endRenderPass();

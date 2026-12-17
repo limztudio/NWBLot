@@ -262,8 +262,12 @@ b8 DeclareAvboitRasterRecordPhase(
 
         Vector<GpuTaskResourceUse> sharedRasterResourceUses;
         sharedRasterResourceUses.reserve(resourceUses.size() + 1u);
-        for(in GpuTaskResourceUse use : resourceUses)
-            sharedRasterResourceUses.push_back(use);
+        for(in GpuTaskResourceUse use : resourceUses){
+            if(use.access == GpuTaskResourceAccess::Write && use.requiredState == ResourceStates::RenderTarget)
+                sharedRasterResourceUses.push_back(ReadWriteUse(use.resource, use.requiredState));
+            else
+                sharedRasterResourceUses.push_back(use);
+        }
         sharedRasterResourceUses.push_back(ReadUse(sharedComputeEmulationOutput, s_ObjectGeometryRasterState));
 
         const usize sharedPhaseCount = SharedComputeEmulationPhaseCountForDrawCount(inputs.upload.sharedComputeEmulationPlan.drawCount);
@@ -401,7 +405,7 @@ b8 DeclareAvboitOccupancyRecord(
         ReadUse(inputs.resources.depth),
         ReadUse(inputs.resources.refractionDepth),
         ReadUse(inputs.resources.refractionInstance),
-        ReadWriteUse(inputs.resources.avboitLowRaster, ResourceStates::RenderTarget),
+        WriteUse(inputs.resources.avboitLowRaster, ResourceStates::RenderTarget),
         ReadWriteUse(inputs.resources.avboitCoverage, ResourceStates::UnorderedAccess),
         ReadWriteUse(inputs.resources.avboitExtinction, ResourceStates::UnorderedAccess),
         ReadWriteUse(inputs.resources.avboitExtinctionOverflow, ResourceStates::UnorderedAccess)
@@ -464,10 +468,10 @@ b8 DeclareAvboitAccumulationRecord(
         ReadUse(inputs.resources.avboitControl),
         ReadUse(inputs.resources.refractionInstance),
         ReadUse(inputs.resources.refractionDepth),
-        ReadWriteUse(inputs.resources.avboitForegroundColor, ResourceStates::RenderTarget),
-        ReadWriteUse(inputs.resources.avboitForegroundExtinction, ResourceStates::RenderTarget),
-        ReadWriteUse(inputs.resources.avboitAccumColor, ResourceStates::RenderTarget),
-        ReadWriteUse(inputs.resources.avboitAccumExtinction, ResourceStates::RenderTarget)
+        WriteUse(inputs.resources.avboitForegroundColor, ResourceStates::RenderTarget),
+        WriteUse(inputs.resources.avboitForegroundExtinction, ResourceStates::RenderTarget),
+        WriteUse(inputs.resources.avboitAccumColor, ResourceStates::RenderTarget),
+        WriteUse(inputs.resources.avboitAccumExtinction, ResourceStates::RenderTarget)
     );
     const SharedComputeEmulationPhaseTable sharedPhases = AvboitAccumulationSharedComputeEmulationPhases();
 

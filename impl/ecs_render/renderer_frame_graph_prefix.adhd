@@ -254,6 +254,7 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
     MaterialTypedByteDataVector materialTypedBytes;
     context.material.gatherMaterialPassDrawItems(
         deferredTargets.framebuffer,
+        deferredTargets.depthOnlyFramebuffer,
         MaterialPipelinePass::Opaque,
         false,
         csgFrameState,
@@ -302,6 +303,7 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
     const b8 hasCsgFrameGpuWork = opaqueUploadChainResult.value().hasCsgFrameGpuWork;
     gbufferPayload.materialDrawBuffersUploaded = opaqueUploadChainResult.value().materialDrawBuffersUploaded;
     gbufferPayload.csgFrameBuffersUploaded = opaqueUploadChainResult.value().csgFrameBuffersUploaded;
+    gbufferPayload.csgReceiverOnly = hasOpaqueCsgFrameWork;
 
     gbufferPayload.opaqueDrawSnapshot.captureGbuffer(opaqueDrawItems, csgFrameData, instanceData.size(), materialTypedBytes.size());
     OpaqueCsgIntervalStage opaqueCsgIntervalStage(
@@ -335,8 +337,10 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
     clearInputs.height = deferredTargets.height;
     clearInputs.csgIntervalId = resources.csgIntervalId;
     clearInputs.csgReceiverEventCount = resources.csgReceiverEventCount;
+    clearInputs.csgRemovedIntervalCount = resources.csgRemovedIntervalCount;
     clearInputs.csgPeelSubresources = csgPeelSubresources;
     clearInputs.csgReceiverEventCountSubresources = csgReceiverEventCountSubresources;
+    clearInputs.csgRemovedIntervalCountSubresources = resources.csgRemovedIntervalCountSubresources;
     clearInputs.dependencyTask = csgFrameUploadTask;
     clearInputs.hasOpaqueCsgFrameWork = hasOpaqueCsgFrameWork;
     auto opaqueCsgIntervalClearResult = opaqueCsgIntervalClearBuilder.declare(clearInputs, csgIntervalClearTimingState);
@@ -417,7 +421,7 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
         gbufferMaterialResourceSetUses.push_back(gbufferMaterialGeometrySetUse);
     if(gbufferMaterialSampledTextureSet.valid())
         gbufferMaterialResourceSetUses.push_back(gbufferMaterialSampledTextureSetUse);
-    if(opaqueComputeEmulationOutputStatesGraphOwned)
+    if(!hasOpaqueCsgFrameWork && opaqueComputeEmulationOutputStatesGraphOwned)
         gbufferMaterialResourceSetUses.push_back(opaqueComputeEmulationOutputVertexBufferSetUse);
     if(opaqueCsgReceiverComputeEmulationOutputStatesGraphOwned)
         gbufferMaterialResourceSetUses.push_back(opaqueCsgReceiverComputeEmulationOutputVertexBufferSetUse);
@@ -425,7 +429,8 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
     GpuTaskId gbufferDependency = csgIntervalClearTask;
     Vector<GpuTaskResourceUse> objectGeometryReads;
     if(
-        gbufferPayload.materialDrawBuffersUploaded
+        !hasOpaqueCsgFrameWork
+        && gbufferPayload.materialDrawBuffersUploaded
         && !objectGeometry.prepare(opaqueDrawItems.regular.indexedDrawItems, frameBindings, GraphicsPrefixTimingTicket(),
             Optional<in GraphicsPrefixTimingTicket>(timingTickets[cast<usize>(DeferredGraphicsPrefixTimingSlot::Gbuffer)]), gbufferDependency, objectGeometryReads)
     )
@@ -533,6 +538,8 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
     }
     if(hasOpaqueCsgFrameWork){
         OpaqueCsgIntervalStageInputs intervalInputs(resources, frameBindings, csgResources, opaqueDrawItems, csgFrameData);
+        intervalInputs.regularComputeEmulationOutputSet = opaqueComputeEmulationOutputSet;
+        intervalInputs.regularComputeEmulationOutputStatesGraphOwned = opaqueComputeEmulationOutputStatesGraphOwned;
         intervalInputs.intervalSampleTimingTicket = Optional<in GraphicsPrefixTimingTicket>(timingTickets[cast<usize>(DeferredGraphicsPrefixTimingSlot::CsgIntervalSample)]);
         intervalInputs.materialInstanceRange = materialInstanceRange;
         intervalInputs.materialTypedRange = materialTypedRange;

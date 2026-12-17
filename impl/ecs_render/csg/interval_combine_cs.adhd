@@ -274,7 +274,8 @@ void NwbCsgIntervalCombineSingleSpanDirect(
             peelEntries
         );
     }
-    removedIntervalCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(removedIntervalCount, flags);
+    if(removedIntervalCount != 0u || flags != 0u)
+        removedIntervalCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(removedIntervalCount, flags);
 }
 
 void NwbCsgReceiverSpanPairEventsToArray(
@@ -368,7 +369,8 @@ void NwbCsgFusedCombineGeneral(
         flags |= s_ShaderCsgRemovedIntervalReceiverSpanOverflowFlag;
     const u32 spanCount = Min(rawSpanCount, spanLayerCount);
     if(spanCount == 0u){
-        removedIntervalCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(0u, flags);
+        if(flags != 0u)
+            removedIntervalCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(0u, flags);
         return;
     }
 
@@ -418,7 +420,8 @@ void NwbCsgFusedCombineGeneral(
         ++loadedIntervalCount;
     }
     if(loadedIntervalCount == 0u){
-        removedIntervalCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(0u, flags);
+        if(flags != 0u)
+            removedIntervalCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(0u, flags);
         return;
     }
 
@@ -480,7 +483,8 @@ void NwbCsgFusedCombineGeneral(
             peelEntries
         );
     }
-    removedIntervalCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(removedIntervalCount, flags);
+    if(removedIntervalCount != 0u || flags != 0u)
+        removedIntervalCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(removedIntervalCount, flags);
 }
 
 
@@ -514,7 +518,8 @@ class CsgIntervalCombinePipeline{
         const u32 eventCount = NwbCsgReceiverSpanBuildLoadEventCount(csgContextHeapSlot, pixel, eventLayerCount, spanFlags);
         u32 flags = NwbCsgIntervalCombineReceiverSpanFlagsToRemovedFlags(spanFlags);
         if(eventCount == 0u){
-            removedIntervalCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(0u, flags);
+            if(flags != 0u)
+                removedIntervalCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(0u, flags);
             return;
         }
 
@@ -542,7 +547,8 @@ class CsgIntervalCombinePipeline{
                 }
                 const u32 receiverIndex = data0.x;
                 if(receiverIndex >= NwbCsgIntervalPeelReceiverCount(push)){
-                    removedIntervalCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(0u, flags);
+                    if(flags != 0u)
+                        removedIntervalCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(0u, flags);
                     return;
                 }
                 const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot)[receiverIndex];
@@ -553,7 +559,8 @@ class CsgIntervalCombinePipeline{
                     || pixel.x >= receiverRange.screenWorkRect.z
                     || pixel.y >= receiverRange.screenWorkRect.w
                 ){
-                    removedIntervalCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(0u, flags);
+                    if(flags != 0u)
+                        removedIntervalCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(0u, flags);
                     return;
                 }
                 const NwbMeshViewBuffer viewBuffer = NwbHeapMeshViewBuffer(push.meshView.slot);
@@ -566,7 +573,8 @@ class CsgIntervalCombinePipeline{
                 f32 beginT = 0.0f;
                 f32 endT = 0.0f;
                 if(!NwbCsgFindReceiverRayRange(receiverRange, rayBegin, rayEnd, beginT, endT) || endT <= beginT){
-                    removedIntervalCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(0u, flags);
+                    if(flags != 0u)
+                        removedIntervalCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(0u, flags);
                     return;
                 }
                 Array<NwbCsgIntervalPeelEntry, s_ShaderCsgPeelLayerCount> peelEntries;
@@ -585,7 +593,8 @@ class CsgIntervalCombinePipeline{
                     ++loadedIntervalCount;
                 }
                 if(loadedIntervalCount == 0u){
-                    removedIntervalCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(0u, flags);
+                    if(flags != 0u)
+                        removedIntervalCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(0u, flags);
                     return;
                 }
                 NwbCsgIntervalCombineSingleSpanDirect(csgSlots, pixel, receiverIndex, enterDepth, exitDepth, loadedIntervalCount, peelEntries, flags);

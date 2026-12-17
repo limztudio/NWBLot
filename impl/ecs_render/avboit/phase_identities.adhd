@@ -7,7 +7,6 @@ const Name s_RenderIdentityRenderAvboitAccumulationFinalize = "render.avboit.acc
 const Name s_RenderIdentityRenderAvboitIntegration = "render.avboit.integration";
 const Name s_RenderIdentityRenderAvboitPre = "render.avboit.pre";
 
-const Name s_AvboitClearLowRasterIdentity = "render.avboit.clear.low_raster";
 const Name s_AvboitClearAccumColorIdentity = "render.avboit.clear.accum_color";
 const Name s_AvboitClearAccumExtinctionIdentity = "render.avboit.clear.accum_extinction";
 const Name s_AvboitClearForegroundColorIdentity = "render.avboit.clear.foreground_color";

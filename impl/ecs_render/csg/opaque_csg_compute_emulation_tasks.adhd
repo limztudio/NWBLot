@@ -104,13 +104,13 @@ b8 OpaqueCsgReceiverComputeEmulationGraphTaskPayload::record(mut CommandList com
         return true;
 
     ViewportState csgViewportState;
-    csgViewportState.addViewport(this.targets.framebuffer.deref().getFramebufferInfo().getViewport()).addScissorRect(ToCoreRect(csgFrameData.workRegion.resolveRect(this.targets.width, this.targets.height)));
+    csgViewportState.addViewport(this.targets.depthOnlyFramebuffer.deref().getFramebufferInfo().getViewport()).addScissorRect(ToCoreRect(csgFrameData.workRegion.resolveRect(this.targets.width, this.targets.height)));
     RecordOpaqueCsgComputeEmulationDrawItems(
         csgViewportState,
         this.frameBindings,
         MaterialPipelinePass::CsgReceiverSurface,
         this.csgResources,
-        this.targets.framebuffer,
+        this.targets.depthOnlyFramebuffer,
         drawItems.computeDrawItems,
         commands,
         this.materialSystem

@@ -264,6 +264,7 @@ class DeferredFrameTargets{
     public TextureHandle causticResolveGeometry;
     public FramebufferHandle framebuffer;
     public FramebufferHandle depthReadOnlyFramebuffer;
+    public FramebufferHandle depthOnlyFramebuffer;
     public FramebufferHandle compositeFramebuffer;
     public FramebufferHandle compositeDebugFramebuffer;
     public DeferredBindlessFrameResources bindless;

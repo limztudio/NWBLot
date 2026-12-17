@@ -11,6 +11,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const f32 s_RuntimeMeshletMinEdgeSq = 1.0e-30f;
+const f32 s_RuntimeMeshletScaledDirEps = 1.0e-12f;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 class RuntimeMeshMeshletBoundsPipeline{
     private u32x3u loadPrimitive(in GpuRawBuffer primitiveIndices, in MeshletDesc meshlet, in u32 localPrimitiveIndex)const{
         const u32 primitiveBase = meshlet.primitiveOffset + localPrimitiveIndex * s_MeshletTriangleIndexCount;
@@ -55,7 +62,9 @@ class RuntimeMeshMeshletBoundsPipeline{
         in MeshletDesc meshlet,
         in NwbMeshletRefDecodeInfo decodeInfo,
         in u32 localPrimitiveIndex,
-        out VectorSingle outFaceNormal
+        in f32 invRadiusSq,
+        out VectorSingle outScaledAreaNormal,
+        out VectorSingle outUnitNormal
     )const{
         const u32x3u localVertices = this.loadPrimitive(primitiveIndices, meshlet, localPrimitiveIndex);
         VectorSingle p0 = VectorSingle(0.0f);
@@ -65,14 +74,32 @@ class RuntimeMeshMeshletBoundsPipeline{
             || !this.loadLocalVertexPosition(positions, positionRefDeltas, localVertexRefs, meshlet, decodeInfo, localVertices.y, p1)
             || !this.loadLocalVertexPosition(positions, positionRefDeltas, localVertexRefs, meshlet, decodeInfo, localVertices.z, p2)
         ){
-            outFaceNormal = VectorSingle(0.0f);
+            outScaledAreaNormal = VectorSingle(0.0f);
+            outUnitNormal = VectorSingle(0.0f);
             return false;
         }
 
         const VectorSingle edge1 = VectorSingle((p1 - p0).xyz, 0.0f);
         const VectorSingle edge2 = VectorSingle((p2 - p0).xyz, 0.0f);
-        outFaceNormal = Cross(edge1.xyz, edge2.xyz);
-        return NwbValidFrameDirection(outFaceNormal);
+        const f32 maxEdgeSq = Max(Dot(edge1.xyz, edge1.xyz), Dot(edge2.xyz, edge2.xyz));
+        if(!IsFinite(maxEdgeSq) || maxEdgeSq <= s_RuntimeMeshletMinEdgeSq){
+            outScaledAreaNormal = VectorSingle(0.0f);
+            outUnitNormal = VectorSingle(0.0f);
+            return false;
+        }
+
+        const f32 invEdge = Rsqrt(maxEdgeSq);
+        const VectorSingle scaledCross = Cross((edge1 * invEdge).xyz, (edge2 * invEdge).xyz);
+        const f32 scaledLenSq = Dot(scaledCross.xyz, scaledCross.xyz);
+        if(!IsFinite(scaledLenSq) || scaledLenSq <= s_RuntimeMeshletScaledDirEps){
+            outScaledAreaNormal = VectorSingle(0.0f);
+            outUnitNormal = VectorSingle(0.0f);
+            return false;
+        }
+
+        outUnitNormal = VectorSingle((scaledCross * Rsqrt(scaledLenSq)).xyz, 0.0f);
+        outScaledAreaNormal = VectorSingle((scaledCross * (maxEdgeSq * invRadiusSq)).xyz, 0.0f);
+        return true;
     }
 
     [numthreads(s_RuntimeMeshBoundsGroupSizeX)]
@@ -202,6 +229,7 @@ class RuntimeMeshMeshletBoundsPipeline{
             GroupMemoryBarrierWithGroupSync();
         }
 
+        const f32 invRadiusSq = 1.0f / Max(s_RadiusSq[0u], s_RuntimeMeshletScaledDirEps);
         VectorSingle localAreaNormal = VectorSingle(0.0f);
         u32 validFaceCount = 0u;
         VectorSingle cachedFaceUnit = VectorSingle(0.0f);
@@ -209,18 +237,20 @@ class RuntimeMeshMeshletBoundsPipeline{
         if(primitiveCount <= s_RuntimeMeshBoundsGroupSizeX){
             if(gtid < primitiveCount){
                 VectorSingle areaNormal = VectorSingle(0.0f);
-                if(this.faceNormal(positions, positionRefDeltas, localVertexRefs, primitiveIndices, meshlet, decodeInfo, gtid, areaNormal)){
+                VectorSingle unitFaceNormal = VectorSingle(0.0f);
+                if(this.faceNormal(positions, positionRefDeltas, localVertexRefs, primitiveIndices, meshlet, decodeInfo, gtid, invRadiusSq, areaNormal, unitFaceNormal)){
                     localAreaNormal = areaNormal;
                     validFaceCount = 1u;
-                    cachedFaceUnit = NwbSafeNormalize(areaNormal, VectorSingle(0.0f));
-                    cachedFaceValid = NwbValidFrameDirection(cachedFaceUnit);
+                    cachedFaceUnit = unitFaceNormal;
+                    cachedFaceValid = true;
                 }
             }
         }
         else{
             for(u32 ti = gtid; ti < primitiveCount; ti += s_RuntimeMeshBoundsGroupSizeX){
                 VectorSingle areaNormal = VectorSingle(0.0f);
-                if(this.faceNormal(positions, positionRefDeltas, localVertexRefs, primitiveIndices, meshlet, decodeInfo, ti, areaNormal)){
+                VectorSingle unitFaceNormal = VectorSingle(0.0f);
+                if(this.faceNormal(positions, positionRefDeltas, localVertexRefs, primitiveIndices, meshlet, decodeInfo, ti, invRadiusSq, areaNormal, unitFaceNormal)){
                     localAreaNormal = localAreaNormal + areaNormal;
                     ++validFaceCount;
                 }
@@ -239,7 +269,7 @@ class RuntimeMeshMeshletBoundsPipeline{
         }
 
         if(gtid == 0u)
-            s_ConeAxis = NwbSafeNormalize(VectorSingle(s_AreaNormal[0u], 0.0f), VectorSingle(0.0f)).xyz;
+            s_ConeAxis = NwbSafeNormalizeMinLengthSquared(VectorSingle(s_AreaNormal[0u], 0.0f), VectorSingle(0.0f), s_RuntimeMeshletScaledDirEps).xyz;
         GroupMemoryBarrierWithGroupSync();
 
         const VectorSingle coneAxis = VectorSingle(s_ConeAxis, 0.0f);
@@ -251,10 +281,8 @@ class RuntimeMeshMeshletBoundsPipeline{
         else{
             for(u32 ti = gtid; ti < primitiveCount; ti += s_RuntimeMeshBoundsGroupSizeX){
                 VectorSingle areaNormal = VectorSingle(0.0f);
-                if(!this.faceNormal(positions, positionRefDeltas, localVertexRefs, primitiveIndices, meshlet, decodeInfo, ti, areaNormal))
-                    continue;
-                const VectorSingle unitFaceNormal = NwbSafeNormalize(areaNormal, VectorSingle(0.0f));
-                if(NwbValidFrameDirection(unitFaceNormal))
+                VectorSingle unitFaceNormal = VectorSingle(0.0f);
+                if(this.faceNormal(positions, positionRefDeltas, localVertexRefs, primitiveIndices, meshlet, decodeInfo, ti, invRadiusSq, areaNormal, unitFaceNormal))
                     localConeCutoff = Min(localConeCutoff, Dot(coneAxis.xyz, unitFaceNormal.xyz));
             }
         }
@@ -272,7 +300,8 @@ class RuntimeMeshMeshletBoundsPipeline{
 
         const f32 radius = Sqrt(s_RadiusSq[0u]) * s_MeshletBoundsRadiusInflation;
         const f32 coneCutoff = s_ConeCutoff[0u];
-        const b8 coneValid = (s_ValidFaceCount[0u] == primitiveCount) && NwbValidFrameDirection(coneAxis) && (coneCutoff > 0.0f);
+        const b8 coneAxisValid = NwbFiniteFloat3(coneAxis) && Dot(coneAxis.xyz, coneAxis.xyz) > s_RuntimeMeshletScaledDirEps;
+        const b8 coneValid = (s_ValidFaceCount[0u] == primitiveCount) && coneAxisValid && (coneCutoff > 0.0f);
         u32 conePacked = 0u;
         if(coneValid)
             conePacked = NwbMeshPackCone(coneAxis, coneCutoff);

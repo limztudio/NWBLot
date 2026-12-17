@@ -532,13 +532,25 @@ void RendererMaterialSystem::renderPreparedAvboitMaterialPass(
         emulationOutputTiming.value().value().discardTiming();
         emulationOutputTiming.value().reset();
     };
+    if(pass == MaterialPipelinePass::AvboitAccumulate && framebuffer.valid()){
+        commands.endRenderPass();
+        RenderPassParameters renderPassParameters;
+        const Color transparentBlack(0.0f, 0.0f, 0.0f, 0.0f);
+        for(u32 attachmentIndex = 0u; attachmentIndex < 4u; ++attachmentIndex){
+            renderPassParameters.colorClearValues[attachmentIndex] = transparentBlack;
+            renderPassParameters.colorAttachmentActions[attachmentIndex].loadAction = RenderPassLoadAction::Clear;
+        }
+        commands.beginRenderPass(framebuffer.deref(), renderPassParameters);
+    }
+
     const b8 avboitTargetsValid = avboitTargets.valid();
     if(!CanPrepareMaterialPassTargets(framebuffer.valid(), pass, avboitTargetsValid) || drawItems.empty()){
         discardEmulationOutputTiming();
         return;
     }
 
-    commands.endRenderPass();
+    if(pass != MaterialPipelinePass::AvboitAccumulate)
+        commands.endRenderPass();
 
     if(IsRejectedReusedEmulationOutputHandoff(emulationOutputReused, emulationOutputEntryStateGraphOwned, csgEmulationOutputEntryStateGraphOwned))
         return;
@@ -560,6 +572,13 @@ void RendererMaterialSystem::renderPreparedAvboitMaterialPass(
     if(csgEmulationOutputEntryStateGraphOwned && !csgDrawResourcesReady){
         discardEmulationOutputTiming();
         return;
+    }
+
+    if(pass == MaterialPipelinePass::AvboitOccupancy){
+        RenderPassParameters renderPassParameters;
+        renderPassParameters.colorAttachmentActions[0u].loadAction = RenderPassLoadAction::Discard;
+        renderPassParameters.colorAttachmentActions[0u].storeAction = RenderPassStoreAction::None;
+        commands.beginRenderPass(framebuffer.deref(), renderPassParameters);
     }
 
     ViewportState viewportState;

@@ -29,6 +29,7 @@ class GbufferGraphTask{
     public b8 regularComputeEmulationOutputStatesGraphOwned = false;
     public b8 regularSharedComputeEmulationDrawsGraphOwned = false;
     public b8 csgReceiverComputeEmulationOutputStatesGraphOwned = false;
+    public b8 csgReceiverOnly = false;
     public Optional<mut Optional<GpuTimingMeasure>> regularSharedComputeEmulationTiming;
 
     public GbufferGraphTask(

@@ -68,10 +68,12 @@ void AppendOpaqueGbufferResourceUses(in DeferredGraphResourceImportResult resour
         uses.push_back(WriteTextureUse(resources.csgReceiverEventData, inputs.csgReceiverEventDataSubresources, ResourceStates::UnorderedAccess));
         uses.push_back(ReadWriteTextureUse(resources.csgReceiverEventCount, inputs.csgReceiverEventCountSubresources, ResourceStates::UnorderedAccess));
     }
-    uses.push_back(WriteUse(resources.albedo, ResourceStates::RenderTarget));
-    uses.push_back(WriteUse(resources.normal, ResourceStates::RenderTarget));
-    uses.push_back(WriteUse(resources.worldPosition, ResourceStates::RenderTarget));
-    uses.push_back(WriteUse(resources.specularRoughness, ResourceStates::RenderTarget));
+    if(!inputs.hasOpaqueCsgFrameWork){
+        uses.push_back(WriteUse(resources.albedo, ResourceStates::RenderTarget));
+        uses.push_back(WriteUse(resources.normal, ResourceStates::RenderTarget));
+        uses.push_back(WriteUse(resources.worldPosition, ResourceStates::RenderTarget));
+        uses.push_back(WriteUse(resources.specularRoughness, ResourceStates::RenderTarget));
+    }
     uses.push_back(WriteUse(resources.depth, ResourceStates::DepthWrite));
 }
 

@@ -46,7 +46,9 @@ class OpaqueCsgIntervalRecordInputs{
 class OpaqueCsgIntervalSampleGraphTask{
     public OpaqueCsgIntervalRecordInputs inputs;
     public mut GraphicsRuntime graphics;
+    public MaterialPassDrawItems regularDrawItems;
     public MaterialPassDrawItems csgDrawItems;
+    public b8 regularComputeEmulationOutputStatesGraphOwned = false;
     public b8 csgComputeEmulationOutputStatesGraphOwned = false;
     public Optional<mut Optional<GpuTimingMeasure>> opaqueCsgComputeEmulationTiming;
 

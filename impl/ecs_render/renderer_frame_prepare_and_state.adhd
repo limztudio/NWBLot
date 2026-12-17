@@ -366,7 +366,7 @@ b8 RendererFramePipeline::prepareResources(in FramebufferPtr framebuffer){
     const NwbMeshViewBuffer preparedMeshView = this.m_meshSystem.resolveMeshViewState(meshViewAspectRatio);
     const Optional<in NwbMeshViewBuffer> preparedMeshViewOpt(preparedMeshView);
 
-    if(!this.m_materialSystem.prepareMaterialPassResources(deferredTargets.framebuffer, MaterialPipelinePass::Opaque, false, this.m_preparedCsgFrameState, preparedMeshViewOpt))
+    if(!this.m_materialSystem.prepareMaterialPassResources(deferredTargets.framebuffer, deferredTargets.depthOnlyFramebuffer, MaterialPipelinePass::Opaque, false, this.m_preparedCsgFrameState, preparedMeshViewOpt))
         return false;
 
     if(this.m_preparedHasTransparentRenderers && !this.m_avboitSystem.prepareAvboitPassResources(this.m_preparedCsgFrameState, preparedMeshViewOpt, deferredTargets))

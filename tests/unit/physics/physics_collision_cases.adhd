@@ -1293,6 +1293,90 @@ void VerifyPhysicsEdgeCases_BatchedCastsPreserveOrderAndCallbackAffinity(){
     EXPECT_TRUE(castHits.empty());
 }
 
+void VerifyPhysicsEdgeCases_CompoundLeafLayerFiltering(){
+    PhysicsWorld world;
+    const SphereShape sphere = MakeSphereShape(VectorSingle(0.0f), 0.5f).value();
+    Array<CompoundSubShape, 2u> children;
+    children[0u].setSphere(sphere);
+    children[0u].overrideFilter = true;
+    children[0u].filter.broadPhaseLayer = 2u;
+    children[0u].filter.categoryBits = 4u;
+    children[1u].setSphere(sphere);
+    children[1u].localTransform.position = f32x4(3.0f, 0.0f, 0.0f, 0.0f);
+    ShapeDef parent;
+    parent.filter.broadPhaseLayer = 1u;
+    parent.filter.categoryBits = 2u;
+    const BodyId base = world.createBody(BodyDef()).value();
+    const ShapeId shape = world.createCompoundShape(base, parent, Span<CompoundSubShape>(children.data(), 2u)).value();
+    world.setBroadPhaseLayerMask(0u, 1u << 2u);
+
+    RayCastInput ray;
+    ray.origin = f32x4(0.0f, 3.0f, 0.0f, 0.0f);
+    ray.translation = f32x4(0.0f, -6.0f, 0.0f, 0.0f);
+    ray.filter.maskBits = 4u;
+    const ShapeProxy probe = MakeSphereProxy(sphere);
+    const CompoundShape nested = MakeCompoundShape(
+        Span<CompoundSubShape>(children.data(), 2u), world.m_hullShapes, world.m_meshShapes,
+        world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes
+    ).value();
+    const CompoundGeometryId geometry = world.createCompoundGeometry(nested).value();
+    Array<CompoundSubShape, 1u> wrapper;
+    wrapper[0u].type = ShapeType::Compound;
+    wrapper[0u].geometryIndex = geometry.index;
+    wrapper[0u].localTransform.position = f32x4(8.0f, 0.0f, 0.0f, 0.0f);
+    const ShapeId wrapped = world.createCompoundShape(base, parent, Span<CompoundSubShape>(wrapper.data(), 1u)).value();
+    RayCastInput nestedRay = ray;
+    nestedRay.origin.x = 8.0f;
+    EXPECT_TRUE(world.rayCastClosest(nestedRay).shapeId == wrapped);
+    nestedRay.origin.x = 11.0f;
+    EXPECT_FALSE(world.rayCastAny(nestedRay));
+
+    ShapeCastInput castInput;
+    castInput.translation = ray.translation;
+    castInput.filter = ray.filter;
+    Vector<ShapeId> hits;
+    for(u32 i = 0u; i < 2u; ++i){
+        const f32 x = 3.0f * cast<f32>(i);
+        const VectorSingle center(x, 0.0f, 0.0f, 0.0f);
+        ray.origin.x = x;
+        castInput.originTransform.position = ray.origin;
+        const b8 allowed = i == 0u;
+        EXPECT_EQ(world.rayCastClosest(ray).hit, allowed);
+        EXPECT_EQ(world.shapeCastClosest(probe, castInput).hit, allowed);
+        EXPECT_EQ(world.closestPoint(center, 0.8f, ray.filter, false).hit, allowed);
+        world.overlapPoint(center, ray.filter, false, hits);
+        EXPECT_EQ(!hits.empty(), allowed);
+        world.overlapShape(probe, Transform3D(center, QuaternionIdentity()), ray.filter, false, hits);
+        EXPECT_EQ(!hits.empty(), allowed);
+    }
+    world.setBroadPhaseLayerMask(0u, u32.max);
+    EXPECT_FALSE(world.rayCastAny(ray));
+    ray.filter.maskBits = 2u;
+    EXPECT_TRUE(world.rayCastClosest(ray).shapeId == shape);
+    world.setBroadPhaseLayerMask(0u, 1u << 2u);
+
+    BodyDef actor;
+    actor.type = BodyType::Dynamic;
+    actor.gravityScale = 0.0f;
+    actor.motionLocks = MotionLockFlags::All;
+    const BodyId dynamicBody = world.createBody(actor).value();
+    ShapeDef movingDef;
+    movingDef.enableContactEvents = true;
+    movingDef.filter.maskBits = 4u;
+    ASSERT_TRUE(world.createSphereShape(dynamicBody, movingDef, sphere).has_value());
+    ASSERT_TRUE(world.invokeShapeContactCreation(shape));
+    EXPECT_EQ(world.m_pairContactMap.size(), 1u);
+    StepPhysicsWorld(world, 1.0f / 60.0f, 1u);
+    EXPECT_EQ(world.contactBeginEvents().size(), 1u);
+    world.setBroadPhaseLayerMask(2u, 0u);
+    StepPhysicsWorld(world, 1.0f / 60.0f, 1u);
+    EXPECT_EQ(world.contactEndEvents().size(), 1u);
+    EXPECT_TRUE(world.m_pairContactMap.empty());
+    world.setBroadPhaseLayerMask(2u, u32.max);
+    StepPhysicsWorld(world, 1.0f / 60.0f, 1u);
+    EXPECT_EQ(world.contactBeginEvents().size(), 1u);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1307,6 +1391,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, Wave54ContactsPathsClustersAndQueries, VerifyPh
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave4FiltersBroadPhaseLayersAndReferenceJoints, VerifyPhysicsEdgeCases_Wave4FiltersBroadPhaseLayersAndReferenceJoints)
 NWB_ADHD_GTEST(PhysicsEdgeCases, WorldHandleIsolation, VerifyPhysicsEdgeCases_WorldHandleIsolation)
 NWB_ADHD_GTEST(PhysicsEdgeCases, BatchedCastsPreserveOrderAndCallbackAffinity, VerifyPhysicsEdgeCases_BatchedCastsPreserveOrderAndCallbackAffinity)
+NWB_ADHD_GTEST(PhysicsEdgeCases, CompoundLeafLayerFiltering, VerifyPhysicsEdgeCases_CompoundLeafLayerFiltering)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

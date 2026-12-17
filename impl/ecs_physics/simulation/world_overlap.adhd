@@ -12,6 +12,7 @@ void PhysicsWorld::evalCompoundSubShapeOverlap(
     in ShapeProxyView queryView,
     in VectorSingle queryPos,
     in VectorSingle queryRot,
+    in Filter parentFilter,
     in CompoundSubShape ch,
     in u32 chIdx,
     in ShapeId targetShapeId,
@@ -26,13 +27,9 @@ void PhysicsWorld::evalCompoundSubShapeOverlap(
 )const{
     if(!this.passesSubShapeFilterLeaf(targetShapeId, chIdx, s_NullIndex))
         return;
-    if(!this.passesCompoundSubShapeFilter(ch, queryFilter, useQueryFilter))
-        return;
     Shape chShape;
-    chShape.type = ch.type;
-    chShape.geom0 = ch.geom0;
-    chShape.geom1 = ch.geom1;
-    chShape.geometryIndex = ch.geometryIndex;
+    if(!this.prepareCompoundQueryChild(ch, parentFilter, queryFilter, useQueryFilter, chShape))
+        return;
     chShape.localTransform = ch.localTransform;
     chShape.setFlag(ShapeFlags::HasLocalTransform, !IsIdentityTransform(ch.localTransform));
     VectorSingle chPos(0.0f);
@@ -217,7 +214,7 @@ void PhysicsWorld::collideProxyViewWithShapeForOverlap(
                     const u32 endOrd = node.leftOrFirst() + node.rightOrCount();
                     for(u32 oi = node.leftOrFirst(); oi < endOrd; ++oi){
                         const u32 chIdx = comp.bvhChildOrder[oi];
-                        this.evalCompoundSubShapeOverlap(queryView, queryPos, queryRot, comp.children[chIdx], chIdx, targetShapeId, posB, rotB, queryFilter, useQueryFilter, bestSep, outManifold, outSubShapeIdx, outSegmentIdx);
+                        this.evalCompoundSubShapeOverlap(queryView, queryPos, queryRot, targetShape.filter, comp.children[chIdx], chIdx, targetShapeId, posB, rotB, queryFilter, useQueryFilter, bestSep, outManifold, outSubShapeIdx, outSegmentIdx);
                     }
                 }
                 else{
@@ -228,7 +225,7 @@ void PhysicsWorld::collideProxyViewWithShapeForOverlap(
         }
         else{
             for(usize ci = 0u; ci < comp.children.size(); ++ci)
-                this.evalCompoundSubShapeOverlap(queryView, queryPos, queryRot, comp.children[ci], cast<u32>(ci), targetShapeId, posB, rotB, queryFilter, useQueryFilter, bestSep, outManifold, outSubShapeIdx, outSegmentIdx);
+                this.evalCompoundSubShapeOverlap(queryView, queryPos, queryRot, targetShape.filter, comp.children[ci], cast<u32>(ci), targetShapeId, posB, rotB, queryFilter, useQueryFilter, bestSep, outManifold, outSubShapeIdx, outSegmentIdx);
         }
         return;
     }

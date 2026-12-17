@@ -737,7 +737,7 @@ void PhysicsWorld::rebuildBodyShapesBroadphase(in u32 bodyIdx, in b8 includeInBr
         shape.aabb = Aabb3D(aabbMin, aabbMax);
         if(includeInBroadPhase){
             u32 proxyKey = s_NullIndex;
-            this.m_broadPhase.createProxyWithFlags(body.type, shape.aabb, this.computeShapeTreeCategoryBits(shape), shape.filter.broadPhaseLayer, this.computeShapeTreeNodeFlags(shape), shapeIdx, true, proxyKey);
+            this.m_broadPhase.createProxyWithFlags(body.type, shape.aabb, this.shapeBroadPhaseFilter(shape), this.computeShapeTreeNodeFlags(shape), shapeIdx, true, proxyKey);
             shape.proxyKey = proxyKey;
         }
         shapeIdx = shape.nextShapeId;

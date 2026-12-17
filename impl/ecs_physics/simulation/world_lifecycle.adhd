@@ -236,95 +236,28 @@ void PhysicsWorld::wakeOverlappingSleepingBodies(in Aabb3D worldBox, in u32 igno
     this.drainWakeTargetsFrom(wakeBase, false);
 }
 
-b8 PhysicsWorld::unwrapCompoundGeometryIndex(in Shape shape, mut u32 outCompIdx)const{
-    ShapeType curType = shape.type;
-    u32 curIdx = shape.geometryIndex;
-    for(u32 d = 0u; d < 8u && curType == ShapeType::Scaled; ++d){
-        if(curIdx >= this.m_scaledShapes.size())
-            return false;
-        curType = this.m_scaledShapes[curIdx].childType;
-        curIdx = this.m_scaledShapes[curIdx].childGeometryIndex;
-    }
-    if(curType != ShapeType::Compound || curIdx >= this.m_compoundShapes.size())
+ShapeBroadPhaseFilter PhysicsWorld::shapeBroadPhaseFilter(in Shape shape)const{
+    ShapeBroadPhaseFilter result;
+    this.anyLeafFilter(shape, lambda[in this, mut result](in Filter filter) -> b8{
+        result.categoryBits |= filter.categoryBits;
+        result.queryMask |= this.broadPhaseQueryMask(filter);
+        result.layerBits |= ComputeBroadPhaseLayerBit(filter.broadPhaseLayer);
+        result.queryLayerMask |= this.broadPhaseQueryLayerMask(filter);
         return false;
-    outCompIdx = curIdx;
-    return true;
-}
-
-u64 PhysicsWorld::computeShapeTreeCategoryBits(in Shape shape)const{
-    u32 compIdx = s_NullIndex;
-    if(!this.unwrapCompoundGeometryIndex(shape, compIdx))
-        return shape.filter.categoryBits;
-    in CompoundShape comp = this.m_compoundShapes[compIdx];
-    if(comp.children.empty())
-        return shape.filter.categoryBits;
-    u64 mask = 0u;
-    for(usize i = 0u; i < comp.children.size(); ++i){
-        in CompoundSubShape ch = comp.children[i];
-        if(ch.overrideFilter)
-            mask |= ch.filter.categoryBits;
-        else
-            mask |= shape.filter.categoryBits;
-    }
-    return mask;
-}
-
-u64 PhysicsWorld::broadPhaseShapeQueryMask(in Shape shape)const{
-    u32 compIdx = s_NullIndex;
-    if(!this.unwrapCompoundGeometryIndex(shape, compIdx))
-        return this.broadPhaseQueryMask(shape.filter);
-    in CompoundShape comp = this.m_compoundShapes[compIdx];
-    if(comp.children.empty())
-        return this.broadPhaseQueryMask(shape.filter);
-    u64 mask = 0u;
-    for(usize i = 0u; i < comp.children.size(); ++i){
-        in CompoundSubShape ch = comp.children[i];
-        if(ch.overrideFilter)
-            mask |= this.broadPhaseQueryMask(ch.filter);
-        else
-            mask |= this.broadPhaseQueryMask(shape.filter);
-    }
-    return mask;
+    });
+    return result;
 }
 
 b8 PhysicsWorld::shouldCollideShapeWithFilter(in Shape shape, in Filter queryFilter)const{
-    u32 compIdx = s_NullIndex;
-    if(!this.unwrapCompoundGeometryIndex(shape, compIdx))
-        return ShouldCollideFiltersWithLayers(queryFilter, shape.filter, this.m_def.broadPhaseLayerMasks);
-    in CompoundShape comp = this.m_compoundShapes[compIdx];
-    if(comp.children.empty())
-        return ShouldCollideFiltersWithLayers(queryFilter, shape.filter, this.m_def.broadPhaseLayerMasks);
-    for(usize i = 0u; i < comp.children.size(); ++i){
-        in CompoundSubShape ch = comp.children[i];
-        if(ch.overrideFilter){
-            if(ShouldCollideFiltersWithLayers(queryFilter, ch.filter, this.m_def.broadPhaseLayerMasks))
-                return true;
-        }
-        else if(ShouldCollideFiltersWithLayers(queryFilter, shape.filter, this.m_def.broadPhaseLayerMasks)){
-            return true;
-        }
-    }
-    return false;
+    return this.anyLeafFilter(shape, lambda[in this, in queryFilter](in Filter filter) -> b8{
+        return ShouldCollideFiltersWithLayers(queryFilter, filter, this.m_def.broadPhaseLayerMasks);
+    });
 }
 
 b8 PhysicsWorld::shouldCollideShapePair(in Shape shapeA, in Shape shapeB)const{
-    u32 compIdxB = s_NullIndex;
-    if(!this.unwrapCompoundGeometryIndex(shapeB, compIdxB))
-        return this.shouldCollideShapeWithFilter(shapeA, shapeB.filter);
-    in CompoundShape compB = this.m_compoundShapes[compIdxB];
-    if(compB.children.empty())
-        return this.shouldCollideShapeWithFilter(shapeA, shapeB.filter);
-    for(usize i = 0u; i < compB.children.size(); ++i){
-        in CompoundSubShape chB = compB.children[i];
-        if(chB.overrideFilter){
-            if(this.shouldCollideShapeWithFilter(shapeA, chB.filter))
-                return true;
-        }
-        else if(this.shouldCollideShapeWithFilter(shapeA, shapeB.filter)){
-            return true;
-        }
-    }
-    return false;
+    return this.anyLeafFilter(shapeB, lambda[in this, in shapeA](in Filter filter) -> b8{
+        return this.shouldCollideShapeWithFilter(shapeA, filter);
+    });
 }
 
 void PhysicsWorld::wakeBodyNeighbors(in u32 bodyIdx){
@@ -588,7 +521,7 @@ void PhysicsWorld::refreshBroadPhaseLayersContactsAndBroadphase(in u32 affectedL
     this.wakeAllSleepingIslands();
     for(usize si = 0u; si < this.m_shapes.size(); ++si){
         in Shape shape = this.m_shapes[si];
-        if(shape.alive() && shape.proxyKey != s_NullIndex && ((ComputeBroadPhaseLayerBit(shape.filter.broadPhaseLayer) & affectedLayerMask) != 0u))
+        if(shape.alive() && shape.proxyKey != s_NullIndex && ((this.shapeBroadPhaseFilter(shape).layerBits & affectedLayerMask) != 0u))
             this.m_broadPhase.bufferMove(shape.proxyKey);
     }
     this.markAllSetsTopologyDirty();

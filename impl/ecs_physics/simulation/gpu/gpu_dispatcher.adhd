@@ -2547,10 +2547,11 @@ class PhysicsGpuDispatcherState{
                                 u8 nodeFlags = s_TreeNodeHasNonSensor;
                                 if(sh.isSensor())
                                     nodeFlags = s_TreeNodeHasSensor;
+                                const ShapeBroadPhaseFilter broadFilter = world.shapeBroadPhaseFilter(sh);
                                 this.m_queryFallbackResTreeScratch.createProxyWithFlags(
                                     entry.aabb,
-                                    sh.filter.categoryBits,
-                                    ComputeBroadPhaseLayerBit(sh.filter.broadPhaseLayer),
+                                    broadFilter.categoryBits,
+                                    broadFilter.layerBits,
                                     nodeFlags,
                                     entryIdx
                                 );

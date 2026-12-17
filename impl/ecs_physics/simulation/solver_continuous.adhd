@@ -67,8 +67,9 @@ void EmitContinuousSensorPassThroughPairsForSet(mut PhysicsWorld world, in Span<
         while(shapeIdxA != s_NullIndex){
             in Shape sA = world.m_shapes[shapeIdxA];
             if(sA.alive()){
-                const u64 queryMask = world.broadPhaseShapeQueryMask(sA);
-                const u32 queryLayerMask = world.broadPhaseQueryLayerMask(sA.filter);
+                const ShapeBroadPhaseFilter broadFilter = world.shapeBroadPhaseFilter(sA);
+                const u64 queryMask = broadFilter.queryMask;
+                const u32 queryLayerMask = broadFilter.queryLayerMask;
                 if(queryMask != 0u && queryLayerMask != 0u){
                     const b8 aSensorEv = sA.isSensor() && sA.enableSensorEvents();
                     u8 reqNodeFlags = 0u;

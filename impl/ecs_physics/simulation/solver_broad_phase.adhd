@@ -165,8 +165,9 @@ void QueryBroadPhaseMovedProxy(in PhysicsWorld worldRef, in usize moveIdx, mut V
     in Shape shapeA = worldRef.m_shapes[shapeIdA];
     const Aabb3D queryBox = worldRef.m_broadPhase.trees[treeType].fatAabb(proxyId);
 
-    const u64 queryMask = worldRef.broadPhaseShapeQueryMask(shapeA);
-    const u32 queryLayerMask = worldRef.broadPhaseQueryLayerMask(shapeA.filter);
+    const ShapeBroadPhaseFilter broadFilter = worldRef.shapeBroadPhaseFilter(shapeA);
+    const u64 queryMask = broadFilter.queryMask;
+    const u32 queryLayerMask = broadFilter.queryLayerMask;
     if(queryMask == 0u || queryLayerMask == 0u)
         return;
 

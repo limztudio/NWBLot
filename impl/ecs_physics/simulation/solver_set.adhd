@@ -328,6 +328,19 @@ class CompoundPairWorkItem{
     public b8 scaledB = false;
 }
 
+u32 ResolveFilterCompoundIndex(in ShapeType type, in u32 geometryIndex, in Vector<ScaledShape> scaledShapes){
+    if(type == ShapeType::Compound)
+        return geometryIndex;
+    if(type == ShapeType::Scaled && geometryIndex < scaledShapes.size() && scaledShapes[geometryIndex].childType == ShapeType::Compound)
+        return scaledShapes[geometryIndex].childGeometryIndex;
+    return s_NullIndex;
+}
+
+b8 CompoundSubShapeMayMatchFilter(in CompoundSubShape sub, in Filter effective, in Filter other, in Vector<ScaledShape> scaledShapes, in Array<u32, 32u> layerMasks){
+    return ShouldCollideFiltersWithLayers(effective, other, layerMasks)
+        || ResolveFilterCompoundIndex(sub.type, sub.geometryIndex, scaledShapes) != s_NullIndex;
+}
+
 Filter ResolveCompoundEffectiveFilter(in Filter parentFilter, in CompoundSubShape sub){
     if(sub.overrideFilter)
         return sub.filter;
@@ -511,7 +524,7 @@ void CollideCompoundWithUnwrappedLeafMulti(
                     if(effTopSub == s_NullIndex)
                         effTopSub = childIdx;
                     const Filter childFilter = ResolveCompoundEffectiveFilter(w.effFilter, sub);
-                    if(!ShouldCollideFiltersWithLayers(childFilter, filterB, broadPhaseLayerMasks))
+                    if(!CompoundSubShapeMayMatchFilter(sub, childFilter, filterB, scaledShapes, broadPhaseLayerMasks))
                         continue;
                     if(hasSubFilter && !subShapeFilter.value()(shapeIdA, effTopSub, s_NullIndex))
                         continue;
@@ -948,7 +961,8 @@ void CollideCompoundPairWithScaleMulti(
 
                         for(u32 kb = 0u; kb < validCountB; ++kb){
                             in Filter childFilterB = bFilter[kb];
-                            if(!ShouldCollideFiltersWithLayers(childFilterA, childFilterB, broadPhaseLayerMasks))
+                            if(!CompoundSubShapeMayMatchFilter(subA, childFilterA, childFilterB, scaledShapes, broadPhaseLayerMasks)
+                                && ResolveFilterCompoundIndex(compB.children[bChildIdx[kb]].type, compB.children[bChildIdx[kb]].geometryIndex, scaledShapes) == s_NullIndex)
                                 continue;
                             if(hasChildAabbsB && !AabbOverlapsValues(paddedChildAMin, paddedChildAMax, VectorSingle(bChildInAMin[kb]), VectorSingle(bChildInAMax[kb])))
                                 continue;
@@ -1044,7 +1058,8 @@ void CollideCompoundPairWithScaleMulti(
                         if(effTopB == s_NullIndex)
                             effTopB = childIdxB;
                         const Filter childFilterB = ResolveCompoundEffectiveFilter(item.effFilterB, subB);
-                        if(!ShouldCollideFiltersWithLayers(childFilterA, childFilterB, broadPhaseLayerMasks))
+                        if(!CompoundSubShapeMayMatchFilter(subA, childFilterA, childFilterB, scaledShapes, broadPhaseLayerMasks)
+                            && ResolveFilterCompoundIndex(subB.type, subB.geometryIndex, scaledShapes) == s_NullIndex)
                             continue;
                         if(hasSubFilter && !subShapeFilter.value()(shapeIdB, effTopB, s_NullIndex))
                             continue;

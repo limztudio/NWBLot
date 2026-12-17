@@ -37,8 +37,9 @@ void BuildDirtyAwakeBulletShapeEntries(in PhysicsWorld world, mut Vector<AwakeBr
                 AwakeBroadphaseShapeEntry e;
                 e.minBounds = f32x4(minV, 0.0f);
                 e.maxBounds = f32x4(maxV, 0.0f);
-                e.categoryBits = shape.filter.categoryBits;
-                e.layerBit = ComputeBroadPhaseLayerBit(shape.filter.broadPhaseLayer);
+                const ShapeBroadPhaseFilter broadFilter = world.shapeBroadPhaseFilter(shape);
+                e.categoryBits = broadFilter.categoryBits;
+                e.layerBit = broadFilter.layerBits;
                 e.shapeIdx = sIdx;
                 outEntries.push_back(e);
             }
@@ -934,8 +935,9 @@ void QueryBulletContinuousCandidate(in PhysicsWorld worldRef, in usize idx, mut 
                 sweepMin = Min(sweepMin, minM);
                 sweepMax = Max(sweepMax, maxM);
             }
-            bodyQueryMask |= worldRef.broadPhaseShapeQueryMask(sA);
-            bodyQueryLayerMask |= worldRef.broadPhaseQueryLayerMask(sA.filter);
+            const ShapeBroadPhaseFilter broadFilter = worldRef.shapeBroadPhaseFilter(sA);
+            bodyQueryMask |= broadFilter.queryMask;
+            bodyQueryLayerMask |= broadFilter.queryLayerMask;
             hasCollider = true;
         }
         shapeCheckIdx = sA.nextShapeId;

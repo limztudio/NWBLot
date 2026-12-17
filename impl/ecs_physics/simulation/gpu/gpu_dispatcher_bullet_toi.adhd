@@ -687,8 +687,9 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, i
         while(shapeCheckIdx != s_NullIndex){
             in Shape sA = world.m_shapes[shapeCheckIdx];
             if(sA.alive() && !sA.isSensor() && IsGpuBulletToiSupportedShape(sA, world.m_hullShapes) && sA.type != ShapeType::Mesh && sA.type != ShapeType::Heightfield && sA.type != ShapeType::Plane){
-                bodyQueryMask |= world.broadPhaseQueryMask(sA.filter);
-                bodyQueryLayerMask |= world.broadPhaseQueryLayerMask(sA.filter);
+                const ShapeBroadPhaseFilter broadFilter = world.shapeBroadPhaseFilter(sA);
+                bodyQueryMask |= broadFilter.queryMask;
+                bodyQueryLayerMask |= broadFilter.queryLayerMask;
                 VectorSingle minStart(0.0f);
                 VectorSingle maxStart(0.0f);
                 ComputeShapeWorldAabbValues(sA, posStart, q0A, world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes, minStart, maxStart);

@@ -9,6 +9,18 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+class ShapeBroadPhaseFilter{
+    public u64 categoryBits = 0u;
+    public u64 queryMask = 0u;
+    public u32 layerBits = 0u;
+    public u32 queryLayerMask = 0u;
+
+    public b8 matches(in u64 categories, in u32 layers)const{
+        return (categories == u64.max || (this.categoryBits & categories) != 0u)
+            && (layers == u32.max || (this.layerBits & layers) != 0u);
+    }
+}
+
 class BroadPhase{
     public Array<DynamicTree, s_TreeCount> trees;
     public Vector<u32> moveArray;
@@ -31,16 +43,14 @@ class BroadPhase{
     public void createProxyWithFlags(
         in BodyType bodyType,
         in Aabb3D aabb,
-        in u64 categoryBits,
-        in u8 broadPhaseLayer,
+        in ShapeBroadPhaseFilter filter,
         in u8 nodeFlags,
         in u32 shapeId,
         in b8 forceMove,
         mut u32 outProxyKey
     ){
         const u32 treeIdx = ResolveBroadPhaseTreeType(bodyType);
-        const u32 layerBits = ComputeBroadPhaseLayerBit(broadPhaseLayer);
-        const u32 proxyId = this.trees[treeIdx].createProxyWithFlags(aabb, categoryBits, layerBits, nodeFlags, shapeId);
+        const u32 proxyId = this.trees[treeIdx].createProxyWithFlags(aabb, filter.categoryBits, filter.layerBits, nodeFlags, shapeId);
         outProxyKey = EncodeBroadPhaseProxyKey(proxyId, treeIdx);
         if(treeIdx != s_TreeStatic || forceMove)
             this.bufferMove(outProxyKey);

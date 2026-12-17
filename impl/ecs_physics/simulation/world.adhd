@@ -227,9 +227,40 @@ class PhysicsWorld{
         return this.m_def.broadPhaseLayerMasks[filter.broadPhaseLayer];
     }
 
-    private b8 unwrapCompoundGeometryIndex(in Shape shape, mut u32 outCompIdx)const;
-    public u64 computeShapeTreeCategoryBits(in Shape shape)const;
-    public u64 broadPhaseShapeQueryMask(in Shape shape)const;
+    private b8 anyCompoundLeafFilter<Visitor>(in u32 compoundIndex, in Filter inherited, in u32 depth, in Visitor visit)const{
+        if(depth >= 8u)
+            return false;
+        in CompoundShape compound = this.m_compoundShapes[compoundIndex];
+        b8 testedInherited = false;
+        for(in CompoundSubShape sub : compound.children){
+            const u32 childIndex = ResolveFilterCompoundIndex(sub.type, sub.geometryIndex, this.m_scaledShapes);
+            if(childIndex < this.m_compoundShapes.size()){
+                if(this.anyCompoundLeafFilter(childIndex, ResolveCompoundEffectiveFilter(inherited, sub), depth + 1u, visit))
+                    return true;
+            }
+            else if(sub.overrideFilter){
+                if(visit(sub.filter))
+                    return true;
+            }
+            else if(!testedInherited){
+                testedInherited = true;
+                if(visit(inherited))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    private b8 anyLeafFilter<Visitor>(in Shape shape, in Visitor visit)const{
+        if(shape.type != ShapeType::Compound && shape.type != ShapeType::Scaled)
+            return visit(shape.filter);
+        const u32 compound = ResolveFilterCompoundIndex(shape.type, shape.geometryIndex, this.m_scaledShapes);
+        if(compound >= this.m_compoundShapes.size())
+            return visit(shape.filter);
+        return this.anyCompoundLeafFilter(compound, shape.filter, 0u, visit);
+    }
+
+    public ShapeBroadPhaseFilter shapeBroadPhaseFilter(in Shape shape)const;
     public b8 shouldCollideShapeWithFilter(in Shape shape, in Filter queryFilter)const;
     public b8 shouldCollideShapePair(in Shape shapeA, in Shape shapeB)const;
 
@@ -1752,10 +1783,13 @@ class PhysicsWorld{
         return this.m_subShapeFilterCallback.value()(shapeId, subShapeIdx, leafIdx);
     }
 
-    private b8 passesCompoundSubShapeFilter(in CompoundSubShape ch, in Filter queryFilter, in b8 useFilter)const{
-        if(!useFilter || !ch.overrideFilter)
-            return true;
-        return ShouldCollideFiltersWithLayers(queryFilter, ch.filter, this.m_def.broadPhaseLayerMasks);
+    private b8 prepareCompoundQueryChild(in CompoundSubShape sub, in Filter parentFilter, in Filter queryFilter, in b8 useFilter, mut Shape child)const{
+        const Filter effective = ResolveCompoundEffectiveFilter(parentFilter, sub);
+        if(useFilter && !CompoundSubShapeMayMatchFilter(sub, effective, queryFilter, this.m_scaledShapes, this.m_def.broadPhaseLayerMasks))
+            return false;
+        child = MakeShapeFromCompoundSubShape(sub);
+        child.filter = effective;
+        return true;
     }
 
     private b8 unwrapScaledShapeForQuery(in Shape inShape, mut Shape outLeafShape, mut VectorSingle outScale, mut VectorSingle outInvScale)const;
@@ -1886,8 +1920,7 @@ class PhysicsWorld{
                     in Shape shape = this.m_shapes[shapeIdx];
                     if(
                         shape.alive()
-                        && (queryMask == u64.max || (this.computeShapeTreeCategoryBits(shape) & queryMask) != 0u)
-                        && (queryLayerMask == u32.max || (ComputeBroadPhaseLayerBit(shape.filter.broadPhaseLayer) & queryLayerMask) != 0u)
+                        && ((queryMask == u64.max && queryLayerMask == u32.max) || this.shapeBroadPhaseFilter(shape).matches(queryMask, queryLayerMask))
                         && (reqNodeFlags == 0u || !shape.isSensor())
                     ){
                         f32 tAabb = 0.0f;
@@ -2231,8 +2264,7 @@ class PhysicsWorld{
                 in Shape shape = this.m_shapes[shapeIdx];
                 if(
                     shape.alive()
-                    && (queryMask == u64.max || (this.computeShapeTreeCategoryBits(shape) & queryMask) != 0u)
-                    && (queryLayerMask == u32.max || (ComputeBroadPhaseLayerBit(shape.filter.broadPhaseLayer) & queryLayerMask) != 0u)
+                    && ((queryMask == u64.max && queryLayerMask == u32.max) || this.shapeBroadPhaseFilter(shape).matches(queryMask, queryLayerMask))
                     && (reqNodeFlags == 0u || !shape.isSensor())
                     && AabbOverlapsValues(VectorSingle(shape.aabb.lowerBound), VectorSingle(shape.aabb.upperBound), queryMin, queryMax)
                 ){
@@ -2806,6 +2838,7 @@ class PhysicsWorld{
         mut u32 outSegIdx
     )const;
     private void evalCompoundSubShapeClosest(
+        in Filter parentFilter,
         in CompoundSubShape ch,
         in u32 chIdx,
         in ShapeId shapeId,
@@ -3017,6 +3050,7 @@ class PhysicsWorld{
         in ShapeProxyView queryView,
         in VectorSingle queryPos,
         in VectorSingle queryRot,
+        in Filter parentFilter,
         in CompoundSubShape ch,
         in u32 chIdx,
         in ShapeId targetShapeId,

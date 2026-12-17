@@ -95,6 +95,7 @@ b8 PhysicsWorld::closestPointChainFilteredInternal(
 }
 
 void PhysicsWorld::evalCompoundSubShapeClosest(
+    in Filter parentFilter,
     in CompoundSubShape ch,
     in u32 chIdx,
     in ShapeId shapeId,
@@ -111,16 +112,12 @@ void PhysicsWorld::evalCompoundSubShapeClosest(
 )const{
     if(!this.passesSubShapeFilterLeaf(shapeId, chIdx, s_NullIndex))
         return;
-    if(!this.passesCompoundSubShapeFilter(ch, queryFilter, useQueryFilter))
+    Shape chShape;
+    if(!this.prepareCompoundQueryChild(ch, parentFilter, queryFilter, useQueryFilter, chShape))
         return;
     const VectorSingle chPos(ch.localTransform.position);
     const VectorSingle chRot = SafeNormalizeQuat(VectorSingle(ch.localTransform.rotation));
     const VectorSingle ptInCh = InverseTransformPointValues(chPos, chRot, localPt);
-    Shape chShape;
-    chShape.type = ch.type;
-    chShape.geom0 = ch.geom0;
-    chShape.geom1 = ch.geom1;
-    chShape.geometryIndex = ch.geometryIndex;
     VectorSingle chClosest(0.0f);
     VectorSingle chNormal(0.0f, 1.0f, 0.0f, 0.0f);
     u32 chTri = s_NullIndex;
@@ -247,7 +244,7 @@ b8 PhysicsWorld::closestPointLocalForShape(
                     const u32 endOrd = node.leftOrFirst() + node.rightOrCount();
                     for(u32 oi = node.leftOrFirst(); oi < endOrd; ++oi){
                         const u32 chIdx = comp.bvhChildOrder[oi];
-                        this.evalCompoundSubShapeClosest(comp.children[chIdx], chIdx, shapeId, localPt, queryFilter, useQueryFilter, found, bestDSq, outClosest, outNormal, outTriIdx, outSubIdx, outSegIdx);
+                        this.evalCompoundSubShapeClosest(shape.filter, comp.children[chIdx], chIdx, shapeId, localPt, queryFilter, useQueryFilter, found, bestDSq, outClosest, outNormal, outTriIdx, outSubIdx, outSegIdx);
                     }
                 }
                 else{
@@ -265,7 +262,7 @@ b8 PhysicsWorld::closestPointLocalForShape(
         }
         else{
             for(usize ci = 0u; ci < comp.children.size(); ++ci)
-                this.evalCompoundSubShapeClosest(comp.children[ci], cast<u32>(ci), shapeId, localPt, queryFilter, useQueryFilter, found, bestDSq, outClosest, outNormal, outTriIdx, outSubIdx, outSegIdx);
+                this.evalCompoundSubShapeClosest(shape.filter, comp.children[ci], cast<u32>(ci), shapeId, localPt, queryFilter, useQueryFilter, found, bestDSq, outClosest, outNormal, outTriIdx, outSubIdx, outSegIdx);
         }
         return found;
     }
@@ -715,16 +712,12 @@ b8 PhysicsWorld::testLocalPointInShapeInternal(in Shape shape, in ShapeId shapeI
                     if(!this.passesSubShapeFilterLeaf(shapeId, chIdx, s_NullIndex))
                         continue;
                     in CompoundSubShape ch = comp.children[chIdx];
-                    if(!this.passesCompoundSubShapeFilter(ch, queryFilter, useQueryFilter))
+                    Shape chShape;
+                    if(!this.prepareCompoundQueryChild(ch, shape.filter, queryFilter, useQueryFilter, chShape))
                         continue;
                     const VectorSingle chPos(ch.localTransform.position);
                     const VectorSingle chRot = SafeNormalizeQuat(VectorSingle(ch.localTransform.rotation));
                     const VectorSingle ptInCh = InverseTransformPointValues(chPos, chRot, localPt);
-                    Shape chShape;
-                    chShape.type = ch.type;
-                    chShape.geom0 = ch.geom0;
-                    chShape.geom1 = ch.geom1;
-                    chShape.geometryIndex = ch.geometryIndex;
                     if(this.testLocalPointInShapeInternal(chShape, shapeId, queryFilter, useQueryFilter, chIdx, ptInCh))
                         return true;
                 }

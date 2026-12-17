@@ -95,8 +95,7 @@ Expected<ShapeId> PhysicsWorld::attachPreparedShapeInternal(in BodyId bodyId, in
         this.m_broadPhase.createProxyWithFlags(
             body.type,
             shape.aabb,
-            this.computeShapeTreeCategoryBits(shape),
-            shape.filter.broadPhaseLayer,
+            this.shapeBroadPhaseFilter(shape),
             this.computeShapeTreeNodeFlags(shape),
             shapeIdx,
             true,
@@ -104,37 +103,8 @@ Expected<ShapeId> PhysicsWorld::attachPreparedShapeInternal(in BodyId bodyId, in
         );
         shape.proxyKey = proxyKey;
 
-        if(def.invokeContactCreation){
-            this.ensureCpuBroadphaseSynced();
-            const Aabb3D queryBox = shape.aabb;
-            const u64 queryMask = this.broadPhaseShapeQueryMask(shape);
-            const u32 queryLayerMask = this.broadPhaseQueryLayerMask(shape.filter);
-            if(queryMask != 0u && queryLayerMask != 0u){
-                const b8 shapeIsSensor = shape.isSensor();
-                const b8 allowStaticStaticSensors = this.m_def.enableStaticStaticSensorEvents;
-                const b8 allowKinStaticContacts = this.m_def.enableKinematicStaticContacts;
-                for(usize t = 0u; t < s_TreeCount; ++t){
-                    const b8 staticStatic = (body.type == BodyType::Static && t == s_TreeStatic);
-                    if(staticStatic && !allowStaticStaticSensors)
-                        continue;
-                    u8 reqFlags = 0u;
-                    if(!shapeIsSensor){
-                        if(staticStatic || (!allowKinStaticContacts && ((body.type == BodyType::Static && t == s_TreeKinematic) || (body.type == BodyType::Kinematic && t != s_TreeDynamic))))
-                            reqFlags = s_TreeNodeHasSensor;
-                    }
-                    this.m_broadPhase.trees[t].queryAabbFiltered(
-                        queryBox,
-                        queryMask,
-                        queryLayerMask,
-                        reqFlags,
-                        lambda[mut this, in shapeIdx](in u32 proxyId, in u32 otherShapeIdx) -> b8{
-                            if(otherShapeIdx != shapeIdx)
-                                this.createContactInternal(shapeIdx, otherShapeIdx);
-                            return true;
-                        });
-                }
-            }
-        }
+        if(def.invokeContactCreation)
+            this.invokeShapeContactCreation(this.makeShapeId(shapeIdx));
         if(this.m_bodies[bodyId.index].type != BodyType::Dynamic)
             this.wakeOverlappingSleepingBodies(shape.aabb, bodyId.index);
     }

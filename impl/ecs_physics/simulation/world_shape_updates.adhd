@@ -239,8 +239,7 @@ b8 PhysicsWorld::setShapeFilter(in ShapeId shapeId, in Filter filter){
                 this.m_broadPhase.createProxyWithFlags(
                     this.m_bodies[bodyIdx].type,
                     this.m_shapes[shapeIdx].aabb,
-                    this.computeShapeTreeCategoryBits(this.m_shapes[shapeIdx]),
-                    filter.broadPhaseLayer,
+                    this.shapeBroadPhaseFilter(this.m_shapes[shapeIdx]),
                     this.computeShapeTreeNodeFlags(this.m_shapes[shapeIdx]),
                     shapeIdx,
                     true,
@@ -347,8 +346,9 @@ b8 PhysicsWorld::invokeShapeContactCreation(in ShapeId shapeId){
         return true;
     this.ensureCpuBroadphaseSynced();
     const Aabb3D queryBox = shape.aabb;
-    const u64 queryMask = this.broadPhaseQueryMask(shape.filter);
-    const u32 queryLayerMask = this.broadPhaseQueryLayerMask(shape.filter);
+    const ShapeBroadPhaseFilter broadFilter = this.shapeBroadPhaseFilter(shape);
+    const u64 queryMask = broadFilter.queryMask;
+    const u32 queryLayerMask = broadFilter.queryLayerMask;
     if(queryMask == 0u || queryLayerMask == 0u)
         return true;
     const BodyType bodyType = this.m_bodies[shape.bodyId].type;
@@ -400,8 +400,7 @@ void PhysicsWorld::refreshShapeGeometryAndContacts(in u32 shapeIdx, in b8 update
             this.m_broadPhase.createProxyWithFlags(
                 body.type,
                 this.m_shapes[shapeIdx].aabb,
-                this.computeShapeTreeCategoryBits(this.m_shapes[shapeIdx]),
-                this.m_shapes[shapeIdx].filter.broadPhaseLayer,
+                this.shapeBroadPhaseFilter(this.m_shapes[shapeIdx]),
                 this.computeShapeTreeNodeFlags(this.m_shapes[shapeIdx]),
                 shapeIdx,
                 true,

@@ -347,13 +347,9 @@ LocalRayHit PhysicsWorld::rayCastShapeInternal(
                         if(!this.passesSubShapeFilterLeaf(shapeId, chIdx, s_NullIndex))
                             continue;
                         in CompoundSubShape ch = comp.children[chIdx];
-                        if(!this.passesCompoundSubShapeFilter(ch, queryFilter, useQueryFilter))
-                            continue;
                         Shape childShape;
-                        childShape.type = ch.type;
-                        childShape.geom0 = ch.geom0;
-                        childShape.geom1 = ch.geom1;
-                        childShape.geometryIndex = ch.geometryIndex;
+                        if(!this.prepareCompoundQueryChild(ch, shape.filter, queryFilter, useQueryFilter, childShape))
+                            continue;
                         childShape.localTransform = ch.localTransform;
                         childShape.setFlag(ShapeFlags::HasLocalTransform, !IsIdentityTransform(ch.localTransform));
                         u32 cTri = s_NullIndex;

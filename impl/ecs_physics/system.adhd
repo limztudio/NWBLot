@@ -1582,6 +1582,133 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         this.collectEcsCastHits(raw, outHits);
     }
 
+    public EcsRayCastDoubleHit rayCastShapeDouble(in ShapeId shapeId, in RayCastDoubleInput input)const{
+        EcsRayCastDoubleHit result;
+        result.hit = this.m_physicsWorld.rayCastShapeDouble(shapeId, input);
+        if(result.hit.hit)
+            result.entity = this.entityForShape(result.hit.shapeId);
+        return result;
+    }
+
+    public b8 rayCastAnyDouble(in RayCastDoubleInput input)const{
+        return this.m_physicsWorld.rayCastAnyDouble(input);
+    }
+
+    public void rayCastAllDouble(in RayCastDoubleInput input, mut Vector<EcsRayCastDoubleHit> outHits)const{
+        Vector<RayCastDoubleHit> rawHits;
+        this.m_physicsWorld.rayCastAllDouble(input, rawHits);
+        this.collectEcsCastHits(rawHits, outHits);
+    }
+
+    public void rayCastCollectDouble(in RayCastDoubleInput input, in RayCastDoubleCollectorCallback collector)const{
+        this.m_physicsWorld.rayCastCollectDouble(input, collector);
+    }
+
+    public b8 shapeCastAnyDouble(in ShapeProxy queryProxy, in ShapeCastDoubleInput input)const{
+        return this.m_physicsWorld.shapeCastAnyDouble(queryProxy, input);
+    }
+
+    public void shapeCastAllDouble(in ShapeProxy queryProxy, in ShapeCastDoubleInput input, mut Vector<EcsShapeCastDoubleHit> outHits)const{
+        Vector<ShapeCastDoubleHit> rawHits;
+        this.m_physicsWorld.shapeCastAllDouble(queryProxy, input, rawHits);
+        this.collectEcsCastHits(rawHits, outHits);
+    }
+
+    public void shapeCastCollectDouble(in ShapeProxy queryProxy, in ShapeCastDoubleInput input, in ShapeCastDoubleCollectorCallback collector)const{
+        this.m_physicsWorld.shapeCastCollectDouble(queryProxy, input, collector);
+    }
+
+    public EcsShapeCastHit shapeCastClosestShape(in ShapeId queryShapeId, in ShapeCastInput input)const{
+        EcsShapeCastHit result;
+        result.hit = this.m_physicsWorld.shapeCastClosestShape(queryShapeId, input);
+        if(result.hit.hit)
+            result.entity = this.entityForShape(result.hit.shapeId);
+        return result;
+    }
+
+    public b8 shapeCastAnyShape(in ShapeId queryShapeId, in ShapeCastInput input)const{
+        return this.m_physicsWorld.shapeCastAnyShape(queryShapeId, input);
+    }
+
+    public void shapeCastAllShape(in ShapeId queryShapeId, in ShapeCastInput input, mut Vector<EcsShapeCastHit> outHits)const{
+        Vector<ShapeCastHit> rawHits;
+        this.m_physicsWorld.shapeCastAllShape(queryShapeId, input, rawHits);
+        this.collectEcsCastHits(rawHits, outHits);
+    }
+
+    public void shapeCastCollectShape(in ShapeId queryShapeId, in ShapeCastInput input, in ShapeCastCollectorCallback collector)const{
+        this.m_physicsWorld.shapeCastCollectShape(queryShapeId, input, collector);
+    }
+
+    public void overlapShapeById(in ShapeId queryShapeId, in Transform3D queryTransform, in Filter filter, in b8 hitSensors, mut Vector<EntityID> outEntities)const{
+        outEntities.clear();
+        Vector<ShapeId> shapes;
+        this.m_physicsWorld.overlapShapeById(queryShapeId, queryTransform, filter, hitSensors, shapes);
+        this.collectUniqueEntitiesFromShapes(shapes, outEntities);
+    }
+
+    public EcsShapeCastDoubleHit shapeCastClosestShapeDouble(in ShapeId queryShapeId, in ShapeCastDoubleInput input)const{
+        EcsShapeCastDoubleHit result;
+        result.hit = this.m_physicsWorld.shapeCastClosestShapeDouble(queryShapeId, input);
+        if(result.hit.hit)
+            result.entity = this.entityForShape(result.hit.shapeId);
+        return result;
+    }
+
+    public b8 shapeCastAnyShapeDouble(in ShapeId queryShapeId, in ShapeCastDoubleInput input)const{
+        return this.m_physicsWorld.shapeCastAnyShapeDouble(queryShapeId, input);
+    }
+
+    public void shapeCastAllShapeDouble(in ShapeId queryShapeId, in ShapeCastDoubleInput input, mut Vector<EcsShapeCastDoubleHit> outHits)const{
+        Vector<ShapeCastDoubleHit> rawHits;
+        this.m_physicsWorld.shapeCastAllShapeDouble(queryShapeId, input, rawHits);
+        this.collectEcsCastHits(rawHits, outHits);
+    }
+
+    public void shapeCastCollectShapeDouble(in ShapeId queryShapeId, in ShapeCastDoubleInput input, in ShapeCastDoubleCollectorCallback collector)const{
+        this.m_physicsWorld.shapeCastCollectShapeDouble(queryShapeId, input, collector);
+    }
+
+    public void overlapShapeByIdDouble(in ShapeId queryShapeId, in Transform3DDouble queryTransform, in Filter filter, in b8 hitSensors, mut Vector<EntityID> outEntities)const{
+        outEntities.clear();
+        Vector<ShapeId> shapes;
+        this.m_physicsWorld.overlapShapeByIdDouble(queryShapeId, queryTransform, filter, hitSensors, shapes);
+        this.collectUniqueEntitiesFromShapes(shapes, outEntities);
+    }
+
+    public b8 testPointDouble(in ShapeId shapeId, in VectorDouble worldPoint)const{
+        return this.m_physicsWorld.testPointDouble(shapeId, worldPoint);
+    }
+
+    public EcsClosestPointDoubleHit closestPointDouble(in VectorDouble worldPoint, in f32 maxDistance, in Filter filter, in b8 hitSensors)const{
+        EcsClosestPointDoubleHit result;
+        result.hit = this.m_physicsWorld.closestPointDouble(worldPoint, maxDistance, filter, hitSensors);
+        if(result.hit.hit)
+            result.entity = this.entityForShape(result.hit.shapeId);
+        return result;
+    }
+
+    public void overlapPointDouble(in VectorDouble worldPoint, in Filter filter, in b8 hitSensors, mut Vector<EntityID> outEntities)const{
+        outEntities.clear();
+        Vector<ShapeId> shapes;
+        this.m_physicsWorld.overlapPointDouble(worldPoint, filter, hitSensors, shapes);
+        this.collectUniqueEntitiesFromShapes(shapes, outEntities);
+    }
+
+    public void overlapShapeDouble(in ShapeProxy queryProxy, in Transform3DDouble queryTransform, in Filter filter, in b8 hitSensors, mut Vector<EntityID> outEntities)const{
+        outEntities.clear();
+        Vector<ShapeId> shapes;
+        this.m_physicsWorld.overlapShapeDouble(queryProxy, queryTransform, filter, hitSensors, shapes);
+        this.collectUniqueEntitiesFromShapes(shapes, outEntities);
+    }
+
+    public void overlapAabbDouble(in VectorDouble minPoint, in VectorDouble maxPoint, in Filter filter, in b8 hitSensors, mut Vector<EntityID> outEntities)const{
+        outEntities.clear();
+        Vector<ShapeId> shapes;
+        this.m_physicsWorld.overlapAabbDouble(minPoint, maxPoint, filter, hitSensors, shapes);
+        this.collectUniqueEntitiesFromShapes(shapes, outEntities);
+    }
+
     public PhysicsQuerySnapshot captureQuerySnapshot()const{
         return this.m_physicsWorld.captureQuerySnapshot();
     }

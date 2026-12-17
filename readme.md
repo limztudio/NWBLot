@@ -135,6 +135,8 @@ The world configuration supports `auto`, `cpu_only`, and `gpu_preferred` backend
 
 Use `rayCastBatchDouble` and `shapeCastBatchDouble` on `PhysicsWorld`, `PhysicsSystem`, or a captured `PhysicsQuerySnapshot` for absolute coordinates. Each result corresponds to its input, including misses. Shape casts pair proxies and inputs up to the shorter span. Batches of 128 or more can use CPU workers when parallel execution is enabled and the world has no custom, triangle, or sub-shape filter callback. A query snapshot keeps its original poses and origin after the live world moves.
 
+For an existing collider, pass its `ShapeId` to `rayCastShapeDouble`, `shapeCastClosestShapeDouble`, `overlapShapeByIdDouble`, or `testPointDouble`. A captured snapshot accepts handles that were live at capture time. On `PhysicsSystem`, closest and all-hit queries return entity IDs with the hits. Overlap queries return each matching entity once. Collector callbacks receive the underlying physics hits and can stop traversal by returning zero.
+
 Physics handles belong to a world. Clearing a world invalidates its handles. When restoring a subsystem bundle, pass the destination world to `RestorePhysicsSubsystemsSnapshot(bytes, world, bundle)`. Full snapshots rebind subsystem references automatically.
 
 The following `physics_world_config_component` fields control contacts. All four switches default to off. Enabling any of them selects the CPU solver. The values round-trip through cooked components and ECS snapshot restore.

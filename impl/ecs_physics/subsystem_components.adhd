@@ -23,6 +23,11 @@ class EcsClosestPointHit{
     public EntityID entity = s_InvalidEntityId;
 }
 
+class EcsClosestPointDoubleHit{
+    public ClosestPointDoubleHit hit;
+    public EntityID entity = s_InvalidEntityId;
+}
+
 class EcsShapeOverlapHit{
     public ShapeOverlapHit hit;
     public EntityID entity = s_InvalidEntityId;

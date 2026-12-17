@@ -660,32 +660,6 @@ f32 ComputeCompoundGeometricVolume(
     return vol;
 }
 
-void FinalizeAccumulatedMassData(
-    in f32 totalMass,
-    in VectorSingle weightedCenter,
-    in VectorSingle r0,
-    in VectorSingle r1,
-    in VectorSingle r2,
-    mut MassData outMass
-){
-    if(totalMass <= 0.0f){
-        outMass = MassData();
-        return;
-    }
-    const VectorSingle localCom = weightedCenter / totalMass;
-    outMass.setCenterMass(localCom, totalMass);
-    VectorSingle s0 = r0;
-    VectorSingle s1 = r1;
-    VectorSingle s2 = r2;
-    AddParallelAxisInertiaShift(s0, s1, s2, -totalMass, localCom);
-    const VectorSingle clampedDiag = Max(VectorSingle(s0.x, s1.y, s2.z, 0.0f), VectorSingle(0.0f));
-    outMass.inertia = Mat3(
-        VectorSingle(clampedDiag.x, s0.y, s0.z, 0.0f),
-        VectorSingle(s0.y, clampedDiag.y, s1.z, 0.0f),
-        VectorSingle(s0.z, s1.z, clampedDiag.z, 0.0f)
-    );
-}
-
 MassData ComputeShapeMassDataRecursive(
     in ShapeType shapeType,
     in VectorSingle geom0,
@@ -719,11 +693,7 @@ MassData ComputeShapeMassDataRecursive(
     if(shapeType == ShapeType::Compound){
         if(geometryIndex < compoundShapes.size()){
             in CompoundShape comp = compoundShapes[geometryIndex];
-            f32 totalMass = 0.0f;
-            VectorSingle weightedCenter(0.0f);
-            VectorSingle r0(0.0f);
-            VectorSingle r1(0.0f);
-            VectorSingle r2(0.0f);
+            MassAccumulator combined;
             for(usize ci = 0u; ci < comp.children.size(); ++ci){
                 in CompoundSubShape sub = comp.children[ci];
                 const f32 effDensity = density * Max(sub.density, 0.0f);
@@ -742,14 +712,9 @@ MassData ComputeShapeMassDataRecursive(
                     VectorSingle(md.inertia.row2)
                 );
                 localInertiaMat = RotateSymMatrix3(lRot, localInertiaMat);
-                totalMass += m;
-                weightedCenter = weightedCenter + sc * m;
-                r0 = r0 + localInertiaMat[0u];
-                r1 = r1 + localInertiaMat[1u];
-                r2 = r2 + localInertiaMat[2u];
-                AddParallelAxisInertiaShift(r0, r1, r2, m, sc);
+                combined.add(m, sc, localInertiaMat);
             }
-            FinalizeAccumulatedMassData(totalMass, weightedCenter, r0, r1, r2, outMass);
+            return combined.result(0.0f);
         }
         return outMass;
     }

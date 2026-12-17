@@ -802,23 +802,18 @@ MassData ComputeSdfMass(in SdfShape sdf, in f32 density){
     const f32 voxelMassBase = density * sdf.cellSize.x * sdf.cellSize.y * sdf.cellSize.z;
     const f32 cellDiag = Length(VectorSingle(sdf.cellSize, 0.0f).xyz);
     const f32 band = Max(0.5f * cellDiag, 1.0e-4f);
-    const f32 vxIxx = (1.0f / 12.0f) * (sdf.cellSize.y * sdf.cellSize.y + sdf.cellSize.z * sdf.cellSize.z);
-    const f32 vxIyy = (1.0f / 12.0f) * (sdf.cellSize.x * sdf.cellSize.x + sdf.cellSize.z * sdf.cellSize.z);
-    const f32 vxIzz = (1.0f / 12.0f) * (sdf.cellSize.x * sdf.cellSize.x + sdf.cellSize.y * sdf.cellSize.y);
-
-    f32 totalMass = 0.0f;
-    VectorSingle weightedCom(0.0f);
-    f32 r00 = 0.0f;
-    f32 r11 = 0.0f;
-    f32 r22 = 0.0f;
-    f32 r01 = 0.0f;
-    f32 r02 = 0.0f;
-    f32 r12 = 0.0f;
+    const VectorSingle cell(sdf.cellSize, 0.0f);
+    const VectorSingle cellSq = cell * cell;
+    const VectorSingle voxelDiag = (VectorSingle(cellSq.yzxw) + VectorSingle(cellSq.zxyw)) * (1.0f / 12.0f);
+    const VectorSingle halfGrid = VectorSingle(cast<f32>(sdf.dimX - 1u), cast<f32>(sdf.dimY - 1u), cast<f32>(sdf.dimZ - 1u), 0.0f) * 0.5f;
+    VectorDouble weighted(0.0);
+    VectorDouble diagonal(0.0);
+    VectorDouble offDiagonal(0.0);
 
     for(u32 z = 0u; z + 1u < sdf.dimZ; ++z){
-        const f32 pz = sdf.boundsMin.z + (cast<f32>(z) + 0.5f) * sdf.cellSize.z;
+        const f32 pz = (cast<f32>(z) + 0.5f - halfGrid.z) * sdf.cellSize.z;
         for(u32 y = 0u; y + 1u < sdf.dimY; ++y){
-            const f32 py = sdf.boundsMin.y + (cast<f32>(y) + 0.5f) * sdf.cellSize.y;
+            const f32 py = (cast<f32>(y) + 0.5f - halfGrid.y) * sdf.cellSize.y;
             for(u32 x = 0u; x + 1u < sdf.dimX; ++x){
                 const f32 d =
                     0.125f
@@ -831,29 +826,29 @@ MassData ComputeSdfMass(in SdfShape sdf, in f32 density){
                 const f32 occ = Clamp(0.5f - d / band, 0.0f, 1.0f);
                 if(occ <= 0.0f)
                     continue;
-                const f32 px = sdf.boundsMin.x + (cast<f32>(x) + 0.5f) * sdf.cellSize.x;
+                const f32 px = (cast<f32>(x) + 0.5f - halfGrid.x) * sdf.cellSize.x;
                 const f32 m = occ * voxelMassBase;
-                totalMass += m;
-                weightedCom = weightedCom + VectorSingle(px, py, pz, 0.0f) * m;
-                r00 += m * (vxIxx + py * py + pz * pz);
-                r11 += m * (vxIyy + px * px + pz * pz);
-                r22 += m * (vxIzz + px * px + py * py);
-                r01 -= m * px * py;
-                r02 -= m * px * pz;
-                r12 -= m * py * pz;
+                const VectorSingle p(px, py, pz, 1.0f);
+                const VectorSingle pSq = p * p;
+                weighted = weighted + ConvertVectorSingleToDouble(p * m);
+                diagonal = diagonal + ConvertVectorSingleToDouble((voxelDiag + VectorSingle(pSq.yzxw) + VectorSingle(pSq.zxyw)) * m);
+                offDiagonal = offDiagonal - ConvertVectorSingleToDouble(VectorSingle(p.xxyw) * VectorSingle(p.yzzw) * m);
             }
         }
     }
 
+    const f32 totalMass = cast<f32>(weighted.w);
     if(totalMass <= 0.0f)
         return outMass;
-    const VectorSingle com = weightedCom / totalMass;
-    VectorSingle r0(r00, r01, r02, 0.0f);
-    VectorSingle r1(r01, r11, r12, 0.0f);
-    VectorSingle r2(r02, r12, r22, 0.0f);
+    const VectorSingle com = VectorSingle(ConvertVectorDoubleToSingle(weighted / weighted.w), 0.0f);
+    const VectorSingle diag = ConvertVectorDoubleToSingle(diagonal);
+    const VectorSingle off = ConvertVectorDoubleToSingle(offDiagonal);
+    VectorSingle r0(diag.x, off.x, off.y, 0.0f);
+    VectorSingle r1(off.x, diag.y, off.z, 0.0f);
+    VectorSingle r2(off.y, off.z, diag.z, 0.0f);
     AddParallelAxisInertiaShift(r0, r1, r2, -totalMass, com);
     const VectorSingle clampedDiag = Max(VectorSingle(r0.x, r1.y, r2.z, 0.0f), VectorSingle(1.0e-6f));
-    outMass.setCenterMass(com, totalMass);
+    outMass.setCenterMass(VectorSingle(sdf.boundsMin, 0.0f) + (halfGrid * cell + com), totalMass);
     outMass.inertia = Mat3(
         VectorSingle(clampedDiag.x, r0.y, r0.z, 0.0f),
         VectorSingle(r0.y, clampedDiag.y, r1.z, 0.0f),
@@ -1013,18 +1008,74 @@ MassData ComputeMeshMass(in MeshShape mesh, in f32 density){
     return outMass;
 }
 
+class MassAccumulator{
+    private f64 m_mass = 0.0;
+    private f64x4 m_center = f64x4(0.0, 0.0, 0.0, 0.0);
+    private f32x4 m_row0(0.0f, 0.0f, 0.0f, 0.0f);
+    private f32x4 m_row1(0.0f, 0.0f, 0.0f, 0.0f);
+    private f32x4 m_row2(0.0f, 0.0f, 0.0f, 0.0f);
+
+    public void add(in f32 partMass, in VectorSingle partCenter, in MatrixSingle partInertia){
+        const VectorDouble center = ConvertVectorSingleToDouble(partCenter);
+        if(this.m_mass == 0.0){
+            this.m_mass = cast<f64>(partMass);
+            this.m_center = f64x4(center);
+            this.m_row0 = f32x4(partInertia[0u]);
+            this.m_row1 = f32x4(partInertia[1u]);
+            this.m_row2 = f32x4(partInertia[2u]);
+            return;
+        }
+
+        const f64 combinedMass = this.m_mass + cast<f64>(partMass);
+        const f64 weight = cast<f64>(partMass) / combinedMass;
+        const VectorDouble oldCenter(this.m_center);
+        const VectorDouble separation = center - oldCenter;
+        VectorSingle r0 = VectorSingle(this.m_row0) + partInertia[0u];
+        VectorSingle r1 = VectorSingle(this.m_row1) + partInertia[1u];
+        VectorSingle r2 = VectorSingle(this.m_row2) + partInertia[2u];
+        AddParallelAxisInertiaShift(r0, r1, r2, cast<f32>(this.m_mass * weight), ConvertVectorDoubleToSingle(separation));
+        this.m_row0 = f32x4(r0);
+        this.m_row1 = f32x4(r1);
+        this.m_row2 = f32x4(r2);
+        this.m_center = f64x4(oldCenter + separation * weight);
+        this.m_mass = combinedMass;
+    }
+
+    public f32 mass()const{
+        return cast<f32>(this.m_mass);
+    }
+
+    public VectorSingle center()const{
+        return ConvertVectorDoubleToSingle(VectorDouble(this.m_center));
+    }
+
+    public MatrixSingle inertia(in f32 minDiagonal)const{
+        const VectorSingle diagonal = Max(VectorSingle(this.m_row0.x, this.m_row1.y, this.m_row2.z, 0.0f), VectorSingle(minDiagonal));
+        return MatrixSingle(
+            VectorSingle(diagonal.x, this.m_row0.y, this.m_row0.z, 0.0f),
+            VectorSingle(this.m_row0.y, diagonal.y, this.m_row1.z, 0.0f),
+            VectorSingle(this.m_row0.z, this.m_row1.z, diagonal.z, 0.0f)
+        );
+    }
+
+    public MassData result(in f32 minDiagonal)const{
+        MassData data;
+        if(this.m_mass > 0.0){
+            data.setCenterMass(this.center(), this.mass());
+            const MatrixSingle matrix = this.inertia(minDiagonal);
+            data.inertia = Mat3(matrix[0u], matrix[1u], matrix[2u]);
+        }
+        return data;
+    }
+}
+
 MassData ComputeChainMass(in ChainShape chain, in f32 density){
     MassData outMass;
     if(!chain.isValid() || !IsFinite(VectorSingle(density)) || density <= 0.0f)
         return outMass;
     const usize segCount = chain.segmentCount();
     const usize vCount = chain.vertices.size();
-    f32 totalMass = 0.0f;
-    VectorSingle weightedCenter(0.0f);
-    VectorSingle r0(0.0f);
-    VectorSingle r1(0.0f);
-    VectorSingle r2(0.0f);
-
+    MassAccumulator combined;
     for(usize si = 0u; si < segCount; ++si){
         const VectorSingle p1(chain.vertices[si], 0.0f);
         const VectorSingle p2(chain.vertices[(si + 1u) % vCount], 0.0f);
@@ -1035,27 +1086,9 @@ MassData ComputeChainMass(in ChainShape chain, in f32 density){
         const f32 m = md.mass();
         if(m <= 0.0f)
             continue;
-        const VectorSingle sc = md.center();
-        totalMass += m;
-        weightedCenter = weightedCenter + sc * m;
-        r0 = r0 + VectorSingle(md.inertia.row0);
-        r1 = r1 + VectorSingle(md.inertia.row1);
-        r2 = r2 + VectorSingle(md.inertia.row2);
-        AddParallelAxisInertiaShift(r0, r1, r2, m, sc);
+        combined.add(m, md.center(), MatrixSingle(VectorSingle(md.inertia.row0), VectorSingle(md.inertia.row1), VectorSingle(md.inertia.row2)));
     }
-
-    if(totalMass <= 0.0f)
-        return outMass;
-    const VectorSingle localCom = weightedCenter / totalMass;
-    AddParallelAxisInertiaShift(r0, r1, r2, -totalMass, localCom);
-    const VectorSingle clampedDiag = Max(VectorSingle(r0.x, r1.y, r2.z, 0.0f), VectorSingle(1.0e-6f));
-    outMass.setCenterMass(localCom, totalMass);
-    outMass.inertia = Mat3(
-        VectorSingle(clampedDiag.x, r0.y, r0.z, 0.0f),
-        VectorSingle(r0.y, clampedDiag.y, r1.z, 0.0f),
-        VectorSingle(r0.z, r1.z, clampedDiag.z, 0.0f)
-    );
-    return outMass;
+    return combined.result(1.0e-6f);
 }
 
 

@@ -1208,6 +1208,65 @@ void VerifyPhysicsEdgeCases_SmallMotionWithLargeCenterOffset(){
     }
 }
 
+void VerifyPhysicsEdgeCases_InertiaIsIndependentOfLocalOrigin(){
+    const VectorSingle offset(32768.0f, -16384.0f, 8192.0f, 0.0f);
+    const SphereShape sphere = MakeSphereShape(VectorSingle(0.0f), 0.5f).value();
+    const f32 mass = ComputeSphereMass(sphere, 1.0f).mass();
+    for(u32 variant = 0u; variant < 2u; ++variant){
+        PhysicsWorld world;
+        BodyDef def;
+        def.type = BodyType::Dynamic;
+        const BodyId body = world.createBody(def).value();
+        Array<CompoundSubShape, 2u> parts;
+        parts[0u].setSphere(sphere);
+        parts[1u].setSphere(sphere);
+        parts[0u].localTransform.position = f32x4(offset);
+        parts[1u].localTransform.position = f32x4(offset + VectorSingle(2.0f, 1.0f, -1.0f, 0.0f));
+        if(variant == 0u){
+            ShapeDef shape;
+            shape.localTransform = parts[0u].localTransform;
+            ASSERT_TRUE(world.createSphereShape(body, shape, sphere).has_value());
+            const MassData single = world.tryGetBodyMassData(body).value();
+            EXPECT_NEAR(single.inertia.row1.y, 0.1f * mass, 1.0e-6f);
+            ASSERT_TRUE(world.applyAngularImpulse(body, VectorSingle(0.0f, 0.1f * mass, 0.0f, 0.0f), true));
+            EXPECT_NEAR(world.tryGetAngularVelocity(body).value().y, 1.0f, 1.0e-5f);
+            shape.localTransform = parts[1u].localTransform;
+            ASSERT_TRUE(world.createSphereShape(body, shape, sphere).has_value());
+        }
+        else
+            ASSERT_TRUE(world.createCompoundShape(body, ShapeDef(), Span<CompoundSubShape>(parts.data(), 2u)).has_value());
+        const MassData combined = world.tryGetBodyMassData(body).value();
+        EXPECT_NEAR(combined.mass(), 2.0f * mass, 1.0e-5f);
+        EXPECT_NEAR(combined.center().x, offset.x + 1.0f, 1.0e-5f);
+        EXPECT_NEAR(combined.inertia.row0.x, 1.2f * mass, 1.0e-5f);
+        EXPECT_NEAR(combined.inertia.row1.y, 2.7f * mass, 1.0e-5f);
+        EXPECT_NEAR(combined.inertia.row2.z, 2.7f * mass, 1.0e-5f);
+        EXPECT_NEAR(combined.inertia.row0.y, -mass, 1.0e-5f);
+        EXPECT_NEAR(combined.inertia.row0.z, mass, 1.0e-5f);
+        EXPECT_NEAR(combined.inertia.row1.z, 0.5f * mass, 1.0e-5f);
+    }
+
+    ChainShape chain;
+    chain.radius = 0.2f;
+    for(u32 i = 0u; i < 5u; ++i)
+        chain.vertices.push_back(f32x4(cast<f32>(i), 0.0f, 0.0f, 0.0f));
+    const MassData original = ComputeChainMass(chain, 1.0f);
+    for(mut f32x4 vertex : chain.vertices)
+        vertex = f32x4(VectorSingle(vertex) + offset);
+    const MassData shifted = ComputeChainMass(chain, 1.0f);
+    EXPECT_NEAR(shifted.inertia.row1.y, original.inertia.row1.y, 1.0e-5f);
+    EXPECT_NEAR(shifted.inertia.row0.y, 0.0f, 1.0e-5f);
+
+    SdfShape sdf;
+    sdf.initGridHeader(3u, 3u, 3u, offset - VectorSingle(1.0f), offset + VectorSingle(1.0f), 0.0f, true);
+    sdf.distances.resize(27u, -1.0f);
+    const MassData cube = ComputeSdfMass(sdf, 1.0f);
+    EXPECT_NEAR(cube.mass(), 8.0f, 1.0e-5f);
+    EXPECT_NEAR(cube.center().x, offset.x, 1.0e-5f);
+    EXPECT_NEAR(cube.inertia.row1.y, 16.0f / 3.0f, 1.0e-5f);
+    EXPECT_NEAR(cube.inertia.row0.z, 0.0f, 1.0e-5f);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1222,6 +1281,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, PostMergeSolverLocksToiAndQueries, VerifyPhysic
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave1CoreFixesAndFeatures, VerifyPhysicsEdgeCases_Wave1CoreFixesAndFeatures)
 NWB_ADHD_GTEST(PhysicsEdgeCases, NonDynamicContactRuleTransitions, VerifyPhysicsEdgeCases_NonDynamicContactRuleTransitions)
 NWB_ADHD_GTEST(PhysicsEdgeCases, SmallMotionWithLargeCenterOffset, VerifyPhysicsEdgeCases_SmallMotionWithLargeCenterOffset)
+NWB_ADHD_GTEST(PhysicsEdgeCases, InertiaIsIndependentOfLocalOrigin, VerifyPhysicsEdgeCases_InertiaIsIndependentOfLocalOrigin)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

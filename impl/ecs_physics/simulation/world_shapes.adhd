@@ -597,13 +597,9 @@ void PhysicsWorld::updateBodyMassInternal(in u32 bodyIdx){
         return;
     }
 
-    f32 totalMass = 0.0f;
-    VectorSingle weightedCenter = VectorSingle(0.0f);
-    VectorSingle minLocal = VectorSingle(s_MaxF32);
-    VectorSingle maxLocal = VectorSingle(-s_MaxF32);
-    VectorSingle r0 = VectorSingle(0.0f);
-    VectorSingle r1 = VectorSingle(0.0f);
-    VectorSingle r2 = VectorSingle(0.0f);
+    MassAccumulator combined;
+    VectorSingle minLocal(s_MaxF32);
+    VectorSingle maxLocal(-s_MaxF32);
 
     u32 shapeIdx = body.headShapeId;
     while(shapeIdx != s_NullIndex){
@@ -630,12 +626,7 @@ void PhysicsWorld::updateBodyMassInternal(in u32 bodyIdx){
                     sc = TransformPointValues(lPos, lRot, sc);
                     localInertiaMat = RotateSymMatrix3(lRot, localInertiaMat);
                 }
-                totalMass += mdMass;
-                weightedCenter = weightedCenter + sc * mdMass;
-                r0 = r0 + localInertiaMat[0u];
-                r1 = r1 + localInertiaMat[1u];
-                r2 = r2 + localInertiaMat[2u];
-                AddParallelAxisInertiaShift(r0, r1, r2, mdMass, sc);
+                combined.add(mdMass, sc, localInertiaMat);
             }
         }
         VectorSingle lMin(0.0f);
@@ -646,10 +637,11 @@ void PhysicsWorld::updateBodyMassInternal(in u32 bodyIdx){
         shapeIdx = shape.nextShapeId;
     }
 
+    const f32 totalMass = combined.mass();
     if(totalMass > 0.0f){
         const VectorSingle bodyPos = VectorSingle(sim.transform.position);
         const VectorSingle bodyRot = VectorSingle(sim.transform.rotation);
-        const VectorSingle localCom = weightedCenter / totalMass;
+        const VectorSingle localCom = combined.center();
         const VectorSingle worldCom = TransformPointValues(bodyPos, bodyRot, localCom);
         body.mass = totalMass;
         sim.setInvMass(1.0f / totalMass);
@@ -657,14 +649,7 @@ void PhysicsWorld::updateBodyMassInternal(in u32 bodyIdx){
         sim.setCenter(worldCom);
         sim.setCenter0(worldCom);
 
-        AddParallelAxisInertiaShift(r0, r1, r2, -totalMass, localCom);
-
-        const VectorSingle clampedDiag = Max(VectorSingle(r0.x, r1.y, r2.z, 0.0f), VectorSingle(1.0e-6f));
-        const MatrixSingle inertiaMat(
-            VectorSingle(clampedDiag.x, r0.y, r0.z, 0.0f),
-            VectorSingle(r0.y, clampedDiag.y, r1.z, 0.0f),
-            VectorSingle(r0.z, r1.z, clampedDiag.z, 0.0f)
-        );
+        const MatrixSingle inertiaMat = combined.inertia(1.0e-6f);
         body.inertiaLocal = SymMat3FromMatrix3(inertiaMat);
         const MatrixSingle invLocalMat = Matrix3InvertSymmetric(inertiaMat);
         sim.invInertiaLocal = SymMat3FromMatrix3(invLocalMat);

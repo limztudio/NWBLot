@@ -1156,6 +1156,55 @@ void VerifyPhysicsEdgeCases_Wave4AEcsDebugDrawAndSoftBodyMesh(){
     }
 }
 
+void VerifyPhysicsEdgeCases_RodDebugSegmentsAndFrames(){
+    EcsTestWorld tw;
+    Entity entity = tw.world.createEntity();
+    mut SoftBodyComponent sbc = entity.addComponent<SoftBodyComponent>();
+    Array<f32x4, 3u> points;
+    points[0u] = f32x4(-0.5f, 0.0f, 0.0f, 0.0f);
+    points[1u] = f32x4( 0.0f, 0.0f, 0.0f, 0.0f);
+    points[2u] = f32x4( 0.5f, 0.0f, 0.0f, 0.0f);
+    ASSERT_TRUE(sbc.softBody.initRodChain(Span<f32x4>(points.data(), points.size()), 0.2f, 0.02f, 0.0f, 0.0f, 0.0f));
+    PhysicsWorld world;
+    PhysicsDebugDrawScratch scratch;
+    for(u32 pass = 0u; pass < 3u; ++pass){
+        PhysicsDebugDrawOptions options;
+        options.drawSubsystems = true;
+        options.drawSoftBodyNormals = pass == 1u;
+        options.maxLines = 8u;
+        if(pass == 2u)
+            options.maxLines = 1u;
+        GpuDebugLineCollector collector;
+        PhysicsGpuDebugLineSink sink(collector, options.maxLines, true, 1.0f, MatrixIdentity());
+        PhysicsDebugPhaseBudget budget(options.maxLines);
+        AppendEcsSoftBodyDebugLineItem(entity.id(), sbc, world, options, PhysicsDebugScreenProjector(), false,
+            Optional<in PhysicsSystem>(), VectorSingle(1.0f), scratch, sink, budget);
+        Vector<TestPhysicsDebugLine> lines;
+        FinalizeTestDebugCollectorLines(collector, lines);
+        if(pass == 2u){
+            EXPECT_EQ(lines.size(), 1u);
+            EXPECT_GT(budget.dropped(), 0u);
+        }
+        else if(pass == 1u){
+            ASSERT_EQ(lines.size(), 6u);
+            EXPECT_FLOAT_EQ(lines[1u].start.x, -0.25f);
+            const VectorSingle d1 = VectorSingle(lines[1u].end) - VectorSingle(lines[1u].start);
+            const VectorSingle d2 = VectorSingle(lines[2u].end) - VectorSingle(lines[2u].start);
+            EXPECT_NEAR(Length(d1.xyz), 0.125f, 1.0e-5f);
+            EXPECT_NEAR(Length(d2.xyz), 0.125f, 1.0e-5f);
+            EXPECT_NEAR(Dot(d1.xyz, d2.xyz), 0.0f, 1.0e-6f);
+            EXPECT_EQ(budget.dropped(), 0u);
+        }
+        else{
+            ASSERT_EQ(lines.size(), 2u);
+            EXPECT_FLOAT_EQ(lines[0u].start.x, -0.5f);
+            EXPECT_FLOAT_EQ(lines[0u].end.x, 0.0f);
+            EXPECT_FLOAT_EQ(lines[1u].start.x, 0.0f);
+            EXPECT_FLOAT_EQ(lines[1u].end.x, 0.5f);
+        }
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1163,6 +1212,7 @@ void VerifyPhysicsEdgeCases_Wave4AEcsDebugDrawAndSoftBodyMesh(){
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave6And7EcsAssetsAndDebugDrawEdgeCases, VerifyPhysicsEdgeCases_Wave6And7EcsAssetsAndDebugDrawEdgeCases)
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave4AEcsDebugDrawAndSoftBodyMesh, VerifyPhysicsEdgeCases_Wave4AEcsDebugDrawAndSoftBodyMesh)
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave3EcsAssetsDebugDrawAndSoftBodyMesh, VerifyPhysicsEdgeCases_Wave3EcsAssetsDebugDrawAndSoftBodyMesh)
+NWB_ADHD_GTEST(PhysicsEdgeCases, RodDebugSegmentsAndFrames, VerifyPhysicsEdgeCases_RodDebugSegmentsAndFrames)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

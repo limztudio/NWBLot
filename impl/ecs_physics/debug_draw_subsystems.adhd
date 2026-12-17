@@ -542,6 +542,28 @@ void AppendEcsSoftBodyDebugLineItem<TSink : IPhysicsDebugLineSink>(
         }
         AppendPhysicsDebugLine(pA, pB, edgeCol, sink, budget);
     }
+    for(in SoftBodyRodElement rod : sbc.softBody.rodElements){
+        if(rod.p0 >= pCount || rod.p1 >= pCount || rod.p0 == rod.p1)
+            continue;
+        if(!scratch.seenMeshEdges.tryInsertPairU32(rod.p0, rod.p1))
+            continue;
+        if(IsPhysicsDebugPhaseFull(sink, budget)){
+            budget.noteOverflow();
+            return;
+        }
+        const VectorSingle a(sbc.softBody.particles[rod.p0].position);
+        const VectorSingle b(sbc.softBody.particles[rod.p1].position);
+        AppendPhysicsDebugLine(a, b, softCol, sink, budget);
+        if(options.drawSoftBodyNormals){
+            const VectorSingle mid = (a + b) * 0.5f;
+            const VectorSingle frame = SafeNormalizeQuat(VectorSingle(rod.orientation));
+            const f32 size = Max(sbc.softBody.particleRadius, 0.25f * rod.restLength);
+            const VectorSingle d1 = Vector3Rotate(VectorSingle(size, 0.0f, 0.0f, 0.0f), frame);
+            const VectorSingle d2 = Vector3Rotate(VectorSingle(0.0f, size, 0.0f, 0.0f), frame);
+            AppendPhysicsDebugLine(mid, mid + d1, VectorSingle(0.98f, 0.30f, 0.22f, 0.95f), sink, budget);
+            AppendPhysicsDebugLine(mid, mid + d2, VectorSingle(0.3f, 0.95f, 0.45f, 0.95f), sink, budget);
+        }
+    }
     const VectorSingle bendCol(softCol.x * 0.85f, softCol.y * 0.90f, softCol.z, softCol.w * 0.65f);
     for(usize bi = 0u; bi < sbc.softBody.bendingConstraints.size(); ++bi){
         in SoftBodyBendingConstraint bc = sbc.softBody.bendingConstraints[bi];

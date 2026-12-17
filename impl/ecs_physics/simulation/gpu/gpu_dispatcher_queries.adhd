@@ -165,6 +165,20 @@ void PhysicsGpuDispatcherState::rebuildQuerySetRangeCache(
     cache.hasMesh = hasMesh;
 }
 
+u32 PhysicsGpuDispatcherState::acquireSpatialQueryReadbacks(){
+    for(u32 i = 0u; i < this.m_spatialQueryReadbacks.size(); ++i){
+        if(this.m_spatialQueryReadbacks[i].referenceCount() == 1u)
+            return i;
+    }
+    const SharedPool pool = SharedPool();
+    const auto created = pool.make<PhysicsSpatialQueryReadbacks>();
+    if(!created.has_value())
+        return s_NullIndex;
+    const u32 slot = cast<u32>(this.m_spatialQueryReadbacks.size());
+    this.m_spatialQueryReadbacks.push_back(created.value());
+    return slot;
+}
+
 PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitBatchSpatialQueriesAsyncWithShapes(
     in PhysicsWorld world,
     in Span<GpuPhysicsSpatialQuery> queries,
@@ -182,18 +196,22 @@ PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitBatchSpatialQue
         pending.valid = true;
         return pending;
     }
+    if(queries.size() > u32.max || (maxHitsPerQuery > 0u && queries.size() > u32.max / maxHitsPerQuery))
+        return pending;
     if(!this.validateResources() || !this.isReady())
         return pending;
     if(!this.m_pendingDeferredOps.empty() && !this.flushPendingFrameGraphTasksStandalone())
         return pending;
-    if(this.m_spatialQueryBatchInFlight && this.m_graphics.has_value() && (this.m_lastComputeToken.valid() || !this.m_activeComputeTokens.empty())){
+    if(this.m_lastSpatialQuerySlot != s_NullIndex && this.m_graphics.has_value() && (this.m_lastComputeToken.valid() || !this.m_activeComputeTokens.empty())){
         mut GraphicsRuntime graphicsPending = this.m_graphics.value();
         mut Device devicePending = graphicsPending.getDevice();
         if(!this.waitForLastCompute(devicePending))
             return pending;
-        this.m_spatialQueryBatchInFlight = false;
+        this.m_lastSpatialQuerySlot = s_NullIndex;
     }
 
+    pending.worldGeneration = world.m_worldGeneration;
+    pending.topologyVersion = world.m_topologyVersion;
     const usize solverSetCount = world.m_solverSets.size();
     u64 staticVersion = 0u;
     if(cast<usize>(s_StaticSetIndex) < solverSetCount)
@@ -716,6 +734,10 @@ PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitBatchSpatialQue
     sqParams.lbvhSceneMin = f32x4(sceneMin, 0.0f);
     sqParams.lbvhInvExtent = f32x4(invExtent, 0.0f);
 
+    const u32 readbackSlot = this.acquireSpatialQueryReadbacks();
+    if(readbackSlot == s_NullIndex)
+        return pending;
+    const Shared<PhysicsSpatialQueryReadbacks> readbacks = this.m_spatialQueryReadbacks[readbackSlot];
     const u64 batchEpoch = ++this.m_graphDeclarationEpoch;
     Name batchPrefix = Name("physics/gpu/spatial_query_batch");
     const Expected<Name> batchPrefixRes = BuildPhysicsIndexedName(batchPrefix, batchEpoch);
@@ -728,6 +750,7 @@ PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitBatchSpatialQue
             mut graphics,
             mut device,
             in batchPrefix,
+            in readbacks,
             in sqParams,
             in staticPoseSpan,
             in sleepingPoseSpan,
@@ -900,13 +923,13 @@ PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitBatchSpatialQue
                 .setDependency(chainDep)
             ;
             GpuTaskLifecycleHooks resRbHooks;
-            resRbHooks.setAccepted(lambda[mut this](in QueueSubmissionToken acceptedTok) -> void{
-                this.m_spatialQueryResultReadback.attachToken(acceptedTok);
+            resRbHooks.setAccepted(lambda[in readbacks](in QueueSubmissionToken acceptedTok) -> void{
+                readbacks.deref().results.attachToken(acceptedTok);
             });
-            resRbHooks.setDiscarded(lambda[mut this]() -> void{
-                this.m_spatialQueryResultReadback.cancel();
+            resRbHooks.setDiscarded(lambda[in readbacks]() -> void{
+                readbacks.deref().results.cancel();
             });
-            const Expected<GpuTaskId> resRbTaskRes = this.m_spatialQueryResultReadback.scheduleGraphReadback(
+            const Expected<GpuTaskId> resRbTaskRes = readbacks.deref().results.scheduleGraphReadback(
                 resRbDesc,
                 resultRes,
                 queryCount,
@@ -928,7 +951,7 @@ PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitBatchSpatialQue
                     !this.importPhysicsBufferForGraph(this.m_spatialQueryMultiHitSlot.buffer(), "Physics spatial query multi hits", ResourceStates::UnorderedAccess, Optional<GpuExternalCompletionId>(), graph, multiRes)
                     || !multiRbNameRes.has_value()
                 ){
-                    this.m_spatialQueryResultReadback.cancel();
+                    readbacks.deref().results.cancel();
                     return MakeUnexpected(Failure());
                 }
                 GpuTaskDesc multiRbDesc;
@@ -938,13 +961,13 @@ PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitBatchSpatialQue
                     .setDependency(chainDep)
                 ;
                 GpuTaskLifecycleHooks multiRbHooks;
-                multiRbHooks.setAccepted(lambda[mut this](in QueueSubmissionToken acceptedTok) -> void{
-                    this.m_spatialQueryMultiHitReadback.attachToken(acceptedTok);
+                multiRbHooks.setAccepted(lambda[in readbacks](in QueueSubmissionToken acceptedTok) -> void{
+                    readbacks.deref().multiHits.attachToken(acceptedTok);
                 });
-                multiRbHooks.setDiscarded(lambda[mut this]() -> void{
-                    this.m_spatialQueryMultiHitReadback.cancel();
+                multiRbHooks.setDiscarded(lambda[in readbacks]() -> void{
+                    readbacks.deref().multiHits.cancel();
                 });
-                const Expected<GpuTaskId> multiRbTaskRes = this.m_spatialQueryMultiHitReadback.scheduleGraphReadback(
+                const Expected<GpuTaskId> multiRbTaskRes = readbacks.deref().multiHits.scheduleGraphReadback(
                     multiRbDesc,
                     multiRes,
                     queryCount * maxHitsPerQuery,
@@ -956,7 +979,7 @@ PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitBatchSpatialQue
                     device
                 );
                 if(!multiRbTaskRes.has_value()){
-                    this.m_spatialQueryResultReadback.cancel();
+                    readbacks.deref().results.cancel();
                     return MakeUnexpected(Failure());
                 }
                 chainDep = multiRbTaskRes.value();
@@ -998,7 +1021,9 @@ PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitBatchSpatialQue
         || world.m_gpuUnsupportedFilterShapeCount != 0u
     ;
     pending.token = token.value();
-    this.m_spatialQueryBatchInFlight = true;
+    pending.readbacks = readbacks;
+    pending.readbackSlot = readbackSlot;
+    this.m_lastSpatialQuerySlot = readbackSlot;
     this.populateSpatialQueryPendingInputs(
         queries,
         queryAux,
@@ -1023,7 +1048,7 @@ b8 PhysicsGpuDispatcherState::isSpatialQueryBatchReady(in PhysicsBatchSpatialQue
         return false;
     if(pending.queryCount == 0u || pending.forceCpuFallbackAll)
         return true;
-    if(!pending.token.valid() || !this.validateResources() || !this.m_graphics.has_value())
+    if(!pending.token.valid() || !this.validateResources() || !this.m_graphics.has_value() || !this.ownsSpatialQueryReadbacks(pending))
         return false;
     mut GraphicsRuntime graphics = this.m_graphics.value();
     mut Device device = graphics.getDevice();

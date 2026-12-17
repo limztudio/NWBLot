@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/gpu_readback.adhd>
 #include <impl/ecs_physics/simulation/solver.adhd>
 #include <impl/ecs_physics/simulation/soft_body.adhd>
 
@@ -16,7 +17,16 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+class PhysicsSpatialQueryReadbacks{
+    public GpuReadbackHandle<GpuPhysicsSpatialQueryResult> results;
+    public GpuReadbackHandle<GpuPhysicsSpatialQueryResult> multiHits;
+}
+
 class PhysicsBatchSpatialQueryPending{
+    public Shared<PhysicsSpatialQueryReadbacks> readbacks;
+    public u32 readbackSlot = s_NullIndex;
+    public u64 worldGeneration = 0u;
+    public u64 topologyVersion = 0u;
     public QueueSubmissionToken token;
     public Vector<GpuPhysicsSpatialQuery> queries;
     public Vector<GpuPhysicsSpatialQueryAux> queryAux;

@@ -120,7 +120,7 @@ class PhysicsGpuDispatcherState{
     private Vector<PhysicsDeferredGpuOp> m_pendingDeferredOps;
     private u32 m_lastResidentBroadphasePairs = 0u;
     private u32 m_lastResidentActiveContacts = 0u;
-    private b8 m_spatialQueryBatchInFlight = false;
+    private u32 m_lastSpatialQuerySlot = s_NullIndex;
     private u16 m_stepEventWorldIndex = 0u;
     private u64 m_stepEventWorldGen = 0u;
     private PhysicsGpuEventDecoderState m_stepEventDecoder;
@@ -210,8 +210,7 @@ class PhysicsGpuDispatcherState{
     private Vector<GpuPhysicsPrepCounters> m_resEventCountersScratch;
     private Vector<GpuPhysicsEvent> m_resEventStepScratch;
     private Vector<f32x4> m_resPrevPoseScratch;
-    private GpuReadbackHandle<GpuPhysicsSpatialQueryResult> m_spatialQueryResultReadback;
-    private GpuReadbackHandle<GpuPhysicsSpatialQueryResult> m_spatialQueryMultiHitReadback;
+    private Vector<Shared<PhysicsSpatialQueryReadbacks>> m_spatialQueryReadbacks;
     private GpuReadbackHandle<GpuPhysicsBodyOut> m_bodyOutReadback;
     private GpuReadbackHandle<f32x4> m_resPrevPoseReadback;
     private GpuReadbackHandle<f32x4> m_softParticlePosReadback;
@@ -2413,6 +2412,16 @@ class PhysicsGpuDispatcherState{
         in Span<u8> cpuQueryHasRotation,
         in u32 maxHitsPerQuery
     );
+    private u32 acquireSpatialQueryReadbacks();
+
+    private b8 ownsSpatialQueryReadbacks(in PhysicsBatchSpatialQueryPending pending)const{
+        return pending.readbackSlot < this.m_spatialQueryReadbacks.size()
+            && this.m_spatialQueryReadbacks[pending.readbackSlot] == pending.readbacks
+            && pending.readbacks.deref().results.pending()
+            && pending.readbacks.deref().results.elementCount() == pending.queryCount
+        ;
+    }
+
     public b8 isSpatialQueryBatchReady(in PhysicsBatchSpatialQueryPending pending);
 
     public b8 collectBatchSpatialQueries(
@@ -2427,10 +2436,11 @@ class PhysicsGpuDispatcherState{
             outResults.clear();
             outMultiHits.clear();
             pending.valid = false;
-            this.m_spatialQueryBatchInFlight = false;
             return true;
         }
-        if(!pending.valid || (!pending.forceCpuFallbackAll && (!pending.token.valid() || !this.validateResources())))
+        if(!pending.valid || pending.worldGeneration != world.m_worldGeneration || pending.topologyVersion != world.m_topologyVersion)
+            return false;
+        if(!pending.forceCpuFallbackAll && (!pending.token.valid() || !this.validateResources() || !this.ownsSpatialQueryReadbacks(pending)))
             return false;
 
         const b8 useMultiHit = pending.useMultiHit && pending.maxHitsPerQuery > 0u;
@@ -2444,7 +2454,6 @@ class PhysicsGpuDispatcherState{
                 this.clearCompletedComputeTokens(deviceWait, tok);
             }
             pending.valid = false;
-            this.m_spatialQueryBatchInFlight = false;
             GpuPhysicsSpatialQueryResult defaultSlot;
             defaultSlot.hitPointFraction = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
             defaultSlot.hitNormalDist = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
@@ -2459,19 +2468,23 @@ class PhysicsGpuDispatcherState{
         else{
             mut GraphicsRuntime graphics = this.m_graphics.value();
             mut Device device = graphics.getDevice();
+            mut PhysicsSpatialQueryReadbacks readbacks = pending.readbacks.deref();
+            if(useMultiHit && readbacks.multiHits.elementCount() != cast<usize>(pending.queryCount) * cast<usize>(pending.maxHitsPerQuery))
+                return false;
             pending.valid = false;
-            this.m_spatialQueryBatchInFlight = false;
-
-            if(!this.m_spatialQueryResultReadback.waitAndRead(device, outResults))
+            pending.readbacks.reset();
+            if(!readbacks.results.waitAndRead(device, outResults))
                 return false;
 
             if(useMultiHit){
-                if(!this.m_spatialQueryMultiHitReadback.waitAndRead(device, outMultiHits))
+                if(!readbacks.multiHits.waitAndRead(device, outMultiHits))
                     return false;
             }
             else{
                 outMultiHits.clear();
             }
+            if(this.m_lastSpatialQuerySlot == pending.readbackSlot)
+                this.m_lastSpatialQuerySlot = s_NullIndex;
             if(this.m_lastComputeToken.valid() && device.isSubmissionTokenComplete(this.m_lastComputeToken))
                 this.clearCompletedComputeTokens(device, this.m_lastComputeToken);
         }
@@ -2565,6 +2578,8 @@ class PhysicsGpuDispatcherState{
         for(u32 qi = 0u; qi < pending.queryCount; ++qi){
             const u32 rawFlags = outResults[qi].hitIds.w;
             if(pending.forceCpuFallbackAll || (rawFlags & s_GpuQueryResultFlagNeedsCpuFallback) != 0u){
+                if(qi >= pending.queries.size())
+                    return false;
                 if(useMultiHit){
                     GpuPhysicsSpatialQueryResult emptySlot;
                     emptySlot.hitPointFraction = f32x4(0.0f, 0.0f, 0.0f, 0.0f);

@@ -633,6 +633,39 @@ b8 RunGpuParitySpatialQueriesSubtest(mut PhysicsGpuDispatcher gpuDispatcher){
 
     qWorld.ensureCpuBroadphaseSynced();
 
+    {
+        Array<ShapeProxy, 1u> probes;
+        probes[0u] = MakeSphereProxy(sphShape.value());
+        Array<ShapeCastInput, 1u> casts;
+        casts[0u].originTransform.position = f32x4(0.0f, 3.0f, 0.0f, 0.0f);
+        casts[0u].translation = f32x4(0.0f, -6.0f, 0.0f, 0.0f);
+        PhysicsBatchSpatialQueryPending first = gpuDispatcher.submitCastShapeBatchGpuAsync(qWorld, Span<ShapeProxy>(probes.data(), 1u), Span<ShapeCastInput>(casts.data(), 1u), 2u);
+        casts[0u].originTransform.position.x = 6.0f;
+        PhysicsBatchSpatialQueryPending second = gpuDispatcher.submitCastShapeBatchGpuAsync(qWorld, Span<ShapeProxy>(probes.data(), 1u), Span<ShapeCastInput>(casts.data(), 1u), 0u);
+        Vector<GpuPhysicsSpatialQueryResult> results;
+        Vector<GpuPhysicsSpatialQueryResult> multi;
+        PhysicsWorld other;
+        if(gpuDispatcher.collectBatchSpatialQueries(other, first, results, multi)){
+            error("PhysicsStressSmoke: collected a batch from an unrelated world");
+            return false;
+        }
+        if(!first.valid || !second.valid || !gpuDispatcher.collectBatchSpatialQueries(qWorld, second, results, multi)
+            || results.size() != 1u || results[0u].hitIds.w == 0u || results[0u].hitIds.x != sCapsule.index || !multi.empty()){
+            error("PhysicsStressSmoke: unable to collect the later asynchronous shape cast");
+            return false;
+        }
+        if(!gpuDispatcher.isSpatialQueryBatchReady(first) || !gpuDispatcher.collectBatchSpatialQueries(qWorld, first, results, multi)
+            || results.size() != 1u || results[0u].hitIds.w == 0u || results[0u].hitIds.x != sSphere.index
+            || multi.size() != 2u || multi[0u].hitIds.x != sSphere.index || multi[1u].hitIds.w != 0u){
+            error("PhysicsStressSmoke: asynchronous shape cast lost its results after a second submission");
+            return false;
+        }
+        if(gpuDispatcher.isSpatialQueryBatchReady(first) || gpuDispatcher.collectBatchSpatialQueries(qWorld, first, results, multi)){
+            error("PhysicsStressSmoke: collected a consumed spatial query twice");
+            return false;
+        }
+    }
+
     Array<GpuPhysicsSpatialQuery, 19u> queries;
     queries[0u].originMin = f32x4(0.0f, 3.0f, 0.0f, 0.0f);
     queries[0u].dirMax = f32x4(0.0f, -6.0f, 0.0f, 1.0f);

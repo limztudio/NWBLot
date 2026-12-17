@@ -256,7 +256,7 @@ void PhysicsGpuDispatcherState::invalidateWorldCaches(){
     this.m_stepEventWorldGen = 0u;
     this.m_stepEventDecoder.clear();
     this.m_stepEventsScratch.clear();
-    this.m_spatialQueryBatchInFlight = false;
+    this.m_lastSpatialQuerySlot = s_NullIndex;
     this.m_resMaxPairsMin = 0u;
     this.m_resWarmCapMin = 0u;
     this.m_resMaxEventsMin = 0u;
@@ -318,8 +318,10 @@ void PhysicsGpuDispatcherState::invalidateWorldCaches(){
     this.m_resEventCountersScratch.clear();
     this.m_resEventStepScratch.clear();
     this.m_resPrevPoseScratch.clear();
-    this.m_spatialQueryResultReadback.cancel();
-    this.m_spatialQueryMultiHitReadback.cancel();
+    for(in auto slot : this.m_spatialQueryReadbacks){
+        slot.deref().results.cancel();
+        slot.deref().multiHits.cancel();
+    }
     this.m_bodyOutReadback.cancel();
     this.m_resPrevPoseReadback.cancel();
     this.m_softParticlePosReadback.cancel();
@@ -762,8 +764,11 @@ void PhysicsGpuDispatcherState::invalidateResources(){
     this.m_envSplashReadbackRing.release();
     this.m_resAsyncBodyOutReadbackRing.release();
     this.m_resAsyncBodyOutStepHasUnmergedToi = false;
-    this.m_spatialQueryResultReadback.release();
-    this.m_spatialQueryMultiHitReadback.release();
+    for(in auto slot : this.m_spatialQueryReadbacks){
+        slot.deref().results.release();
+        slot.deref().multiHits.release();
+    }
+    this.m_spatialQueryReadbacks.clear();
     this.m_bodyOutReadback.release();
     this.m_resPrevPoseReadback.release();
     this.m_softParticlePosReadback.release();

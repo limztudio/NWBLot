@@ -1771,6 +1771,18 @@ void VerifyPhysicsEdgeCases_ScaledMeshDistanceMatchesBakedGeometry(){
     }
 }
 
+void VerifyPhysicsEdgeCases_ScaledBoundsKeepThinIntervals(){
+    VectorSingle lo(65536.0f, -3.0f, 2.0f, 0.0f);
+    VectorSingle hi(65536.0078125f, 7.0f, 4.0f, 0.0f);
+    TransformAabbByScaleValues(lo, hi, VectorSingle(-1.0f, -2.0f, 0.5f, 0.0f), lo, hi);
+    EXPECT_EQ(lo.x, -65536.0078125f);
+    EXPECT_EQ(hi.x, -65536.0f);
+    EXPECT_EQ(lo.y, -14.0f);
+    EXPECT_EQ(hi.y, 6.0f);
+    EXPECT_EQ(lo.z, 1.0f);
+    EXPECT_EQ(hi.z, 2.0f);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1796,6 +1808,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, NestedGeometryValidationIsAtomic, VerifyPhysics
 NWB_ADHD_GTEST(PhysicsEdgeCases, WideBoxFaceCastsKeepNormalsAndFractions, VerifyPhysicsEdgeCases_WideBoxFaceCastsKeepNormalsAndFractions)
 NWB_ADHD_GTEST(PhysicsEdgeCases, NonconvexDistanceAppliesEachLocalTransformOnce, VerifyPhysicsEdgeCases_NonconvexDistanceAppliesEachLocalTransformOnce)
 NWB_ADHD_GTEST(PhysicsEdgeCases, ScaledMeshDistanceMatchesBakedGeometry, VerifyPhysicsEdgeCases_ScaledMeshDistanceMatchesBakedGeometry)
+NWB_ADHD_GTEST(PhysicsEdgeCases, ScaledBoundsKeepThinIntervals, VerifyPhysicsEdgeCases_ScaledBoundsKeepThinIntervals)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

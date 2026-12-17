@@ -1064,11 +1064,10 @@ void TransformAabbByScaleValues(
     mut VectorSingle outMin,
     mut VectorSingle outMax
 ){
-    const VectorSingle center = (boxMin + boxMax) * 0.5f;
-    const VectorSingle halfExt = (boxMax - boxMin) * 0.5f * Abs(scale);
-    const VectorSingle scaledCenter = center * scale;
-    outMin = scaledCenter - halfExt;
-    outMax = scaledCenter + halfExt;
+    const VectorSingle a = boxMin * scale;
+    const VectorSingle b = boxMax * scale;
+    outMin = Min(a, b);
+    outMax = Max(a, b);
 }
 
 f32 ComputeAabbMinSignedDistToPlaneValues(

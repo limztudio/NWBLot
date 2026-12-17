@@ -8,6 +8,30 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 SoftBody::hasValidRodTopology()const{
+    for(in SoftBodyRodElement element : this.rodElements){
+        const f32 qLengthSq = LengthSq(VectorSingle(element.orientation));
+        if(
+            element.p0 >= this.particles.size() || element.p1 >= this.particles.size() || element.p0 == element.p1
+            || !IsFinite(VectorSingle(qLengthSq, element.restLength, element.invInertia, element.stretchShearCompliance))
+            || !IsFinite(VectorSingle(element.angularVelocity))
+            || qLengthSq <= s_NormalizeEpsilonSq || element.restLength <= 0.0f
+            || element.invInertia < 0.0f || element.stretchShearCompliance < 0.0f
+        )
+            return false;
+    }
+    for(in SoftBodyRodBendTwistConstraint bend : this.rodBendTwistConstraints){
+        const f32 qLengthSq = LengthSq(VectorSingle(bend.restDarboux));
+        if(
+            bend.rodA >= this.rodElements.size() || bend.rodB >= this.rodElements.size() || bend.rodA == bend.rodB
+            || !IsFinite(VectorSingle(qLengthSq, bend.bendCompliance, bend.twistCompliance, 0.0f))
+            || qLengthSq <= s_NormalizeEpsilonSq || bend.bendCompliance < 0.0f || bend.twistCompliance < 0.0f
+        )
+            return false;
+    }
+    return true;
+}
+
 b8 SoftBody::initRodChain(
     in Span<f32x4> points,
     in f32 massPerNode,

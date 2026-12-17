@@ -553,6 +553,7 @@ class SoftBody{
     private void solveAttachmentConstraintItem(in usize ai, in f32 invDt2);
     private void commitAttachmentImpulses(in f32 h, mut PhysicsWorld world);
     private void solveBackstops();
+    public b8 hasValidRodTopology()const;
     public b8 initRodChain(
         in Span<f32x4> points,
         in f32 massPerNode,

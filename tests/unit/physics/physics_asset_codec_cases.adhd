@@ -913,12 +913,80 @@ void VerifyPhysicsEdgeCases_Wave4CodecsRigAssetsAndFractureComponent(){
     }
 }
 
+void VerifyPhysicsEdgeCases_RodRigAndComponentPayloads(){
+    Array<f32x4, 4u> points;
+    points[0u] = f32x4(-1.0f, 0.0f, 0.0f, 0.0f);
+    points[1u] = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    points[2u] = f32x4(0.5f, 0.5f, 0.0f, 0.0f);
+    points[3u] = f32x4(0.5f, 1.0f, 1.0f, 0.0f);
+    SoftBodyComponent component;
+    mut SoftBody rod = component.softBody;
+    ASSERT_TRUE(rod.initRodChain(Span<f32x4>(points.data(), 4u), 0.5f, 0.025f, 1.0e-5f, 0.002f, 0.003f));
+    rod.rodElements[1u].angularVelocity = f32x4(0.3f, -0.2f, 0.1f, 0.0f);
+    rod.rodElements[1u].stretchShearLambda.x = 42.0f;
+    rod.rodBendTwistConstraints[0u].lambda.z = 7.0f;
+
+    PhysicsRigBinaryCodec rig;
+    Vector<u8> bytes;
+    ASSERT_TRUE(rig.serializeSoftBody(rod, bytes));
+    SoftBody loaded;
+    ASSERT_TRUE(rig.deserializeSoftBodyInto(Span<u8>(bytes), loaded));
+    ASSERT_EQ(loaded.rodElements.size(), 3u);
+    ASSERT_EQ(loaded.rodBendTwistConstraints.size(), 2u);
+    EXPECT_EQ(loaded.rodElements[1u].p0, 1u);
+    EXPECT_EQ(loaded.rodElements[1u].p1, 2u);
+    EXPECT_EQ(loaded.rodElements[1u].invInertia, rod.rodElements[1u].invInertia);
+    EXPECT_EQ(loaded.rodElements[1u].restLength, rod.rodElements[1u].restLength);
+    EXPECT_EQ(loaded.rodElements[1u].angularVelocity.y, -0.2f);
+    EXPECT_EQ(loaded.rodElements[1u].stretchShearCompliance, 1.0e-5f);
+    EXPECT_EQ(loaded.rodElements[1u].stretchShearLambda.x, 0.0f);
+    EXPECT_EQ(loaded.rodBendTwistConstraints[0u].lambda.z, 0.0f);
+    EXPECT_EQ(loaded.rodBendTwistConstraints[0u].restDarboux.w, rod.rodBendTwistConstraints[0u].restDarboux.w);
+    EXPECT_EQ(loaded.rodBendTwistConstraints[1u].bendCompliance, 0.002f);
+    EXPECT_EQ(loaded.rodBendTwistConstraints[1u].twistCompliance, 0.003f);
+    PhysicsWorld world;
+    for(u32 frame = 0u; frame < 16u; ++frame){
+        loaded.step(world, 1.0f / 60.0f);
+        rod.step(world, 1.0f / 60.0f);
+    }
+    for(usize i = 0u; i < loaded.particles.size(); ++i){
+        const VectorSingle delta = VectorSingle(loaded.particles[i].position) - VectorSingle(rod.particles[i].position);
+        EXPECT_NEAR(Length(delta.xyz), 0.0f, 1.0e-6f);
+    }
+
+    SubsystemPhysicsComponentBinaryCodec components;
+    ASSERT_TRUE(components.serializeSoftBody(component, bytes));
+    const Expected<SoftBodyComponent> roundTrip = components.deserializeSoftBody(Span<u8>(bytes));
+    ASSERT_TRUE(roundTrip.has_value());
+    EXPECT_EQ(roundTrip.value().softBody.rodElements.size(), 3u);
+    EXPECT_EQ(roundTrip.value().softBody.rodBendTwistConstraints.size(), 2u);
+
+    SoftBodyBinaryCodec payloadCodec;
+    usize expectedSize = 0u;
+    ASSERT_TRUE(payloadCodec.softBodyPayloadBytes(rod, expectedSize));
+    bytes.clear();
+    bytes.reserve(expectedSize);
+    ASSERT_TRUE(payloadCodec.appendSoftBodyPayloadReserved(rod, bytes));
+    ASSERT_EQ(bytes.size(), expectedSize);
+    usize cursor = 0u;
+    EXPECT_FALSE(payloadCodec.readSoftBodyPayloadInto(Span<u8>(bytes.data(), bytes.size() - 1u), false, cursor, loaded));
+    rod.rodElements[0u].p1 = 7u;
+    EXPECT_FALSE(rig.serializeSoftBody(rod, bytes));
+    rod.rodElements[0u].p1 = 1u;
+    rod.rodBendTwistConstraints[0u].rodB = 0u;
+    EXPECT_FALSE(components.serializeSoftBody(component, bytes));
+    rod.rodBendTwistConstraints[0u].rodB = 1u;
+    rod.rodElements[0u].orientation = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    EXPECT_FALSE(rig.serializeSoftBody(rod, bytes));
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave3AAssetsPhysicsCodecsAndCompoundHull, VerifyPhysicsEdgeCases_Wave3AAssetsPhysicsCodecsAndCompoundHull)
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave4CodecsRigAssetsAndFractureComponent, VerifyPhysicsEdgeCases_Wave4CodecsRigAssetsAndFractureComponent)
+NWB_ADHD_GTEST(PhysicsEdgeCases, RodRigAndComponentPayloads, VerifyPhysicsEdgeCases_RodRigAndComponentPayloads)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

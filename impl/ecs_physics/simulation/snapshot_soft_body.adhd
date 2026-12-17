@@ -546,7 +546,7 @@ b8 SnapReadSoftBody(in Span<u8> bytes, mut SnapshotByteReader r, mut SoftBody ou
             return false;
     }
     u32 rodCount = 0u;
-    if(!r.readCount(bytes, 48u, rodCount))
+    if(!r.readCount(bytes, 68u, rodCount))
         return false;
     outSb.rodElements.resize(rodCount);
     for(u32 ri = 0u; ri < rodCount; ++ri){
@@ -593,6 +593,8 @@ b8 SnapReadSoftBody(in Span<u8> bytes, mut SnapshotByteReader r, mut SoftBody ou
     )
         return false;
 
+    if(!outSb.hasValidRodTopology())
+        return false;
     outSb.finalizeSnapshotRestore(
         VectorSingle(qx, qy, qz, qw),
         pressureShellTorn,

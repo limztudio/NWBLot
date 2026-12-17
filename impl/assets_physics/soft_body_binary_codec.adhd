@@ -71,8 +71,8 @@ class SoftBodyPayloadHeaderBinary{
     public f32 impactEventThreshold = 0.02f;
     public f32 shapeMatchingCompliance = 0.0f;
     public u32 shapeMatchClusterCount = 0u;
-    public u32 reserved2 = 0u;
-    public u32 reserved3 = 0u;
+    public u32 rodElementCount = 0u;
+    public u32 rodBendTwistCount = 0u;
     public u32 reserved4 = 0u;
 }
 
@@ -209,6 +209,26 @@ class SoftBodyGoalBinary{
 }
 
 [serialize]
+class SoftBodyRodElementBinary{
+    public f32x4 orientation(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 angularVelocity(0.0f, 0.0f, 0.0f, 0.0f);
+    public u32 p0 = 0u;
+    public u32 p1 = 0u;
+    public f32 invInertia = 0.0f;
+    public f32 restLength = 0.0f;
+    public f32 stretchShearCompliance = 0.0f;
+}
+
+[serialize]
+class SoftBodyRodBendTwistBinary{
+    public f32x4 restDarboux(0.0f, 0.0f, 0.0f, 1.0f);
+    public u32 rodA = 0u;
+    public u32 rodB = 0u;
+    public f32 bendCompliance = 0.0f;
+    public f32 twistCompliance = 0.0f;
+}
+
+[serialize]
 class SoftBodyTetBindWeightBinary{
     public f32x4 baryWeights(0.25f, 0.25f, 0.25f, 0.25f);
     public u32 tetIndex = 0u;
@@ -222,7 +242,7 @@ class SoftBodyTetBindWeightBinary{
 
 class SoftBodyBinaryCodec{
     public b8 validSoftBodyData(in SoftBody sb, in b8 allowEmpty)const{
-        if(!sb.surfaceMaterial.isValid() || !sb.collisionFilter.isValid())
+        if(!sb.surfaceMaterial.isValid() || !sb.collisionFilter.isValid() || !sb.hasValidRodTopology())
             return false;
         if(
             !IsFinite(VectorSingle(sb.windVelocity))
@@ -403,6 +423,8 @@ class SoftBodyBinaryCodec{
             || sb.attachments.size() > cast<usize>(u32.max)
             || sb.backstopConstraints.size() > cast<usize>(u32.max)
             || sb.goalConstraints.size() > cast<usize>(u32.max)
+            || sb.rodElements.size() > cast<usize>(u32.max)
+            || sb.rodBendTwistConstraints.size() > cast<usize>(u32.max)
             || sb.cageBinding.bindings.size() > cast<usize>(u32.max)
             || sb.restLocalPositions.size() > cast<usize>(u32.max)
             || sb.particleSourceIndices.size() > cast<usize>(u32.max)
@@ -421,6 +443,8 @@ class SoftBodyBinaryCodec{
             && AddPayloadItemsBytes(outBytes, sb.attachments.size(), size_of<SoftBodyAttachmentBinary>())
             && AddPayloadItemsBytes(outBytes, sb.backstopConstraints.size(), size_of<SoftBodyBackstopBinary>())
             && AddPayloadItemsBytes(outBytes, sb.goalConstraints.size(), size_of<SoftBodyGoalBinary>())
+            && AddPayloadItemsBytes(outBytes, sb.rodElements.size(), size_of<SoftBodyRodElementBinary>())
+            && AddPayloadItemsBytes(outBytes, sb.rodBendTwistConstraints.size(), size_of<SoftBodyRodBendTwistBinary>())
             && AddPayloadItemsBytes(outBytes, sb.cageBinding.bindings.size(), size_of<SoftBodyTetBindWeightBinary>())
             && AddPayloadItemsBytes(outBytes, sb.restLocalPositions.size(), size_of<f32x4>())
             && AddPayloadItemsBytes(outBytes, sb.particleSourceIndices.size(), size_of<u32>());
@@ -461,6 +485,8 @@ class SoftBodyBinaryCodec{
         hdr.attachmentCount = cast<u32>(sb.attachments.size());
         hdr.backstopCount = cast<u32>(sb.backstopConstraints.size());
         hdr.goalCount = cast<u32>(sb.goalConstraints.size());
+        hdr.rodElementCount = cast<u32>(sb.rodElements.size());
+        hdr.rodBendTwistCount = cast<u32>(sb.rodBendTwistConstraints.size());
         hdr.cageBindCount = cast<u32>(sb.cageBinding.bindings.size());
         hdr.restLocalPosCount = cast<u32>(sb.restLocalPositions.size());
         hdr.particleSourceIdxCount = cast<u32>(sb.particleSourceIndices.size());
@@ -635,6 +661,26 @@ class SoftBodyBinaryCodec{
             gbin.damping = gc.damping;
             AppendPOD(outBinary, gbin);
         }
+        for(in SoftBodyRodElement element : sb.rodElements){
+            SoftBodyRodElementBinary record;
+            record.orientation = element.orientation;
+            record.angularVelocity = element.angularVelocity;
+            record.p0 = element.p0;
+            record.p1 = element.p1;
+            record.invInertia = element.invInertia;
+            record.restLength = element.restLength;
+            record.stretchShearCompliance = element.stretchShearCompliance;
+            AppendPOD(outBinary, record);
+        }
+        for(in SoftBodyRodBendTwistConstraint bend : sb.rodBendTwistConstraints){
+            SoftBodyRodBendTwistBinary record;
+            record.restDarboux = bend.restDarboux;
+            record.rodA = bend.rodA;
+            record.rodB = bend.rodB;
+            record.bendCompliance = bend.bendCompliance;
+            record.twistCompliance = bend.twistCompliance;
+            AppendPOD(outBinary, record);
+        }
         for(usize i = 0u; i < sb.cageBinding.bindings.size(); ++i){
             in SoftBodyTetBindWeight bw = sb.cageBinding.bindings[i];
             SoftBodyTetBindWeightBinary bwBin;
@@ -668,9 +714,7 @@ class SoftBodyBinaryCodec{
             return false;
         in SoftBodyPayloadHeaderBinary hdr = hdrRes.value();
         if(
-            hdr.reserved2 != 0u
-            || hdr.reserved3 != 0u
-            || hdr.reserved4 != 0u
+            hdr.reserved4 != 0u
             || (hdr.flags & ~s_SoftBodyPayloadAllFlagsMask) != 0u
         )
             return false;
@@ -687,6 +731,8 @@ class SoftBodyBinaryCodec{
             + cast<u64>(hdr.attachmentCount) * cast<u64>(size_of<SoftBodyAttachmentBinary>())
             + cast<u64>(hdr.backstopCount) * cast<u64>(size_of<SoftBodyBackstopBinary>())
             + cast<u64>(hdr.goalCount) * cast<u64>(size_of<SoftBodyGoalBinary>())
+            + cast<u64>(hdr.rodElementCount) * cast<u64>(size_of<SoftBodyRodElementBinary>())
+            + cast<u64>(hdr.rodBendTwistCount) * cast<u64>(size_of<SoftBodyRodBendTwistBinary>())
             + cast<u64>(hdr.cageBindCount) * cast<u64>(size_of<SoftBodyTetBindWeightBinary>())
             + cast<u64>(hdr.restLocalPosCount) * cast<u64>(size_of<f32x4>())
             + cast<u64>(hdr.particleSourceIdxCount) * cast<u64>(size_of<u32>())
@@ -882,6 +928,31 @@ class SoftBodyBinaryCodec{
             sb.goalConstraints[i].targetPosition = gRes.value().targetPosition;
             sb.goalConstraints[i].stiffness = gRes.value().stiffness;
             sb.goalConstraints[i].damping = gRes.value().damping;
+        }
+        sb.rodElements.resize(hdr.rodElementCount);
+        for(mut SoftBodyRodElement element : sb.rodElements){
+            const Expected<SoftBodyRodElementBinary> item = ReadPOD<SoftBodyRodElementBinary>(binary, cursor);
+            if(!item.has_value())
+                return false;
+            element.orientation = item.value().orientation;
+            element.prevOrientation = element.orientation;
+            element.angularVelocity = item.value().angularVelocity;
+            element.p0 = item.value().p0;
+            element.p1 = item.value().p1;
+            element.invInertia = item.value().invInertia;
+            element.restLength = item.value().restLength;
+            element.stretchShearCompliance = item.value().stretchShearCompliance;
+        }
+        sb.rodBendTwistConstraints.resize(hdr.rodBendTwistCount);
+        for(mut SoftBodyRodBendTwistConstraint bend : sb.rodBendTwistConstraints){
+            const Expected<SoftBodyRodBendTwistBinary> item = ReadPOD<SoftBodyRodBendTwistBinary>(binary, cursor);
+            if(!item.has_value())
+                return false;
+            bend.restDarboux = item.value().restDarboux;
+            bend.rodA = item.value().rodA;
+            bend.rodB = item.value().rodB;
+            bend.bendCompliance = item.value().bendCompliance;
+            bend.twistCompliance = item.value().twistCompliance;
         }
         sb.cageBinding.bindings.resize(hdr.cageBindCount);
         for(u32 i = 0u; i < hdr.cageBindCount; ++i){

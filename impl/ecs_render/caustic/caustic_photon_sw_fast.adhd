@@ -32,6 +32,143 @@ const f32 s_CausticSwFastFacingEpsilon = 1.0e-6f;
 const u32 s_CausticSwFastSceneStackSize = 12u;
 const u32 s_CausticSwFastMeshStackSize = 24u;
 
+[groupshared] Array<u32, s_CausticSwFastSceneStackSize * s_CausticSwGroupSize> g_NwbCausticSwFastSceneStack;
+[groupshared] Array<f32, s_CausticSwFastSceneStackSize * s_CausticSwGroupSize> g_NwbCausticSwFastSceneEntryT;
+[groupshared] NwbOpticalSceneHeader g_NwbCausticSwFastOpticalHeader;
+[groupshared] NwbBvhNode g_NwbCausticSwFastSceneRoot;
+#if NWB_RT_CSG_ENABLED
+[groupshared] NwbCsgRayContextHeader g_NwbCausticSwFastCsgHeader;
+#endif
+
+void NwbCausticSwFastInitShared(in u32 localIndex, in NwbRayTraceMaterialContextSlots slots){
+    if(localIndex == 0u){
+        NwbOpticalSceneHeader optHeader = NwbOpticalSceneHeader();
+        if(slots.opticalScene.valid())
+            optHeader = NwbOpticalLoadSceneHeader(slots.opticalScene.slot);
+        g_NwbCausticSwFastOpticalHeader = optHeader;
+        g_NwbCausticSwFastSceneRoot = slots.sceneBvhNodes.loadUniform(0u);
+#if NWB_RT_CSG_ENABLED
+        NwbCsgRayContextHeader csgHeader = NwbCsgRayContextHeader();
+        if(slots.csgContext.valid())
+            csgHeader = NwbCsgRayLoadHeader(slots.csgContext.slot);
+        g_NwbCausticSwFastCsgHeader = csgHeader;
+#endif
+    }
+    GroupMemoryBarrierWithGroupSync();
+}
+
+#if NWB_RT_CSG_ENABLED
+b8 NwbCausticSwFastSupportsGlobalFastPath(){
+    const u32 required = s_ShaderCsgRayHeaderAllSupported | s_ShaderCsgRayHeaderGlobalCutterBoundsValid;
+    return (g_NwbCausticSwFastCsgHeader.headerFlags & required) == required;
+}
+
+b8 NwbCausticSwFastHitsOpaqueReceivers(in VectorSingle origin, in VectorSingle direction, in f32 minimum, in f32 maximum){
+    if(g_NwbCausticSwFastCsgHeader.activeReceiverCount == 0u)
+        return false;
+    if(!NwbCausticSwFastSupportsGlobalFastPath())
+        return true;
+    const u32 flags = g_NwbCausticSwFastCsgHeader.headerFlags;
+    VectorSingle boxMin = VectorSingle(0.0f);
+    VectorSingle boxMax = VectorSingle(0.0f);
+    if((flags & s_ShaderCsgRayHeaderOpaqueReceiverBoundsValid) != 0u){
+        if((flags & s_ShaderCsgRayHeaderNoOpaqueReceivers) != 0u)
+            return false;
+        boxMin = VectorSingle(g_NwbCausticSwFastCsgHeader.opaqueReceiverMinX, g_NwbCausticSwFastCsgHeader.opaqueReceiverMinY, g_NwbCausticSwFastCsgHeader.opaqueReceiverMinZ, 0.0f);
+        boxMax = VectorSingle(g_NwbCausticSwFastCsgHeader.opaqueReceiverMaxX, g_NwbCausticSwFastCsgHeader.opaqueReceiverMaxY, g_NwbCausticSwFastCsgHeader.opaqueReceiverMaxZ, 0.0f);
+    }
+    else if((flags & s_ShaderCsgRayHeaderGlobalReceiverBoundsValid) != 0u){
+        boxMin = VectorSingle(g_NwbCausticSwFastCsgHeader.globalReceiverMinX, g_NwbCausticSwFastCsgHeader.globalReceiverMinY, g_NwbCausticSwFastCsgHeader.globalReceiverMinZ, 0.0f);
+        boxMax = VectorSingle(g_NwbCausticSwFastCsgHeader.globalReceiverMaxX, g_NwbCausticSwFastCsgHeader.globalReceiverMaxY, g_NwbCausticSwFastCsgHeader.globalReceiverMaxZ, 0.0f);
+    }
+    else{
+        return true;
+    }
+    f32 entry = 0.0f;
+    return NwbBvhRayConservativeAabb(origin, direction, minimum, maximum, boxMin, boxMax, entry);
+}
+
+b8 NwbCausticSwFastGlobalCutterEntryT(in VectorSingle origin, in VectorSingle direction, in f32 minimum, in f32 maximum, mut f32 outCutEntryT){
+    outCutEntryT = minimum;
+    if(!NwbCausticSwFastSupportsGlobalFastPath())
+        return true;
+    if(g_NwbCausticSwFastCsgHeader.cutterCount == 0u)
+        return false;
+    const VectorSingle boxMin = VectorSingle(g_NwbCausticSwFastCsgHeader.globalCutterMinX, g_NwbCausticSwFastCsgHeader.globalCutterMinY, g_NwbCausticSwFastCsgHeader.globalCutterMinZ, 0.0f);
+    const VectorSingle boxMax = VectorSingle(g_NwbCausticSwFastCsgHeader.globalCutterMaxX, g_NwbCausticSwFastCsgHeader.globalCutterMaxY, g_NwbCausticSwFastCsgHeader.globalCutterMaxZ, 0.0f);
+    f32 unusedExit = maximum;
+    return NwbBvhRayConservativeAabbInterval(origin, direction, minimum, maximum, boxMin, boxMax, outCutEntryT, unusedExit);
+}
+
+b8 NwbCausticSwFastClassCutterEntryT(
+    in u32 validFlag,
+    in u32 emptyFlag,
+    in VectorSingle classMin,
+    in VectorSingle classMax,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minimum,
+    in f32 maximum,
+    mut f32 outCutEntryT
+){
+    outCutEntryT = minimum;
+    if(!NwbCausticSwFastSupportsGlobalFastPath())
+        return true;
+    if(g_NwbCausticSwFastCsgHeader.cutterCount == 0u)
+        return false;
+    VectorSingle boxMin = VectorSingle(g_NwbCausticSwFastCsgHeader.globalCutterMinX, g_NwbCausticSwFastCsgHeader.globalCutterMinY, g_NwbCausticSwFastCsgHeader.globalCutterMinZ, 0.0f);
+    VectorSingle boxMax = VectorSingle(g_NwbCausticSwFastCsgHeader.globalCutterMaxX, g_NwbCausticSwFastCsgHeader.globalCutterMaxY, g_NwbCausticSwFastCsgHeader.globalCutterMaxZ, 0.0f);
+    if((g_NwbCausticSwFastCsgHeader.headerFlags & validFlag) != 0u){
+        if((g_NwbCausticSwFastCsgHeader.headerFlags & emptyFlag) != 0u)
+            return false;
+        boxMin = classMin;
+        boxMax = classMax;
+    }
+    f32 unusedExit = maximum;
+    return NwbBvhRayConservativeAabbInterval(origin, direction, minimum, maximum, boxMin, boxMax, outCutEntryT, unusedExit);
+}
+
+b8 NwbCausticSwFastOpaqueCutterEntryT(in VectorSingle origin, in VectorSingle direction, in f32 minimum, in f32 maximum, mut f32 outCutEntryT){
+    return NwbCausticSwFastClassCutterEntryT(
+        s_ShaderCsgRayHeaderOpaqueCutterBoundsValid,
+        s_ShaderCsgRayHeaderNoOpaqueCutters,
+        VectorSingle(g_NwbCausticSwFastCsgHeader.opaqueCutterMinX, g_NwbCausticSwFastCsgHeader.opaqueCutterMinY, g_NwbCausticSwFastCsgHeader.opaqueCutterMinZ, 0.0f),
+        VectorSingle(g_NwbCausticSwFastCsgHeader.opaqueCutterMaxX, g_NwbCausticSwFastCsgHeader.opaqueCutterMaxY, g_NwbCausticSwFastCsgHeader.opaqueCutterMaxZ, 0.0f),
+        origin,
+        direction,
+        minimum,
+        maximum,
+        outCutEntryT
+    );
+}
+
+b8 NwbCausticSwFastTransparentCutterEntryT(in VectorSingle origin, in VectorSingle direction, in f32 minimum, in f32 maximum, mut f32 outCutEntryT){
+    return NwbCausticSwFastClassCutterEntryT(
+        s_ShaderCsgRayHeaderTransparentCutterBoundsValid,
+        s_ShaderCsgRayHeaderNoTransparentCutters,
+        VectorSingle(g_NwbCausticSwFastCsgHeader.transparentCutterMinX, g_NwbCausticSwFastCsgHeader.transparentCutterMinY, g_NwbCausticSwFastCsgHeader.transparentCutterMinZ, 0.0f),
+        VectorSingle(g_NwbCausticSwFastCsgHeader.transparentCutterMaxX, g_NwbCausticSwFastCsgHeader.transparentCutterMaxY, g_NwbCausticSwFastCsgHeader.transparentCutterMaxZ, 0.0f),
+        origin,
+        direction,
+        minimum,
+        maximum,
+        outCutEntryT
+    );
+}
+
+b8 NwbCausticSwFastOcclusionHitCertified(in VectorSingle hitPos, in b8 hitIsActiveCsg){
+    if(!NwbCausticSwFastSupportsGlobalFastPath())
+        return false;
+    if(!hitIsActiveCsg)
+        return true;
+    if(g_NwbCausticSwFastCsgHeader.cutterCount == 0u)
+        return true;
+    const VectorSingle cMin = VectorSingle(g_NwbCausticSwFastCsgHeader.globalCutterMinX, g_NwbCausticSwFastCsgHeader.globalCutterMinY, g_NwbCausticSwFastCsgHeader.globalCutterMinZ, 0.0f);
+    const VectorSingle cMax = VectorSingle(g_NwbCausticSwFastCsgHeader.globalCutterMaxX, g_NwbCausticSwFastCsgHeader.globalCutterMaxY, g_NwbCausticSwFastCsgHeader.globalCutterMaxZ, 0.0f);
+    return NwbCsgRayPointOutsideAabb(hitPos, cMin, cMax, 0.0f);
+}
+#endif
+
 class NwbCausticSwFastSplat{
     public b8 valid = false;
     public f32x3u worldPos = f32x3u(0.0f);
@@ -270,12 +407,11 @@ NwbCausticSwFastUnifiedHit NwbCausticSwFastTraceUnified(
     in NwbRayTraceMaterialContextSlots slots,
     in u32 opticalSceneHeapSlot,
     in u32 opticalInstanceCount,
+    in u32 localIndex,
     in VectorSingle origin,
     in VectorSingle direction,
     in f32 tMin,
     in f32 tMax,
-    mut Array<u32, s_CausticSwFastSceneStackSize> sceneStack,
-    mut Array<f32, s_CausticSwFastSceneStackSize> sceneEntryT,
     mut Array<u32, s_CausticSwFastMeshStackSize> meshStack,
     mut Array<f32, s_CausticSwFastMeshStackSize> meshEntryT,
     mut b8 outDefer
@@ -294,11 +430,11 @@ NwbCausticSwFastUnifiedHit NwbCausticSwFastTraceUnified(
     f32 minRefractiveTol = 0.0f;
 
     const GpuBuffer<NwbBvhNode> sceneNodes = slots.sceneBvhNodes;
-    NwbBvhNode sceneNode = sceneNodes.loadUniform(0u);
+    NwbBvhNode sceneNode = g_NwbCausticSwFastSceneRoot;
     f32 unusedRootEntry = 0.0f;
     if(NwbBvhRayAabbIntervalFma(invDir, negOriginInvDir, tMin, searchMax, VectorSingle(sceneNode.aabbMin, 0.0f), VectorSingle(sceneNode.aabbMax, 0.0f), unusedRootEntry)){
-        sceneStack[0u] = 0u;
-        sceneEntryT[0u] = tMin;
+        g_NwbCausticSwFastSceneStack[localIndex] = 0u;
+        g_NwbCausticSwFastSceneEntryT[localIndex] = tMin;
         u32 sceneStackPointer = 0u;
 
         [loop] while(true){
@@ -327,43 +463,31 @@ NwbCausticSwFastUnifiedHit NwbCausticSwFastTraceUnified(
                 const NwbBvhNode leftNode = sceneNodes[sceneNode.leftChild];
                 const u32 right = NwbBvhNodeRightChildIndex(sceneNode);
                 const NwbBvhNode rightNode = sceneNodes[right];
-                f32 tLeft = 0.0f;
-                const b8 hitLeft = NwbBvhRayAabbIntervalFma(invDir, negOriginInvDir, tMin, searchMax, VectorSingle(leftNode.aabbMin, 0.0f), VectorSingle(leftNode.aabbMax, 0.0f), tLeft);
-                f32 tRight = 0.0f;
-                const b8 hitRight = NwbBvhRayAabbIntervalFma(invDir, negOriginInvDir, tMin, searchMax, VectorSingle(rightNode.aabbMin, 0.0f), VectorSingle(rightNode.aabbMax, 0.0f), tRight);
-                if(hitLeft && hitRight){
-                    if(sceneStackPointer == s_CausticSwFastSceneStackSize){
-                        outDefer = true;
-                        return best;
-                    }
-                    if(tLeft <= tRight){
-                        sceneStack[sceneStackPointer] = right;
-                        sceneEntryT[sceneStackPointer] = tRight;
+                NwbBvhNode descendNode;
+                u32 farChild = 0u;
+                f32 farEntryT = 0.0f;
+                b8 bothHit = false;
+                if(NwbBvhPickNearChildFma(invDir, negOriginInvDir, tMin, searchMax, sceneNode, leftNode, right, rightNode, descendNode, farChild, farEntryT, bothHit)){
+                    if(bothHit){
+                        if(sceneStackPointer == s_CausticSwFastSceneStackSize){
+                            outDefer = true;
+                            return best;
+                        }
+                        const u32 stackSlot = sceneStackPointer * s_CausticSwGroupSize + localIndex;
+                        g_NwbCausticSwFastSceneStack[stackSlot] = farChild;
+                        g_NwbCausticSwFastSceneEntryT[stackSlot] = farEntryT;
                         ++sceneStackPointer;
-                        sceneNode = leftNode;
                     }
-                    else{
-                        sceneStack[sceneStackPointer] = sceneNode.leftChild;
-                        sceneEntryT[sceneStackPointer] = tLeft;
-                        ++sceneStackPointer;
-                        sceneNode = rightNode;
-                    }
-                    continue;
-                }
-                if(hitLeft){
-                    sceneNode = leftNode;
-                    continue;
-                }
-                if(hitRight){
-                    sceneNode = rightNode;
+                    sceneNode = descendNode;
                     continue;
                 }
             }
             b8 popped = false;
             while(sceneStackPointer > 0u){
                 --sceneStackPointer;
-                if(sceneEntryT[sceneStackPointer] <= searchMax){
-                    sceneNode = sceneNodes[sceneStack[sceneStackPointer]];
+                const u32 popSlot = sceneStackPointer * s_CausticSwGroupSize + localIndex;
+                if(g_NwbCausticSwFastSceneEntryT[popSlot] <= searchMax){
+                    sceneNode = sceneNodes[g_NwbCausticSwFastSceneStack[popSlot]];
                     popped = true;
                     break;
                 }
@@ -384,6 +508,7 @@ void NwbCausticSwFastTracePhoton(
     in NwbRayTraceMaterialContextSlots slots,
     in NwbCausticPhotonParams params,
     in NwbCausticPhoton photon,
+    in u32 localIndex,
     mut NwbCausticSwFastSplat outSplat,
     mut b8 outDefer
 ){
@@ -397,8 +522,7 @@ void NwbCausticSwFastTracePhoton(
     const u32 opticalSceneHeapSlot = slots.opticalScene.slot;
     const u32 opticalInstanceCount = slots.opticalInstanceCount;
 #if NWB_RT_CSG_ENABLED
-    const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(slots.csgContext.slot);
-    if(!NwbCsgRaySupportsGlobalFastPath(csgHeader)){
+    if(!NwbCausticSwFastSupportsGlobalFastPath()){
         outDefer = true;
         return;
     }
@@ -407,11 +531,10 @@ void NwbCausticSwFastTracePhoton(
         outDefer = true;
         return;
     }
-    const NwbOpticalSceneHeader sceneHeader = NwbOpticalLoadSceneHeader(opticalSceneHeapSlot);
-    const u32 headerFlags = sceneHeader.flags;
-    const u32 transparentCount = sceneHeader.transparentCount;
-    const VectorSingle optMin = VectorSingle(sceneHeader.boundsMin, 0.0f);
-    const VectorSingle optMax = VectorSingle(sceneHeader.boundsMax, 0.0f);
+    const u32 headerFlags = g_NwbCausticSwFastOpticalHeader.flags;
+    const u32 transparentCount = g_NwbCausticSwFastOpticalHeader.transparentCount;
+    const VectorSingle optMin = VectorSingle(g_NwbCausticSwFastOpticalHeader.boundsMin, 0.0f);
+    const VectorSingle optMax = VectorSingle(g_NwbCausticSwFastOpticalHeader.boundsMax, 0.0f);
     const b8 opticalBoundsValid = (headerFlags & s_ShaderRtOpticalSceneFlagBoundsValid) != 0u && IsFinite(optMin) && IsFinite(optMax) && All(optMin <= optMax);
 
     VectorSingle origin = initOrigin;
@@ -421,15 +544,25 @@ void NwbCausticSwFastTracePhoton(
     f32 backShiftDistance = 0.0f;
     if(photon.finiteOrigin){
         const f32 sourceTolerance = s_OpticsPositionToleranceScale * NwbOpticsPositionUncertainty(origin);
-        if(!NwbOpticalHalfLineOutsideBounds(opticalSceneHeapSlot, origin, direction, sourceTolerance)){
+        const f32 dirLenSq = Dot(direction.xyz, direction.xyz);
+        if(!IsFinite(direction) || !IsFinite(dirLenSq) || dirLenSq <= 0.0f || !IsFinite(sourceTolerance) || sourceTolerance < 0.0f || !opticalBoundsValid){
             outDefer = true;
             return;
         }
+        if(transparentCount != 0u){
+            const VectorSingle start = initOrigin + direction * sourceTolerance;
+            const VectorSingle backwardDir = VectorSingle((-direction).xyz, 0.0f);
+            const VectorSingle magnitude = Abs(start) + Abs(initOrigin) + Max(Abs(optMin), Abs(optMax)) + VectorSingle(sourceTolerance + 1.0f, sourceTolerance + 1.0f, sourceTolerance + 1.0f, 0.0f);
+            const VectorSingle margin = magnitude * (s_OpticalBoundsSegmentEpsilonScale * 4.0f * s_FloatEpsilon);
+            if(!NwbOpticalRayMissesBox(start, backwardDir, s_FloatMax, optMin - margin, optMax + margin)){
+                outDefer = true;
+                return;
+            }
+        }
     }
     else{
-        const NwbBvhNode sceneRoot = slots.sceneBvhNodes.loadUniform(0u);
-        const VectorSingle bMin = VectorSingle(sceneRoot.aabbMin, 0.0f);
-        const VectorSingle bMax = VectorSingle(sceneRoot.aabbMax, 0.0f);
+        const VectorSingle bMin = VectorSingle(g_NwbCausticSwFastSceneRoot.aabbMin, 0.0f);
+        const VectorSingle bMax = VectorSingle(g_NwbCausticSwFastSceneRoot.aabbMax, 0.0f);
         if(!opticalBoundsValid || !IsFinite(bMin) || !IsFinite(bMax) || Any(bMin > bMax)){
             outDefer = true;
             return;
@@ -464,8 +597,6 @@ void NwbCausticSwFastTracePhoton(
     if(!NwbCausticSwFastClipRayAabb(origin, direction, 0.0f, maxDist0, optMin, optMax, optExitT))
         return;
 
-    Array<u32, s_CausticSwFastSceneStackSize> sceneStack;
-    Array<f32, s_CausticSwFastSceneStackSize> sceneEntryT;
     Array<u32, s_CausticSwFastMeshStackSize> meshStack;
     Array<f32, s_CausticSwFastMeshStackSize> meshEntryT;
 
@@ -490,12 +621,11 @@ void NwbCausticSwFastTracePhoton(
             slots,
             opticalSceneHeapSlot,
             opticalInstanceCount,
+            localIndex,
             origin,
             direction,
             0.0f,
             traceMax,
-            sceneStack,
-            sceneEntryT,
             meshStack,
             meshEntryT,
             outDefer
@@ -511,16 +641,16 @@ void NwbCausticSwFastTracePhoton(
             if(inside){
                 f32 missCutEntry = 0.0f;
                 b8 insideCutsPossible = false;
-                if(NwbCsgRayHitsOpaqueReceivers(csgHeader, origin, direction, 0.0f, s_CausticTraceTMax))
-                    insideCutsPossible = NwbCsgRayGlobalCutterEntryT(csgHeader, origin, direction, 0.0f, s_CausticTraceTMax, missCutEntry);
+                if(NwbCausticSwFastHitsOpaqueReceivers(origin, direction, 0.0f, s_CausticTraceTMax))
+                    insideCutsPossible = NwbCausticSwFastGlobalCutterEntryT(origin, direction, 0.0f, s_CausticTraceTMax, missCutEntry);
                 else
-                    insideCutsPossible = NwbCsgRayTransparentCutterEntryT(csgHeader, origin, direction, 0.0f, s_CausticTraceTMax, missCutEntry);
+                    insideCutsPossible = NwbCausticSwFastTransparentCutterEntryT(origin, direction, 0.0f, s_CausticTraceTMax, missCutEntry);
                 if(!insideCutsPossible)
                     return;
                 outDefer = true;
                 return;
             }
-            if(!NwbCsgRayMissCertified(slots.csgContext.slot, csgHeader, origin, direction, 0.0f, s_CausticTraceTMax)){
+            if(!NwbCsgRayMissCertified(slots.csgContext.slot, g_NwbCausticSwFastCsgHeader, origin, direction, 0.0f, s_CausticTraceTMax)){
                 outDefer = true;
                 return;
             }
@@ -533,9 +663,9 @@ void NwbCausticSwFastTracePhoton(
                 outDefer = true;
                 return;
             }
-            if(!NwbCsgRayOcclusionHitCertified(csgHeader, VectorSingle(segHit.worldPos, 0.0f), segHit.isCsg)){
+            if(!NwbCausticSwFastOcclusionHitCertified(VectorSingle(segHit.worldPos, 0.0f), segHit.isCsg)){
                 f32 occCutEntry = 0.0f;
-                if(NwbCsgRayOpaqueCutterEntryT(csgHeader, origin, direction, 0.0f, segHit.t + s_ShaderCsgBoundsEpsilon, occCutEntry))
+                if(NwbCausticSwFastOpaqueCutterEntryT(origin, direction, 0.0f, segHit.t + s_ShaderCsgBoundsEpsilon, occCutEntry))
                     outDefer = true;
             }
 #endif
@@ -550,15 +680,15 @@ void NwbCausticSwFastTracePhoton(
             const f32 checkT = segHit.t + Max(segTol, s_ShaderCsgBoundsEpsilon);
             f32 segCutEntry = 0.0f;
             b8 insideCutsPossible = false;
-            if(NwbCsgRayHitsOpaqueReceivers(csgHeader, origin, direction, 0.0f, checkT))
-                insideCutsPossible = NwbCsgRayGlobalCutterEntryT(csgHeader, origin, direction, 0.0f, checkT, segCutEntry);
+            if(NwbCausticSwFastHitsOpaqueReceivers(origin, direction, 0.0f, checkT))
+                insideCutsPossible = NwbCausticSwFastGlobalCutterEntryT(origin, direction, 0.0f, checkT, segCutEntry);
             else
-                insideCutsPossible = NwbCsgRayTransparentCutterEntryT(csgHeader, origin, direction, 0.0f, checkT, segCutEntry);
+                insideCutsPossible = NwbCausticSwFastTransparentCutterEntryT(origin, direction, 0.0f, checkT, segCutEntry);
             if(!insideCutsPossible || NwbCsgRayHitStrictlyBeforeCut(0.0f, true, segCutEntry, true, checkT))
                 bounceCertified = true;
         }
         else{
-            bounceCertified = NwbCsgRayHitCertifiedForClass(slots.csgContext.slot, csgHeader, origin, direction, 0.0f, segHit.t, segTol, segHit.isCsg, segHit.isTransparent);
+            bounceCertified = NwbCsgRayHitCertifiedForClass(slots.csgContext.slot, g_NwbCausticSwFastCsgHeader, origin, direction, 0.0f, segHit.t, segTol, segHit.isCsg, segHit.isTransparent);
         }
         if(!bounceCertified){
             outDefer = true;

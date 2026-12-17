@@ -9,10 +9,17 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#if NWB_SHADOW_RESOLVE_CHANNELS == 4
+const u32 s_ShadowUpsampleMaxTileSide = s_ShaderShadowResolveGroupSize * 2u + 2u * cast<u32>(s_ShadowResolveGuidedRadius);
+const u32 s_ShadowUpsampleMaxTileTexels = s_ShadowUpsampleMaxTileSide * s_ShadowUpsampleMaxTileSide;
+
+[groupshared] Array<f16x4, s_ShadowUpsampleMaxTileTexels * 2u> g_NwbShadowUpsampleVis;
+#else
 const u32 s_ShadowUpsampleMaxTileSide = s_ShaderShadowResolveGroupSize + 2u * cast<u32>(s_ShadowResolveGuidedRadius);
 const u32 s_ShadowUpsampleMaxTileTexels = s_ShadowUpsampleMaxTileSide * s_ShadowUpsampleMaxTileSide;
 
 [groupshared] Array<f16x4, s_ShadowUpsampleMaxTileTexels> g_NwbShadowUpsampleVis;
+#endif
 [groupshared] Array<f16x4, s_ShadowUpsampleMaxTileTexels> g_NwbShadowUpsampleGeom;
 [groupshared] u32 g_NwbShadowUpsampleAnyForeground;
 [groupshared] u32 g_NwbShadowUpsampleNonLit;
@@ -71,6 +78,142 @@ void NwbShadowUpsampleStore(
 }
 
 #if NWB_SHADOW_RESOLVE_CHANNELS == 4
+void NwbShadowUpsampleLoadCombinedSlot(
+    in GpuTexture2DArray<f32x4> inputColor,
+    in GpuTexture2DArray<f32x4> opaqueInputColor,
+    in u32 slot,
+    in u32 visBase,
+    in i32x2u tileExtent,
+    in i32x2u minGroupBase,
+    in i32 maxHw,
+    in i32 maxHh,
+    in u32 tileTexels,
+    in u32 lane,
+    in u32 threadCount,
+    in b8 singleWaveTile,
+    mut VectorHalf resolvedAnchor,
+    mut b8 nonUniform
+){
+    if(!singleWaveTile){
+        if(lane == 0u){
+            g_NwbShadowUpsampleNonLit = 0u;
+            g_NwbShadowUpsampleNonUniform = 0u;
+        }
+        GroupMemoryBarrierWithGroupSync();
+    }
+    resolvedAnchor = VectorHalf(1.0h);
+    nonUniform = false;
+    u32 localOpaqueFlags = 0u;
+    f16 firstOpaque = 1.0h;
+    for(u32 index = lane; index < tileTexels; index += threadCount){
+        const i32x2u tap = NwbShadowUpsampleTileTap(index, tileExtent, minGroupBase, maxHw, maxHh);
+        const f16 opaque = cast<f16>(opaqueInputColor.load(i32x4u(tap.x, tap.y, cast<i32>(slot), 0)).x);
+        g_NwbShadowUpsampleVis[visBase + index] = f16x4(opaque, 1.0h, 1.0h, 1.0h);
+        if(index == lane)
+            firstOpaque = opaque;
+        if(opaque != 1.0h)
+            localOpaqueFlags |= 1u;
+        if(opaque != 0.0h)
+            localOpaqueFlags |= 2u;
+    }
+    u32 opaqueFlags = 0u;
+    if(singleWaveTile){
+        opaqueFlags = WaveActiveBitOr(localOpaqueFlags);
+    }
+    else{
+        if(localOpaqueFlags != 0u)
+            InterlockedOr(g_NwbShadowUpsampleNonLit, localOpaqueFlags);
+        GroupMemoryBarrierWithGroupSync();
+        opaqueFlags = g_NwbShadowUpsampleNonLit;
+    }
+    if((opaqueFlags & 2u) == 0u){
+        resolvedAnchor = VectorHalf(0.0h);
+        nonUniform = false;
+        return;
+    }
+
+    VectorHalf vis0 = VectorHalf(1.0h);
+    if(lane < tileTexels){
+        const i32x2u tap0 = NwbShadowUpsampleTileTap(lane, tileExtent, minGroupBase, maxHw, maxHh);
+        const VectorSingle s0 = VectorSingle(inputColor.load(i32x4u(tap0.x, tap0.y, cast<i32>(slot), 0)));
+        vis0 = VectorHalf(firstOpaque, cast<f16>(s0.x), cast<f16>(s0.y), cast<f16>(s0.z));
+        g_NwbShadowUpsampleVis[visBase + lane] = f16x4(vis0.x, vis0.y, vis0.z, vis0.w);
+    }
+    if(singleWaveTile){
+        resolvedAnchor = VectorHalf(
+            cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.x))),
+            cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.y))),
+            cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.z))),
+            cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.w)))
+        );
+        b8 localNonUniform = lane < tileTexels && Any(vis0 != resolvedAnchor);
+        for(u32 index = lane + threadCount; index < tileTexels; index += threadCount){
+            const i32x2u tap = NwbShadowUpsampleTileTap(index, tileExtent, minGroupBase, maxHw, maxHh);
+            const f16 opaque = g_NwbShadowUpsampleVis[visBase + index].x;
+            const VectorSingle s = VectorSingle(inputColor.load(i32x4u(tap.x, tap.y, cast<i32>(slot), 0)));
+            const VectorHalf vis = VectorHalf(opaque, cast<f16>(s.x), cast<f16>(s.y), cast<f16>(s.z));
+            g_NwbShadowUpsampleVis[visBase + index] = f16x4(vis.x, vis.y, vis.z, vis.w);
+            if(Any(vis != resolvedAnchor))
+                localNonUniform = true;
+        }
+        nonUniform = WaveActiveAnyTrue(localNonUniform);
+    }
+    else{
+        for(u32 index = lane + threadCount; index < tileTexels; index += threadCount){
+            const i32x2u tap = NwbShadowUpsampleTileTap(index, tileExtent, minGroupBase, maxHw, maxHh);
+            const f16 opaque = g_NwbShadowUpsampleVis[visBase + index].x;
+            const VectorSingle s = VectorSingle(inputColor.load(i32x4u(tap.x, tap.y, cast<i32>(slot), 0)));
+            const VectorHalf vis = VectorHalf(opaque, cast<f16>(s.x), cast<f16>(s.y), cast<f16>(s.z));
+            g_NwbShadowUpsampleVis[visBase + index] = f16x4(vis.x, vis.y, vis.z, vis.w);
+        }
+        GroupMemoryBarrierWithGroupSync();
+        resolvedAnchor = VectorHalf(g_NwbShadowUpsampleVis[visBase]);
+        b8 localNonUniformFlag = false;
+        for(u32 index = lane; index < tileTexels; index += threadCount){
+            if(Any(VectorHalf(g_NwbShadowUpsampleVis[visBase + index]) != resolvedAnchor))
+                localNonUniformFlag = true;
+        }
+        if(localNonUniformFlag)
+            InterlockedOr(g_NwbShadowUpsampleNonUniform, 1u);
+        GroupMemoryBarrierWithGroupSync();
+        nonUniform = g_NwbShadowUpsampleNonUniform != 0u;
+    }
+}
+
+VectorSingle NwbShadowUpsampleEvalGuidedCombined(
+    in u32 visBase,
+    in i32x2u relBase,
+    in i32 tileWidth,
+    in u32 tapMask,
+    in b8 hasGuidedTaps,
+    in Array<f32, s_ShadowResolveGuidedTapCount> tapCoefficients
+){
+    VectorSingle result = VectorSingle(1.0f);
+    if(tapMask != 0u){
+        const u32 anchorTap = cast<u32>(CountTrailingZeros(tapMask));
+        const i32 anchorOffX = cast<i32>(anchorTap % cast<u32>(s_ShadowResolveGuidedTapSide)) - s_ShadowResolveGuidedRadius;
+        const i32 anchorOffY = cast<i32>(anchorTap / cast<u32>(s_ShadowResolveGuidedTapSide)) - s_ShadowResolveGuidedRadius;
+        const u32 anchorTileIdx = cast<u32>((relBase.y + anchorOffY) * tileWidth + (relBase.x + anchorOffX));
+        const VectorHalf anchorHalf = VectorHalf(g_NwbShadowUpsampleVis[visBase + anchorTileIdx]);
+        const VectorSingle anchor = VectorSingle(cast<f32>(anchorHalf.x), cast<f32>(anchorHalf.y), cast<f32>(anchorHalf.z), cast<f32>(anchorHalf.w));
+        result = anchor;
+        [unroll] for(i32 dy = -s_ShadowResolveGuidedRadius; dy <= s_ShadowResolveGuidedRadius; ++dy){
+            [unroll] for(i32 dx = -s_ShadowResolveGuidedRadius; dx <= s_ShadowResolveGuidedRadius; ++dx){
+                const u32 tapIndex = cast<u32>((dy + s_ShadowResolveGuidedRadius) * s_ShadowResolveGuidedTapSide + dx + s_ShadowResolveGuidedRadius);
+                if(tapIndex == anchorTap || (tapMask & (1u << tapIndex)) == 0u)
+                    continue;
+                const u32 tileIdx = cast<u32>((relBase.y + dy) * tileWidth + (relBase.x + dx));
+                const VectorHalf valueHalf = VectorHalf(g_NwbShadowUpsampleVis[visBase + tileIdx]);
+                const VectorSingle value = VectorSingle(cast<f32>(valueHalf.x), cast<f32>(valueHalf.y), cast<f32>(valueHalf.z), cast<f32>(valueHalf.w));
+                result = result + tapCoefficients[tapIndex] * (value - anchor);
+            }
+        }
+        if(hasGuidedTaps)
+            result = Clamp(result, VectorSingle(0.0f), VectorSingle(1.0f));
+    }
+    return result;
+}
+
 void NwbShadowGuidedUpsampleRun(
     in NwbShadowResolveParams params,
     in GpuTexture2D<f32x4> geometry,
@@ -87,6 +230,294 @@ void NwbShadowGuidedUpsampleRun(
     in u32 slotEnd,
     mut GpuRWTexture2DArray<f32x4> visibilityStorage
 ){
+    const u32 groupSpan = s_ShaderShadowResolveGroupSize * 2u;
+    const u32 lane = groupThreadID.y * s_ShaderShadowResolveGroupSize + groupThreadID.x;
+    const u32 threadCount = s_ShaderShadowResolveGroupSize * s_ShaderShadowResolveGroupSize;
+    const b8 singleWaveTile = WaveGetLaneCount() >= threadCount;
+    const u32 basePixelX = groupID.x * groupSpan + groupThreadID.x;
+    const u32 basePixelY = groupID.y * groupSpan + groupThreadID.y;
+
+    const i32 hw = cast<i32>(params.halfWidth);
+    const i32 hh = cast<i32>(params.halfHeight);
+    const i32 maxHw = Max(hw - 1, 0);
+    const i32 maxHh = Max(hh - 1, 0);
+    const u32 factor = Max(params.receiverFactor, 1u);
+    const f32 invFactor = 1.0f / cast<f32>(factor);
+    const f32 groupBaseX = cast<f32>(groupID.x * groupSpan) * invFactor;
+    const f32 groupBaseY = cast<f32>(groupID.y * groupSpan) * invFactor;
+    const f32 groupEndX = cast<f32>(groupID.x * groupSpan + (groupSpan - 1u)) * invFactor;
+    const f32 groupEndY = cast<f32>(groupID.y * groupSpan + (groupSpan - 1u)) * invFactor;
+    const i32x2u minGroupBase = i32x2u(cast<i32>(Round(groupBaseX)) - s_ShadowResolveGuidedRadius, cast<i32>(Round(groupBaseY)) - s_ShadowResolveGuidedRadius);
+    const i32x2u maxGroupBase = i32x2u(cast<i32>(Round(groupEndX)) + s_ShadowResolveGuidedRadius, cast<i32>(Round(groupEndY)) + s_ShadowResolveGuidedRadius);
+    const i32x2u tileExtent = i32x2u(maxGroupBase.x - minGroupBase.x + 1, maxGroupBase.y - minGroupBase.y + 1);
+    const u32 tileTexels = Min(cast<u32>(tileExtent.x * tileExtent.y), s_ShadowUpsampleMaxTileTexels);
+
+    b8 depthLoaded = false;
+    b8 anyForeground = true;
+    b8 groupGeomPrepared = false;
+    Array<u32, 4u> qBgMask;
+    qBgMask[0u] = 1u;
+    qBgMask[1u] = 1u;
+    qBgMask[2u] = 1u;
+    qBgMask[3u] = 1u;
+
+    for(u32 slotBase = slotStart; slotBase < slotEnd; slotBase += 2u){
+        const u32 slot0 = slotBase;
+        const u32 slot1 = slotBase + 1u;
+        const b8 hasSlot1 = slot1 < slotEnd;
+
+        VectorHalf resolvedAnchor0 = VectorHalf(1.0h);
+        b8 nonUniform0 = false;
+        NwbShadowUpsampleLoadCombinedSlot(
+            inputColor, opaqueInputColor, slot0, 0u,
+            tileExtent, minGroupBase, maxHw, maxHh, tileTexels,
+            lane, threadCount, singleWaveTile,
+            resolvedAnchor0, nonUniform0
+        );
+
+        VectorHalf resolvedAnchor1 = VectorHalf(1.0h);
+        b8 nonUniform1 = false;
+        if(hasSlot1){
+            NwbShadowUpsampleLoadCombinedSlot(
+                inputColor, opaqueInputColor, slot1, s_ShadowUpsampleMaxTileTexels,
+                tileExtent, minGroupBase, maxHw, maxHh, tileTexels,
+                lane, threadCount, singleWaveTile,
+                resolvedAnchor1, nonUniform1
+            );
+        }
+
+        const b8 allLit0 = !nonUniform0 && !NwbShadowUpsampleAnyNonLit(resolvedAnchor0);
+        const b8 allLit1 = !hasSlot1 || (!nonUniform1 && !NwbShadowUpsampleAnyNonLit(resolvedAnchor1));
+        if(allLit0 && allLit1){
+            [unroll] for(u32 q = 0u; q < 4u; ++q){
+                const u32 px = basePixelX + (q & 1u) * s_ShaderShadowResolveGroupSize;
+                const u32 py = basePixelY + (q >> 1u) * s_ShaderShadowResolveGroupSize;
+                if(px < params.width && py < params.height){
+                    const u32x2u pixel = u32x2u(px, py);
+                    NwbShadowUpsampleStoreLit(visibilityStorage, pixel, slot0, 0u);
+                    if(hasSlot1)
+                        NwbShadowUpsampleStoreLit(visibilityStorage, pixel, slot1, 0u);
+                }
+            }
+            if(!singleWaveTile && slotBase + 2u < slotEnd)
+                GroupMemoryBarrierWithGroupSync();
+            continue;
+        }
+
+        if(!depthLoaded){
+            b8 localForeground = false;
+            [unroll] for(u32 q = 0u; q < 4u; ++q){
+                const u32 px = basePixelX + (q & 1u) * s_ShaderShadowResolveGroupSize;
+                const u32 py = basePixelY + (q >> 1u) * s_ShaderShadowResolveGroupSize;
+                b8 bg = true;
+                if(px < params.width && py < params.height){
+                    bg = depth.load(i32x3u(cast<i32>(px), cast<i32>(py), 0)).x >= s_SceneBackgroundDepth;
+                    if(!bg)
+                        localForeground = true;
+                }
+                u32 bgWord = 0u;
+                if(bg)
+                    bgWord = 1u;
+                qBgMask[q] = bgWord;
+            }
+            if(singleWaveTile){
+                anyForeground = WaveActiveAnyTrue(localForeground);
+            }
+            else{
+                if(lane == 0u)
+                    g_NwbShadowUpsampleAnyForeground = 0u;
+                GroupMemoryBarrierWithGroupSync();
+                if(localForeground)
+                    InterlockedOr(g_NwbShadowUpsampleAnyForeground, 1u);
+                GroupMemoryBarrierWithGroupSync();
+                anyForeground = g_NwbShadowUpsampleAnyForeground != 0u;
+            }
+            depthLoaded = true;
+            if(!anyForeground){
+                [unroll] for(u32 q = 0u; q < 4u; ++q){
+                    const u32 px = basePixelX + (q & 1u) * s_ShaderShadowResolveGroupSize;
+                    const u32 py = basePixelY + (q >> 1u) * s_ShaderShadowResolveGroupSize;
+                    if(px < params.width && py < params.height){
+                        const u32x2u pixel = u32x2u(px, py);
+                        for(u32 remSlot = slotBase; remSlot < slotEnd; ++remSlot)
+                            NwbShadowUpsampleStoreLit(visibilityStorage, pixel, remSlot, 0u);
+                    }
+                }
+                return;
+            }
+        }
+
+        if(!nonUniform0 && (!hasSlot1 || !nonUniform1)){
+            const VectorSingle uniform0 = VectorSingle(cast<f32>(resolvedAnchor0.x), cast<f32>(resolvedAnchor0.y), cast<f32>(resolvedAnchor0.z), cast<f32>(resolvedAnchor0.w));
+            const VectorSingle uniform1 = VectorSingle(cast<f32>(resolvedAnchor1.x), cast<f32>(resolvedAnchor1.y), cast<f32>(resolvedAnchor1.z), cast<f32>(resolvedAnchor1.w));
+            [unroll] for(u32 q = 0u; q < 4u; ++q){
+                const u32 px = basePixelX + (q & 1u) * s_ShaderShadowResolveGroupSize;
+                const u32 py = basePixelY + (q >> 1u) * s_ShaderShadowResolveGroupSize;
+                if(px < params.width && py < params.height){
+                    const u32x2u pixel = u32x2u(px, py);
+                    const b8 bg = qBgMask[q] != 0u;
+                    if(bg){
+                        NwbShadowUpsampleStoreLit(visibilityStorage, pixel, slot0, 0u);
+                        if(hasSlot1)
+                            NwbShadowUpsampleStoreLit(visibilityStorage, pixel, slot1, 0u);
+                    }
+                    else{
+                        if(allLit0)
+                            NwbShadowUpsampleStoreLit(visibilityStorage, pixel, slot0, 0u);
+                        else
+                            NwbShadowUpsampleStore(visibilityStorage, pixel, slot0, 0u, uniform0);
+                        if(hasSlot1){
+                            if(allLit1)
+                                NwbShadowUpsampleStoreLit(visibilityStorage, pixel, slot1, 0u);
+                            else
+                                NwbShadowUpsampleStore(visibilityStorage, pixel, slot1, 0u, uniform1);
+                        }
+                    }
+                }
+            }
+            if(!singleWaveTile && slotBase + 2u < slotEnd)
+                GroupMemoryBarrierWithGroupSync();
+            continue;
+        }
+
+        if(!groupGeomPrepared){
+            for(u32 index = lane; index < tileTexels; index += threadCount){
+                const i32x2u tap = NwbShadowUpsampleTileTap(index, tileExtent, minGroupBase, maxHw, maxHh);
+                const VectorHalf tapGeom = NwbShadowResolveGeomAtHalf(geometry, tap);
+                f16x4 packedGeom = f16x4(0.0h, 0.0h, 0.0h, -1.0h);
+                if(tapGeom.w > s_ShadowGeometryValidThreshold){
+                    const VectorSingle decoded = NwbOctDecodeNormal(VectorSingle(cast<f32>(tapGeom.x), cast<f32>(tapGeom.y), 0.0f, 0.0f));
+                    packedGeom = f16x4(cast<f16>(decoded.x), cast<f16>(decoded.y), cast<f16>(decoded.z), tapGeom.z);
+                }
+                g_NwbShadowUpsampleGeom[index] = packedGeom;
+            }
+            GroupMemoryBarrierWithGroupSync();
+            groupGeomPrepared = true;
+        }
+        else if(singleWaveTile){
+            GroupMemoryBarrierWithGroupSync();
+        }
+
+        const VectorSingle cameraPos = NwbSceneCameraPosition(sceneShading);
+        const VectorSingle uniform0 = VectorSingle(cast<f32>(resolvedAnchor0.x), cast<f32>(resolvedAnchor0.y), cast<f32>(resolvedAnchor0.z), cast<f32>(resolvedAnchor0.w));
+        const VectorSingle uniform1 = VectorSingle(cast<f32>(resolvedAnchor1.x), cast<f32>(resolvedAnchor1.y), cast<f32>(resolvedAnchor1.z), cast<f32>(resolvedAnchor1.w));
+        [loop] for(u32 q = 0u; q < 4u; ++q){
+            const u32 px = basePixelX + (q & 1u) * s_ShaderShadowResolveGroupSize;
+            const u32 py = basePixelY + (q >> 1u) * s_ShaderShadowResolveGroupSize;
+            if(px >= params.width || py >= params.height)
+                continue;
+            const u32x2u pixel = u32x2u(px, py);
+            if(qBgMask[q] != 0u){
+                NwbShadowUpsampleStoreLit(visibilityStorage, pixel, slot0, 0u);
+                if(hasSlot1)
+                    NwbShadowUpsampleStoreLit(visibilityStorage, pixel, slot1, 0u);
+                continue;
+            }
+
+            const f32 srcX = cast<f32>(px) * invFactor;
+            const f32 srcY = cast<f32>(py) * invFactor;
+            const i32x2u baseTexel = i32x2u(cast<i32>(Round(srcX)), cast<i32>(Round(srcY)));
+            const i32x2u relBase = i32x2u(baseTexel.x - minGroupBase.x, baseTexel.y - minGroupBase.y);
+            const f16 offsetX = cast<f16>(srcX - cast<f32>(baseTexel.x));
+            const f16 offsetY = cast<f16>(srcY - cast<f32>(baseTexel.y));
+            const VectorHalf weightsX = NwbShadowResolveSpatialWeights(offsetX);
+            const VectorHalf weightsY = NwbShadowResolveSpatialWeights(offsetY);
+            const i32x3u fullSampleTexel = i32x3u(cast<i32>(px), cast<i32>(py), 0);
+            const VectorSingle centerWorld = NwbGBufferQuantizeSampleXYZ(VectorSingle(worldPosition.load(fullSampleTexel)));
+            const VectorSingle centerNormal = NwbGBufferDecodeNormalSample(VectorSingle(normal.load(fullSampleTexel)));
+            const f32 centerDist = Length((centerWorld - VectorSingle(cameraPos.xyz, 0.0f)).xyz);
+            const f32 guidedEps = s_ShadowResolveGuidedEpsFrac * centerDist;
+            const f32 guidedEpsSq = guidedEps * guidedEps;
+
+            Array<f32, s_ShadowResolveGuidedTapCount> tapCoefficients;
+            [unroll] for(u32 tapInit = 0u; tapInit < s_ShadowResolveGuidedTapCount; ++tapInit)
+                tapCoefficients[tapInit] = 0.0f;
+            u32 validTapMask = 0u;
+            u32 guidedTapMask = 0u;
+            f32 sumG = 0.0f;
+            f32 sumG2 = 0.0f;
+            f32 guidedWeightSum = 0.0f;
+            f32 validWeightSum = 0.0f;
+            [unroll] for(i32 dy = -s_ShadowResolveGuidedRadius; dy <= s_ShadowResolveGuidedRadius; ++dy){
+                [unroll] for(i32 dx = -s_ShadowResolveGuidedRadius; dx <= s_ShadowResolveGuidedRadius; ++dx){
+                    const u32 tapIndex = cast<u32>((dy + s_ShadowResolveGuidedRadius) * s_ShadowResolveGuidedTapSide + dx + s_ShadowResolveGuidedRadius);
+                    const u32 tapBit = 1u << tapIndex;
+                    const f32 spatialWeight = cast<f32>(weightsX[dx + s_ShadowResolveGuidedRadius] * weightsY[dy + s_ShadowResolveGuidedRadius]);
+                    if(spatialWeight <= 0.0f)
+                        continue;
+                    const u32 tileIdx = cast<u32>((relBase.y + dy) * tileExtent.x + (relBase.x + dx));
+                    const VectorHalf tileGeom = VectorHalf(g_NwbShadowUpsampleGeom[tileIdx]);
+                    if(tileGeom.w < 0.0h)
+                        continue;
+                    validTapMask |= tapBit;
+                    validWeightSum = validWeightSum + spatialWeight;
+                    const VectorSingle tapNormal = VectorSingle(cast<f32>(tileGeom.x), cast<f32>(tileGeom.y), cast<f32>(tileGeom.z), 0.0f);
+                    if(Dot(centerNormal.xyz, tapNormal.xyz) < s_ShadowResolveGuidedNormalGate)
+                        continue;
+                    const f32 g = cast<f32>(tileGeom.w) - centerDist;
+                    guidedTapMask |= tapBit;
+                    tapCoefficients[tapIndex] = g;
+                    sumG = sumG + spatialWeight * g;
+                    sumG2 = sumG2 + spatialWeight * g * g;
+                    guidedWeightSum = guidedWeightSum + spatialWeight;
+                }
+            }
+            const b8 hasGuidedTaps = guidedWeightSum > 0.0f;
+            u32 tapMask = validTapMask;
+            if(hasGuidedTaps)
+                tapMask = guidedTapMask;
+            f32 weightSum = validWeightSum;
+            if(hasGuidedTaps)
+                weightSum = guidedWeightSum;
+            f32 invWeightSum = 0.0f;
+            if(weightSum > 0.0f)
+                invWeightSum = 1.0f / weightSum;
+            const f32 guidedMeanG = sumG * invWeightSum;
+            const f32 guidedVarG = Max(sumG2 * invWeightSum - guidedMeanG * guidedMeanG, 0.0f);
+            f32 regressionScale = 0.0f;
+            if(hasGuidedTaps)
+                regressionScale = guidedMeanG / (guidedVarG + guidedEpsSq);
+            [unroll] for(i32 dy = -s_ShadowResolveGuidedRadius; dy <= s_ShadowResolveGuidedRadius; ++dy){
+                [unroll] for(i32 dx = -s_ShadowResolveGuidedRadius; dx <= s_ShadowResolveGuidedRadius; ++dx){
+                    const u32 tapIndex = cast<u32>((dy + s_ShadowResolveGuidedRadius) * s_ShadowResolveGuidedTapSide + dx + s_ShadowResolveGuidedRadius);
+                    if((tapMask & (1u << tapIndex)) == 0u)
+                        continue;
+                    const f32 spatialWeight = cast<f32>(weightsX[dx + s_ShadowResolveGuidedRadius] * weightsY[dy + s_ShadowResolveGuidedRadius]);
+                    f32 regressionWeight = 1.0f;
+                    if(hasGuidedTaps)
+                        regressionWeight = 1.0f - regressionScale * (tapCoefficients[tapIndex] - guidedMeanG);
+                    tapCoefficients[tapIndex] = spatialWeight * invWeightSum * regressionWeight;
+                }
+            }
+
+            if(!nonUniform0){
+                if(allLit0)
+                    NwbShadowUpsampleStoreLit(visibilityStorage, pixel, slot0, 0u);
+                else
+                    NwbShadowUpsampleStore(visibilityStorage, pixel, slot0, 0u, uniform0);
+            }
+            else{
+                const VectorSingle r0 = NwbShadowUpsampleEvalGuidedCombined(0u, relBase, tileExtent.x, tapMask, hasGuidedTaps, tapCoefficients);
+                NwbShadowUpsampleStore(visibilityStorage, pixel, slot0, 0u, r0);
+            }
+
+            if(hasSlot1){
+                if(!nonUniform1){
+                    if(allLit1)
+                        NwbShadowUpsampleStoreLit(visibilityStorage, pixel, slot1, 0u);
+                    else
+                        NwbShadowUpsampleStore(visibilityStorage, pixel, slot1, 0u, uniform1);
+                }
+                else{
+                    const VectorSingle r1 = NwbShadowUpsampleEvalGuidedCombined(s_ShadowUpsampleMaxTileTexels, relBase, tileExtent.x, tapMask, hasGuidedTaps, tapCoefficients);
+                    NwbShadowUpsampleStore(visibilityStorage, pixel, slot1, 0u, r1);
+                }
+            }
+        }
+        if(slotBase + 2u < slotEnd)
+            GroupMemoryBarrierWithGroupSync();
+    }
+}
 #else
 void NwbShadowGuidedUpsampleRun(
     in NwbShadowResolveParams params,
@@ -103,7 +534,6 @@ void NwbShadowGuidedUpsampleRun(
     in u32 slotEnd,
     mut GpuRWTexture2DArray<f32x4> visibilityStorage
 ){
-#endif
     const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
     const b8 inBounds = pixel.x < params.width && pixel.y < params.height;
     const u32 lane = groupThreadID.y * s_ShaderShadowResolveGroupSize + groupThreadID.x;
@@ -158,83 +588,6 @@ void NwbShadowGuidedUpsampleRun(
         }
         VectorHalf resolvedAnchor = VectorHalf(1.0h);
         b8 nonUniform = false;
-#if NWB_SHADOW_RESOLVE_CHANNELS == 4
-        u32 localOpaqueFlags = 0u;
-        f16 firstOpaque = 1.0h;
-        for(u32 index = lane; index < tileTexels; index += threadCount){
-            const i32x2u tap = NwbShadowUpsampleTileTap(index, tileExtent, minGroupBase, maxHw, maxHh);
-            const f16 opaque = cast<f16>(opaqueInputColor.load(i32x4u(tap.x, tap.y, cast<i32>(slot), 0)).x);
-            g_NwbShadowUpsampleVis[index] = f16x4(opaque, 1.0h, 1.0h, 1.0h);
-            if(index == lane)
-                firstOpaque = opaque;
-            if(opaque != 1.0h)
-                localOpaqueFlags |= 1u;
-            if(opaque != 0.0h)
-                localOpaqueFlags |= 2u;
-        }
-        u32 opaqueFlags = 0u;
-        if(singleWaveTile){
-            opaqueFlags = WaveActiveBitOr(localOpaqueFlags);
-        }
-        else{
-            if(localOpaqueFlags != 0u)
-                InterlockedOr(g_NwbShadowUpsampleNonLit, localOpaqueFlags);
-            GroupMemoryBarrierWithGroupSync();
-            opaqueFlags = g_NwbShadowUpsampleNonLit;
-        }
-        if((opaqueFlags & 2u) == 0u){
-            resolvedAnchor = VectorHalf(0.0h);
-            nonUniform = false;
-        }
-        else{
-            VectorHalf vis0 = VectorHalf(1.0h);
-            if(lane < tileTexels){
-                const i32x2u tap0 = NwbShadowUpsampleTileTap(lane, tileExtent, minGroupBase, maxHw, maxHh);
-                const VectorSingle s0 = VectorSingle(inputColor.load(i32x4u(tap0.x, tap0.y, cast<i32>(slot), 0)));
-                vis0 = VectorHalf(firstOpaque, cast<f16>(s0.x), cast<f16>(s0.y), cast<f16>(s0.z));
-                g_NwbShadowUpsampleVis[lane] = f16x4(vis0.x, vis0.y, vis0.z, vis0.w);
-            }
-            if(singleWaveTile){
-                resolvedAnchor = VectorHalf(
-                    cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.x))),
-                    cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.y))),
-                    cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.z))),
-                    cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.w)))
-                );
-                b8 localNonUniform = lane < tileTexels && Any(vis0 != resolvedAnchor);
-                for(u32 index = lane + threadCount; index < tileTexels; index += threadCount){
-                    const i32x2u tap = NwbShadowUpsampleTileTap(index, tileExtent, minGroupBase, maxHw, maxHh);
-                    const f16 opaque = g_NwbShadowUpsampleVis[index].x;
-                    const VectorSingle s = VectorSingle(inputColor.load(i32x4u(tap.x, tap.y, cast<i32>(slot), 0)));
-                    const VectorHalf vis = VectorHalf(opaque, cast<f16>(s.x), cast<f16>(s.y), cast<f16>(s.z));
-                    g_NwbShadowUpsampleVis[index] = f16x4(vis.x, vis.y, vis.z, vis.w);
-                    if(Any(vis != resolvedAnchor))
-                        localNonUniform = true;
-                }
-                nonUniform = WaveActiveAnyTrue(localNonUniform);
-            }
-            else{
-                for(u32 index = lane + threadCount; index < tileTexels; index += threadCount){
-                    const i32x2u tap = NwbShadowUpsampleTileTap(index, tileExtent, minGroupBase, maxHw, maxHh);
-                    const f16 opaque = g_NwbShadowUpsampleVis[index].x;
-                    const VectorSingle s = VectorSingle(inputColor.load(i32x4u(tap.x, tap.y, cast<i32>(slot), 0)));
-                    const VectorHalf vis = VectorHalf(opaque, cast<f16>(s.x), cast<f16>(s.y), cast<f16>(s.z));
-                    g_NwbShadowUpsampleVis[index] = f16x4(vis.x, vis.y, vis.z, vis.w);
-                }
-                GroupMemoryBarrierWithGroupSync();
-                resolvedAnchor = VectorHalf(g_NwbShadowUpsampleVis[0u]);
-                b8 localNonUniformFlag = false;
-                for(u32 index = lane; index < tileTexels; index += threadCount){
-                    if(Any(VectorHalf(g_NwbShadowUpsampleVis[index]) != resolvedAnchor))
-                        localNonUniformFlag = true;
-                }
-                if(localNonUniformFlag)
-                    InterlockedOr(g_NwbShadowUpsampleNonUniform, 1u);
-                GroupMemoryBarrierWithGroupSync();
-                nonUniform = g_NwbShadowUpsampleNonUniform != 0u;
-            }
-        }
-#else
         VectorHalf vis0 = VectorHalf(1.0h);
         if(lane < tileTexels){
             const i32x2u tap0 = NwbShadowUpsampleTileTap(lane, tileExtent, minGroupBase, maxHw, maxHh);
@@ -276,7 +629,6 @@ void NwbShadowGuidedUpsampleRun(
             GroupMemoryBarrierWithGroupSync();
             nonUniform = g_NwbShadowUpsampleNonUniform != 0u;
         }
-#endif
 
         if(!nonUniform && !NwbShadowUpsampleAnyNonLit(resolvedAnchor)){
             if(inBounds)
@@ -450,6 +802,7 @@ void NwbShadowGuidedUpsampleRun(
             GroupMemoryBarrierWithGroupSync();
     }
 }
+#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

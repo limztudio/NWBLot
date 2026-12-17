@@ -230,7 +230,9 @@ class ShadowResolveWaveletCombinedPipeline{
                                 if(tapGeom.w < 0.0h)
                                     continue;
                                 const f32 deltaDistance = cast<f32>(tapGeom.w) - centerDistance;
-                                const f16 distWeight = cast<f16>(Exp2(-deltaDistance * deltaDistance * invTwoSigmaDistanceSq));
+                                f16 distWeight = 1.0h;
+                                if(deltaDistance != 0.0f)
+                                    distWeight = cast<f16>(Exp2(-deltaDistance * deltaDistance * invTwoSigmaDistanceSq));
                                 const VectorSingle tapNormal = VectorSingle(cast<f32>(tapGeom.x), cast<f32>(tapGeom.y), cast<f32>(tapGeom.z), 0.0f);
                                 const f16 c = cast<f16>(Max(Dot(centerNormal.xyz, tapNormal.xyz), 0.0f));
                                 const f16 c2 = c * c;
@@ -326,11 +328,15 @@ class ShadowResolveWaveletCombinedPipeline{
                                     continue;
                                 const u32 index = cast<u32>((cast<i32>(groupThreadID.y) + (ky + s_ShadowResolveKernelRadius) * step) * tileWidth + (cast<i32>(groupThreadID.x) + (kx + s_ShadowResolveKernelRadius) * step));
                                 const VectorHalf tap = VectorHalf(g_NwbCombinedShadowWaveletVis[index]);
-                                const f16 opaqueWeight = baseWeight * cast<f16>(Exp2(-Abs(cast<f32>(tap.x - center.x)) * invSigmaX));
+                                f16 opaqueWeight = baseWeight;
+                                if(tap.x != center.x)
+                                    opaqueWeight = baseWeight * cast<f16>(Exp2(-Abs(cast<f32>(tap.x - center.x)) * invSigmaX));
                                 opaqueSum = opaqueSum + cast<f32>(opaqueWeight) * cast<f32>(tap.x);
                                 opaqueWeightSum = opaqueWeightSum + opaqueWeight;
                                 const f16 tapRgbLum = g_NwbCombinedShadowWaveletLuma[index];
-                                const f16 rgbWeight = baseWeight * cast<f16>(Exp2(-Abs(cast<f32>(tapRgbLum - centerRgbLum)) * invSigmaY));
+                                f16 rgbWeight = baseWeight;
+                                if(tapRgbLum != centerRgbLum)
+                                    rgbWeight = baseWeight * cast<f16>(Exp2(-Abs(cast<f32>(tapRgbLum - centerRgbLum)) * invSigmaY));
                                 rgbSum = rgbSum + cast<f32>(rgbWeight) * VectorSingle(cast<f32>(tap.y), cast<f32>(tap.z), cast<f32>(tap.w), 0.0f);
                                 rgbWeightSum = rgbWeightSum + rgbWeight;
                             }
@@ -344,7 +350,9 @@ class ShadowResolveWaveletCombinedPipeline{
                                     continue;
                                 const u32 index = cast<u32>((cast<i32>(groupThreadID.y) + (ky + s_ShadowResolveKernelRadius) * step) * tileWidth + (cast<i32>(groupThreadID.x) + (kx + s_ShadowResolveKernelRadius) * step));
                                 const f16 tapOpaque = g_NwbCombinedShadowWaveletVis[index].x;
-                                const f16 opaqueWeight = baseWeight * cast<f16>(Exp2(-Abs(cast<f32>(tapOpaque - center.x)) * invSigmaX));
+                                f16 opaqueWeight = baseWeight;
+                                if(tapOpaque != center.x)
+                                    opaqueWeight = baseWeight * cast<f16>(Exp2(-Abs(cast<f32>(tapOpaque - center.x)) * invSigmaX));
                                 opaqueSum = opaqueSum + cast<f32>(opaqueWeight) * cast<f32>(tapOpaque);
                                 opaqueWeightSum = opaqueWeightSum + opaqueWeight;
                             }
@@ -359,7 +367,9 @@ class ShadowResolveWaveletCombinedPipeline{
                                 const u32 index = cast<u32>((cast<i32>(groupThreadID.y) + (ky + s_ShadowResolveKernelRadius) * step) * tileWidth + (cast<i32>(groupThreadID.x) + (kx + s_ShadowResolveKernelRadius) * step));
                                 const VectorHalf tap = VectorHalf(g_NwbCombinedShadowWaveletVis[index]);
                                 const f16 tapRgbLum = g_NwbCombinedShadowWaveletLuma[index];
-                                const f16 rgbWeight = baseWeight * cast<f16>(Exp2(-Abs(cast<f32>(tapRgbLum - centerRgbLum)) * invSigmaY));
+                                f16 rgbWeight = baseWeight;
+                                if(tapRgbLum != centerRgbLum)
+                                    rgbWeight = baseWeight * cast<f16>(Exp2(-Abs(cast<f32>(tapRgbLum - centerRgbLum)) * invSigmaY));
                                 rgbSum = rgbSum + cast<f32>(rgbWeight) * VectorSingle(cast<f32>(tap.y), cast<f32>(tap.z), cast<f32>(tap.w), 0.0f);
                                 rgbWeightSum = rgbWeightSum + rgbWeight;
                             }

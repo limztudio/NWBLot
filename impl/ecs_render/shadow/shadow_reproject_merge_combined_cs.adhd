@@ -14,6 +14,138 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const u32 s_ShadowMergeTileSide = s_ShaderShadowResolveGroupSize + 2u;
+const u32 s_ShadowMergeTileTexels = s_ShadowMergeTileSide * s_ShadowMergeTileSide;
+
+[groupshared] Array<u32, s_ShadowMergeTileTexels> g_NwbShadowMergeValid;
+[groupshared] Array<f16x4, s_ShadowMergeTileTexels> g_NwbShadowMergeSoft;
+
+NwbShadowMergeResult NwbShadowMergeCombinedTileChannel(
+    in i32x2u texel,
+    in u32x3u groupThreadID,
+    in i32x2u hp,
+    in i32 hw,
+    in i32 hh,
+    in u32 slot,
+    in b8 valid,
+    in b8 historyAccepted,
+    in GpuTexture2DArray<f32x4> historyIn,
+    in GpuTexture2DArray<f32x4> momentsIn
+){
+    const u32 centerIdx = (groupThreadID.y + 1u) * s_ShadowMergeTileSide + (groupThreadID.x + 1u);
+    const f16x4 centerSoft = g_NwbShadowMergeSoft[centerIdx];
+    const VectorHalf currentVisibilitySample = VectorHalf(centerSoft.x, centerSoft.y, centerSoft.z, 0.0h);
+    const VectorSingle cur = VectorSingle(
+        cast<f32>(currentVisibilitySample.x),
+        cast<f32>(currentVisibilitySample.y),
+        cast<f32>(currentVisibilitySample.z),
+        0.0f
+    );
+    const f16 lumaCur = centerSoft.w;
+
+    if(!valid){
+        NwbShadowMergeResult result;
+        result.history = f32x4(cur.x, cur.y, cur.z, 1.0f);
+        const f32 lumaCur0 = cast<f32>(lumaCur);
+        result.moments = f32x4(lumaCur0, lumaCur0 * lumaCur0, 0.0f, 0.0f);
+        return result;
+    }
+
+    VectorSingle hist = cur;
+    f16 n = 0.0h;
+    f16 m1Prev = 0.0h;
+    f16 m2Prev = 0.0h;
+    if(historyAccepted){
+        const VectorSingle historySample = VectorSingle(historyIn.load(i32x4u(hp.x, hp.y, cast<i32>(slot), 0)));
+        const VectorSingle momentSample = VectorSingle(momentsIn.load(i32x4u(hp.x, hp.y, cast<i32>(slot), 0)));
+        hist = VectorSingle(
+            cast<f32>(cast<f16>(historySample.x)),
+            cast<f32>(cast<f16>(historySample.y)),
+            cast<f32>(cast<f16>(historySample.z)),
+            0.0f
+        );
+        m1Prev = cast<f16>(momentSample.x);
+        m2Prev = cast<f16>(momentSample.y);
+        n = cast<f16>(momentSample.z);
+    }
+
+    if(!historyAccepted || n <= 0.0h){
+        const f16 m1 = lumaCur;
+        const f16 m2 = lumaCur * lumaCur;
+        NwbShadowMergeResult result;
+        result.history = f32x4(cast<f32>(currentVisibilitySample.x), cast<f32>(currentVisibilitySample.y), cast<f32>(currentVisibilitySample.z), 1.0f);
+        result.moments = f32x4(cast<f32>(m1), cast<f32>(m2), 1.0f, 0.0f);
+        return result;
+    }
+
+    const f16 lumaHistRaw = NwbShadowMergeLuminance(VectorHalf(cast<f16>(hist.x), cast<f16>(hist.y), cast<f16>(hist.z), 0.0h));
+    const f16 temporalDelta = lumaCur - lumaHistRaw;
+    const f16 temporalDeltaAbs = Abs(temporalDelta);
+    VectorSingle mu = VectorSingle(0.0f);
+    VectorSingle mu2 = VectorSingle(0.0f);
+    f32 lumaM1 = 0.0f;
+    f32 lumaM2 = 0.0f;
+    i32 cnt = 0;
+    u32 temporalChangeSupport = 0u;
+    [unroll] for(i32 dy = -1; dy <= 1; ++dy){
+        const u32 tileRow = (groupThreadID.y + cast<u32>(1 + dy)) * s_ShadowMergeTileSide;
+        [unroll] for(i32 dx = -1; dx <= 1; ++dx){
+            const u32 tileIdx = tileRow + (groupThreadID.x + cast<u32>(1 + dx));
+            if(g_NwbShadowMergeValid[tileIdx] == 0u)
+                continue;
+            const i32 ux = texel.x + dx;
+            const i32 uy = texel.y + dy;
+            const b8 supportTapInBounds = ux >= 0 && uy >= 0 && ux < hw && uy < hh;
+            const f16x4 tapSoft = g_NwbShadowMergeSoft[tileIdx];
+            const VectorSingle sSingle = VectorSingle(cast<f32>(tapSoft.x), cast<f32>(tapSoft.y), cast<f32>(tapSoft.z), 0.0f);
+            mu = mu + sSingle;
+            mu2 = mu2 + sSingle * sSingle;
+            const f16 sl = tapSoft.w;
+            const f32 slSingle = cast<f32>(sl);
+            lumaM1 = lumaM1 + slSingle;
+            lumaM2 = lumaM2 + slSingle * slSingle;
+            const f16 tapDelta = sl - lumaHistRaw;
+            if(supportTapInBounds && temporalDeltaAbs > 0.0h && tapDelta * temporalDelta > 0.0h && Abs(tapDelta) >= temporalDeltaAbs * cast<f16>(s_ShaderShadowTemporalAntilagSupportFraction))
+                ++temporalChangeSupport;
+            ++cnt;
+        }
+    }
+
+    VectorSingle histClamped = hist;
+    f32 sigmaLuma = 0.0f;
+    if(cnt > 0){
+        const f32 invCount = 1.0f / cast<f32>(cnt);
+        mu = mu * invCount;
+        const VectorSingle variance = Max(mu2 * invCount - mu * mu, VectorSingle(0.0f));
+        const VectorSingle sigma = Sqrt(variance);
+        const VectorSingle lo = mu - s_ShaderShadowTemporalGamma * sigma;
+        const VectorSingle hi = mu + s_ShaderShadowTemporalGamma * sigma;
+        histClamped = Clamp(hist, lo, hi);
+        const f32 lumaMean = lumaM1 * invCount;
+        sigmaLuma = Sqrt(Max(lumaM2 * invCount - lumaMean * lumaMean, 0.0f));
+    }
+
+    const VectorHalf histClampedHalf = VectorHalf(cast<f16>(histClamped.x), cast<f16>(histClamped.y), cast<f16>(histClamped.z), 0.0h);
+    const f16 lumaHist = NwbShadowMergeLuminance(histClampedHalf);
+    f16 edgeSignal = 0.0h;
+    if(temporalChangeSupport >= s_ShaderShadowTemporalAntilagMinSupport)
+        edgeSignal = Max(0.0h, Abs(lumaCur - lumaHist) - cast<f16>(s_ShaderShadowTemporalNoiseSlack) * cast<f16>(sigmaLuma));
+    const f16 tempGrad = edgeSignal / Max(Max(lumaCur, lumaHist), s_ShadowTemporalLumaMin);
+    const f16 nEff = n * Saturate(1.0h - cast<f16>(s_ShaderShadowTemporalAntilag) * tempGrad);
+
+    const f16 alpha = Max(1.0h / (nEff + 1.0h), cast<f16>(s_ShaderShadowTemporalAlphaMin));
+    const VectorHalf outVis = Lerp(histClampedHalf, currentVisibilitySample, alpha);
+    const f16 nNext = Min(nEff + 1.0h, cast<f16>(s_ShaderShadowTemporalMaxHistory));
+
+    const f16 m1 = Lerp(m1Prev, lumaCur, alpha);
+    const f16 m2 = Lerp(m2Prev, lumaCur * lumaCur, alpha);
+
+    NwbShadowMergeResult result;
+    result.history = f32x4(cast<f32>(outVis.x), cast<f32>(outVis.y), cast<f32>(outVis.z), 1.0f);
+    result.moments = f32x4(cast<f32>(m1), cast<f32>(m2), cast<f32>(nNext), 0.0f);
+    return result;
+}
+
 class ShadowReprojectMergeCombinedPipeline{
     [numthreads(s_ShaderShadowResolveGroupSize, s_ShaderShadowResolveGroupSize)]
     public void compute(
@@ -33,36 +165,66 @@ class ShadowReprojectMergeCombinedPipeline{
         mut GpuRWTexture2DArray<f32x4> transparentMomentsOut
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
+        const u32x3u groupThreadID = GpuLocalIndex3();
+        const u32x3u groupID = GpuGroupId3();
         const u32x2u h = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
         const u32x2u halfDims = geometryCurr.getDimensions();
         const u32 halfWidth = halfDims.x;
         const u32 halfHeight = halfDims.y;
-        if(h.x >= halfWidth || h.y >= halfHeight)
-            return;
+        const b8 inBounds = h.x < halfWidth && h.y < halfHeight;
 
         const i32 hw = cast<i32>(halfWidth);
         const i32 hh = cast<i32>(halfHeight);
         const i32x2u texel = i32x2u(cast<i32>(h.x), cast<i32>(h.y));
+        const u32 lane = groupThreadID.y * s_ShaderShadowResolveGroupSize + groupThreadID.x;
+        const u32 threadCount = s_ShaderShadowResolveGroupSize * s_ShaderShadowResolveGroupSize;
+        const i32x2u tileOrigin = i32x2u(
+            cast<i32>(groupID.x * s_ShaderShadowResolveGroupSize) - 1,
+            cast<i32>(groupID.y * s_ShaderShadowResolveGroupSize) - 1
+        );
+
+        for(u32 index = lane; index < s_ShadowMergeTileTexels; index += threadCount){
+            const i32 offX = cast<i32>(index % s_ShadowMergeTileSide);
+            const i32 offY = cast<i32>(index / s_ShadowMergeTileSide);
+            const i32x2u tap = i32x2u(Clamp(tileOrigin.x + offX, 0, hw - 1), Clamp(tileOrigin.y + offY, 0, hh - 1));
+            u32 tapValid = 0u;
+            if(!(NwbShadowMergeGeometry(geometryCurr, tap).w <= s_ShadowGeometryValidThreshold))
+                tapValid = 1u;
+            g_NwbShadowMergeValid[index] = tapValid;
+        }
+        GroupMemoryBarrierWithGroupSync();
 
         const u32 slotEnd = Min(params.lightSlotCount, s_ShaderSceneShadowSlotCount);
-
-        const u32x2u fullDims = worldPosition.getDimensions();
-        const u32 fullWidth = fullDims.x;
-        const u32 fullHeight = fullDims.y;
-        u32 anyHistoryValid = 0u;
-        if(params.historyValid != 0u)
-            anyHistoryValid = 1u;
         b8 valid = false;
         NwbShadowMergeReprojection reprojection;
         b8 historyAccepted = false;
-        u32 validTapMask = 0u;
-        NwbShadowMergePreparePixel(
-            h, hw, hh, halfWidth, halfHeight,
-            fullWidth, fullHeight, params.receiverFactor,
-            MatrixSingle(params.prevWorldToClip), anyHistoryValid,
-            geometryCurr, geometryPrev, worldPosition,
-            valid, reprojection, historyAccepted, validTapMask
-        );
+        if(inBounds){
+            const VectorHalf gc = NwbShadowMergeGeometry(geometryCurr, texel);
+            valid = gc.w > s_ShadowGeometryValidThreshold;
+            if(valid){
+                const u32x2u fullDims = worldPosition.getDimensions();
+                const u32 fullWidth = fullDims.x;
+                const u32 fullHeight = fullDims.y;
+                u32 anyHistoryValid = 0u;
+                if(params.historyValid != 0u)
+                    anyHistoryValid = 1u;
+                const VectorSingle currentNormal = NwbOctDecodeNormal(VectorSingle(cast<f32>(gc.x), cast<f32>(gc.y), 0.0f, 0.0f));
+                const f32 currentCameraDistance = cast<f32>(gc.z);
+                const i32x2u full = i32x2u(
+                    cast<i32>(Min(h.x * params.receiverFactor, fullWidth - 1u)),
+                    cast<i32>(Min(h.y * params.receiverFactor, fullHeight - 1u))
+                );
+                const VectorSingle worldPositionSample = VectorSingle(worldPosition.load(i32x3u(full.x, full.y, 0)));
+                const VectorSingle currentWorldPosition = VectorSingle(
+                    cast<f32>(cast<f16>(worldPositionSample.x)),
+                    cast<f32>(cast<f16>(worldPositionSample.y)),
+                    cast<f32>(cast<f16>(worldPositionSample.z)),
+                    0.0f
+                );
+                reprojection = NwbShadowReprojectHistory(currentWorldPosition, MatrixSingle(params.prevWorldToClip), anyHistoryValid, halfWidth, halfHeight);
+                historyAccepted = NwbShadowMergeHistoryAccepted(reprojection, true, geometryPrev, currentNormal, currentCameraDistance);
+            }
+        }
 
         for(u32 slot = 0u; slot < slotEnd; ++slot){
             [unroll] for(u32 channel = 0u; channel < 2u; ++channel){
@@ -76,27 +238,41 @@ class ShadowReprojectMergeCombinedPipeline{
                     momentsIn = opaqueMomentsIn;
                     channelHistoryMask = s_ShaderShadowCombinedHistoryOpaqueMask;
                 }
-                const NwbShadowMergeResult result = NwbShadowMergeChannel(
-                    texel,
-                    reprojection.texel,
-                    hw,
-                    hh,
-                    slot,
-                    valid,
-                    historyAccepted && ((params.historyValid & channelHistoryMask) != 0u),
-                    softTrace,
-                    historyIn,
-                    momentsIn,
-                    validTapMask
-                );
-                if(channel == 0u){
-                    opaqueHistoryOut.store(u32x3u(h.x, h.y, slot), result.history);
-                    opaqueMomentsOut.store(u32x3u(h.x, h.y, slot), result.moments);
+                for(u32 index = lane; index < s_ShadowMergeTileTexels; index += threadCount){
+                    const i32 offX = cast<i32>(index % s_ShadowMergeTileSide);
+                    const i32 offY = cast<i32>(index / s_ShadowMergeTileSide);
+                    const i32x2u tap = i32x2u(Clamp(tileOrigin.x + offX, 0, hw - 1), Clamp(tileOrigin.y + offY, 0, hh - 1));
+                    const VectorSingle sRaw = VectorSingle(softTrace.load(i32x4u(tap.x, tap.y, cast<i32>(slot), 0)));
+                    const VectorHalf s = VectorHalf(cast<f16>(sRaw.x), cast<f16>(sRaw.y), cast<f16>(sRaw.z), 0.0h);
+                    const f16 sl = NwbShadowMergeLuminance(s);
+                    g_NwbShadowMergeSoft[index] = f16x4(s.x, s.y, s.z, sl);
                 }
-                else{
-                    transparentHistoryOut.store(u32x3u(h.x, h.y, slot), result.history);
-                    transparentMomentsOut.store(u32x3u(h.x, h.y, slot), result.moments);
+                GroupMemoryBarrierWithGroupSync();
+
+                if(inBounds){
+                    const NwbShadowMergeResult result = NwbShadowMergeCombinedTileChannel(
+                        texel,
+                        groupThreadID,
+                        reprojection.texel,
+                        hw,
+                        hh,
+                        slot,
+                        valid,
+                        historyAccepted && ((params.historyValid & channelHistoryMask) != 0u),
+                        historyIn,
+                        momentsIn
+                    );
+                    if(channel == 0u){
+                        opaqueHistoryOut.store(u32x3u(h.x, h.y, slot), result.history);
+                        opaqueMomentsOut.store(u32x3u(h.x, h.y, slot), result.moments);
+                    }
+                    else{
+                        transparentHistoryOut.store(u32x3u(h.x, h.y, slot), result.history);
+                        transparentMomentsOut.store(u32x3u(h.x, h.y, slot), result.moments);
+                    }
                 }
+                if(channel == 0u || slot + 1u < slotEnd)
+                    GroupMemoryBarrierWithGroupSync();
             }
         }
     }

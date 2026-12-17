@@ -255,12 +255,14 @@ b8 RendererRayTracingSystem::renderSoftShadowTerminalUpsample(mut GpuKernelComma
     const u32 groupsX = DivideUp(targets.width, cast<u32>(s_ShaderShadowResolveGroupSize));
     const u32 groupsY = DivideUp(targets.height, cast<u32>(s_ShaderShadowResolveGroupSize));
     b8 dispatched = false;
-    if(transparentReady)
+    if(transparentReady){
+        const u32 combinedGroupsX = DivideUp(targets.width, cast<u32>(s_ShaderShadowResolveGroupSize * 2u));
+        const u32 combinedGroupsY = DivideUp(targets.height, cast<u32>(s_ShaderShadowResolveGroupSize * 2u));
         dispatched = GpuDispatchGroups(
             cmdCtx,
             ShadowResolveCombinedPipeline,
-            groupsX,
-            groupsY,
+            combinedGroupsX,
+            combinedGroupsY,
             1u,
             bindless.shadowSoftGeometry,
             bindless.slots.gbufferDepth,
@@ -272,6 +274,7 @@ b8 RendererRayTracingSystem::renderSoftShadowTerminalUpsample(mut GpuKernelComma
             params,
             bindless.shadowVisibilityStorage
         );
+    }
     else{
         dispatched = GpuDispatchGroupsVariant(
             cmdCtx,

@@ -106,6 +106,11 @@ class TestbedPhysicsRuntimeParams{
     public b8 enableSleep = true;
     public b8 enableContinuous = true;
     public b8 enableWarmStarting = true;
+    public b8 enableSplitImpulse = false;
+    public b8 enableXpbdContacts = false;
+    public b8 enableStaticStaticSensorEvents = false;
+    public b8 enableKinematicStaticContacts = false;
+    public f32 contactCompliance = 0.0f;
 }
 
 class TestbedPhysicsSnapshot{
@@ -386,6 +391,11 @@ void ApplyTestbedPhysicsRuntimeParams(
     cfg.enableSleep = params.enableSleep;
     cfg.enableContinuous = params.enableContinuous;
     cfg.enableWarmStarting = params.enableWarmStarting;
+    cfg.enableSplitImpulse = params.enableSplitImpulse;
+    cfg.enableXpbdContacts = params.enableXpbdContacts;
+    cfg.enableStaticStaticSensorEvents = params.enableStaticStaticSensorEvents;
+    cfg.enableKinematicStaticContacts = params.enableKinematicStaticContacts;
+    cfg.contactCompliance = params.contactCompliance;
     cfg.dirty = true;
 }
 

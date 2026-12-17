@@ -10,6 +10,7 @@
 
 
 const usize s_HudHistoryCapacity = 96u;
+const f64 s_ComplianceUnits = 1000000.0;
 const f32 s_OverviewMargin = 18.0f;
 const f32 s_OverviewWidth = 408.0f;
 const f32 s_OverviewHeight = 160.0f;
@@ -165,6 +166,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         }
         if(this.m_pendingParamsApply){
             this.m_pendingParamsApply = false;
+            this.m_hasCachedParams = false;
             ApplyTestbedPhysicsRuntimeParams(this.m_world, this.m_physicsConfigEntity, this.m_runtimeParams);
         }
         if(this.m_pendingPauseToggle){
@@ -286,6 +288,27 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         this.m_sliderSubSteps.setValue(cast<f64>(this.m_runtimeParams.subStepCount));
         this.m_sliderFixedHz.setValue(cast<f64>(this.m_runtimeParams.fixedHz));
         this.m_sliderContactHertz.setValue(cast<f64>(this.m_runtimeParams.contactHertz));
+        this.m_sliderCompliance.setValue(cast<f64>(this.m_runtimeParams.contactCompliance) * s_ComplianceUnits);
+        this.m_hasCachedParams = false;
+    }
+
+    private b8 formatRuntimeParams(){
+        b8 ok = this.m_gravityLabel.assign("Gravity Y   ");
+        ok = AppendPhysicsDebugCentisText(this.m_gravityLabel, this.m_runtimeParams.gravityY) && ok;
+        ok = this.m_subStepsLabel.assign("Substeps   ") && ok;
+        AppendUnsignedU64Text(this.m_subStepsLabel, cast<u64>(this.m_runtimeParams.subStepCount));
+        ok = this.m_rateLabel.assign("Fixed rate   ") && ok;
+        ok = AppendPhysicsDebugCentisText(this.m_rateLabel, this.m_runtimeParams.fixedHz) && ok;
+        ok = this.m_rateLabel.append(" Hz") && ok;
+        ok = this.m_contactLabel.assign("Contact frequency   ") && ok;
+        ok = AppendPhysicsDebugCentisText(this.m_contactLabel, this.m_runtimeParams.contactHertz) && ok;
+        ok = this.m_contactLabel.append(" Hz") && ok;
+        ok = this.m_complianceLabel.assign("XPBD compliance   0.") && ok;
+        const u64 units = cast<u64>(cast<f64>(this.m_runtimeParams.contactCompliance) * s_ComplianceUnits + 0.5);
+        for(u64 place = 100000u; place > 1u && units < place; place /= 10u)
+            ok = this.m_complianceLabel.append("0") && ok;
+        AppendUnsignedU64Text(this.m_complianceLabel, units);
+        return ok;
     }
 
     private void syncPhysicsDebugState(){
@@ -1035,24 +1058,27 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             }
             else if(this.m_activeTab == TestbedUiTab::Params){
                 paramsTabRendered = true;
+                if(!this.m_hasCachedParams)
+                    this.m_hasCachedParams = this.formatRuntimeParams();
+                declared = this.m_hasCachedParams && declared;
                 SliderOptions gravOpts = SliderOptions();
                 gravOpts.minimum = -25.0; gravOpts.maximum = 5.0; gravOpts.keyStep = 0.5;
-                declared = context.ui.label("prm_grav_lbl", "Gravity Y (-25 .. 5)") && declared;
+                declared = context.ui.label("prm_grav_lbl", this.m_gravityLabel.view()) && declared;
                 declared = context.ui.slider("prm_grav_sld", gravOpts, this.m_sliderGravityY) && declared;
 
                 SliderOptions subOpts = SliderOptions();
-                subOpts.minimum = 1.0; subOpts.maximum = 8.0; subOpts.keyStep = 1.0;
-                declared = context.ui.label("prm_sub_lbl", "SubSteps (1 .. 8)") && declared;
+                subOpts.minimum = 1.0; subOpts.maximum = 8.0; subOpts.keyStep = 1.0; subOpts.step = 1.0;
+                declared = context.ui.label("prm_sub_lbl", this.m_subStepsLabel.view()) && declared;
                 declared = context.ui.slider("prm_sub_sld", subOpts, this.m_sliderSubSteps) && declared;
 
                 SliderOptions hzOpts = SliderOptions();
                 hzOpts.minimum = 30.0; hzOpts.maximum = 120.0; hzOpts.keyStep = 5.0;
-                declared = context.ui.label("prm_hz_lbl", "Fixed Hz (30 .. 120)") && declared;
+                declared = context.ui.label("prm_hz_lbl", this.m_rateLabel.view()) && declared;
                 declared = context.ui.slider("prm_hz_sld", hzOpts, this.m_sliderFixedHz) && declared;
 
                 SliderOptions chzOpts = SliderOptions();
                 chzOpts.minimum = 10.0; chzOpts.maximum = 120.0; chzOpts.keyStep = 5.0;
-                declared = context.ui.label("prm_chz_lbl", "Contact Hertz (10 .. 120)") && declared;
+                declared = context.ui.label("prm_chz_lbl", this.m_contactLabel.view()) && declared;
                 declared = context.ui.slider("prm_chz_sld", chzOpts, this.m_sliderContactHertz) && declared;
 
                 declared = context.ui.beginRow("prm_chk_row") && declared;
@@ -1063,6 +1089,28 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                 if(context.ui.checkbox("prm_warm", "WarmStart", btnOpts, this.m_runtimeParams.enableWarmStarting))
                     this.m_pendingParamsApply = true;
                 declared = context.ui.endContainer() && declared;
+
+                declared = context.ui.separator("prm_sep", separator) && declared;
+                declared = context.ui.label("prm_contact_title", "Advanced contacts use the CPU solver.", hudLabel) && declared;
+                declared = context.ui.beginRow("prm_contact_row") && declared;
+                if(context.ui.checkbox("prm_split", "Split impulse", btnOpts, this.m_runtimeParams.enableSplitImpulse))
+                    this.m_pendingParamsApply = true;
+                if(context.ui.checkbox("prm_xpbd", "XPBD contacts", btnOpts, this.m_runtimeParams.enableXpbdContacts))
+                    this.m_pendingParamsApply = true;
+                declared = context.ui.endContainer() && declared;
+                declared = context.ui.beginRow("prm_pair_row") && declared;
+                if(context.ui.checkbox("prm_static_sensor", "Static sensor pairs", btnOpts, this.m_runtimeParams.enableStaticStaticSensorEvents))
+                    this.m_pendingParamsApply = true;
+                if(context.ui.checkbox("prm_kinematic", "Kinematic contacts", btnOpts, this.m_runtimeParams.enableKinematicStaticContacts))
+                    this.m_pendingParamsApply = true;
+                declared = context.ui.endContainer() && declared;
+                SliderOptions complianceOpts = SliderOptions();
+                complianceOpts.enabled = this.m_runtimeParams.enableXpbdContacts;
+                complianceOpts.maximum = 1000.0;
+                complianceOpts.keyStep = 1.0;
+                complianceOpts.step = 1.0;
+                declared = context.ui.label("prm_compliance_lbl", this.m_complianceLabel.view()) && declared;
+                declared = context.ui.slider("prm_compliance", complianceOpts, this.m_sliderCompliance) && declared;
             }
             else{
                 inspectTabRendered = true;
@@ -1171,6 +1219,10 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                 this.m_runtimeParams.contactHertz = cast<f32>(this.m_sliderContactHertz.value());
                 this.m_pendingParamsApply = true;
             }
+            if(this.m_sliderCompliance.result().valid && this.m_sliderCompliance.result().valueChanged){
+                this.m_runtimeParams.contactCompliance = cast<f32>(this.m_sliderCompliance.value() / s_ComplianceUnits);
+                this.m_pendingParamsApply = true;
+            }
         }
         if(inspectTabRendered && this.m_selectedEntity.valid()){
             if(this.m_sliderInspectGravScale.result().valid && this.m_sliderInspectGravScale.result().valueChanged)
@@ -1237,6 +1289,12 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
     private PhysicsDebugDrawStats m_lastDebugDrawStats = PhysicsDebugDrawStats();
     private PhysicsDebugDrawScratch m_physicsDebugScratch = PhysicsDebugDrawScratch();
     private TestbedPhysicsHudStats m_cachedHudStats = TestbedPhysicsHudStats();
+    private b8 m_hasCachedParams = false;
+    private CompactString m_gravityLabel;
+    private CompactString m_subStepsLabel;
+    private CompactString m_rateLabel;
+    private CompactString m_contactLabel;
+    private CompactString m_complianceLabel;
     private CompactString m_cachedStateLine;
     private CompactString m_cachedPhysicsLine;
     private CompactString m_cachedConstraintLine;
@@ -1258,6 +1316,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
     private SliderState m_sliderSubSteps = SliderState();
     private SliderState m_sliderFixedHz = SliderState();
     private SliderState m_sliderContactHertz = SliderState();
+    private SliderState m_sliderCompliance = SliderState();
     private SliderState m_sliderInspectGravScale = SliderState();
 }
 

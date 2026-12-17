@@ -144,6 +144,7 @@ Expected<DistanceOutput> PhysicsWorld::computeAlternatingClosestPairDistance(
         VectorSingle lastB(0.0f);
         VectorSingle lastNB(0.0f, 1.0f, 0.0f, 0.0f);
         b8 seedValid = true;
+        u32 iterations = 0u;
         for(u32 it = 0u; it < 4u; ++it){
             VectorSingle clA(0.0f);
             VectorSingle nA(0.0f, 1.0f, 0.0f, 0.0f);
@@ -167,6 +168,9 @@ Expected<DistanceOutput> PhysicsWorld::computeAlternatingClosestPairDistance(
             }
             lastB = TransformPointValues(posB, rotB, clB);
             lastNB = SafeNormalizeVec3(Vector3Rotate(nB, rotB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            iterations = it + 1u;
+            if(LengthSq((lastB - curW).xyz) <= s_NormalizeEpsilonSq)
+                break;
             curW = lastB;
         }
         if(seedValid){
@@ -177,7 +181,9 @@ Expected<DistanceOutput> PhysicsWorld::computeAlternatingClosestPairDistance(
                 const VectorSingle wn = SafeNormalizeVec3(delta, -lastNB);
                 bestOut.pointADistance = f32x4(lastA, dist);
                 bestOut.pointB = f32x4(lastB, 0.0f);
-                bestOut.normalIterations = f32x3_u32(wn, 4u);
+                bestOut.normalIterations = f32x3_u32(wn, iterations);
+                if(dist <= 0.0f)
+                    return bestOut;
             }
         }
     }

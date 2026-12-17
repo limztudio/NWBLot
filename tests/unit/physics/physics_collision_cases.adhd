@@ -1783,6 +1783,21 @@ void VerifyPhysicsEdgeCases_ScaledBoundsKeepThinIntervals(){
     EXPECT_EQ(hi.z, 2.0f);
 }
 
+void VerifyPhysicsEdgeCases_NonconvexDistanceStopsAtAStablePair(){
+    PhysicsWorld world;
+    const MeshGeometryId mesh = world.createMeshGeometry(BuildClosedCubeMesh(0.5f).value()).value();
+    const ScaledShape shape = MakeScaledShape(ShapeType::Mesh, VectorSingle(0.0f), VectorSingle(0.0f), mesh.index, VectorSingle(-2.0f, 1.0f, 0.5f, 0.0f)).value();
+    const ShapeId left = world.createScaledShape(world.createBody(BodyDef()).value(), ShapeDef(), shape).value();
+    BodyDef moved;
+    moved.position = f32x4(5.0f, 0.0f, 0.0f, 0.0f);
+    const ShapeId right = world.createScaledShape(world.createBody(moved).value(), ShapeDef(), shape).value();
+    const DistanceOutput distance = world.shapeDistance(left, right).value();
+    EXPECT_NEAR(distance.distance(), 3.0f, 1.0e-5f);
+    EXPECT_NEAR(distance.normal().x, 1.0f, 1.0e-5f);
+    EXPECT_GT(distance.iterations(), 0u);
+    EXPECT_LE(distance.iterations(), 2u);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1809,6 +1824,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, WideBoxFaceCastsKeepNormalsAndFractions, Verify
 NWB_ADHD_GTEST(PhysicsEdgeCases, NonconvexDistanceAppliesEachLocalTransformOnce, VerifyPhysicsEdgeCases_NonconvexDistanceAppliesEachLocalTransformOnce)
 NWB_ADHD_GTEST(PhysicsEdgeCases, ScaledMeshDistanceMatchesBakedGeometry, VerifyPhysicsEdgeCases_ScaledMeshDistanceMatchesBakedGeometry)
 NWB_ADHD_GTEST(PhysicsEdgeCases, ScaledBoundsKeepThinIntervals, VerifyPhysicsEdgeCases_ScaledBoundsKeepThinIntervals)
+NWB_ADHD_GTEST(PhysicsEdgeCases, NonconvexDistanceStopsAtAStablePair, VerifyPhysicsEdgeCases_NonconvexDistanceStopsAtAStablePair)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

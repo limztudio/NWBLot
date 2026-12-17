@@ -19,7 +19,7 @@ void ShiftManifoldOrigin(in VectorSingle negDelta, mut Manifold manifold){
 void PhysicsWorld::shiftOrigin(in VectorDouble delta){
     if(!CanShiftPhysicsOrigin(delta))
         return;
-    const VectorDouble shift(delta.x, delta.y, delta.z, 0.0);
+    const VectorDouble shift = VectorDoubleSetW(delta, 0.0);
     const VectorSingle negDelta = -ConvertVectorDoubleToSingle(shift);
     this.m_worldOriginOffset = f64x4(VectorDouble(this.m_worldOriginOffset) + shift);
 
@@ -107,12 +107,7 @@ b8 PhysicsWorld::tryGetBodyPositionDouble(in BodyId bodyId, mut VectorDouble out
     if(body.setIndex >= this.m_solverSets.size() || body.localIndex >= this.m_solverSets[body.setIndex].sims.size())
         return false;
     const VectorDouble localPos = this.m_solverSets[body.setIndex].sims[body.localIndex].positionDoubleValues();
-    outWorldPos = VectorDouble(
-        localPos.x + this.m_worldOriginOffset.x,
-        localPos.y + this.m_worldOriginOffset.y,
-        localPos.z + this.m_worldOriginOffset.z,
-        0.0
-    );
+    outWorldPos = localPos + this.worldOriginOffset();
     return true;
 }
 
@@ -133,12 +128,7 @@ Expected<Transform3DDouble> PhysicsWorld::getBodyTransformDouble(in BodyId bodyI
     in BodySim sim = this.m_solverSets[body.setIndex].sims[body.localIndex];
     const VectorDouble localPos = sim.positionDoubleValues();
     Transform3DDouble outXf;
-    outXf.position = f64x4(
-        localPos.x + this.m_worldOriginOffset.x,
-        localPos.y + this.m_worldOriginOffset.y,
-        localPos.z + this.m_worldOriginOffset.z,
-        0.0
-    );
+    outXf.position = f64x4(localPos + this.worldOriginOffset());
     outXf.rotation = sim.transform.rotation;
     return outXf;
 }
@@ -146,18 +136,8 @@ Expected<Transform3DDouble> PhysicsWorld::getBodyTransformDouble(in BodyId bodyI
 b8 PhysicsWorld::setBodyTransformDouble(in BodyId bodyId, in VectorDouble position, in VectorSingle rotation){
     if(!IsFinite(position))
         return false;
-    const VectorDouble localDouble(
-        position.x - this.m_worldOriginOffset.x,
-        position.y - this.m_worldOriginOffset.y,
-        position.z - this.m_worldOriginOffset.z,
-        0.0
-    );
-    const VectorSingle localPos(
-        cast<f32>(localDouble.x),
-        cast<f32>(localDouble.y),
-        cast<f32>(localDouble.z),
-        0.0f
-    );
+    const VectorDouble localDouble = VectorDoubleSetW(position - this.worldOriginOffset(), 0.0);
+    const VectorSingle localPos = ConvertVectorDoubleToSingle(localDouble);
     if(!this.setBodyTransform(bodyId, localPos, rotation))
         return false;
     in Body body = this.m_bodies[bodyId.index];
@@ -168,25 +148,15 @@ b8 PhysicsWorld::setBodyTransformDouble(in BodyId bodyId, in VectorDouble positi
 b8 PhysicsWorld::worldPointDoubleToLocalSingle(in VectorDouble worldPos, mut VectorSingle outLocal)const{
     if(!IsFinite(worldPos))
         return false;
-    const VectorDouble localD(
-        worldPos.x - this.m_worldOriginOffset.x,
-        worldPos.y - this.m_worldOriginOffset.y,
-        worldPos.z - this.m_worldOriginOffset.z,
-        0.0
-    );
-    outLocal = VectorSingle(cast<f32>(localD.x), cast<f32>(localD.y), cast<f32>(localD.z), 0.0f);
+    outLocal = VectorSingle(ConvertVectorDoubleToSingle(worldPos - this.worldOriginOffset()), 0.0f);
     return IsValidPositionVec3(outLocal);
 }
 
 b8 PhysicsWorld::toLocalRayCastInput(in RayCastDoubleInput input, mut RayCastInput outLocal)const{
-    if(!IsFinite(VectorDouble(input.origin)))
+    VectorSingle local(0.0f);
+    if(!this.worldPointDoubleToLocalSingle(VectorDouble(input.origin), local))
         return false;
-    outLocal.origin = f32x4(
-        cast<f32>(input.origin.x - this.m_worldOriginOffset.x),
-        cast<f32>(input.origin.y - this.m_worldOriginOffset.y),
-        cast<f32>(input.origin.z - this.m_worldOriginOffset.z),
-        0.0f
-    );
+    outLocal.origin = f32x4(local, 0.0f);
     outLocal.translation = input.translation;
     outLocal.filter = input.filter;
     outLocal.ignoreBodyId = input.ignoreBodyId;
@@ -207,26 +177,16 @@ RayCastDoubleHit PhysicsWorld::toDoubleRayCastHit(in RayCastHit h)const{
     outHit.subShapeIndex = h.subShapeIndex;
     outHit.segmentIndex = h.segmentIndex;
     outHit.hit = h.hit;
-    if(h.hit){
-        outHit.point = f64x4(
-            cast<f64>(h.point.x) + this.m_worldOriginOffset.x,
-            cast<f64>(h.point.y) + this.m_worldOriginOffset.y,
-            cast<f64>(h.point.z) + this.m_worldOriginOffset.z,
-            0.0
-        );
-    }
+    if(h.hit)
+        outHit.point = f64x4(ConvertVectorSingleToDouble(VectorSingle(h.point, 0.0f)) + this.worldOriginOffset());
     return outHit;
 }
 
 b8 PhysicsWorld::toLocalShapeCastInput(in ShapeCastDoubleInput input, mut ShapeCastInput outLocal)const{
-    if(!IsFinite(VectorDouble(input.originTransform.position)))
+    VectorSingle local(0.0f);
+    if(!this.worldPointDoubleToLocalSingle(VectorDouble(input.originTransform.position), local))
         return false;
-    outLocal.originTransform.position = f32x4(
-        cast<f32>(input.originTransform.position.x - this.m_worldOriginOffset.x),
-        cast<f32>(input.originTransform.position.y - this.m_worldOriginOffset.y),
-        cast<f32>(input.originTransform.position.z - this.m_worldOriginOffset.z),
-        0.0f
-    );
+    outLocal.originTransform.position = f32x4(local, 0.0f);
     outLocal.originTransform.rotation = input.originTransform.rotation;
     outLocal.translation = input.translation;
     outLocal.endRotation = input.endRotation;
@@ -250,14 +210,8 @@ ShapeCastDoubleHit PhysicsWorld::toDoubleShapeCastHit(in ShapeCastHit h)const{
     outHit.subShapeIndex = h.subShapeIndex;
     outHit.segmentIndex = h.segmentIndex;
     outHit.hit = h.hit;
-    if(h.hit){
-        outHit.point = f64x4(
-            cast<f64>(h.point.x) + this.m_worldOriginOffset.x,
-            cast<f64>(h.point.y) + this.m_worldOriginOffset.y,
-            cast<f64>(h.point.z) + this.m_worldOriginOffset.z,
-            0.0
-        );
-    }
+    if(h.hit)
+        outHit.point = f64x4(ConvertVectorSingleToDouble(VectorSingle(h.point, 0.0f)) + this.worldOriginOffset());
     return outHit;
 }
 
@@ -312,14 +266,8 @@ ClosestPointDoubleHit PhysicsWorld::closestPointDouble(in VectorDouble worldPoin
     outHit.subShapeIndex = h.subShapeIndex;
     outHit.segmentIndex = h.segmentIndex;
     outHit.hit = h.hit;
-    if(h.hit){
-        outHit.point = f64x4(
-            cast<f64>(h.point.x) + this.m_worldOriginOffset.x,
-            cast<f64>(h.point.y) + this.m_worldOriginOffset.y,
-            cast<f64>(h.point.z) + this.m_worldOriginOffset.z,
-            0.0
-        );
-    }
+    if(h.hit)
+        outHit.point = f64x4(ConvertVectorSingleToDouble(VectorSingle(h.point, 0.0f)) + this.worldOriginOffset());
     return outHit;
 }
 

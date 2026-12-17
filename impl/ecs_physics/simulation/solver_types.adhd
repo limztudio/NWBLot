@@ -116,11 +116,11 @@ class BodySim{
     public f64x4 positionDouble(0.0, 0.0, 0.0, 0.0);
 
     public VectorDouble positionDoubleValues()const{
-        return VectorDouble(this.positionDouble.x, this.positionDouble.y, this.positionDouble.z, 0.0);
+        return VectorDoubleSetW(VectorDouble(this.positionDouble), 0.0);
     }
 
     public void setPositionDoubleValues(in VectorDouble p){
-        this.positionDouble = f64x4(p.x, p.y, p.z, 0.0);
+        this.positionDouble = f64x4(VectorDoubleSetW(p, 0.0));
     }
 
     public VectorSingle center()const{

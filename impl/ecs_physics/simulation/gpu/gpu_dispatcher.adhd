@@ -2913,16 +2913,15 @@ class PhysicsGpuDispatcherState{
 
         for(usize i = 0u; i < n; ++i){
             outHits[i] = RayCastDoubleHit();
-            in RayCastDoubleInput rdi = inputs[i];
-            if(!IsFinite(VectorDouble(rdi.origin)))
+            RayCastInput rdi;
+            if(!world.toLocalRayCastInput(inputs[i], rdi))
+                continue;
+            const VectorSingle translation(rdi.translation, 0.0f);
+            if(!IsFinite(translation) || LengthSq(translation.xyz) <= s_NormalizeEpsilonSq)
                 continue;
 
             GpuPhysicsSpatialQuery q;
-            const VectorSingle relOrig = ConvertVectorDoubleToSingle(VectorDouble(rdi.origin) - originOffset);
-            const VectorSingle translation(rdi.translation, 0.0f);
-            if(!IsValidPositionVec3(relOrig) || !IsFinite(translation) || LengthSq(translation.xyz) <= s_NormalizeEpsilonSq)
-                continue;
-            q.originMin = f32x4(relOrig, 0.0f);
+            q.originMin = rdi.origin;
             q.dirMax = f32x4(rdi.translation.x, rdi.translation.y, rdi.translation.z, 1.0f);
             u32 qFlags = 0u;
             if(rdi.hitSensors)
@@ -2987,22 +2986,9 @@ class PhysicsGpuDispatcherState{
 
         for(usize i = 0u; i < n; ++i){
             outHits[i] = ShapeCastDoubleHit();
-            in ShapeCastDoubleInput scd = inputs[i];
-            if(!IsFinite(VectorDouble(scd.originTransform.position)))
-                continue;
             ShapeCastInput sci;
-            const VectorDouble relOrig = VectorDouble(scd.originTransform.position) - originOffset;
-            sci.originTransform.position = f32x4(cast<f32>(relOrig.x), cast<f32>(relOrig.y), cast<f32>(relOrig.z), 0.0f);
-            sci.originTransform.rotation = scd.originTransform.rotation;
-            sci.translation = scd.translation;
-            sci.endRotation = scd.endRotation;
-            sci.radius = scd.radius;
-            sci.filter = scd.filter;
-            sci.ignoreBodyId = scd.ignoreBodyId;
-            sci.ignoreShapeId = scd.ignoreShapeId;
-            sci.hitSensors = scd.hitSensors;
-            sci.hasRotation = scd.hasRotation;
-            sci.useCustomFilter = scd.useCustomFilter;
+            if(!world.toLocalShapeCastInput(inputs[i], sci))
+                continue;
             this.m_queryDoubleProxiesScratch.push_back(queryProxies[i]);
             this.m_queryDoubleInputsScratch.push_back(sci);
             this.m_queryDoubleGpuToInputScratch.push_back(i);

@@ -300,7 +300,7 @@ void AdvanceDrivenKinematicBodySimsAfterGpuStep(
         const VectorSingle newPos = newCenter - Vector3Rotate(localCenter, newRot);
         sim.setCenter(newCenter);
         sim.transform = Transform3D(newPos, newRot);
-        sim.setPositionDoubleValues(VectorDouble(cast<f64>(newPos.x), cast<f64>(newPos.y), cast<f64>(newPos.z), 0.0));
+        sim.setPositionDoubleValues(ConvertVectorSingleToDouble(newPos));
         st.angularVelocity = f32x4(w, 0.0f);
     }
 }

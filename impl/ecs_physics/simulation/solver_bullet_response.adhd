@@ -137,12 +137,12 @@ void SolveBulletToiCoupledJoints(
                             NwbPhysicsEvalSweepPose(VectorSingle(sweepO.c0), VectorSingle(sweepO.c1), VectorSingle(sweepO.q0), VectorSingle(sweepO.q1), VectorSingle(sweepO.localCenter), bestT, hitPosO, hitRotO);
                             if(world.m_def.enableDoublePrecisionPositions){
                                 const VectorSingle deltaPosO = hitPosO - VectorSingle(simO.transform.position);
-                                const VectorDouble posDO = simO.positionDoubleValues() + VectorDouble(cast<f64>(deltaPosO.x), cast<f64>(deltaPosO.y), cast<f64>(deltaPosO.z), 0.0);
+                                const VectorDouble posDO = simO.positionDoubleValues() + ConvertVectorSingleToDouble(deltaPosO);
                                 simO.setPositionDoubleValues(posDO);
-                                hitPosO = VectorSingle(cast<f32>(posDO.x), cast<f32>(posDO.y), cast<f32>(posDO.z), 0.0f);
+                                hitPosO = ConvertVectorDoubleToSingle(posDO);
                             }
                             else{
-                                simO.setPositionDoubleValues(VectorDouble(cast<f64>(hitPosO.x), cast<f64>(hitPosO.y), cast<f64>(hitPosO.z), 0.0));
+                                simO.setPositionDoubleValues(ConvertVectorSingleToDouble(hitPosO));
                             }
                             const VectorSingle hitCenterO = TransformPointValues(hitPosO, hitRotO, simO.localCenter());
                             simO.transform = Transform3D(hitPosO, hitRotO);
@@ -265,13 +265,13 @@ void ApplyBulletContinuousToiResultWithBounce(
             mut Body mutBodyB = world.m_bodies[bodyIdB];
             if(world.m_def.enableDoublePrecisionPositions){
                 const VectorSingle deltaPosB = hitPosB - VectorSingle(mutSimB.transform.position);
-                const VectorDouble posDB = mutSimB.positionDoubleValues() + VectorDouble(cast<f64>(deltaPosB.x), cast<f64>(deltaPosB.y), cast<f64>(deltaPosB.z), 0.0);
+                const VectorDouble posDB = mutSimB.positionDoubleValues() + ConvertVectorSingleToDouble(deltaPosB);
                 mutSimB.setPositionDoubleValues(posDB);
-                hitPosB = VectorSingle(cast<f32>(posDB.x), cast<f32>(posDB.y), cast<f32>(posDB.z), 0.0f);
+                hitPosB = ConvertVectorDoubleToSingle(posDB);
                 hitCenterB = TransformPointValues(hitPosB, hitRotB, simBInit.localCenter());
             }
             else{
-                mutSimB.setPositionDoubleValues(VectorDouble(cast<f64>(hitPosB.x), cast<f64>(hitPosB.y), cast<f64>(hitPosB.z), 0.0));
+                mutSimB.setPositionDoubleValues(ConvertVectorSingleToDouble(hitPosB));
             }
             mutSimB.transform = Transform3D(hitPosB, hitRotB);
             mutSimB.setCenter(hitCenterB);
@@ -316,13 +316,13 @@ void ApplyBulletContinuousToiResultWithBounce(
         if(typeA == BodyType::Dynamic){
             if(world.m_def.enableDoublePrecisionPositions){
                 const VectorSingle deltaPosA = hitPosA - VectorSingle(simA.transform.position);
-                const VectorDouble posDA = simA.positionDoubleValues() + VectorDouble(cast<f64>(deltaPosA.x), cast<f64>(deltaPosA.y), cast<f64>(deltaPosA.z), 0.0);
+                const VectorDouble posDA = simA.positionDoubleValues() + ConvertVectorSingleToDouble(deltaPosA);
                 simA.setPositionDoubleValues(posDA);
-                hitPosA = VectorSingle(cast<f32>(posDA.x), cast<f32>(posDA.y), cast<f32>(posDA.z), 0.0f);
+                hitPosA = ConvertVectorDoubleToSingle(posDA);
                 hitCenterA = TransformPointValues(hitPosA, hitRotA, simA.localCenter());
             }
             else{
-                simA.setPositionDoubleValues(VectorDouble(cast<f64>(hitPosA.x), cast<f64>(hitPosA.y), cast<f64>(hitPosA.z), 0.0));
+                simA.setPositionDoubleValues(ConvertVectorSingleToDouble(hitPosA));
             }
             simA.transform = Transform3D(hitPosA, hitRotA);
             simA.setCenter(hitCenterA);

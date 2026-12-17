@@ -73,16 +73,11 @@ Expected<BodyId> PhysicsWorld::createBody(in BodyDef def){
     if(def.useDoublePrecisionPosition){
         if(!IsFinite(VectorDouble(def.positionDouble)))
             return MakeUnexpected(Failure());
-        localDouble = VectorDouble(
-            def.positionDouble.x - this.m_worldOriginOffset.x,
-            def.positionDouble.y - this.m_worldOriginOffset.y,
-            def.positionDouble.z - this.m_worldOriginOffset.z,
-            0.0
-        );
-        pos = VectorSingle(cast<f32>(localDouble.x), cast<f32>(localDouble.y), cast<f32>(localDouble.z), 0.0f);
+        localDouble = VectorDoubleSetW(VectorDouble(def.positionDouble) - this.worldOriginOffset(), 0.0);
+        pos = ConvertVectorDoubleToSingle(localDouble);
     }
     else{
-        localDouble = VectorDouble(cast<f64>(pos.x), cast<f64>(pos.y), cast<f64>(pos.z), 0.0);
+        localDouble = ConvertVectorSingleToDouble(VectorSingle(pos, 0.0f));
     }
     const VectorSingle rotRaw = VectorSingle(def.rotation);
     const VectorSingle linV = VectorSingle(def.linearVelocity);
@@ -345,7 +340,7 @@ b8 PhysicsWorld::setBodyTransform(in BodyId bodyId, in VectorSingle position, in
     mut BodySim sim = this.m_solverSets[body.setIndex].sims[body.localIndex];
     const VectorSingle prevCenter = sim.center();
     sim.transform = Transform3D(position, normQ);
-    sim.setPositionDoubleValues(VectorDouble(cast<f64>(position.x), cast<f64>(position.y), cast<f64>(position.z), 0.0));
+    sim.setPositionDoubleValues(ConvertVectorSingleToDouble(position));
     const VectorSingle newCenter = TransformPointValues(position, normQ, sim.localCenter());
     sim.setCenter(newCenter);
     sim.setCenter0(newCenter);

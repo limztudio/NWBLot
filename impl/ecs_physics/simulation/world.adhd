@@ -3850,7 +3850,7 @@ class PhysicsWorld{
     public void explode(in ExplosionDef def);
 
     public VectorDouble worldOriginOffset()const{
-        return VectorDouble(this.m_worldOriginOffset.x, this.m_worldOriginOffset.y, this.m_worldOriginOffset.z, 0.0);
+        return VectorDoubleSetW(VectorDouble(this.m_worldOriginOffset), 0.0);
     }
 
     public void shiftOrigin(in VectorDouble delta);
@@ -3923,9 +3923,9 @@ class PhysicsWorld{
     }
 
     private b8 worldPointDoubleToLocalSingle(in VectorDouble worldPos, mut VectorSingle outLocal)const;
-    private b8 toLocalRayCastInput(in RayCastDoubleInput input, mut RayCastInput outLocal)const;
+    public b8 toLocalRayCastInput(in RayCastDoubleInput input, mut RayCastInput outLocal)const;
     private RayCastDoubleHit toDoubleRayCastHit(in RayCastHit h)const;
-    private b8 toLocalShapeCastInput(in ShapeCastDoubleInput input, mut ShapeCastInput outLocal)const;
+    public b8 toLocalShapeCastInput(in ShapeCastDoubleInput input, mut ShapeCastInput outLocal)const;
     private ShapeCastDoubleHit toDoubleShapeCastHit(in ShapeCastHit h)const;
 
     public RayCastDoubleHit rayCastShapeDouble(in ShapeId shapeId, in RayCastDoubleInput input)const{

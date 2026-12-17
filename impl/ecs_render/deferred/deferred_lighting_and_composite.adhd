@@ -717,7 +717,8 @@ Expected<Optional<GpuTaskId>> RendererDeferredSystem::declareDeferredDebugLinesT
     GpuUploadBufferTaskDesc uploadTaskDesc;
     uploadTaskDesc.source = vertsBlob;
     uploadTaskDesc.destination = debugVertsResource;
-    uploadTaskDesc.finalState = ResourceStates::ShaderResource;
+    // The upload restores the tracked buffer state. The draw declares its shader read below.
+    uploadTaskDesc.finalState = ResourceStates::Common;
     const auto uploadTaskResult = graph.addUploadBufferTask(uploadDesc, uploadTaskDesc);
     if(!uploadTaskResult.has_value())
         return MakeUnexpected(Failure());

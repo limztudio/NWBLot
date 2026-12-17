@@ -434,6 +434,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
         traceGeometry.traceMaterialSampledTextureSet,
         effectsReady,
         useLaggedLightingHistory,
+        capturesLaggedLightingHistory,
         this.m_deferredSurfelGiCounterReadbackCompletion,
         deferredTargets,
         surfelGiTimingTicket,
@@ -579,6 +580,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     lightingInputs.shadowVisibility = graphResources.shadowVisibility;
     lightingInputs.causticIrradiance = graphResources.causticIrradiance;
     lightingInputs.surfelIrradiance = graphResources.surfelIrradiance;
+    lightingInputs.surfelIrradianceHalf = this.m_surfelGiGraph.m_deferredSurfelGiIrradianceHalf;
     lightingInputs.sceneShading = graphResources.sceneShading;
     lightingInputs.lights = graphResources.lights;
     lightingInputs.bindlessSlots = graphResources.bindlessSlots;
@@ -591,6 +593,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     lightingInputs.softwareCausticsTask = this.m_causticsGraph.m_deferredSoftwareCausticsTask;
     lightingInputs.historyReadReadyCompletion = this.m_deferredLightingHistoryReadReadyCompletion;
     lightingInputs.useLaggedLightingHistory = useLaggedLightingHistory;
+    lightingInputs.surfelFusedUpsample = this.m_surfelGiGraph.m_deferredSurfelGiFusedUpsample;
     lightingInputs.declaresHardwareCaustics = declaresHardwareCaustics;
     lightingInputs.hasTransparentRenderers = hasTransparentRenderers;
     lightingInputs.history = history;

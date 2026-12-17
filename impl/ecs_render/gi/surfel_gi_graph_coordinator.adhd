@@ -44,6 +44,8 @@ class SurfelGiGraphCoordinator : NoCopy{
     public GpuTaskId m_deferredSurfelGiResolveTask;
     public GpuTaskId m_deferredSurfelGiTask;
     public GpuTaskId m_deferredSurfelGiCounterReadbackTask;
+    public GpuGraphResourceId m_deferredSurfelGiIrradianceHalf;
+    public b8 m_deferredSurfelGiFusedUpsample = false;
 
     public SurfelGiGraphCoordinator(){}
 
@@ -64,6 +66,7 @@ class SurfelGiGraphCoordinator : NoCopy{
         in GpuGraphResourceSetId traceMaterialSampledTextureSet,
         in GpuTaskId effectsTask,
         in b8 useLaggedLightingHistory,
+        in b8 capturesLaggedLightingHistory,
         in GpuExternalCompletionId surfelCounterReadbackCompletion,
         mut DeferredFrameTargets deferredTargets,
         mut GpuTimingSubmissionTicket timingTicket,

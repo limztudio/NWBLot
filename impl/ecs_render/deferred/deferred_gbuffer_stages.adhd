@@ -35,6 +35,8 @@ b8 GbufferGraphTask::record(mut CommandList commands)const{
         renderPassParameters.depthClearValue = 1.0f;
         renderPassParameters.depthAttachmentActions.loadAction = RenderPassLoadAction::Clear;
         renderPassParameters.depthAttachmentActions.storeAction = RenderPassStoreAction::None;
+        if(csgResourcesReady && csgReceiverSurfaceDrawResourcesReady && !opaqueDrawItems.csgReceiverSurface.empty() && csgFrameData.hasWork())
+            renderPassParameters.renderArea = ToCoreRect(csgFrameData.workRegion.resolveRect(this.targets.width, this.targets.height));
         commands.beginRenderPass(this.targets.depthOnlyFramebuffer.deref(), renderPassParameters);
 
         if(csgResourcesReady && csgReceiverSurfaceDrawResourcesReady && !opaqueDrawItems.csgReceiverSurface.empty()){

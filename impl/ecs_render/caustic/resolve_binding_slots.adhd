@@ -17,7 +17,7 @@ const u32 s_ShaderCausticResolvePassCount = 5u;
 const u32 s_ShaderCausticResolveActivityInputFlag = 1u;
 const u32 s_ShaderCausticResolveActivityOutputFlag = 2u;
 
-const u32 s_ShaderCausticResolveLdsMaxStep = 4u;
+const u32 s_ShaderCausticResolveLdsMaxStep = 2u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

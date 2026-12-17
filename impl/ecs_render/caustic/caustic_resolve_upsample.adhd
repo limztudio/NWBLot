@@ -70,12 +70,8 @@ void NwbCausticResolveUpsampleRun(
                     groupActive = true;
             }
         }
-        if(!groupActive){
-            const u32x2u earlyPixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
-            if(earlyPixel.x < params.width && earlyPixel.y < params.height)
-                resolveOutput.store(earlyPixel, f32x4(0.0f, 0.0f, 0.0f, 1.0f));
+        if(!groupActive)
             return;
-        }
     }
     const i32 fw = cast<i32>(params.width);
     const i32 fh = cast<i32>(params.height);
@@ -116,16 +112,12 @@ void NwbCausticResolveUpsampleRun(
     const i32x2u baseTexel = i32x2u(cast<i32>(Floor(srcX)), cast<i32>(Floor(srcY)));
     const f16 lerpFracX = cast<f16>(srcX - cast<f32>(baseTexel.x));
     const f16 lerpFracY = cast<f16>(srcY - cast<f32>(baseTexel.y));
-    if(NwbCausticResolveUpsampleInactive(params, activityInput, baseTexel)){
-        resolveOutput.store(pixel, f32x4(0.0f, 0.0f, 0.0f, 1.0f));
+    if(NwbCausticResolveUpsampleInactive(params, activityInput, baseTexel))
         return;
-    }
 
     const i32x2u fullTexel = i32x2u(cast<i32>(pixel.x), cast<i32>(pixel.y));
-    if(depthTex.load(i32x3u(fullTexel.x, fullTexel.y, 0)).x >= s_SceneBackgroundDepth){
-        resolveOutput.store(pixel, f32x4(0.0f, 0.0f, 0.0f, 1.0f));
+    if(depthTex.load(i32x3u(fullTexel.x, fullTexel.y, 0)).x >= s_SceneBackgroundDepth)
         return;
-    }
 
     const u32 localFullX = pixel.x - groupId.x * s_ShaderCausticResolveGroupSize;
     const u32 localFullY = pixel.y - groupId.y * s_ShaderCausticResolveGroupSize;
@@ -162,10 +154,8 @@ void NwbCausticResolveUpsampleRun(
             weightSum += weight;
         }
     }
-    if(weightSum > 0.0h)
+    if(weightSum > 0.0h && Any(sum > VectorHalf(0.0h)))
         resolveOutput.store(pixel, f32x4(cast<f32>(sum.x / weightSum), cast<f32>(sum.y / weightSum), cast<f32>(sum.z / weightSum), 1.0f));
-    else
-        resolveOutput.store(pixel, f32x4(0.0f, 0.0f, 0.0f, 1.0f));
 }
 
 #endif

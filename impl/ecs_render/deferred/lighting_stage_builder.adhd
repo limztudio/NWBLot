@@ -23,6 +23,7 @@ class DeferredLightingStageInputs{
     public GpuGraphResourceId shadowVisibility;
     public GpuGraphResourceId causticIrradiance;
     public GpuGraphResourceId surfelIrradiance;
+    public GpuGraphResourceId surfelIrradianceHalf;
     public GpuGraphResourceId sceneShading;
     public GpuGraphResourceId lights;
     public GpuGraphResourceId bindlessSlots;
@@ -36,6 +37,7 @@ class DeferredLightingStageInputs{
     public GpuExternalCompletionId historyReadReadyCompletion;
     public Optional<in DeferredLaggedLightingHistoryResources> history;
     public b8 useLaggedLightingHistory = false;
+    public b8 surfelFusedUpsample = false;
     public b8 declaresHardwareCaustics = false;
     public b8 hasTransparentRenderers = false;
 
@@ -59,7 +61,8 @@ class DeferredLightingStageBuilder : NoCopy{
             || !inputs.depth.valid()
             || !inputs.shadowVisibility.valid()
             || !inputs.causticIrradiance.valid()
-            || !inputs.surfelIrradiance.valid()
+            || (!inputs.surfelFusedUpsample && !inputs.surfelIrradiance.valid())
+            || (inputs.surfelFusedUpsample && !inputs.surfelIrradianceHalf.valid())
             || !inputs.sceneShading.valid()
             || !inputs.lights.valid()
             || !inputs.bindlessSlots.valid()
@@ -115,6 +118,9 @@ class DeferredLightingStageBuilder : NoCopy{
                 dependencies.push_back(inputs.hardwareCausticsTask);
         }
 
+        GpuGraphResourceId surfelResource = inputs.surfelIrradiance;
+        if(inputs.surfelFusedUpsample)
+            surfelResource = inputs.surfelIrradianceHalf;
         const Array<GpuTaskResourceUse, 11u> resourceUses(
             ReadTextureUse(inputs.albedo, s_FramebufferSubresources, ResourceStates::ShaderResource),
             ReadTextureUse(inputs.normal, s_FramebufferSubresources, ResourceStates::ShaderResource),
@@ -122,7 +128,7 @@ class DeferredLightingStageBuilder : NoCopy{
             ReadTextureUse(inputs.depth, s_FramebufferSubresources, ResourceStates::ShaderResource),
             ReadTextureUse(inputs.shadowVisibility, s_ShadowVisibilitySubresources),
             ReadTextureUse(inputs.causticIrradiance, s_FramebufferSubresources),
-            ReadTextureUse(inputs.surfelIrradiance, s_FramebufferSubresources),
+            ReadTextureUse(surfelResource, s_FramebufferSubresources),
             ReadUse(inputs.sceneShading, ResourceStates::ConstantBuffer),
             ReadUse(inputs.lights, ResourceStates::ShaderResource),
             ReadUse(inputs.bindlessSlots, ResourceStates::ConstantBuffer),
@@ -147,7 +153,7 @@ class DeferredLightingStageBuilder : NoCopy{
             .setExternalDependencies(external)
             .setResourceUses(resourceUses)
         ;
-        const auto lighting = this.m_deferredSystem.declareDeferredLightingTask(desc, useLaggedLightingHistory, this.m_graph, inputs.targets, timingTicket);
+        const auto lighting = this.m_deferredSystem.declareDeferredLightingTask(desc, useLaggedLightingHistory, inputs.surfelFusedUpsample, this.m_graph, inputs.targets, timingTicket);
         if(!lighting.has_value())
             return MakeUnexpected(Failure());
         result.lightingTask = lighting.value();

@@ -75,11 +75,12 @@ Expected<GpuTaskId> DeclareSurfelPhaseTask(
                 return false;
             const b8 compute = queue.value().queueClass == CommandQueue::Compute;
             const b8 timed = timingOpt.has_value() && timingOpt.value().has_value();
+            const b8 finalPhase = phase == SurfelGraphPhase::Upsample || phase == SurfelGraphPhase::ResolveFinal;
             if(phase == SurfelGraphPhase::AgeFree && (!timingOpt.has_value() || timed))
                 return false;
-            if(phase != SurfelGraphPhase::AgeFree && phase != SurfelGraphPhase::Upsample && RequiresActiveSurfelAsyncTiming(compute, timed))
+            if(phase != SurfelGraphPhase::AgeFree && !finalPhase && RequiresActiveSurfelAsyncTiming(compute, timed))
                 return false;
-            if(phase == SurfelGraphPhase::Upsample && systemRef.hasSurfelWork() && RequiresActiveSurfelAsyncTiming(compute, timed))
+            if(finalPhase && systemRef.hasSurfelWork() && RequiresActiveSurfelAsyncTiming(compute, timed))
                 return false;
             if(phase == SurfelGraphPhase::AgeFree && compute){
                 mut GraphicsRuntime graphics = systemRef.graphics();
@@ -93,7 +94,7 @@ Expected<GpuTaskId> DeclareSurfelPhaseTask(
             if(timingOpt.has_value() && timingOpt.value().has_value()){
                 if(phase == SurfelGraphPhase::AgeFree)
                     return FinishSplitGpuTimingMarker(timingOpt.value());
-                if(phase == SurfelGraphPhase::Upsample){
+                if(finalPhase){
                     timingOpt.value().value().finishTiming(cmdContext.commandList());
                     timingOpt.value().reset();
                 }

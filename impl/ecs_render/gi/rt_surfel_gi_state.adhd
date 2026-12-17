@@ -36,6 +36,7 @@ enum<u8> SurfelGraphPhase{
     TraceDeferred,
     TraceFinalize,
     Resolve,
+    ResolveFinal,
     Upsample,
     kCount
 }

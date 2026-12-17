@@ -270,6 +270,7 @@ Expected<CausticsStagePrefixResult> CausticsResolveChainBuilder::declarePrefixTa
     GpuTaskSchedulingHint irradianceClearScheduling;
     irradianceClearScheduling.cost = GpuTaskCostHint::Tiny;
     irradianceClearScheduling.allowPacketMerge = true;
+    irradianceClearScheduling.mergeWithPrevious = true;
     irradianceClearScheduling.allowParallelRecording = true;
     ConfigureComputeEffectRoutingHint(false, irradianceClearScheduling);
 

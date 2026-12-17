@@ -5,24 +5,193 @@
 #include "binding_slots.adhd"
 #include "lighting_framework.adhd"
 #include "bxdf_dispatch.adhd"
+#include "impl/ecs_render/gi/surfel/surfel_coverage.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const u32 s_DeferredLightingCoarseTileSide = 5u;
+const u32 s_DeferredLightingCoarseTileTexels = s_DeferredLightingCoarseTileSide * s_DeferredLightingCoarseTileSide;
+const u32 s_DeferredLightingFullWorldSide = s_ShaderDeferredLightingGroupSize + 1u;
+const u32 s_DeferredLightingFullWorldTexels = s_DeferredLightingFullWorldSide * s_DeferredLightingFullWorldSide;
+
+[groupshared] Array<f16x4, s_DeferredLightingCoarseTileTexels> g_NwbLightingSurfelIrradiance;
+[groupshared] Array<f16x4, s_DeferredLightingCoarseTileTexels> g_NwbLightingSurfelWorld;
+[groupshared] Array<f16x4, s_DeferredLightingCoarseTileTexels> g_NwbLightingSurfelNormal;
+[groupshared] Array<f16x4, s_DeferredLightingFullWorldTexels> g_NwbLightingFullWorld;
+
 class DeferredLightingPipeline{
     [numthreads(s_ShaderDeferredLightingGroupSize, s_ShaderDeferredLightingGroupSize)]
-    public void compute(in GpuConstant<DeferredBindlessResourceSlots> resourceSlots){
+    public void compute(in GpuConstant<DeferredBindlessResourceSlots> resourceSlots, in GpuTexture2D<f32x4> halfIrradiance, in u32 surfelUpsampleFactor){
         const u32x3u dispatchThreadID = GpuIndex3();
+        const u32x3u groupThreadID = GpuLocalIndex3();
+        const u32x3u groupId = GpuGroupId3();
+        const u32 lane = GpuGroupIndex();
         DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(resourceSlots);
         const u32x2u dimensions = resources.opaqueColorStorage.getDimensions();
+
+        VectorSingle selfWorldLoad = VectorSingle(0.0f);
+        u32 minHalfBaseX = 0u;
+        u32 minHalfBaseY = 0u;
+        u32 coarseSideX = 1u;
+        if(surfelUpsampleFactor >= 2u){
+            const u32x2u halfDims = halfIrradiance.getDimensions();
+            const u32 fullWidth = dimensions.x;
+            const u32 fullHeight = dimensions.y;
+            const u32 halfWidth = halfDims.x;
+            const u32 halfHeight = halfDims.y;
+            const u32 factor = surfelUpsampleFactor;
+            const u32 groupFullBaseX = groupId.x * s_ShaderDeferredLightingGroupSize;
+            const u32 groupFullBaseY = groupId.y * s_ShaderDeferredLightingGroupSize;
+            minHalfBaseX = groupFullBaseX / factor;
+            minHalfBaseY = groupFullBaseY / factor;
+            const u32 maxHalfBaseX = (groupFullBaseX + s_ShaderDeferredLightingGroupSize - 1u) / factor;
+            const u32 maxHalfBaseY = (groupFullBaseY + s_ShaderDeferredLightingGroupSize - 1u) / factor;
+            coarseSideX = maxHalfBaseX - minHalfBaseX + 2u;
+            const u32 coarseSideY = maxHalfBaseY - minHalfBaseY + 2u;
+            const u32 coarseTexels = coarseSideX * coarseSideY;
+            if(lane < coarseTexels){
+                const u32 offX = lane % coarseSideX;
+                const u32 offY = lane / coarseSideX;
+                const i32 tapX = Clamp(cast<i32>(minHalfBaseX + offX), 0, cast<i32>(halfWidth) - 1);
+                const i32 tapY = Clamp(cast<i32>(minHalfBaseY + offY), 0, cast<i32>(halfHeight) - 1);
+                const VectorSingle tapLoad = VectorSingle(halfIrradiance.loadUniform(i32x3u(tapX, tapY, 0)));
+                g_NwbLightingSurfelIrradiance[lane] = f16x4(cast<f16>(tapLoad.x), cast<f16>(tapLoad.y), cast<f16>(tapLoad.z), cast<f16>(tapLoad.w));
+                const i32 tapFullX = cast<i32>(Min(cast<u32>(tapX) * factor, fullWidth - 1u));
+                const i32 tapFullY = cast<i32>(Min(cast<u32>(tapY) * factor, fullHeight - 1u));
+                const i32x3u tapFullCoord = i32x3u(tapFullX, tapFullY, 0);
+                const VectorSingle tapRawNormal = NwbGBufferQuantizeSampleXYZ(VectorSingle(resources.gbufferNormal.loadUniform(tapFullCoord)));
+                f16x4 packedNormal = f16x4(0.0h, 0.0h, 0.0h, 0.0h);
+                f16x4 packedWorld = f16x4(0.0h, 0.0h, 0.0h, 0.0h);
+                if(Dot(tapRawNormal.xyz, tapRawNormal.xyz) >= s_ShaderSurfelGbufferNormalLengthSquaredMin){
+                    const VectorSingle decoded = NwbGBufferDecodeNormal(tapRawNormal);
+                    packedNormal = f16x4(cast<f16>(decoded.x), cast<f16>(decoded.y), cast<f16>(decoded.z), 1.0h);
+                    const VectorSingle tapWorldLoad = VectorSingle(resources.gbufferWorldPosition.loadUniform(tapFullCoord));
+                    packedWorld = f16x4(cast<f16>(tapWorldLoad.x), cast<f16>(tapWorldLoad.y), cast<f16>(tapWorldLoad.z), 0.0h);
+                }
+                g_NwbLightingSurfelNormal[lane] = packedNormal;
+                g_NwbLightingSurfelWorld[lane] = packedWorld;
+            }
+            {
+                const i32x3u selfCoord = i32x3u(
+                    cast<i32>(Min(groupFullBaseX + groupThreadID.x, fullWidth - 1u)),
+                    cast<i32>(Min(groupFullBaseY + groupThreadID.y, fullHeight - 1u)),
+                    0
+                );
+                selfWorldLoad = VectorSingle(resources.gbufferWorldPosition.loadUniform(selfCoord));
+                g_NwbLightingFullWorld[groupThreadID.y * s_DeferredLightingFullWorldSide + groupThreadID.x] = f16x4(
+                    cast<f16>(selfWorldLoad.x), cast<f16>(selfWorldLoad.y), cast<f16>(selfWorldLoad.z), 0.0h
+                );
+            }
+            if(lane < s_ShaderDeferredLightingGroupSize * 2u){
+                u32 bx = s_ShaderDeferredLightingGroupSize;
+                u32 by = lane;
+                if(lane >= s_ShaderDeferredLightingGroupSize){
+                    bx = lane - s_ShaderDeferredLightingGroupSize;
+                    by = s_ShaderDeferredLightingGroupSize;
+                }
+                const i32x3u borderCoord = i32x3u(
+                    cast<i32>(Min(groupFullBaseX + bx, fullWidth - 1u)),
+                    cast<i32>(Min(groupFullBaseY + by, fullHeight - 1u)),
+                    0
+                );
+                const VectorSingle borderWorldLoad = VectorSingle(resources.gbufferWorldPosition.loadUniform(borderCoord));
+                g_NwbLightingFullWorld[by * s_DeferredLightingFullWorldSide + bx] = f16x4(
+                    cast<f16>(borderWorldLoad.x), cast<f16>(borderWorldLoad.y), cast<f16>(borderWorldLoad.z), 0.0h
+                );
+            }
+            GroupMemoryBarrierWithGroupSync();
+        }
 
         const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
         if(pixel.x >= dimensions.x || pixel.y >= dimensions.y)
             return;
 
         const i32x2u pixelCoord = i32x2u(cast<i32>(pixel.x), cast<i32>(pixel.y));
-        const NwbBxdfSurface surface = NwbBxdfLoadSurface(resources, pixelCoord);
+        NwbBxdfSurface surface;
+        if(surfelUpsampleFactor >= 2u){
+            const i32x3u texel = i32x3u(pixelCoord.x, pixelCoord.y, 0);
+            const f32 depth = resources.gbufferDepth.loadUniform(texel).x;
+            const VectorSingle baseColorSample = VectorSingle(resources.gbufferBaseColor.loadUniform(texel));
+            surface.baseColor = f16x4(cast<f16>(baseColorSample.x), cast<f16>(baseColorSample.y), cast<f16>(baseColorSample.z), 0.0h);
+            if(depth >= s_SceneBackgroundDepth)
+                surface.isBackground = true;
+            else{
+                const VectorSingle normalSample = VectorSingle(resources.gbufferNormal.loadUniform(texel));
+                const VectorSingle rawNormal = NwbGBufferQuantizeSampleXYZ(normalSample);
+                const VectorSingle normal = NwbGBufferDecodeNormal(rawNormal);
+                const VectorSingle worldPosition = VectorSingle(selfWorldLoad.xyz, 0.0f);
+                const VectorSingle cameraPosition = NwbSceneCameraPosition(resources.sceneShading);
+                const VectorSingle viewVector = NwbSafeNormalize(VectorSingle(cameraPosition.xyz, 0.0f) - worldPosition, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+                VectorHalf indirect = NwbGiHemiAmbient(normal);
+                if(Dot(rawNormal.xyz, rawNormal.xyz) >= s_ShaderSurfelGbufferNormalLengthSquaredMin){
+                    const u32 fullLdsBase = groupThreadID.y * s_DeferredLightingFullWorldSide + groupThreadID.x;
+                    const f16x4 centerWorldSample = g_NwbLightingFullWorld[fullLdsBase];
+                    const f16x4 rightWorldSample = g_NwbLightingFullWorld[fullLdsBase + 1u];
+                    const f16x4 downWorldSample = g_NwbLightingFullWorld[fullLdsBase + s_DeferredLightingFullWorldSide];
+                    const VectorSingle centerWorld = VectorSingle(cast<f32>(centerWorldSample.x), cast<f32>(centerWorldSample.y), cast<f32>(centerWorldSample.z), 0.0f);
+                    const VectorSingle dxWorld = VectorSingle(cast<f32>(rightWorldSample.x), cast<f32>(rightWorldSample.y), cast<f32>(rightWorldSample.z), 0.0f) - centerWorld;
+                    const VectorSingle dyWorld = VectorSingle(cast<f32>(downWorldSample.x), cast<f32>(downWorldSample.y), cast<f32>(downWorldSample.z), 0.0f) - centerWorld;
+                    const f32 spacingSq = Max(Max(Dot(dxWorld.xyz, dxWorld.xyz), Dot(dyWorld.xyz, dyWorld.xyz)), s_ShaderSurfelUpsampleWorldSpacingMin * s_ShaderSurfelUpsampleWorldSpacingMin);
+                    const f32 invTwoSigmaWorldSq = 0.5f / (spacingSq * s_ShaderSurfelUpsampleWorldSigmaScale * s_ShaderSurfelUpsampleWorldSigmaScale);
+                    const f32 srcX = cast<f32>(pixel.x) / cast<f32>(surfelUpsampleFactor);
+                    const f32 srcY = cast<f32>(pixel.y) / cast<f32>(surfelUpsampleFactor);
+                    const i32 baseTexelX = cast<i32>(Floor(srcX));
+                    const i32 baseTexelY = cast<i32>(Floor(srcY));
+                    const f32 lerpFracX = srcX - cast<f32>(baseTexelX);
+                    const f32 lerpFracY = srcY - cast<f32>(baseTexelY);
+
+                    VectorSingle irradianceSum = VectorSingle(0.0f);
+                    f32 compatibleWeightSum = 0.0f;
+                    f32 coveredWeightSum = 0.0f;
+                    [unroll] for(i32 j = 0; j < s_ShaderSurfelUpsampleTapSide; ++j){
+                        [unroll] for(i32 i = 0; i < s_ShaderSurfelUpsampleTapSide; ++i){
+                            const i32 relX = (baseTexelX + i) - cast<i32>(minHalfBaseX);
+                            const i32 relY = (baseTexelY + j) - cast<i32>(minHalfBaseY);
+                            const u32 cacheIndex = cast<u32>(relY) * coarseSideX + cast<u32>(relX);
+                            const f16x4 cachedNormal = g_NwbLightingSurfelNormal[cacheIndex];
+                            if(cachedNormal.w <= 0.0h)
+                                continue;
+                            const VectorSingle tapNormal = VectorSingle(cast<f32>(cachedNormal.x), cast<f32>(cachedNormal.y), cast<f32>(cachedNormal.z), 0.0f);
+                            if(!NwbSurfelUpsampleNormalCompatible(Dot(tapNormal.xyz, normal.xyz)))
+                                continue;
+                            const f16x4 cachedIrr = g_NwbLightingSurfelIrradiance[cacheIndex];
+                            const f16x4 cachedWorld = g_NwbLightingSurfelWorld[cacheIndex];
+                            const VectorSingle tapWorld = VectorSingle(cast<f32>(cachedWorld.x), cast<f32>(cachedWorld.y), cast<f32>(cachedWorld.z), 0.0f);
+                            const VectorSingle d = tapWorld - centerWorld;
+                            f32 weightX = lerpFracX;
+                            if(i == 0)
+                                weightX = 1.0f - lerpFracX;
+                            f32 weightY = lerpFracY;
+                            if(j == 0)
+                                weightY = 1.0f - lerpFracY;
+                            const f32 bilinearWeight = weightX * weightY;
+                            const f32 weight = NwbSurfelUpsampleGeometryWeight(bilinearWeight, Dot(d.xyz, d.xyz), invTwoSigmaWorldSq);
+                            const f32 coveredWeight = NwbSurfelUpsampleCoveredWeight(weight, cast<f32>(cachedIrr.w));
+                            compatibleWeightSum += weight;
+                            coveredWeightSum += coveredWeight;
+                            irradianceSum = irradianceSum + VectorSingle(cast<f32>(cachedIrr.x), cast<f32>(cachedIrr.y), cast<f32>(cachedIrr.z), 0.0f) * coveredWeight;
+                        }
+                    }
+                    const f32x4 upsampled = NwbSurfelUpsampleFinalize(irradianceSum, coveredWeightSum, compatibleWeightSum);
+                    const VectorHalf resolvedColor = VectorHalf(cast<f16>(upsampled.x), cast<f16>(upsampled.y), cast<f16>(upsampled.z), 0.0h);
+                    const VectorHalf blended = Lerp(indirect, resolvedColor, Saturate(cast<f16>(upsampled.w)));
+                    indirect = VectorHalf(blended.xyz, 0.0h);
+                }
+                surface.shadingModel = cast<u32>(baseColorSample.w + 0.5f);
+                surface.normal = f32x4(normal.x, normal.y, normal.z, 0.0f);
+                surface.param0 = cast<f16>(normalSample.w);
+                surface.worldPosition = f32x4(worldPosition.x, worldPosition.y, worldPosition.z, 0.0f);
+                surface.param1 = cast<f16>(selfWorldLoad.w);
+                surface.viewVector = f32x4(viewVector.x, viewVector.y, viewVector.z, 0.0f);
+                surface.isBackground = false;
+                surface.indirectIrradiance = f16x4(indirect.x, indirect.y, indirect.z, 0.0h);
+            }
+        }
+        else
+            surface = NwbBxdfLoadSurface(resources, pixelCoord);
+
         VectorHalf resolvedColor = VectorHalf(surface.baseColor.x, surface.baseColor.y, surface.baseColor.z, 0.0h);
         if(!surface.isBackground)
             resolvedColor = NwbDeferredDispatchBxdf(surface.shadingModel, surface, pixelCoord, resources);

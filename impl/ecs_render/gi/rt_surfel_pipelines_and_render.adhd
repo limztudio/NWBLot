@@ -744,7 +744,7 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
         );
     }
 
-    if(phase == SurfelGraphPhase::Resolve){
+    if(phase == SurfelGraphPhase::Resolve || phase == SurfelGraphPhase::ResolveFinal){
         const SurfelGiResolveSize resolveSize = MakeSurfelGiResolveSize(targets.width, targets.height, targets.surfelResolveFactor);
         b8 dispatched = false;
         {
@@ -768,13 +768,11 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
         if(!dispatched)
             return false;
         LogSurfelGiResolveDispatchIfNeeded(targets.surfelResolveFactor, targets.width, targets.height, resolveSize, this.m_rayTracingState.surfelGi.m_surfelResolveDispatchLogged);
-        return true;
+        if(phase == SurfelGraphPhase::Resolve)
+            return true;
     }
 
-    if(phase != SurfelGraphPhase::Upsample)
-        return false;
-
-    {
+    if(phase == SurfelGraphPhase::Upsample){
         GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeSurfelUpsample, this.m_graphics.getDevice(), commandList);
 
         const u32 groupSize = cast<u32>(s_ShaderSurfelUpsampleGroupSize);
@@ -792,6 +790,8 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
         ))
             return false;
     }
+    else if(phase != SurfelGraphPhase::ResolveFinal)
+        return false;
 
     if(CanEnableDebugRuntime()){
         Vector<u32> counts;

@@ -114,6 +114,7 @@ b8 SurfelGiGraphCoordinator::declareDeferredSurfelGiTask(
     in GpuGraphResourceSetId traceMaterialSampledTextureSet,
     in GpuTaskId effectsTask,
     in b8 useLaggedLightingHistory,
+    in b8 capturesLaggedLightingHistory,
     in GpuExternalCompletionId surfelCounterReadbackCompletion,
     mut DeferredFrameTargets deferredTargets,
     mut GpuTimingSubmissionTicket timingTicket,
@@ -135,11 +136,14 @@ b8 SurfelGiGraphCoordinator::declareDeferredSurfelGiTask(
     asyncTiming.reset();
     this.m_deferredSurfelGiTask = GpuTaskId();
     this.m_deferredSurfelGiCounterReadbackTask = GpuTaskId();
+    this.m_deferredSurfelGiIrradianceHalf = GpuGraphResourceId();
+    this.m_deferredSurfelGiFusedUpsample = false;
     if(!deferredTargets.valid() || !deferredTargets.bindless.valid() || !worldPosition.valid() || !normal.valid() || !surfelIrradiance.valid() || !currentBindlessSlots.valid() || !sceneShading.valid() || !lights.valid() || !effectsTask.valid())
         return false;
 
     const b8 useHwTrace = rayTracingResources.surfelUsesHardwareTrace;
     const b8 hasSurfelWork = context.rayTracing.hasSurfelWork();
+    const b8 fuseUpsample = !useLaggedLightingHistory && !capturesLaggedLightingHistory && hasSurfelWork && deferredTargets.surfelResolveFactor >= 2u && deferredTargets.bindless.surfelIrradianceHalf.valid();
     const b8 traceGeometryStatesGraphOwned = traceGeometrySet.valid();
     const TraceResourceSetUses traceResourceSets = MakeTraceResourceSetUses(traceGeometrySet, traceMaterialSampledTextureSet);
 
@@ -420,7 +424,10 @@ b8 SurfelGiGraphCoordinator::declareDeferredSurfelGiTask(
             .setDependency(resolveDependency)
             .setResourceUses(resolveResourceUses)
         ;
-        const auto deferredSurfelGiResolveTaskResult = surfelGiTasks.declarePhaseTask(resolveDesc, deferredLightingResources, SurfelGraphPhase::Resolve, deferredTargets, timingTicket, asyncTiming);
+        SurfelGraphPhase resolvePhase = SurfelGraphPhase::Resolve;
+        if(fuseUpsample)
+            resolvePhase = SurfelGraphPhase::ResolveFinal;
+        const auto deferredSurfelGiResolveTaskResult = surfelGiTasks.declarePhaseTask(resolveDesc, deferredLightingResources, resolvePhase, deferredTargets, timingTicket, asyncTiming);
         if(!deferredSurfelGiResolveTaskResult.has_value()){
             this.m_deferredSurfelGiResolveTask = GpuTaskId();
             warning("RendererSystem: could not declare deferred surfel-GI resolve graph task");
@@ -428,6 +435,12 @@ b8 SurfelGiGraphCoordinator::declareDeferredSurfelGiTask(
         }
         this.m_deferredSurfelGiResolveTask = deferredSurfelGiResolveTaskResult.value();
         surfelGiDependency = this.m_deferredSurfelGiResolveTask;
+        if(fuseUpsample){
+            this.m_deferredSurfelGiTask = this.m_deferredSurfelGiResolveTask;
+            this.m_deferredSurfelGiIrradianceHalf = surfelGiResourcePlan.surfelIrradianceHalf;
+            this.m_deferredSurfelGiFusedUpsample = true;
+            return true;
+        }
     }
 
     GpuTaskDesc desc;

@@ -106,6 +106,7 @@ class CsgReceiverBoundsFinalizePipeline{
 
             VectorSingle localMin = VectorSingle(0.0f);
             VectorSingle localMax = VectorSingle(0.0f);
+            b8 localValid = true;
             if(runtimeBoundsSlot != s_BindlessInvalidSlot){
                 const NwbRuntimeMeshBounds mb = NwbHeapRuntimeMeshBounds(runtimeBoundsSlot)[0u];
                 if((mb.flags & s_RuntimeMeshBoundsFlagValid) != 0u){
@@ -114,6 +115,7 @@ class CsgReceiverBoundsFinalizePipeline{
                 }
                 else{
                     threadInvalid = 1u;
+                    localValid = false;
                 }
             }
             else if(meshRootSlot != s_BindlessInvalidSlot){
@@ -126,10 +128,16 @@ class CsgReceiverBoundsFinalizePipeline{
                 localMax = NwbCsgBoundsLoadFloat3(csgContext, instWordBase + 20u);
             }
 
-            if(!IsFinite(localMin) || !IsFinite(localMax) || Any(localMin.xyz > localMax.xyz)){
+            if(!localValid || !IsFinite(localMin) || !IsFinite(localMax) || Any(localMin.xyz > localMax.xyz)){
+                csgContext[instWordBase + 15u] = 0u;
                 threadInvalid = 1u;
                 continue;
             }
+            if(runtimeBoundsSlot != s_BindlessInvalidSlot || meshRootSlot != s_BindlessInvalidSlot){
+                NwbCsgBoundsStoreFloat3AsFloat4(instWordBase + 16u, localMin, csgContext);
+                NwbCsgBoundsStoreFloat3AsFloat4(instWordBase + 20u, localMax, csgContext);
+            }
+            csgContext[instWordBase + 15u] = 1u;
 
             const VectorSingle r0 = VectorSingle(row0.xyz, 0.0f);
             const VectorSingle r1 = VectorSingle(row1.xyz, 0.0f);

@@ -149,7 +149,7 @@ class LightSpaceCaptureIdentityBuilder{
             inOutIdentity = UpdateFnv64U32(inOutIdentity, inst.runtimeBounds.slot);
             inOutIdentity = UpdateFnv64U32(inOutIdentity, inst.primitiveCount);
             inOutIdentity = UpdateFnv64U32(inOutIdentity, inst.meshRoot.slot);
-            inOutIdentity = UpdateFnv64U32(inOutIdentity, inst.padding);
+            inOutIdentity = UpdateFnv64U32(inOutIdentity, inst.localBoundsFinalized);
             inOutIdentity = this.m_identityBuilder.updateFnv64Vector4Bits(inOutIdentity, VectorSingle(inst.localMin));
             inOutIdentity = this.m_identityBuilder.updateFnv64Vector4Bits(inOutIdentity, VectorSingle(inst.localMax));
         }

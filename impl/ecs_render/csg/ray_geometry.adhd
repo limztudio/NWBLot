@@ -180,6 +180,12 @@ MatrixSingle NwbCsgRayWorldToObject(in NwbCsgRayInstance instance){
 }
 
 NwbBvhNode NwbCsgRayReceiverRoot(in NwbCsgRayInstance instance){
+    if(instance.localBoundsFinalized != 0u){
+        NwbBvhNode root;
+        root.aabbMin = VectorSingle(instance.localMin).xyz;
+        root.aabbMax = VectorSingle(instance.localMax).xyz;
+        return root;
+    }
     if(instance.runtimeBounds.valid()){
         const NwbRuntimeMeshBounds mb = instance.runtimeBounds[0u];
         NwbBvhNode root;

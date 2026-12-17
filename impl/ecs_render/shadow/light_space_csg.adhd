@@ -26,6 +26,7 @@ static_assert(offset_of<NwbCsgRayInstance>(worldToObjectRow1) == 16u);
 static_assert(offset_of<NwbCsgRayInstance>(worldToObjectRow2) == 32u);
 static_assert(offset_of<NwbCsgRayInstance>(runtimeBounds) == 48u);
 static_assert(offset_of<NwbCsgRayInstance>(meshRoot) == 56u);
+static_assert(offset_of<NwbCsgRayInstance>(localBoundsFinalized) == 60u);
 static_assert(offset_of<NwbCsgRayInstance>(localMin) == 64u);
 static_assert(offset_of<NwbCsgRayInstance>(localMax) == 80u);
 static_assert(is_standard_layout<NwbCsgRayContextHeader>());

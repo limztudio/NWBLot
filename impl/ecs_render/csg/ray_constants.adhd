@@ -141,7 +141,7 @@ class NwbCsgRayInstance{
     public const GpuBuffer<NwbRuntimeMeshBounds> runtimeBounds;
     public u32 primitiveCount = 0u;
     public const GpuBuffer<NwbBvhNode> meshRoot;
-    public u32 padding = 0u;
+    public u32 localBoundsFinalized = 0u;
     public f32x4 localMin = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 localMax = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
 }

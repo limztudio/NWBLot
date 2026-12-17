@@ -8,34 +8,79 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void PhysicsSystem::shiftOrigin(in VectorDouble delta){
-    if(!IsFinite(delta))
+void ShiftPulleyAnchors(in VectorSingle negDelta, mut JointSettings settings){
+    if(settings.type != JointType::Pulley)
         return;
-    if(delta.x == 0.0 && delta.y == 0.0 && delta.z == 0.0)
-        return;
+    settings.groundAnchorA = f32x4(VectorSingle(settings.groundAnchorA) + negDelta);
+    settings.groundAnchorB = f32x4(VectorSingle(settings.groundAnchorB) + negDelta);
+}
 
-    if(!this.syncAllDirtySoftBodiesToCpu())
+void ShiftPhysicsFrameEvents(in VectorSingle negDelta, mut EcsPhysicsSyncScratch scratch){
+    for(mut EcsFluidVolumeEvent ev : scratch.frameFluidVolumeEvents)
+        ev.centerOfBuoyancy = f32x4(VectorSingle(ev.centerOfBuoyancy) + negDelta);
+    for(mut EcsCharacterControllerEvent ev : scratch.frameCharacterEvents)
+        ev.event.point = f32x4(VectorSingle(ev.event.point) + negDelta);
+    for(mut EcsVehicleTelemetryEvent ev : scratch.frameVehicleTelemetryEvents)
+        ev.event.contactPoint = f32x4(VectorSingle(ev.event.contactPoint) + negDelta);
+    for(mut EcsFluidSplashEvent ev : scratch.frameFluidSplashEvents)
+        ev.event.point = f32x4(VectorSingle(ev.event.point) + negDelta);
+    for(mut EcsSoftBodyConstraintTearEvent ev : scratch.frameSoftBodyConstraintTearEvents)
+        ev.event.tearPoint = f32x4(VectorSingle(ev.event.tearPoint) + negDelta);
+    for(mut EcsSoftBodyImpactEvent ev : scratch.frameSoftBodyImpactEvents)
+        ev.event.point = f32x4(VectorSingle(ev.event.point) + negDelta);
+    for(mut EcsFractureEvent ev : scratch.frameFractureEvents)
+        ev.impactPoint = f32x4(VectorSingle(ev.impactPoint) + negDelta);
+}
+
+void PhysicsSystem::shiftOrigin(in VectorDouble delta){
+    if(!CanShiftPhysicsOrigin(delta) || !this.syncGpuResidentToWorld())
         return;
 
     this.m_physicsWorld.shiftOrigin(delta);
-    const VectorSingle negDelta(cast<f32>(-delta.x), cast<f32>(-delta.y), cast<f32>(-delta.z), 0.0f);
+    const VectorSingle negDelta = VectorSingle(-ConvertVectorDoubleToSingle(delta), 0.0f);
     this.m_environmentScratch.shiftOrigin(negDelta);
 
     mut World world = this.m_world;
     world.view<TransformComponent>().each(
-        lambda[in negDelta, mut world](in EntityID entity, mut TransformComponent xf) -> void{
-            xf.position = f32x4(VectorSingle(xf.position) + negDelta, 0.0f);
+        lambda[in this, in negDelta, mut world](in EntityID entity, mut TransformComponent xf) -> void{
+            const VectorSingle oldPos(xf.position);
+            VectorSingle nextPos = oldPos + negDelta;
+            if(this.m_physicsWorld.m_def.enableDoublePrecisionPositions && world.hasComponent<RigidBodyComponent>(entity)){
+                const BodyId id = this.bodyForEntity(entity);
+                Transform3D previous;
+                if(TryGetBodySyncedCompareTransform(id, this.m_syncScratch.bodySyncedPoses, false, previous)){
+                    const Transform3D current = this.m_physicsWorld.tryGetBodyTransform(id).value();
+                    nextPos = VectorSingle(current.position) + (VectorSingle(xf.position) - VectorSingle(previous.position));
+                }
+            }
+            xf.position = f32x4(nextPos, 0.0f);
             if(EntityUsesLocalHierarchyTransform(world, entity)){
                 const Optional<mut LocalTransformComponent> localOpt = world.borrowComponent<LocalTransformComponent>(entity);
                 if(localOpt.has_value()){
                     EntityID parent = s_InvalidEntityId;
                     b8 inheritScale = true;
                     if(!TryGetPhysicsOrSceneParent(world, entity, parent, inheritScale) || !parent.valid() || parent == entity || !world.alive(parent) || !world.hasComponent<TransformComponent>(parent))
-                        localOpt.value().position = f32x4(VectorSingle(localOpt.value().position) + negDelta, 0.0f);
+                        localOpt.value().position = f32x4(nextPos + (VectorSingle(localOpt.value().position) - oldPos), 0.0f);
                 }
             }
         });
 
+    world.view<JointComponent>().each(
+        lambda[in negDelta](in EntityID entity, mut JointComponent jc) -> void{
+            ShiftPulleyAnchors(negDelta, jc.primaryJoint.settings);
+            for(mut JointEntry entry : jc.extraJoints)
+                ShiftPulleyAnchors(negDelta, entry.settings);
+        });
+    world.view<FluidVolumeComponent>().each(
+        lambda[in negDelta, mut world](in EntityID entity, mut FluidVolumeComponent fc) -> void{
+            if(!world.hasComponent<TransformComponent>(entity))
+                fc.volume.shiftOrigin(negDelta);
+        });
+    world.view<ForceFieldComponent>().each(
+        lambda[in negDelta, mut world](in EntityID entity, mut ForceFieldComponent fc) -> void{
+            if(!world.hasComponent<TransformComponent>(entity))
+                fc.field.shiftOrigin(negDelta);
+        });
     world.view<CharacterControllerComponent>().each(
         lambda[in negDelta](in EntityID entity, mut CharacterControllerComponent cc) -> void{
             cc.controller.shiftOrigin(negDelta);
@@ -53,8 +98,9 @@ void PhysicsSystem::shiftOrigin(in VectorDouble delta){
             ac.articulation.shiftOrigin(negDelta);
         });
     world.view<SoftBodyComponent>().each(
-        lambda[in negDelta](in EntityID entity, mut SoftBodyComponent sb) -> void{
-            sb.softBody.shiftOrigin(negDelta);
+        lambda[in negDelta, mut world](in EntityID entity, mut SoftBodyComponent sb) -> void{
+            if(sb.softBody.isWorldSpaceBaked() || !world.hasComponent<TransformComponent>(entity))
+                sb.softBody.shiftOrigin(negDelta);
         });
     this.m_gpuDispatcher.invalidateAllSoftBodyGpuInstances();
     world.view<FractureComponent>().each(
@@ -64,9 +110,46 @@ void PhysicsSystem::shiftOrigin(in VectorDouble delta){
 
     for(usize i = 0u; i < this.m_bodyTransformSnapshots.size(); ++i){
         mut EcsBodyTransformSnapshot snap = this.m_bodyTransformSnapshots[i];
-        snap.prevTransform.position = f32x4(VectorSingle(snap.prevTransform.position) + negDelta, 0.0f);
-        snap.currTransform.position = f32x4(VectorSingle(snap.currTransform.position) + negDelta, 0.0f);
+        const VectorSingle prevOffset = VectorSingle(snap.prevTransform.position) - VectorSingle(snap.currTransform.position);
+        VectorSingle currPos = VectorSingle(snap.currTransform.position) + negDelta;
+        if(this.m_physicsWorld.m_def.enableDoublePrecisionPositions && i < this.m_bodyTransformSnapshotMeta.size()){
+            const BodyId id = this.m_physicsWorld.makeBodyId(cast<u32>(i));
+            if(id.valid() && EcsSnapshotMetaMatches(this.m_bodyTransformSnapshotMeta[i], id.generation))
+                currPos = VectorSingle(this.m_physicsWorld.tryGetBodyTransform(id).value().position);
+        }
+        snap.prevTransform.position = f32x4(currPos + prevOffset, 0.0f);
+        snap.currTransform.position = f32x4(currPos, 0.0f);
     }
+    for(usize i = 0u; i < this.m_syncScratch.bodySyncedPoses.size(); ++i){
+        mut EcsBodySyncedPose pose = this.m_syncScratch.bodySyncedPoses[i];
+        if(!pose.valid)
+            continue;
+        const VectorSingle oldPos(pose.syncedBodyTransform.position);
+        VectorSingle newPos = oldPos + negDelta;
+        if(this.m_physicsWorld.m_def.enableDoublePrecisionPositions){
+            const BodyId id = this.m_physicsWorld.makeBodyId(cast<u32>(i));
+            if(id.valid() && id.generation == pose.generation)
+                newPos = VectorSingle(this.m_physicsWorld.tryGetBodyTransform(id).value().position);
+        }
+        if(pose.hasInterpolatedRenderTransform)
+            pose.syncedRenderTransform.position = f32x4(newPos + (VectorSingle(pose.syncedRenderTransform.position) - oldPos), 0.0f);
+        pose.syncedBodyTransform.position = f32x4(newPos, 0.0f);
+    }
+    this.m_syncScratch.staticBodyPoseCache.clear();
+    for(in auto kv : this.m_syncScratch.softBodySyncStates){
+        mut EcsSoftBodySyncState state = this.m_syncScratch.softBodySyncStates.at(kv.first);
+        if(state.hasAppliedWorldPose)
+            state.appliedWorldPose.position = f32x4(VectorSingle(state.appliedWorldPose.position) + negDelta);
+    }
+    for(mut BodyMoveEvent ev : this.m_frameBodyMoveEvents)
+        ev.shiftOrigin(negDelta);
+    for(mut ContactHitEvent ev : this.m_frameContactHitEvents)
+        ev.shiftOrigin(negDelta);
+    for(mut EcsBodyMoveEvent ev : this.m_ecsBodyMoveEvents)
+        ev.event.shiftOrigin(negDelta);
+    for(mut EcsContactHitEvent ev : this.m_ecsContactHitEvents)
+        ev.event.shiftOrigin(negDelta);
+    ShiftPhysicsFrameEvents(negDelta, this.m_syncScratch);
     for(in auto kv : this.m_syncScratch.characterSyncStates){
         mut EcsCharacterControllerSyncState cs = this.m_syncScratch.characterSyncStates.at(kv.first);
         cs.prevPosition = f32x4(VectorSingle(cs.prevPosition) + negDelta, 0.0f);

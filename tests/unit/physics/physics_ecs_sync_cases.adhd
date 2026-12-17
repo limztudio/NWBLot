@@ -1172,6 +1172,66 @@ void VerifyPhysicsEdgeCases_Wave3AEcsPhysicsSyncBridgesSnapshotEvents(){
     }
 }
 
+void VerifyPhysicsEdgeCases_EcsOriginShiftRespectsLocalAndBakedState(){
+    EcsTestWorld tw;
+    mut PhysicsSystem physics = tw.world.addSystem<PhysicsSystem>(tw.world);
+    const f32 dt = 1.0f / 60.0f;
+    Entity cfg = AddTestPhysicsWorldConfig(tw.world, VectorSingle(0.0f), dt, 1u, false);
+    cfg.getComponent<PhysicsWorldConfigComponent>().enableDoublePrecisionPositions = true;
+
+    Entity cloth = tw.world.createEntity();
+    cloth.addComponent<TransformComponent>().position = f32x4(8.0f, 2.0f, 0.0f, 0.0f);
+    {
+        mut SoftBodyComponent sb = cloth.addComponent<SoftBodyComponent>();
+        sb.softBody.particles.resize(1u);
+        sb.softBody.particles[0u].position = f32x4(0.25f, 0.0f, 0.0f, 0.0f);
+        sb.softBody.particles[0u].prevPosition = sb.softBody.particles[0u].position;
+        sb.softBody.particles[0u].isFixed = true;
+        sb.softBody.particles[0u].invMass = 0.0f;
+    }
+
+    Entity field = tw.world.createEntity();
+    field.addComponent<ForceFieldComponent>().field.setSphereCenter(VectorSingle(12.0f, 0.0f, 0.0f, 0.0f));
+    field.getComponent<ForceFieldComponent>().enabled = false;
+    Entity localField = tw.world.createEntity();
+    localField.addComponent<TransformComponent>().position = f32x4(12.0f, 0.0f, 0.0f, 0.0f);
+    localField.addComponent<ForceFieldComponent>().field.setSphereCenter(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+    localField.getComponent<ForceFieldComponent>().enabled = false;
+
+    physics.shiftOrigin(VectorDouble(2.0, 0.0, 0.0, 0.0));
+    EXPECT_FLOAT_EQ(cloth.getComponent<SoftBodyComponent>().softBody.particles[0u].position.x, 0.25f);
+    EXPECT_FLOAT_EQ(field.getComponent<ForceFieldComponent>().field.sphereShapeCenter().x, 10.0f);
+    EXPECT_FLOAT_EQ(localField.getComponent<TransformComponent>().position.x, 10.0f);
+    EXPECT_FLOAT_EQ(localField.getComponent<ForceFieldComponent>().field.sphereShapeCenter().x, 1.0f);
+
+    Entity rigid = tw.world.createEntity();
+    rigid.addComponent<TransformComponent>().position = f32x4(14.0f, 0.0f, 0.0f, 0.0f);
+    rigid.addComponent<RigidBodyComponent>().type = BodyType::Dynamic;
+    rigid.getComponent<RigidBodyComponent>().linearVelocity = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+    rigid.addComponent<ColliderComponent>().primaryShape.shapeType = ShapeType::Sphere;
+    ASSERT_TRUE(tw.world.tick(dt).has_value());
+    EXPECT_FLOAT_EQ(cloth.getComponent<SoftBodyComponent>().softBody.particles[0u].position.x, 6.25f);
+    ASSERT_FALSE(physics.ecsBodyMoveEvents().empty());
+    const f32 moveX = physics.ecsBodyMoveEvents()[0u].event.positionFlags.x;
+    const f64 before = physics.getBodyTransformDouble(rigid.id()).value().position.x;
+    physics.shiftOrigin(VectorDouble(4.0, 0.0, 0.0, 0.0));
+    EXPECT_FLOAT_EQ(physics.ecsBodyMoveEvents()[0u].event.positionFlags.x, moveX - 4.0f);
+    EXPECT_FLOAT_EQ(physics.bodyMoveEvents()[0u].positionFlags.x, moveX - 4.0f);
+    EXPECT_NEAR(physics.getBodyTransformDouble(rigid.id()).value().position.x, before, 1.0e-9);
+    cloth.getComponent<SoftBodyComponent>().dirty = true;
+    ASSERT_TRUE(tw.world.tick(dt).has_value());
+    EXPECT_FLOAT_EQ(cloth.getComponent<SoftBodyComponent>().softBody.particles[0u].position.x, 2.25f);
+
+    const f32 localBefore = rigid.getComponent<TransformComponent>().position.x;
+    const VectorDouble farDelta(1000000000.0, 0.0, 0.0, 0.0);
+    physics.shiftOrigin(farDelta);
+    physics.shiftOrigin(-farDelta);
+    EXPECT_NEAR(rigid.getComponent<TransformComponent>().position.x, localBefore, 1.0e-5f);
+    physics.shiftOrigin(VectorDouble(1.0e100, 0.0, 0.0, 0.0));
+    EXPECT_NEAR(physics.worldOriginOffset().x, 6.0, 1.0e-9);
+    EXPECT_NEAR(rigid.getComponent<TransformComponent>().position.x, localBefore, 1.0e-5f);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1179,6 +1239,7 @@ void VerifyPhysicsEdgeCases_Wave3AEcsPhysicsSyncBridgesSnapshotEvents(){
 NWB_ADHD_GTEST(PhysicsEdgeCases, EcsLifecycleHierarchyAndDebugDraw, VerifyPhysicsEdgeCases_EcsLifecycleHierarchyAndDebugDraw)
 NWB_ADHD_GTEST(PhysicsEdgeCases, PostMergeEcsSyncAndLifecycle, VerifyPhysicsEdgeCases_PostMergeEcsSyncAndLifecycle)
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave3AEcsPhysicsSyncBridgesSnapshotEvents, VerifyPhysicsEdgeCases_Wave3AEcsPhysicsSyncBridgesSnapshotEvents)
+NWB_ADHD_GTEST(PhysicsEdgeCases, EcsOriginShiftRespectsLocalAndBakedState, VerifyPhysicsEdgeCases_EcsOriginShiftRespectsLocalAndBakedState)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

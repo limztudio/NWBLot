@@ -161,28 +161,23 @@ void BindVehicleWheelVisuals(
     mut VehicleComponent vc,
     mut Vector<EntityID> outEntities
 ){
-    const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
+    vc.wheelEntities.reserve(vc.wheels.size());
     for(usize wi = 0u; wi < vc.wheels.size(); ++wi){
         Entity wheelEnt = world.createEntity();
         mut TransformComponent wXf = wheelEnt.addComponent<TransformComponent>();
-        wXf.position = f32x4(vehPos + VectorSingle(vc.wheels[wi].attachmentPoint), 0.0f);
+        in VehicleWheelDef wheel = vc.wheels[wi];
+        const VectorSingle hub = VectorSingle(wheel.attachmentPoint) + VectorSingle(wheel.suspensionDirection) * wheel.suspensionRestLength;
+        wXf.position = f32x4(vehPos + hub, 0.0f);
         wXf.rotation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
-        const f32 rad = vc.wheels[wi].wheelRadius;
-        const f32 wid = vc.wheels[wi].wheelWidth;
+        const f32 rad = wheel.wheelRadius;
+        const f32 wid = wheel.wheelWidth;
         wXf.scale = f32x4(wid, rad * 2.0f, rad * 2.0f, 0.0f);
         mut ModelComponent wMdl = wheelEnt.addComponent<ModelComponent>();
         wMdl.model = AssetRef<Model>(s_TestbedBoxModelName);
         mut RendererComponent wRnd = wheelEnt.addComponent<RendererComponent>();
         wRnd.material = AssetRef<Material>(s_TestbedWhiteMatName);
         outEntities.push_back(wheelEnt.id());
-        if(physicsSystem.has_value() && wi < 4u){
-            Name wName = Name("showcase_wheel_0");
-            if(wi == 1u) wName = Name("showcase_wheel_1");
-            else if(wi == 2u) wName = Name("showcase_wheel_2");
-            else if(wi == 3u) wName = Name("showcase_wheel_3");
-            physicsSystem.value().registerNamedEntity(wName, wheelEnt.id());
-            vc.wheelEntityNames.push_back(wName);
-        }
+        vc.wheelEntities.push_back(wheelEnt.id());
     }
 }
 
@@ -235,11 +230,14 @@ EntityID SpawnTestbedRagdollEntity(mut World world, in VectorSingle pos, in f32 
     return ent.id();
 }
 
-Entity SpawnTestbedVehicleEntity(mut World world, in VectorSingle pos){
+Entity SpawnTestbedVehicleEntity(mut World world, in VectorSingle pos, mut Vector<EntityID> outEntities){
     Entity ent = CreateRigidBodyTestbedEntity(world, pos, BodyType::Dynamic);
+    ent.addComponent<ModelComponent>().model = AssetRef<Model>(s_TestbedBoxModelName);
+    ent.addComponent<RendererComponent>().material = AssetRef<Material>(s_TestbedWhiteMatName);
     ent.addComponent<ColliderComponent>();
     mut VehicleComponent vc = ent.addComponent<VehicleComponent>();
     ConfigureTestbedVehicle(ent.getComponent<ColliderComponent>(), vc);
+    BindVehicleWheelVisuals(pos, world, vc, outEntities);
     return ent;
 }
 
@@ -421,7 +419,7 @@ void SpawnTestbedItem(
         TrackSpawnedTestbedEntity(id, allEntities, outSelectedEntity);
     }
     else if(kind == TestbedSpawnKind::Vehicle){
-        Entity ent = SpawnTestbedVehicleEntity(world, spawnPos);
+        Entity ent = SpawnTestbedVehicleEntity(world, spawnPos, allEntities);
         refs.vehicleEntity = ent.id();
         TrackSpawnedTestbedEntity(ent.id(), allEntities, outSelectedEntity);
     }

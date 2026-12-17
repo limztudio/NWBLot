@@ -944,6 +944,13 @@ void DeleteSelectedTestbedEntity(
         refs.vehicleEntity = s_InvalidEntityId;
     if(inOutSelectedEntity == refs.oscKinematicEntity)
         refs.oscKinematicEntity = s_InvalidEntityId;
+    const Optional<mut VehicleComponent> vehicle = world.borrowComponent<VehicleComponent>(inOutSelectedEntity);
+    if(vehicle.has_value()){
+        for(in EntityID wheel : vehicle.value().wheelEntities){
+            if(wheel.valid() && world.alive(wheel))
+                world.destroyEntity(wheel);
+        }
+    }
     b8 spawnedAfterSave = false;
     for(usize i = 0u; i < allEntities.size(); ++i){
         if(allEntities[i] == inOutSelectedEntity){

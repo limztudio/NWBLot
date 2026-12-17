@@ -8,20 +8,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void UnregisterTestbedShowcaseWheelNames(mut World world){
-    const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
-    if(!physicsSystem.has_value())
-        return;
-    physicsSystem.value().unregisterNamedEntity(Name("showcase_wheel_0"));
-    physicsSystem.value().unregisterNamedEntity(Name("showcase_wheel_1"));
-    physicsSystem.value().unregisterNamedEntity(Name("showcase_wheel_2"));
-    physicsSystem.value().unregisterNamedEntity(Name("showcase_wheel_3"));
-    physicsSystem.value().unregisterNamedEntity(Name("showcase_soft_hook"));
-}
-
 void DestroyPhysicsSceneEntities(mut NotNullUniquePtr<World> worldHandle, mut EntityID configEntity, mut Vector<EntityID> entities){
     mut World world = worldHandle.deref();
-    UnregisterTestbedShowcaseWheelNames(world);
+    const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
+    if(physicsSystem.has_value())
+        physicsSystem.value().unregisterNamedEntity(Name("showcase_soft_hook"));
     for(usize i = 0u; i < entities.size(); ++i){
         const EntityID e = entities[i];
         if(e.valid() && world.alive(e))
@@ -628,11 +619,7 @@ void CreateShowcasePhysicsScene(
     }
 
     {
-        Entity vehEnt = SpawnTestbedVehicleEntity(world, VectorSingle(4.0f, 0.9f, -3.4f, 0.0f));
-        mut ModelComponent vMdl = vehEnt.addComponent<ModelComponent>();
-        vMdl.model = AssetRef<Model>(s_TestbedBoxModelName);
-        mut RendererComponent vRnd = vehEnt.addComponent<RendererComponent>();
-        vRnd.material = AssetRef<Material>(s_TestbedWhiteMatName);
+        Entity vehEnt = SpawnTestbedVehicleEntity(world, VectorSingle(4.0f, 0.9f, -3.4f, 0.0f), outEntities);
         mut VehicleComponent vc = vehEnt.getComponent<VehicleComponent>();
         vc.engine.forwardGearRatios[0u] = 3.5f;
         vc.engine.forwardGearRatios[1u] = 2.2f;
@@ -640,7 +627,6 @@ void CreateShowcasePhysicsScene(
         vc.engine.forwardGearRatios[3u] = 1.1f;
         vc.engine.forwardGearRatios[4u] = 0.9f;
         vc.engine.forwardGearRatios[5u] = 0.75f;
-        BindVehicleWheelVisuals(VectorSingle(4.0f, 0.9f, -3.4f, 0.0f), world, vc, outEntities);
         vc.input.brake = 0.0f;
         outRefs.vehicleEntity = vehEnt.id();
         outEntities.push_back(vehEnt.id());

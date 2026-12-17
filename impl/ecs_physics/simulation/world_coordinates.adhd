@@ -286,6 +286,19 @@ void PhysicsWorld::shapeCastCollectDouble(in ShapeProxy queryProxy, in ShapeCast
         });
 }
 
+void PhysicsWorld::shapeCastCollectShapeDouble(in ShapeId queryShapeId, in ShapeCastDoubleInput input, in ShapeCastDoubleCollectorCallback collector)const{
+    ShapeCastInput localIn;
+    if(!this.toLocalShapeCastInput(input, localIn))
+        return;
+    in ShapeCastDoubleCollectorCallback collectorRef = collector;
+    this.shapeCastCollectShape(
+        queryShapeId,
+        localIn,
+        lambda[in this, in collectorRef](in ShapeCastHit h) -> f32{
+            return this.invokeShapeCastDoubleCollector(collectorRef, this.toDoubleShapeCastHit(h));
+        });
+}
+
 ClosestPointDoubleHit PhysicsWorld::closestPointDouble(in VectorDouble worldPoint, in f32 maxDistance, in Filter filter, in b8 hitSensors)const{
     ClosestPointDoubleHit outHit;
     VectorSingle localPt(0.0f);

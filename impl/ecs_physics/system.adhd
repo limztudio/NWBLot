@@ -759,15 +759,14 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     public void registerNamedSceneEntities(in InstantiatedSceneEntities sceneEntities);
     private void resolveIgnoreEntityTarget(in EntityID ignoreEntity, mut BodyId outBodyId, mut ShapeId outShapeId)const;
 
-    private void collectEcsRayHits(in Vector<RayCastHit> rawHits, mut Vector<EcsRayCastHit> outHits)const{
+    private void collectEcsCastHits<THit, TEcsHit>(in Vector<THit> rawHits, mut Vector<TEcsHit> outHits)const{
         outHits.clear();
-        outHits.reserve(rawHits.size());
+        outHits.resize(rawHits.size());
         for(usize i = 0u; i < rawHits.size(); ++i){
-            EcsRayCastHit entry;
+            mut TEcsHit entry = outHits[i];
             entry.hit = rawHits[i];
             if(rawHits[i].hit)
                 entry.entity = this.entityForShape(rawHits[i].shapeId);
-            outHits.push_back(entry);
         }
     }
 
@@ -778,18 +777,6 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             EcsShapeOverlapHit entry;
             entry.hit = rawHits[i];
             entry.entity = this.entityForShape(rawHits[i].shapeId);
-            outHits.push_back(entry);
-        }
-    }
-
-    private void collectEcsShapeCastHits(in Vector<ShapeCastHit> rawHits, mut Vector<EcsShapeCastHit> outHits)const{
-        outHits.clear();
-        outHits.reserve(rawHits.size());
-        for(usize i = 0u; i < rawHits.size(); ++i){
-            EcsShapeCastHit entry;
-            entry.hit = rawHits[i];
-            if(rawHits[i].hit)
-                entry.entity = this.entityForShape(rawHits[i].shapeId);
             outHits.push_back(entry);
         }
     }
@@ -821,13 +808,13 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     public void rayCastAll(in RayCastInput input, mut Vector<EcsRayCastHit> outHits)const{
         Vector<RayCastHit> rawHits;
         this.m_physicsWorld.rayCastAll(input, rawHits);
-        this.collectEcsRayHits(rawHits, outHits);
+        this.collectEcsCastHits(rawHits, outHits);
     }
 
     public void rayCastAll(in RayCastInput input, in ShapeQueryFilterCallback filterCallback, mut Vector<EcsRayCastHit> outHits)const{
         Vector<RayCastHit> rawHits;
         this.m_physicsWorld.rayCastAll(input, filterCallback, rawHits);
-        this.collectEcsRayHits(rawHits, outHits);
+        this.collectEcsCastHits(rawHits, outHits);
     }
 
     public b8 rayCastAny(in RayCastInput input)const{
@@ -841,7 +828,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     public void rayCastBatch(in Span<RayCastInput> inputs, mut Vector<EcsRayCastHit> outHits)const{
         Vector<RayCastHit> rawHits;
         this.m_physicsWorld.rayCastBatch(inputs, rawHits);
-        this.collectEcsRayHits(rawHits, outHits);
+        this.collectEcsCastHits(rawHits, outHits);
     }
 
     public void rayCastCollect(in RayCastInput input, in RayCastCollectorCallback collector)const{
@@ -1023,19 +1010,19 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     public void shapeCastAll(in ShapeProxy queryProxy, in ShapeCastInput input, mut Vector<EcsShapeCastHit> outHits)const{
         Vector<ShapeCastHit> rawHits;
         this.m_physicsWorld.shapeCastAll(queryProxy, input, rawHits);
-        this.collectEcsShapeCastHits(rawHits, outHits);
+        this.collectEcsCastHits(rawHits, outHits);
     }
 
     public void shapeCastAll(in ShapeProxy queryProxy, in ShapeCastInput input, in ShapeQueryFilterCallback filterCallback, mut Vector<EcsShapeCastHit> outHits)const{
         Vector<ShapeCastHit> rawHits;
         this.m_physicsWorld.shapeCastAll(queryProxy, input, filterCallback, rawHits);
-        this.collectEcsShapeCastHits(rawHits, outHits);
+        this.collectEcsCastHits(rawHits, outHits);
     }
 
     public void shapeCastBatch(in Span<ShapeProxy> queryProxies, in Span<ShapeCastInput> inputs, mut Vector<EcsShapeCastHit> outHits)const{
         Vector<ShapeCastHit> rawHits;
         this.m_physicsWorld.shapeCastBatch(queryProxies, inputs, rawHits);
-        this.collectEcsShapeCastHits(rawHits, outHits);
+        this.collectEcsCastHits(rawHits, outHits);
     }
 
     public void shapeCastCollect(in ShapeProxy queryProxy, in ShapeCastInput input, in ShapeCastCollectorCallback collector)const{
@@ -1588,6 +1575,18 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         if(outHit.hit.hit)
             outHit.entity = this.entityForShape(outHit.hit.shapeId);
         return outHit;
+    }
+
+    public void rayCastBatchDouble(in Span<RayCastDoubleInput> inputs, mut Vector<EcsRayCastDoubleHit> outHits)const{
+        Vector<RayCastDoubleHit> raw;
+        this.m_physicsWorld.rayCastBatchDouble(inputs, raw);
+        this.collectEcsCastHits(raw, outHits);
+    }
+
+    public void shapeCastBatchDouble(in Span<ShapeProxy> queryProxies, in Span<ShapeCastDoubleInput> inputs, mut Vector<EcsShapeCastDoubleHit> outHits)const{
+        Vector<ShapeCastDoubleHit> raw;
+        this.m_physicsWorld.shapeCastBatchDouble(queryProxies, inputs, raw);
+        this.collectEcsCastHits(raw, outHits);
     }
 
     public PhysicsQuerySnapshot captureQuerySnapshot()const{

@@ -1232,6 +1232,95 @@ void VerifyPhysicsEdgeCases_EcsOriginShiftRespectsLocalAndBakedState(){
     EXPECT_NEAR(rigid.getComponent<TransformComponent>().position.x, localBefore, 1.0e-5f);
 }
 
+void VerifyPhysicsEdgeCases_DoubleQueryBatchesAndFrozenWorld(){
+    EcsTestWorld tw;
+    mut PhysicsSystem system = tw.world.addSystem<PhysicsSystem>(tw.world);
+    const f32 dt = 1.0f / 60.0f;
+    Entity cfg = AddTestPhysicsWorldConfig(tw.world, VectorSingle(0.0f), dt, 1u, false);
+    cfg.getComponent<PhysicsWorldConfigComponent>().enableDoublePrecisionPositions = true;
+    const VectorDouble offset(1000000000.0, -1000000000.0, 0.0, 0.0);
+    system.shiftOrigin(offset);
+    Entity target = tw.world.createEntity();
+    target.addComponent<TransformComponent>().position = f32x4(0.125f, 0.0f, 0.0f, 0.0f);
+    target.addComponent<RigidBodyComponent>().type = BodyType::Static;
+    target.addComponent<ColliderComponent>().primaryShape.shapeType = ShapeType::Sphere;
+    ASSERT_TRUE(tw.world.tick(dt).has_value());
+    const ShapeId shape = target.getComponent<ColliderComponent>().runtimeShapeId;
+    ASSERT_TRUE(shape.valid());
+    const PhysicsQuerySnapshot frozen = system.captureQuerySnapshot();
+    const SphereShape ball = MakeSphereShape(VectorSingle(0.0f), 0.25f).value();
+    const ShapeProxy probe = MakeSphereProxy(ball);
+    Vector<RayCastDoubleInput> rays;
+    Vector<ShapeCastDoubleInput> casts;
+    Vector<ShapeProxy> probes;
+    for(usize i = 0u; i < 129u; ++i){
+        RayCastDoubleInput ray;
+        ray.origin = f64x4(offset.x + 0.125, offset.y + 3.0, 0.0, 0.0);
+        ray.translation = f32x4(0.0f, -6.0f, 0.0f, 0.0f);
+        if(i % 2u == 1u)
+            ray.ignoreShapeId = shape;
+        if(i == 128u)
+            ray.origin.x = 1.0e100;
+        rays.push_back(ray);
+        ShapeCastDoubleInput input;
+        input.originTransform.position = ray.origin;
+        input.translation = ray.translation;
+        input.ignoreShapeId = ray.ignoreShapeId;
+        casts.push_back(input);
+        probes.push_back(probe);
+    }
+    Vector<EcsRayCastDoubleHit> entityRays;
+    Vector<EcsShapeCastDoubleHit> entityCasts;
+    system.rayCastBatchDouble(Span<RayCastDoubleInput>(rays), entityRays);
+    system.shapeCastBatchDouble(Span<ShapeProxy>(probes), Span<ShapeCastDoubleInput>(casts), entityCasts);
+    ASSERT_EQ(entityRays.size(), rays.size());
+    ASSERT_EQ(entityCasts.size(), casts.size());
+    for(usize i = 0u; i < rays.size(); ++i){
+        const b8 expected = i % 2u == 0u && i < 128u;
+        EXPECT_EQ(entityRays[i].hit.hit, expected);
+        EXPECT_EQ(entityCasts[i].hit.hit, expected);
+        EXPECT_EQ(entityRays[i].entity.valid(), expected);
+        EXPECT_EQ(entityCasts[i].entity.valid(), expected);
+        if(expected){
+            EXPECT_EQ(entityRays[i].entity, target.id());
+            EXPECT_EQ(entityCasts[i].entity, target.id());
+            EXPECT_NEAR(entityRays[i].hit.point.x, offset.x + 0.125, 1.0e-6);
+            EXPECT_NEAR(entityCasts[i].hit.point.y, offset.y + 0.5, 0.01);
+        }
+    }
+
+    mut PhysicsWorld world = system.physicsWorld();
+    BodyDef source;
+    source.position = f32x4(-10.0f, 0.0f, 0.0f, 0.0f);
+    const ShapeId query = world.createSphereShape(world.createBody(source).value(), ShapeDef(), ball).value();
+    EXPECT_TRUE(world.shapeCastAnyShapeDouble(query, casts[0u]));
+    Vector<ShapeCastDoubleHit> all;
+    world.shapeCastAllShapeDouble(query, casts[0u], all);
+    ASSERT_EQ(all.size(), 1u);
+    EXPECT_TRUE(all[0u].shapeId == shape);
+    EXPECT_FLOAT_EQ(all[0u].fraction, entityCasts[0u].hit.fraction);
+    ASSERT_TRUE(system.setBodyPositionDouble(target.id(), offset + VectorDouble(12.0, 0.0, 0.0, 0.0)));
+    EXPECT_FALSE(world.rayCastAnyDouble(rays[0u]));
+    EXPECT_FALSE(world.shapeCastAnyShapeDouble(query, casts[0u]));
+
+    Vector<RayCastDoubleHit> frozenRays;
+    frozen.rayCastBatchDouble(Span<RayCastDoubleInput>(rays), frozenRays);
+    frozen.shapeCastBatchDouble(Span<ShapeProxy>(probes), Span<ShapeCastDoubleInput>(casts), all);
+    ASSERT_EQ(frozenRays.size(), rays.size());
+    ASSERT_EQ(all.size(), casts.size());
+    EXPECT_TRUE(frozenRays[0u].shapeId == shape);
+    EXPECT_TRUE(all[0u].shapeId == shape);
+    EXPECT_FALSE(all[1u].hit);
+    EXPECT_FALSE(frozenRays[128u].hit);
+    Vector<ShapeId> overlaps;
+    frozen.overlapAabbDouble(offset - VectorDouble(1.0), offset + VectorDouble(1.0), Filter(), false, overlaps);
+    ASSERT_EQ(overlaps.size(), 1u);
+    EXPECT_TRUE(overlaps[0u] == shape);
+    EXPECT_TRUE(frozen.closestPointDouble(offset, 1.0f, Filter(), false).shapeId == shape);
+    frozen.rayCastBatchDouble(Span<RayCastDoubleInput>(), frozenRays);
+    EXPECT_TRUE(frozenRays.empty());
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1240,6 +1329,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, EcsLifecycleHierarchyAndDebugDraw, VerifyPhysic
 NWB_ADHD_GTEST(PhysicsEdgeCases, PostMergeEcsSyncAndLifecycle, VerifyPhysicsEdgeCases_PostMergeEcsSyncAndLifecycle)
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave3AEcsPhysicsSyncBridgesSnapshotEvents, VerifyPhysicsEdgeCases_Wave3AEcsPhysicsSyncBridgesSnapshotEvents)
 NWB_ADHD_GTEST(PhysicsEdgeCases, EcsOriginShiftRespectsLocalAndBakedState, VerifyPhysicsEdgeCases_EcsOriginShiftRespectsLocalAndBakedState)
+NWB_ADHD_GTEST(PhysicsEdgeCases, DoubleQueryBatchesAndFrozenWorld, VerifyPhysicsEdgeCases_DoubleQueryBatchesAndFrozenWorld)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

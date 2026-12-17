@@ -133,6 +133,10 @@ The physics subsystem splits across `impl/ecs_physics/simulation` (`nwb_physics`
 
 The world configuration supports `auto`, `cpu_only`, and `gpu_preferred` backend modes. In `auto`, the dispatcher compares the awake-body count against the configured threshold (`s_DefaultGpuBodyThreshold`) and runs GPU collision/dispatch (`enableGpuCollision`, `gpuResidentMode`) when admitted and ready, falling back to CPU otherwise. `impl/assets_physics` provides physics materials, up to 32-layer collision matrices, `CompoundHullAsset`, convex hulls, collision meshes, and heightfields. Testbed integrates `PhysicsSystem` and `SoftBodyMeshSystem`, physics unit tests live in `tests/unit/physics` (`nwb_physics_tests` and `nwb_physics_cook_tests` when `NWB_BUILD_PIPELINE` is enabled), and GPU stress validation runs via `nwb_physics_stress_smoke`.
 
+Use `rayCastBatchDouble` and `shapeCastBatchDouble` on `PhysicsWorld`, `PhysicsSystem`, or a captured `PhysicsQuerySnapshot` for absolute coordinates. Each result corresponds to its input, including misses. Shape casts pair proxies and inputs up to the shorter span. Batches of 128 or more can use CPU workers when parallel execution is enabled and the world has no custom, triangle, or sub-shape filter callback. A query snapshot keeps its original poses and origin after the live world moves.
+
+Physics handles belong to a world. Clearing a world invalidates its handles. When restoring a subsystem bundle, pass the destination world to `RestorePhysicsSubsystemsSnapshot(bytes, world, bundle)`. Full snapshots rebind subsystem references automatically.
+
 The following `physics_world_config_component` fields control contacts. All four switches default to off. Enabling any of them selects the CPU solver. The values round-trip through cooked components and ECS snapshot restore.
 
 | Asset field | Effect |

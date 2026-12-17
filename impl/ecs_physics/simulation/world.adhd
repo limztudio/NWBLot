@@ -3931,6 +3931,12 @@ class PhysicsWorld{
         return this.toDoubleRayCastHit(this.rayCastClosest(localIn));
     }
 
+    public void rayCastBatchDouble(in Span<RayCastDoubleInput> inputs, mut Vector<RayCastDoubleHit> outHits)const{
+        this.executeCastBatch(inputs.size(), lambda[in this, in inputs](in usize i) -> RayCastDoubleHit{
+            return this.rayCastClosestDouble(inputs[i]);
+        }, outHits);
+    }
+
     public b8 rayCastAnyDouble(in RayCastDoubleInput input)const{
         RayCastInput localIn;
         if(!this.toLocalRayCastInput(input, localIn))
@@ -3961,6 +3967,12 @@ class PhysicsWorld{
         if(!this.toLocalShapeCastInput(input, localIn))
             return ShapeCastDoubleHit();
         return this.toDoubleShapeCastHit(this.shapeCastClosest(queryProxy, localIn));
+    }
+
+    public void shapeCastBatchDouble(in Span<ShapeProxy> queryProxies, in Span<ShapeCastDoubleInput> inputs, mut Vector<ShapeCastDoubleHit> outHits)const{
+        this.executeCastBatch(Min(queryProxies.size(), inputs.size()), lambda[in this, in queryProxies, in inputs](in usize i) -> ShapeCastDoubleHit{
+            return this.shapeCastClosestDouble(queryProxies[i], inputs[i]);
+        }, outHits);
     }
 
     public b8 shapeCastAnyDouble(in ShapeProxy queryProxy, in ShapeCastDoubleInput input)const{
@@ -3995,6 +4007,24 @@ class PhysicsWorld{
             return ShapeCastDoubleHit();
         return this.toDoubleShapeCastHit(this.shapeCastClosestShape(queryShapeId, localIn));
     }
+
+    public b8 shapeCastAnyShapeDouble(in ShapeId queryShapeId, in ShapeCastDoubleInput input)const{
+        ShapeCastInput localIn;
+        return this.toLocalShapeCastInput(input, localIn) && this.shapeCastAnyShape(queryShapeId, localIn);
+    }
+
+    public void shapeCastAllShapeDouble(in ShapeId queryShapeId, in ShapeCastDoubleInput input, mut Vector<ShapeCastDoubleHit> outHits)const{
+        outHits.clear();
+        this.shapeCastCollectShapeDouble(queryShapeId, input, lambda[mut outHits](in ShapeCastDoubleHit hit) -> f32{
+            outHits.push_back(hit);
+            return 1.0f;
+        });
+        SortSequence<ShapeCastDoubleHit>(outHits, lambda[](in ShapeCastDoubleHit lhs, in ShapeCastDoubleHit rhs) -> b8{
+            return lhs.fraction < rhs.fraction;
+        });
+    }
+
+    public void shapeCastCollectShapeDouble(in ShapeId queryShapeId, in ShapeCastDoubleInput input, in ShapeCastDoubleCollectorCallback collector)const;
 
     public void overlapPointDouble(in VectorDouble worldPoint, in Filter filter, in b8 hitSensors, mut Vector<ShapeId> outShapes)const{
         outShapes.clear();
@@ -4062,6 +4092,22 @@ class PhysicsQuerySnapshot{
         return this.m_world.rayCastClosestDouble(input);
     }
 
+    public void rayCastBatch(in Span<RayCastInput> inputs, mut Vector<RayCastHit> outHits)const{
+        this.m_world.rayCastBatch(inputs, outHits);
+    }
+
+    public void rayCastBatchDouble(in Span<RayCastDoubleInput> inputs, mut Vector<RayCastDoubleHit> outHits)const{
+        this.m_world.rayCastBatchDouble(inputs, outHits);
+    }
+
+    public b8 rayCastAnyDouble(in RayCastDoubleInput input)const{
+        return this.m_world.rayCastAnyDouble(input);
+    }
+
+    public void rayCastAllDouble(in RayCastDoubleInput input, mut Vector<RayCastDoubleHit> outHits)const{
+        this.m_world.rayCastAllDouble(input, outHits);
+    }
+
     public ShapeCastHit shapeCastClosest(in ShapeProxy queryProxy, in ShapeCastInput input)const{
         return this.m_world.shapeCastClosest(queryProxy, input);
     }
@@ -4080,6 +4126,46 @@ class PhysicsQuerySnapshot{
 
     public ShapeCastDoubleHit shapeCastClosestDouble(in ShapeProxy queryProxy, in ShapeCastDoubleInput input)const{
         return this.m_world.shapeCastClosestDouble(queryProxy, input);
+    }
+
+    public void shapeCastBatch(in Span<ShapeProxy> proxies, in Span<ShapeCastInput> inputs, mut Vector<ShapeCastHit> outHits)const{
+        this.m_world.shapeCastBatch(proxies, inputs, outHits);
+    }
+
+    public void shapeCastBatchDouble(in Span<ShapeProxy> proxies, in Span<ShapeCastDoubleInput> inputs, mut Vector<ShapeCastDoubleHit> outHits)const{
+        this.m_world.shapeCastBatchDouble(proxies, inputs, outHits);
+    }
+
+    public b8 shapeCastAnyDouble(in ShapeProxy proxy, in ShapeCastDoubleInput input)const{
+        return this.m_world.shapeCastAnyDouble(proxy, input);
+    }
+
+    public void shapeCastAll(in ShapeProxy proxy, in ShapeCastInput input, mut Vector<ShapeCastHit> outHits)const{
+        this.m_world.shapeCastAll(proxy, input, outHits);
+    }
+
+    public void shapeCastAllDouble(in ShapeProxy proxy, in ShapeCastDoubleInput input, mut Vector<ShapeCastDoubleHit> outHits)const{
+        this.m_world.shapeCastAllDouble(proxy, input, outHits);
+    }
+
+    public void overlapAabb(in Aabb3D queryBox, in Filter filter, in b8 hitSensors, mut Vector<ShapeId> outShapes)const{
+        this.m_world.overlapAabb(queryBox, filter, hitSensors, outShapes);
+    }
+
+    public void overlapAabbDouble(in VectorDouble minPoint, in VectorDouble maxPoint, in Filter filter, in b8 hitSensors, mut Vector<ShapeId> outShapes)const{
+        this.m_world.overlapAabbDouble(minPoint, maxPoint, filter, hitSensors, outShapes);
+    }
+
+    public void overlapPointDouble(in VectorDouble worldPoint, in Filter filter, in b8 hitSensors, mut Vector<ShapeId> outShapes)const{
+        this.m_world.overlapPointDouble(worldPoint, filter, hitSensors, outShapes);
+    }
+
+    public void overlapShapeDouble(in ShapeProxy proxy, in Transform3DDouble xf, in Filter filter, in b8 hitSensors, mut Vector<ShapeId> outShapes)const{
+        this.m_world.overlapShapeDouble(proxy, xf, filter, hitSensors, outShapes);
+    }
+
+    public ClosestPointDoubleHit closestPointDouble(in VectorDouble point, in f32 maxDistance, in Filter filter, in b8 hitSensors)const{
+        return this.m_world.closestPointDouble(point, maxDistance, filter, hitSensors);
     }
 
     public void overlapPoint(in VectorSingle worldPoint, in Filter filter, in b8 hitSensors, mut Vector<ShapeId> outShapes)const{

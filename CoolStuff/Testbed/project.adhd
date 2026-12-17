@@ -207,6 +207,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
 
         if(this.m_pendingSpawn){
             this.m_pendingSpawn = false;
+            const EntityID previous = this.m_selectedEntity;
             SpawnTestbedItem(
                 this.m_pendingSpawnKind,
                 this.m_world,
@@ -214,6 +215,16 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                 this.m_physicsEntities,
                 this.m_selectedEntity
             );
+            in World world = this.m_world.deref();
+            if(this.m_selectedEntity != previous && this.m_selectedEntity.valid() && world.alive(this.m_selectedEntity) && !world.hasComponent<ModelComponent>(this.m_selectedEntity)){
+                this.m_showPhysicsDebug = true;
+                if(world.hasComponent<ColliderComponent>(this.m_selectedEntity))
+                    this.m_physicsDebugOptions.drawShapes = true;
+                else
+                    this.m_physicsDebugOptions.drawSubsystems = true;
+                this.m_hasCachedPhaseLine = false;
+                this.m_uiWindow.requestContentRefit();
+            }
             SyncWorldModelRuntimes(this.m_world);
         }
         if(this.m_pendingShoot){

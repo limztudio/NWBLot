@@ -135,7 +135,7 @@ class ArticulationMimicFullBinary{
     public u16 reserved1 = 0u;
 }
 
-[serialize]
+[align(8), serialize]
 class ArticulationTendonFullBinary{
     public Array<u32, 8u> linkIndices;
     public Array<u32, 8u> dofIndices;

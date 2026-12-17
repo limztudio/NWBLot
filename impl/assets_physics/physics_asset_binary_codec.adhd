@@ -102,7 +102,7 @@ class PhysicsMaterialHeaderBinary{
     public PhysicsSurfaceMaterialBinary fields;
 }
 
-[serialize]
+[align(8), serialize]
 class CollisionLayerMatrixBinary{
     public u32 magic = s_CollisionLayerMatrixMagic;
     public u32 version = s_CollisionLayerMatrixVersion;
@@ -204,7 +204,7 @@ class CompoundHullHeaderBinary{
     public u32 reserved0 = 0u;
 }
 
-[serialize]
+[align(4), serialize]
 class CollisionMeshTriangleBinary{
     public f32x3u v0(0.0f, 0.0f, 0.0f);
     public f32x3u v1(0.0f, 0.0f, 0.0f);

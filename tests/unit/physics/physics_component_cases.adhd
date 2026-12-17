@@ -170,6 +170,15 @@ void VerifyPhysicsEdgeCases_ComponentAssetsBinaryRoundTripAndValidation(){
 }
 
 void VerifyPhysicsEdgeCases_BinaryPaddingMotorScaleAndFilterNoOp(){
+    EXPECT_GE(align_of<ColliderComponentPayloadHeaderBinary>(), align_of<NameHash>());
+    EXPECT_GE(align_of<PhysicsParentComponentPayloadBinary>(), align_of<NameHash>());
+    EXPECT_GE(align_of<VehicleComponentBinary>(), align_of<NameHash>());
+    EXPECT_GE(align_of<RagdollComponentBinary>(), align_of<NameHash>());
+    EXPECT_GE(align_of<ArticulationComponentBinary>(), align_of<NameHash>());
+    EXPECT_GE(align_of<SoftBodyComponentBinary>(), align_of<NameHash>());
+    EXPECT_GE(align_of<CollisionLayerMatrixBinary>(), align_of<NameHash>());
+    EXPECT_GE(align_of<CollisionMeshTriangleBinary>(), align_of<f32x3u>());
+    EXPECT_GE(align_of<ArticulationTendonFullBinary>(), align_of<u64>());
     EXPECT_EQ(size_of<RigidBodyComponentPayloadBinary>(), 192u);
     EXPECT_EQ(offset_of<RigidBodyComponentPayloadBinary>(reserved2), 188u);
     EXPECT_EQ(size_of<ColliderShapeEntryHeaderBinary>(), 1072u);

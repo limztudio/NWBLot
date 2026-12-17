@@ -422,7 +422,7 @@ class ColliderShapeEntryHeaderBinary{
     public u64 reserved5 = 0u;
 }
 
-[serialize]
+[align(8), serialize]
 class ColliderComponentPayloadHeaderBinary{
     public NameHash entityTagHash;
     public u32 extraShapeCount = 0u;
@@ -494,7 +494,7 @@ class JointComponentPayloadBinary{
     public u64 reserved1 = 0u;
 }
 
-[serialize]
+[align(8), serialize]
 class PhysicsParentComponentPayloadBinary{
     public NameHash parentEntityNameHash;
     public u8 flags = 0u;

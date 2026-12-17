@@ -48,11 +48,12 @@ class MeshletLocalVertexRef{
     public u16 localAttribute = 0u;
 }
 
-[serialize]
+[align(4), serialize]
 class AttribGpu{
     public f16x4u normal;
     public f32x2u uv0;
 }
+static_assert(size_of<AttribGpu>() == s_AttribGpuByteSize && align_of<AttribGpu>() >= align_of<f16x4u>() && align_of<AttribGpu>() >= align_of<f32x2u>());
 
 class MeshletPositionRefEncodingLayout{
     public usize positionByteOffset = 0u;

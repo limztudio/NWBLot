@@ -108,7 +108,7 @@ class CharacterControllerComponentBinary{
     public f32 swimLinearDamping = 2.0f;
 }
 
-[serialize]
+[align(8), serialize]
 class VehicleComponentBinary{
     public NameHash collisionLayerHash;
     public NameHash vehicleAssetHash;
@@ -182,7 +182,7 @@ void CopyArticulationRigDataToComponent(in ArticulationAssetData src, mut Articu
     dst.importedVisualGeoms = src.visualGeoms;
 }
 
-[serialize]
+[align(8), serialize]
 class RagdollComponentBinary{
     public NameHash collisionLayerHash;
     public NameHash skeletonEntityNameHash;
@@ -286,7 +286,7 @@ class ForceFieldComponentBinary{
     public u32 reserved0 = 0u;
 }
 
-[serialize]
+[align(8), serialize]
 class ArticulationComponentBinary{
     public NameHash collisionLayerHash;
     public NameHash skeletonEntityNameHash;
@@ -346,7 +346,7 @@ class ArticulationIkTargetBinary{
     public u16 reserved1 = 0u;
 }
 
-[serialize]
+[align(8), serialize]
 class SoftBodyComponentBinary{
     public NameHash collisionLayerHash;
     public NameHash softBodyAssetHash;

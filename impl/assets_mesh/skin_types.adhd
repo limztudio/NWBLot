@@ -18,13 +18,13 @@ const usize s_SkeletonJointMatrixBinaryBytes = size_of<SkeletonJointMatrix>();
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[serialize]
+[align(4), serialize]
 class SkinInfluence4{
     public Array<u16, s_SkinInfluenceJointCount> joint;
     public f32x4u weight(0.0f);
 }
 
-[serialize]
+[align(8), serialize]
 class SkinHeaderBinary{
     public u32 magic = s_SkinBinaryMagic;
     public u32 padding0 = 0u;
@@ -33,8 +33,8 @@ class SkinHeaderBinary{
     public u64 influenceCount = 0u;
     public u64 inverseBindMatrixCount = 0u;
 }
-static_assert(size_of<SkinHeaderBinary>() == 152u);
-static_assert(size_of<SkinInfluence4>() == 24u);
+static_assert(size_of<SkinHeaderBinary>() == 152u && align_of<SkinHeaderBinary>() >= align_of<NameHash>());
+static_assert(size_of<SkinInfluence4>() == 24u && align_of<SkinInfluence4>() >= align_of<f32x4u>());
 static_assert(size_of<SkeletonJointMatrix>() == 48u);
 
 [subsystem("skinning_subsystem")]

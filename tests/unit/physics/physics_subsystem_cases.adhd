@@ -510,6 +510,46 @@ void VerifyPhysicsEdgeCases_Wave4SubsystemsPartBEdgeCases(){
     }
 }
 
+void VerifyVhacdThinHullGap(){
+    // A continuous slab and two separated strips have the same outer hull.
+    // Its thickness is below half a voxel, so volume sampling misses the gap.
+    const MeshShape cube = BuildClosedCubeMesh(1.0f).value();
+    const VectorSingle extents(1.0f, 0.2f, 0.01f, 0.0f);
+    const f32 diagonal = 2.0f * Length(extents.xyz);
+    VhacdWorkerScratch scratch;
+    VhacdVoxelGrid grid;
+    for(u32 count = 1u; count <= 2u; ++count){
+        VhacdPartition part;
+        for(u32 piece = 0u; piece < count; ++piece){
+            VectorSingle scale = extents;
+            VectorSingle offset(0.0f);
+            if(count == 2u){
+                scale = VectorSingle(0.25f, 0.2f, 0.01f, 0.0f);
+                offset = VectorSingle(-0.75f + 1.5f * cast<f32>(piece), 0.0f, 0.0f, 0.0f);
+            }
+            for(in MeshTriangle tri : cube.triangles){
+                VhacdTri face;
+                face.v0 = f32x4(VectorSingle(tri.v0, 0.0f) * scale + offset);
+                face.v1 = f32x4(VectorSingle(tri.v1, 0.0f) * scale + offset);
+                face.v2 = f32x4(VectorSingle(tri.v2, 0.0f) * scale + offset);
+                part.triangles.push_back(face);
+            }
+        }
+        grid.buildFromTriangles(Span<VhacdTri>(part.triangles), -extents, extents, 24u, VhacdFillMode::FloodFill, part.voxelIds);
+        ASSERT_FALSE(part.voxelIds.empty());
+        EvaluateVhacdPartitionWithScratch(diagonal, 0.0f, 32u, false, Aabb3D(), grid, true, scratch, part);
+        ASSERT_TRUE(part.hasHull);
+        EXPECT_EQ(grid.computeExteriorConcavityVolInsideHull(part.hull, part.aabb), 0.0f);
+        if(count == 1u){
+            EXPECT_NEAR(part.concavity, 0.0f, 1.0e-5f);
+        }
+        else{
+            EXPECT_GT(part.concavity, 0.05f);
+            EXPECT_LT(Abs(VectorSingle(part.deepestPt)).x, 0.5f);
+        }
+    }
+}
+
 void VerifyPhysicsEdgeCases_Wave2ASubsystemsFixesAndFeatures(){
     const f32 dt = 1.0f / 60.0f;
 
@@ -985,6 +1025,7 @@ void VerifyPhysicsEdgeCases_Wave2ASubsystemsFixesAndFeatures(){
 
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave3SubsystemsPartAEdgeCases, VerifyPhysicsEdgeCases_Wave3SubsystemsPartAEdgeCases)
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave4SubsystemsPartBEdgeCases, VerifyPhysicsEdgeCases_Wave4SubsystemsPartBEdgeCases)
+NWB_ADHD_GTEST(PhysicsEdgeCases, VhacdThinHullGap, VerifyVhacdThinHullGap)
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave2ASubsystemsFixesAndFeatures, VerifyPhysicsEdgeCases_Wave2ASubsystemsFixesAndFeatures)
 
 

@@ -846,6 +846,8 @@ Expected<CompoundHullCookEntry> ParseCompoundHullCookMetadata(in Name virtualPat
     Vector<f32x4> vertices;
     Vector<u32> indices;
     VhacdParams vhacdParams;
+    // Offline cooking can resolve narrower gaps than the runtime decomposition grid.
+    vhacdParams.voxelResolution = 64u;
     b8 hasAnyVhacdField = false;
 
     if(!value.forEachMapEntry(lambda[
@@ -873,6 +875,7 @@ Expected<CompoundHullCookEntry> ParseCompoundHullCookMetadata(in Name virtualPat
             return srcOk;
         if(key == "vertices") return ReadPhysicsFloat3ArrayValue(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, vertices);
         if(key == "indices") return ReadPhysicsU32ArrayValue(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, indices);
+        if(key == "vhacd_voxel_resolution"){ hasAnyVhacdField = true; return ReadPhysicsU32Value(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, vhacdParams.voxelResolution); }
         if(key == "vhacd_max_hulls"){ hasAnyVhacdField = true; return ReadPhysicsU32Value(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, vhacdParams.maxConvexHulls); }
         if(key == "vhacd_max_recursion_depth"){ hasAnyVhacdField = true; return ReadPhysicsU32Value(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, vhacdParams.maxRecursionDepth); }
         if(key == "vhacd_concavity_threshold"){ hasAnyVhacdField = true; return ReadPhysicsF32Value(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, vhacdParams.concavityThreshold); }
@@ -904,7 +907,7 @@ Expected<CompoundHullCookEntry> ParseCompoundHullCookMetadata(in Name virtualPat
     }
 
     if(!hasHullsList){
-        if(!ValidVhacdParams(
+        if(vhacdParams.voxelResolution < 8u || vhacdParams.voxelResolution > 256u || !ValidVhacdParams(
             vhacdParams.maxConvexHulls,
             vhacdParams.maxRecursionDepth,
             vhacdParams.maxVerticesPerHull,

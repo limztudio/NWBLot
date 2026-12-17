@@ -143,6 +143,25 @@ void VerifyPhysicsCook_SubsystemDiagnosticsNewFieldsAndGenerators(){
     }
 
     {
+        const StringView hullScript =
+            "compound_hull asset; asset.vhacd_voxel_resolution = 48; asset.vertices = [[0,0,0],[1,0,0],[0,1,0],[0,0,1]]; asset.indices = [0,2,1,0,1,3,0,3,2,1,2,3];";
+        MetascriptDocument doc(testArena);
+        MetascriptValue val(testArena);
+        ASSERT_TRUE(ParseAssetValueFromScript(hullScript, doc, val));
+        const auto compound = ParseCompoundHullCookMetadata(vPath, metaFile, val);
+        ASSERT_TRUE(compound.has_value());
+        EXPECT_EQ(compound.value().hulls.size(), cast<usize>(1u));
+
+        const Array<StringView, 2u> invalidResolutions(
+            "compound_hull asset; asset.vhacd_voxel_resolution = 7; asset.vertices = [[0,0,0],[1,0,0],[0,1,0],[0,0,1]]; asset.indices = [0,2,1,0,1,3,0,3,2,1,2,3];",
+            "compound_hull asset; asset.vhacd_voxel_resolution = 257; asset.vertices = [[0,0,0],[1,0,0],[0,1,0],[0,0,1]]; asset.indices = [0,2,1,0,1,3,0,3,2,1,2,3];"
+        );
+        ExpectCookParseFailureScripts(metaFile, vPath, Span<StringView>(invalidResolutions), lambda[](in Name p, in Path f, in MetascriptValue v) -> b8{
+            return ParseCompoundHullCookMetadata(p, f, v).has_value();
+        }, testArena, logger);
+    }
+
+    {
         const StringView colScriptA =
             "collider_component asset;\nasset.shape_type = \"mesh\";\nasset.is_box = 0;\nasset.compound_hull_asset = \"project/physics/my_compound\";\nasset.vhacd_max_hulls = 12;\nasset.vhacd_max_recursion_depth = 5;\nasset.vhacd_concavity_threshold = 0.04;\nasset.vhacd_max_vertices_per_hull = 24;\nasset.vhacd_min_volume_ratio = 0.01;\nasset.vhacd_enable_arbitrary_planes = 0;\nasset.vhacd_enable_hull_merging = 0;\nasset.vhacd_merge_volume_tolerance = 0.12;\n";
         MetascriptDocument docA(testArena);

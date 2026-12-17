@@ -235,6 +235,7 @@ class VhacdVoxelGrid{
     public f32x4 origin(0.0f, 0.0f, 0.0f, 0.0f);
     public Vector<u8> states;
     public Vector<u32> exteriorPrefixX;
+    private Vector<u32> m_exteriorSteps;
     public Vector<u32> compStamp;
     public Vector<u32> compIdMap;
     public u32 activeStamp = 0u;
@@ -667,6 +668,71 @@ class VhacdVoxelGrid{
         this.finalizeRootVoxelsAndPrefix(totalVoxels, outRootVoxels);
     }
 
+    // Distance in six-connected steps to the solid, including its surface.
+    // Two raster passes suffice for city-block distance on an unobstructed grid.
+    private void buildExteriorSteps(){
+        const u32 count = this.strideZ * this.dimZ;
+        this.m_exteriorSteps.resize(count);
+        for(u32 i = 0u; i < count; ++i){
+            u32 distance = 0u;
+            if(this.states[i] == 2u){
+                distance = this.dimX + this.dimY + this.dimZ;
+                if(i % this.dimX != 0u)
+                    distance = Min(distance, this.m_exteriorSteps[i - 1u] + 1u);
+                if(i % this.strideZ >= this.dimX)
+                    distance = Min(distance, this.m_exteriorSteps[i - this.dimX] + 1u);
+                if(i >= this.strideZ)
+                    distance = Min(distance, this.m_exteriorSteps[i - this.strideZ] + 1u);
+            }
+            this.m_exteriorSteps[i] = distance;
+        }
+        for(u32 end = count; end != 0u; --end){
+            const u32 i = end - 1u;
+            u32 distance = this.m_exteriorSteps[i];
+            if(distance <= 1u)
+                continue;
+            if(end % this.dimX != 0u)
+                distance = Min(distance, this.m_exteriorSteps[i + 1u] + 1u);
+            if(i % this.strideZ + this.dimX < this.strideZ)
+                distance = Min(distance, this.m_exteriorSteps[i + this.dimX] + 1u);
+            if(i + this.strideZ < count)
+                distance = Min(distance, this.m_exteriorSteps[i + this.strideZ] + 1u);
+            this.m_exteriorSteps[i] = distance;
+        }
+    }
+
+    // A thin hull can cross a cavity without containing any exterior voxel
+    // centers. Check its edges directly, once per undirected edge. Allow one
+    // uncertain cell at the surface and convert grid distance to world units.
+    public void accumulateExteriorEdgeDepth(in HullShape hull, mut f32 maxDepth, mut VectorSingle deepest)const{
+        if(this.m_exteriorSteps.empty())
+            return;
+        const f32 stepLength = this.cellSize / Sqrt(VectorSingle(3.0f)).x;
+        const f32 invCell = 1.0f / this.cellSize;
+        for(usize i = 0u; i < hull.halfEdges.size(); ++i){
+            in HalfEdge edge = hull.halfEdges[i];
+            if(i >= cast<usize>(edge.twin))
+                continue;
+            const VectorSingle a = VectorSingle(hull.vertices[edge.tail], 0.0f);
+            const VectorSingle b = VectorSingle(hull.vertices[hull.halfEdges[edge.twin].tail], 0.0f);
+            const VectorSingle delta = b - a;
+            // Include the midpoint and sample at most half a voxel apart.
+            const u32 steps = 2u * (1u + cast<u32>(Length(delta.xyz) * invCell));
+            const VectorSingle increment = delta * (1.0f / cast<f32>(steps));
+            for(u32 k = 1u; k < steps; ++k){
+                const VectorSingle point = a + increment * cast<f32>(k);
+                const u32 id = this.findVoxelIndexAt(point);
+                if(id == s_NullIndex || this.m_exteriorSteps[id] <= 1u)
+                    continue;
+                const f32 depth = cast<f32>(this.m_exteriorSteps[id] - 1u) * stepLength;
+                if(depth > maxDepth){
+                    maxDepth = depth;
+                    deepest = point;
+                }
+            }
+        }
+    }
+
     public void buildFromTriangles(
         in Span<VhacdTri> triangles,
         in VectorSingle rootMin,
@@ -677,6 +743,10 @@ class VhacdVoxelGrid{
     ){
         const b8 usePar = resolution >= 16u;
         this.buildFromTrianglesImpl(triangles, rootMin, rootMax, resolution, fillMode, usePar, outRootVoxels);
+        this.m_exteriorSteps.clear();
+        // Surface-only filling deliberately leaves interior cells empty.
+        if(fillMode != VhacdFillMode::SurfaceOnly && this.isValid() && !outRootVoxels.empty())
+            this.buildExteriorSteps();
     }
 
     public f32 computeExteriorConcavityVolInsideHull(in HullShape hull, in Aabb3D partBox)const{
@@ -1324,6 +1394,8 @@ void EvaluateVhacdPartitionWithScratch(
     f32 maxInteriorDepth = 0.0f;
     VectorSingle deepestPtOut = VectorSingle(part.deepestPt);
     AccumulateHullTriangleConcavityDepth(part.hull, Span<VhacdTri>(part.triangles), VectorSingle(part.deepestPt), s_MaxF32, true, maxInteriorDepth, deepestPtOut);
+    if(useVoxelization)
+        grid.accumulateExteriorEdgeDepth(part.hull, maxInteriorDepth, deepestPtOut);
     part.deepestPt = f32x4(deepestPtOut, 0.0f);
 
     const f32 depthConc = maxInteriorDepth / Max(rootDiag, 1.0e-4f);
@@ -1867,6 +1939,8 @@ void EvaluateVhacdCandidateMergeCost(
     if(!mustMerge && maxDepth > stopDepth)
         return;
     AccumulateHullTriangleConcavityDepth(mergedHull, Span<VhacdTri>(partJ.triangles), mergedMid, stopDepth, false, maxDepth, maxDeep);
+    if(useVoxelization)
+        grid.accumulateExteriorEdgeDepth(mergedHull, maxDepth, maxDeep);
     const f32 depthConc = maxDepth * invRootDiag;
     f32 volConc = 0.0f;
     if(useVoxelization && grid.isValid() && (!partI.voxelIds.empty() || !partJ.voxelIds.empty()) && grid.rootSolidVol > 1.0e-6f)
@@ -2342,7 +2416,7 @@ Expected<VhacdResult> ComputeConvexDecomposition(
         for(usize pi = 0u; pi < partitions.size(); ++pi)
             hullVols[pi] = Max(partitions[pi].volume, 1.0e-7f);
 
-        const f32 overlapPadScalar = 0.05f * rootDiag;
+        const f32 overlapPadScalar = Max(2.0f * params.hullRadius, 1.0e-5f * rootDiag);
         const VectorSingle overlapPad(overlapPadScalar, overlapPadScalar, overlapPadScalar, 0.0f);
         const f32 invRootDiag = 1.0f / Max(rootDiag, 1.0e-4f);
         const f32 normVolDenom = Max(refRootVol, 1.0e-6f);
@@ -2463,7 +2537,12 @@ Expected<VhacdResult> ComputeConvexDecomposition(
                     continue;
                 if(!mustMerge && (!mev.aabbOverlap || mev.volCost > params.mergeVolumeTolerance || mev.mergedConcavity > params.concavityThreshold))
                     continue;
+                // A hard hull limit can force a merge across separate components.
+                // Only consider those pairs once all neighboring choices are gone.
+                if(foundMerge && cachedPairs[bestCacheIdx].aabbOverlap && !mev.aabbOverlap)
+                    continue;
                 const b8 better = !foundMerge
+                    || (mev.aabbOverlap && !cachedPairs[bestCacheIdx].aabbOverlap)
                     || mev.mergeScore < bestMergeCost
                     || (mev.mergeScore == bestMergeCost && (cast<usize>(mev.i) < bestI || (cast<usize>(mev.i) == bestI && cast<usize>(mev.j) < bestJ)));
                 if(better){

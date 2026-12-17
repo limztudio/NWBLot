@@ -1124,6 +1124,64 @@ void VerifyPhysicsEdgeCases_Wave1CoreFixesAndFeatures(){
     }
 }
 
+void VerifyPhysicsEdgeCases_NonDynamicContactRuleTransitions(){
+    const f32 dt = 1.0f / 60.0f;
+    PhysicsWorld world;
+    const SphereShape sphere = MakeSphereShape(VectorSingle(0.0f), 0.5f).value();
+    ShapeDef sensor;
+    sensor.isSensor = true;
+    sensor.enableSensorEvents = true;
+    ShapeDef solid;
+    solid.enableContactEvents = true;
+    BodyDef def;
+    ASSERT_TRUE(world.createSphereShape(world.createBody(def).value(), sensor, sphere).has_value());
+    ASSERT_TRUE(world.createSphereShape(world.createBody(def).value(), solid, sphere).has_value());
+    def.position = f32x4(3.0f, 0.0f, 0.0f, 0.0f);
+    ASSERT_TRUE(world.createSphereShape(world.createBody(def).value(), solid, sphere).has_value());
+    def.type = BodyType::Kinematic;
+    ASSERT_TRUE(world.createSphereShape(world.createBody(def).value(), solid, sphere).has_value());
+    def.position = f32x4(20.0f, 0.0f, 0.0f, 0.0f);
+    def.type = BodyType::Dynamic;
+    def.gravityScale = 0.0f;
+    const BodyId sleeper = world.createBody(def).value();
+    ASSERT_TRUE(world.createSphereShape(sleeper, solid, sphere).has_value());
+    ASSERT_TRUE(world.setBodyAwake(sleeper, false));
+
+    StepPhysicsWorld(world, dt, 1u);
+    EXPECT_TRUE(world.sensorBeginEvents().empty());
+    EXPECT_TRUE(world.contactBeginEvents().empty());
+    world.setEnableStaticStaticSensorEvents(true);
+    world.setEnableKinematicStaticContacts(true);
+    StepPhysicsWorld(world, dt, 1u);
+    EXPECT_EQ(world.sensorBeginEvents().size(), 1u);
+    EXPECT_EQ(world.contactBeginEvents().size(), 1u);
+    EXPECT_FALSE(world.isBodyAwake(sleeper));
+    StepPhysicsWorld(world, dt, 1u);
+    EXPECT_EQ(world.sensorStayEvents().size(), 1u);
+
+    WorldDef config = world.worldDef();
+    config.enableStaticStaticSensorEvents = false;
+    config.enableKinematicStaticContacts = false;
+    ASSERT_TRUE(world.setWorldDef(config));
+    StepPhysicsWorld(world, dt, 1u);
+    EXPECT_EQ(world.sensorEndEvents().size(), 1u);
+    EXPECT_EQ(world.contactEndEvents().size(), 1u);
+    EXPECT_TRUE(world.sensorStayEvents().empty());
+    EXPECT_TRUE(world.m_pairContactMap.empty());
+    config.enableStaticStaticSensorEvents = true;
+    config.enableKinematicStaticContacts = true;
+    ASSERT_TRUE(world.setWorldDef(config));
+    StepPhysicsWorld(world, dt, 1u);
+    EXPECT_EQ(world.sensorBeginEvents().size(), 1u);
+    EXPECT_EQ(world.contactBeginEvents().size(), 1u);
+    world.setEnableStaticStaticSensorEvents(false);
+    world.setEnableKinematicStaticContacts(false);
+    StepPhysicsWorld(world, dt, 1u);
+    EXPECT_EQ(world.sensorEndEvents().size(), 1u);
+    EXPECT_EQ(world.contactEndEvents().size(), 1u);
+    EXPECT_FALSE(world.isBodyAwake(sleeper));
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1136,6 +1194,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, BulletToiContinuousAndCallbacks, VerifyPhysicsE
 NWB_ADHD_GTEST(PhysicsEdgeCases, WakeupsEventsGettersPreSolveAndHullMerge, VerifyPhysicsEdgeCases_WakeupsEventsGettersPreSolveAndHullMerge)
 NWB_ADHD_GTEST(PhysicsEdgeCases, PostMergeSolverLocksToiAndQueries, VerifyPhysicsEdgeCases_PostMergeSolverLocksToiAndQueries)
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave1CoreFixesAndFeatures, VerifyPhysicsEdgeCases_Wave1CoreFixesAndFeatures)
+NWB_ADHD_GTEST(PhysicsEdgeCases, NonDynamicContactRuleTransitions, VerifyPhysicsEdgeCases_NonDynamicContactRuleTransitions)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

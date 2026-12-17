@@ -191,7 +191,7 @@ void QueryBroadPhaseMovedProxy(in PhysicsWorld worldRef, in usize moveIdx, mut V
             queryMask,
             queryLayerMask,
             reqNodeFlags,
-            lambda[in worldAlias, in sameTree, in shapeIdA, in shapeA, in sensorA, in nonDynamicPair, in staticStaticPair, in allowStaticStaticSensors, in allowKinStaticContacts, in canSkipLowerMoved, mut bucket](in u32 otherProxyId, in u32 shapeIdB, in b8 otherMoved) -> b8{
+            lambda[in worldAlias, in sameTree, in shapeIdA, in shapeA, in sensorA, in nonDynamicPair, in staticStaticPair, in canSkipLowerMoved, mut bucket](in u32 otherProxyId, in u32 shapeIdB, in b8 otherMoved) -> b8{
                 if(shapeIdB == shapeIdA)
                     return true;
                 if(sameTree && canSkipLowerMoved && shapeIdB < shapeIdA && otherMoved)
@@ -200,9 +200,7 @@ void QueryBroadPhaseMovedProxy(in PhysicsWorld worldRef, in usize moveIdx, mut V
                     return true;
                 in Shape shapeB = worldAlias.m_shapes[shapeIdB];
                 const b8 sensorB = shapeB.isSensor();
-                if(staticStaticPair && !(allowStaticStaticSensors && (sensorA || sensorB)))
-                    return true;
-                if(nonDynamicPair && !staticStaticPair && !sensorA && !sensorB && !allowKinStaticContacts)
+                if(nonDynamicPair && !worldAlias.allowsNonDynamicContact(staticStaticPair, sensorA || sensorB))
                     return true;
                 if(shapeA.bodyId == shapeB.bodyId)
                     return true;

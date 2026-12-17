@@ -251,6 +251,13 @@ class PhysicsWorld{
     public void setContactExtraManifolds(in u32 contactId, in FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> extras);
     public void clearContactExtraManifolds(in u32 contactId);
     public void clearAllExtraManifolds();
+    public b8 allowsNonDynamicContact(in b8 bothStatic, in b8 hasSensor)const{
+        if(bothStatic)
+            return hasSensor && this.m_def.enableStaticStaticSensorEvents;
+        return hasSensor || this.m_def.enableKinematicStaticContacts;
+    }
+
+    private void refreshNonDynamicContacts(in b8 staticSensorsChanged, in b8 kinematicContactsChanged);
     private void refreshBroadPhaseLayersContactsAndBroadphase(in u32 affectedLayerMask);
     private void refreshCustomFilterContactsAndBroadphase();
     private b8 isSurfaceMaterialCustomized(in SurfaceMaterial mat)const;
@@ -446,7 +453,7 @@ class PhysicsWorld{
         if(this.m_def.enableStaticStaticSensorEvents == enabled)
             return;
         this.m_def.enableStaticStaticSensorEvents = enabled;
-        this.refreshBroadPhaseLayersContactsAndBroadphase(u32.max);
+        this.refreshNonDynamicContacts(true, false);
         ++this.m_poseMutationVersion;
     }
     public b8 enableStaticStaticSensorEvents()const{ return this.m_def.enableStaticStaticSensorEvents; }
@@ -454,7 +461,7 @@ class PhysicsWorld{
         if(this.m_def.enableKinematicStaticContacts == enabled)
             return;
         this.m_def.enableKinematicStaticContacts = enabled;
-        this.refreshBroadPhaseLayersContactsAndBroadphase(u32.max);
+        this.refreshNonDynamicContacts(false, true);
         ++this.m_poseMutationVersion;
     }
     public b8 enableKinematicStaticContacts()const{ return this.m_def.enableKinematicStaticContacts; }

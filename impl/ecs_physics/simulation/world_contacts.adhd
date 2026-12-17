@@ -228,16 +228,8 @@ u32 PhysicsWorld::createContactInternal(in u32 shapeIdA, in u32 shapeIdB){
     in Body bB = this.m_bodies[sB.bodyId];
     const b8 hasSensor = sA.isSensor() || sB.isSensor();
     const b8 hasDynamic = (bA.type == BodyType::Dynamic) || (bB.type == BodyType::Dynamic);
-    const b8 hasKinematic = (bA.type == BodyType::Kinematic) || (bB.type == BodyType::Kinematic);
-    if(!hasDynamic){
-        if(hasKinematic){
-            if(!hasSensor && !this.m_def.enableKinematicStaticContacts)
-                return s_NullIndex;
-        }
-        else if(!(hasSensor && this.m_def.enableStaticStaticSensorEvents)){
-            return s_NullIndex;
-        }
-    }
+    if(!hasDynamic && !this.allowsNonDynamicContact(bA.type == BodyType::Static && bB.type == BodyType::Static, hasSensor))
+        return s_NullIndex;
     if(!this.shouldCollideShapePair(sA, sB))
         return s_NullIndex;
     if(!hasSensor && (this.areBodiesConnectedNonColliding(sA.bodyId, sB.bodyId) || this.isBodyPairIgnoredInternal(sA.bodyId, sB.bodyId)))

@@ -555,6 +555,35 @@ void PhysicsWorld::clearAllExtraManifolds(){
     this.m_extraContactManifolds.clear();
 }
 
+void PhysicsWorld::refreshNonDynamicContacts(in b8 staticSensorsChanged, in b8 kinematicContactsChanged){
+    const b8 addStaticSensors = staticSensorsChanged && this.m_def.enableStaticStaticSensorEvents;
+    const b8 addKinematicContacts = kinematicContactsChanged && this.m_def.enableKinematicStaticContacts;
+    if((staticSensorsChanged && !addStaticSensors) || (kinematicContactsChanged && !addKinematicContacts)){
+        for(u32 ci = 0u; ci < this.m_contacts.size(); ++ci){
+            in Contact contact = this.m_contacts[ci];
+            if((contact.flags & cast<u32>(ContactFlags::Alive)) == 0u)
+                continue;
+            const BodyType typeA = this.m_bodies[contact.edges[0u].bodyId].type;
+            const BodyType typeB = this.m_bodies[contact.edges[1u].bodyId].type;
+            if(typeA == BodyType::Dynamic || typeB == BodyType::Dynamic)
+                continue;
+            const b8 bothStatic = typeA == BodyType::Static && typeB == BodyType::Static;
+            if(!this.allowsNonDynamicContact(bothStatic, (contact.flags & cast<u32>(ContactFlags::Sensor)) != 0u))
+                this.destroyContactInternal(ci);
+        }
+    }
+    if(addStaticSensors || addKinematicContacts){
+        for(in Shape shape : this.m_shapes){
+            if(!shape.alive() || shape.proxyKey == s_NullIndex)
+                continue;
+            const BodyType type = this.m_bodies[shape.bodyId].type;
+            if((addStaticSensors && type == BodyType::Static && shape.isSensor()) || (addKinematicContacts && type == BodyType::Kinematic && !shape.isSensor()))
+                this.m_broadPhase.bufferMove(shape.proxyKey);
+        }
+    }
+    this.markAllSetsTopologyDirty();
+}
+
 void PhysicsWorld::refreshBroadPhaseLayersContactsAndBroadphase(in u32 affectedLayerMask){
     this.wakeAllSleepingIslands();
     for(usize si = 0u; si < this.m_shapes.size(); ++si){
@@ -942,13 +971,12 @@ b8 PhysicsWorld::setWorldDef(in WorldDef def){
     }
     this.m_nonDefaultBroadPhaseLayerMaskCount = nonDefMasks;
     const VectorSingle gravDelta = VectorSingle(oldDef.gravity) - VectorSingle(def.gravity);
-    const b8 pairRuleChanged = (oldDef.enableStaticStaticSensorEvents != def.enableStaticStaticSensorEvents) || (oldDef.enableKinematicStaticContacts != def.enableKinematicStaticContacts);
-    if(changedLayerMask != 0u || pairRuleChanged){
-        u32 refreshMask = changedLayerMask;
-        if(pairRuleChanged)
-            refreshMask = u32.max;
-        this.refreshBroadPhaseLayersContactsAndBroadphase(refreshMask);
-    }
+    const b8 staticSensorsChanged = oldDef.enableStaticStaticSensorEvents != def.enableStaticStaticSensorEvents;
+    const b8 kinematicContactsChanged = oldDef.enableKinematicStaticContacts != def.enableKinematicStaticContacts;
+    if(staticSensorsChanged || kinematicContactsChanged)
+        this.refreshNonDynamicContacts(staticSensorsChanged, kinematicContactsChanged);
+    if(changedLayerMask != 0u)
+        this.refreshBroadPhaseLayersContactsAndBroadphase(changedLayerMask);
     else if(
         (oldDef.enableSleep && !def.enableSleep)
         || oldDef.enableBlockSolver != def.enableBlockSolver

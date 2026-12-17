@@ -149,6 +149,8 @@ The following `physics_world_config_component` fields control contacts. All four
 | `enable_static_static_sensor_events` | Reports overlaps between two static bodies when a sensor requests events. |
 | `enable_kinematic_static_contacts` | Allows contacts between kinematic and static bodies and between two kinematic bodies. |
 
+Vehicle wheel springs use `suspension_rest_length` as their unloaded length. The `suspension_max_travel` setting controls the cast range and bump stop. Changing travel alone leaves the spring force and compression-based camber and toe unchanged at the same wheel position within that range.
+
 Use `rod_chain` in a `soft_body` or `soft_body_component` asset to connect a sequence of local points. The CPU solver models stretch, shear, bending, and twist. Give it at least two points with nonzero separation between neighbors. The indices in `fixed_particles` start at zero. The following example pins the first end.
 
 ```text

@@ -91,6 +91,10 @@ class VehicleWheelDef{
     public b8 isDriven = true;
     public b8 handbrakeAffected = false;
     public b8 attachedToTrailer = false;
+
+    public f32 suspensionCompression(in f32 length)const{
+        return Max(0.0f, this.suspensionRestLength - length);
+    }
 }
 
 class VehicleWheelState{

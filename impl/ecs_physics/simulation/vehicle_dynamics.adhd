@@ -129,7 +129,7 @@ void VehicleController::finishVehicleStep(
             this.m_stepGroundShapeRot[i] = f32x4(gShapeRot);
             wState.groundVelocity = f32x4(gVel, 0.0f);
 
-            const f32 compression = maxLen - wState.suspensionLength;
+            const f32 compression = wDef.suspensionCompression(wState.suspensionLength);
             this.m_suspComp[i] = compression;
             wState.dynamicCamberRad = wDef.camberAngleRad + wDef.camberGainPerMeter * compression + wDef.casterAngleRad * Sin(VectorSingle(wState.steerAngle)).x;
             wState.dynamicToeRad = wDef.toeAngleRad + wDef.toeGainPerMeter * compression;

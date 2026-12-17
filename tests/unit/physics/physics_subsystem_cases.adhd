@@ -1057,6 +1057,50 @@ void VerifyPhysicsEdgeCases_NonFiniteTimeStepsPreserveSimulationState(){
     EXPECT_TRUE(IsFinite(VectorSingle(world.tryGetLinearVelocity(body).value())));
 }
 
+void VerifyPhysicsEdgeCases_SuspensionTravelDoesNotPreloadSprings(){
+    PhysicsWorld world;
+    world.setGravity(VectorSingle(0.0f));
+    BodyDef floor;
+    floor.position = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
+    ASSERT_TRUE(world.createHullShape(world.createBody(floor).value(), ShapeDef(), MakeBoxHull(50.0f, 0.5f, 50.0f, 0.0f).value()).has_value());
+    BodyDef chassis;
+    chassis.type = BodyType::Dynamic;
+    ShapeDef hull;
+    hull.density = 300.0f;
+    const BodyId body = world.createBody(chassis).value();
+    ASSERT_TRUE(world.createHullShape(body, hull, MakeBoxHull(0.9f, 0.2f, 1.8f, 0.0f).value()).has_value());
+    Array<VehicleWheelDef, 1u> wheels;
+    mut VehicleWheelDef wheel = wheels[0u];
+    wheel.suspensionRestLength = 0.4f;
+    wheel.wheelRadius = 0.35f;
+    wheel.attachmentPoint = f32x4(0.0f, -0.1f, 0.0f, 0.0f);
+    wheel.suspensionStiffness = 10000.0f;
+    wheel.suspensionDamping = 0.0f;
+    wheel.camberGainPerMeter = 0.1f;
+    wheel.toeGainPerMeter = -0.05f;
+    for(u32 mode = 0u; mode < cast<u32>(VehicleWheelCastMode::kCount); ++mode){
+        wheel.wheelCastMode = cast<VehicleWheelCastMode>(mode);
+        for(u32 ti = 0u; ti < 2u; ++ti){
+            wheel.suspensionMaxTravel = 0.15f + 0.1f * cast<f32>(ti);
+            for(u32 ci = 0u; ci < 2u; ++ci){
+                const f32 compression = 0.1f * cast<f32>(ci);
+                ASSERT_TRUE(world.setBodyTransform(body, VectorSingle(0.0f, 0.85f - compression, 0.0f, 0.0f), QuaternionIdentity()));
+                ASSERT_TRUE(world.setLinearVelocity(body, VectorSingle(0.0f)));
+                ASSERT_TRUE(world.setAngularVelocity(body, VectorSingle(0.0f)));
+                VehicleController car;
+                car.init(body, VehicleEngineDef(), Span<VehicleWheelDef>(wheels.data(), 1u));
+                car.step(world, VehicleInput(), 1.0f / 120.0f);
+                in VehicleWheelState state = car.wheelStates[0u];
+                ASSERT_TRUE(state.isGrounded);
+                EXPECT_NEAR(state.suspensionLength, 0.4f - compression, 1.0e-3f);
+                EXPECT_NEAR(state.suspensionForce, 10000.0f * compression, 10.0f);
+                EXPECT_NEAR(state.dynamicCamberRad, 0.1f * compression, 1.0e-4f);
+                EXPECT_NEAR(state.dynamicToeRad, -0.05f * compression, 1.0e-4f);
+            }
+        }
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1066,6 +1110,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, Wave4SubsystemsPartBEdgeCases, VerifyPhysicsEdg
 NWB_ADHD_GTEST(PhysicsEdgeCases, VhacdThinHullGap, VerifyVhacdThinHullGap)
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave2ASubsystemsFixesAndFeatures, VerifyPhysicsEdgeCases_Wave2ASubsystemsFixesAndFeatures)
 NWB_ADHD_GTEST(PhysicsEdgeCases, NonFiniteTimeStepsPreserveSimulationState, VerifyPhysicsEdgeCases_NonFiniteTimeStepsPreserveSimulationState)
+NWB_ADHD_GTEST(PhysicsEdgeCases, SuspensionTravelDoesNotPreloadSprings, VerifyPhysicsEdgeCases_SuspensionTravelDoesNotPreloadSprings)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -102,7 +102,7 @@ VectorSingle VehicleController::buildWheelSteerCamberQuat(
     if(this.m_cachedWheelTrackSides.size() != this.wheelDefs.size())
         localSide = this.computeLocalChassisSideAxis();
     const f32 latCoord = Dot(VectorSingle(wDef.attachmentPoint).xyz, localSide.xyz);
-    const f32 comp = Max(0.0f, wDef.suspensionRestLength + wDef.suspensionMaxTravel - suspLength);
+    const f32 comp = wDef.suspensionCompression(suspLength);
     const f32 steerSin = Sin(VectorSingle(steerAngle)).x;
     outDynCamberRad = wDef.camberAngleRad + wDef.camberGainPerMeter * comp + wDef.casterAngleRad * steerSin;
     outDynToeRad = wDef.toeAngleRad + wDef.toeGainPerMeter * comp;

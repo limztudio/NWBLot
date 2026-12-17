@@ -503,6 +503,7 @@ b8 PhysicsSystem::prepareInstanceTransformPatches(){
     sig = UpdateFnv64U32(sig, exportCount);
     sig = UpdateFnv64U64(sig, this.m_world.componentMutationVersion<GpuRenderTransformExportComponent>());
     sig = UpdateFnv64U64(sig, this.m_world.componentMutationVersion<RigidBodyComponent>());
+    sig = UpdateFnv64U64(sig, this.m_world.componentMutationVersion<ModelObjectComponent>());
     sig = UpdateFnv64U64(sig, this.m_world.componentMutationVersion<PhysicsParentComponent>());
     sig = UpdateFnv64U64(sig, this.m_world.componentMutationVersion<SceneParentComponent>());
     sig = UpdateFnv64U64(sig, this.m_world.componentMutationVersion<LocalTransformComponent>());

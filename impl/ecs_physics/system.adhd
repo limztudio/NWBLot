@@ -223,6 +223,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         this.writeAccess<SkeletonPoseComponent>();
         this.writeAccess<SkeletonJointPaletteComponent>();
         this.readAccess<MeshComponent>();
+        this.readAccess<ModelObjectComponent>();
         this.readAccess<StaticCsgMeshComponent>();
         this.readAccess<SkinnedCsgMeshComponent>();
         this.readAccess<CsgCutterComponent>();

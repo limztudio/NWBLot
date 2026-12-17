@@ -4,6 +4,8 @@
 
 #include <loader/project_entry.adhd>
 #include <impl/assets_scene/asset.adhd>
+#include <impl/ecs_model/types.adhd>
+#include <impl/ecs_scene/components.adhd>
 #include <impl/ecs_physics/system.adhd>
 #include <impl/ecs_physics/simulation/gpu/gpu_dispatcher.adhd>
 #include "physics_parity_helpers.adhd"
@@ -140,6 +142,78 @@ b8 CheckPhysicsAutoResidentTransition(mut World world, mut PhysicsSystem system,
     return Abs(body.getComponent<TransformComponent>().position.x - 6.0f * dt * 6.0f) <= 1.0e-4f;
 }
 
+b8 CheckResidentModelChildPatch(
+    mut World world,
+    mut PhysicsSystem system,
+    mut GraphicsRuntime graphics,
+    mut Device device,
+    mut GpuDescriptorHeap heap,
+    in GpuPhysicalQueueId graphicsQueue,
+    in f32 dt
+){
+    // ModelSystem spawns render objects with their own entity IDs and an owner.
+    // Recycle the owner's slot to exercise the generation change on scene reset.
+    const EntityID retiredOwner = world.createEntity().id();
+    world.destroyEntity(retiredOwner);
+    Entity owner = world.createEntity();
+    if(owner.id().index() != retiredOwner.index() || owner.id() == retiredOwner)
+        return false;
+    const VectorSingle start(1.0f, 2.0f, -3.0f, 0.0f);
+    const VectorSingle yaw = QuaternionRotationNormal(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), 0.5f);
+    {
+        mut TransformComponent xf = owner.addComponent<TransformComponent>();
+        AssignDecomposedTransformComponent(start, yaw, VectorSingle(1.5f, 1.5f, 1.5f, 0.0f), xf);
+    }
+    {
+        mut RigidBodyComponent rb = owner.addComponent<RigidBodyComponent>();
+        rb.type = BodyType::Dynamic;
+        rb.enableSleep = false;
+        rb.linearVelocity = f32x4(6.0f, 0.0f, 0.0f, 0.0f);
+        rb.angularVelocity = f32x4(0.0f, 3.0f, 0.0f, 0.0f);
+    }
+    owner.addComponent<ColliderComponent>().primaryShape.isBox = true;
+
+    const MatrixSingle local = MatrixAffineTransformation(
+        VectorSingle(1.25f, 0.5f, 2.0f, 0.0f), VectorSingle(0.0f),
+        QuaternionRotationNormal(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), 0.7f),
+        VectorSingle(0.5f, 0.25f, -0.75f, 0.0f)
+    );
+    Entity child = world.createEntity();
+    child.addComponent<ModelObjectComponent>() = MakeModelObjectComponent(owner.id(), Name("physics/smoke/model"), Name("mesh"), local, ModelObjectKind::SkinnedMesh);
+    TransformComponent initial;
+    if(!TryDecomposeAndAssignTransformComponent(Mul(LoadTransformMatrix(owner.getComponent<TransformComponent>()), local), initial))
+        return false;
+    child.addComponent<TransformComponent>() = initial;
+    Entity orphan = world.createEntity();
+    orphan.addComponent<TransformComponent>() = initial;
+    orphan.addComponent<ModelObjectComponent>() = MakeModelObjectComponent(retiredOwner, Name("physics/smoke/model"), Name("mesh"), local, ModelObjectKind::SkinnedMesh);
+
+    if(!world.tick(dt).has_value() || system.lastStepStats().backendUsed != ExecutionBackendUsed::Gpu || !system.isGpuResidentDirtyCpu())
+        return false;
+    const Array<u32, 3u> ids(child.id().id, orphan.id().id, retiredOwner.id);
+    Vector<f32x4> patch;
+    if(!ExecuteSmokeSingleTrsPatchNoSync(graphicsQueue, Name("physics/smoke/model_child"), Span<u32>(ids), "ModelChild", graphics, device, heap, system, patch))
+        return false;
+    if(!system.isGpuResidentDirtyCpu() || patch.size() != 18u || owner.getComponent<TransformComponent>().position.x != start.x)
+        return false;
+    for(usize i = 6u; i < patch.size(); ++i){
+        if(LengthSq(VectorSingle(patch[i])) != 0.0f)
+            return false;
+    }
+
+    // Compare the already captured GPU patch with the model's composed pose after synchronization.
+    if(!system.syncGpuResidentToWorld())
+        return false;
+    in TransformComponent pose = owner.getComponent<TransformComponent>();
+    TransformComponent expected;
+    if(Abs(pose.position.x - (start.x + 6.0f * dt)) > 1.0e-4f || ComputeQuatAbsDot(yaw, VectorSingle(pose.rotation)) >= 0.99999f
+        || !TryDecomposeAndAssignTransformComponent(Mul(LoadTransformMatrix(pose), local), expected))
+        return false;
+    return ComputeQuatAbsDot(VectorSingle(patch[0u]), VectorSingle(expected.rotation)) > 0.99999f
+        && ComputeVec3MaxDiff(VectorSingle(patch[1u]), VectorSingle(expected.position)) < 1.0e-4f
+        && ComputeVec3MaxDiff(VectorSingle(patch[2u]), VectorSingle(expected.scale)) < 1.0e-4f;
+}
+
 b8 RunGpuParityStageF3ZeroReadbackUnblockSubtest(
     mut GraphicsRuntime graphics,
     mut ProjectRuntimeContext context,
@@ -153,6 +227,19 @@ b8 RunGpuParityStageF3ZeroReadbackUnblockSubtest(
     }
     const GpuPhysicalQueueId graphicsQueue = device.getPrimaryPhysicalQueue(CommandQueue::Graphics);
     const f32 fixedDt = 1.0f / 60.0f;
+
+    {
+        World world(context.objectArena, context.cpuTasks);
+        mut PhysicsSystem system = world.addSystem<PhysicsSystem>(world, graphics, context.assetManager, context.shaderPathResolver);
+        const b8 ok = ConfigureSmokeGpuResidentEcsWorld(world, system, activeSubsystems, "ModelChild")
+            && CheckResidentModelChildPatch(world, system, graphics, device, heap, graphicsQueue, fixedDt);
+        system.invalidateResources();
+        world.taskScope().wait();
+        if(!ok){
+            error("PhysicsStressSmoke: resident model child lost its owner transform or patched a retired entity");
+            return false;
+        }
+    }
 
     {
         World world(context.objectArena, context.cpuTasks);

@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_model/components.adhd>
 #include <impl/ecs_physics/system_sync.adhd>
 #include <impl/ecs_physics/simulation/gpu/gpu_dispatcher.adhd>
 
@@ -119,6 +120,43 @@ class EcsGpuExportEnv{
         this.bodyHandlesTrusted = bodyHandlesTrusted;
         this.hasLiveResident = hasLiveResident;
     }
+}
+
+b8 TryResolveGpuResidentModelBodyOffset(
+    in EntityID entity,
+    in EcsGpuExportEnv env,
+    in World world,
+    mut BodyId outBodyId,
+    mut VectorSingle outRelPos,
+    mut VectorSingle outRelRot,
+    mut VectorSingle outWorldScale
+){
+    if(!world.hasComponent<ModelObjectComponent>(entity))
+        return false;
+    const EntityID owner = world.getComponent<ModelObjectComponent>(entity).owner;
+    if(!owner.valid() || !world.alive(owner) || !world.hasComponent<RigidBodyComponent>(owner))
+        return false;
+    in RigidBodyComponent rb = world.getComponent<RigidBodyComponent>(owner);
+    const BodyId id = rb.runtimeBodyId;
+    if(!rb.isEnabled || rb.type == BodyType::Static || !id.valid() || !env.physicsWorld.isValidBody(id)
+        || !env.gpuDispatcher.hasLiveResidentBodyFast(id.index))
+        return false;
+    if(!world.hasComponent<TransformComponent>(owner) || !world.hasComponent<TransformComponent>(entity))
+        return false;
+
+    // ModelSystem emits a separate render entity. Its composed pose already
+    // includes the owner's scale and any joint attachment. Keep that offset
+    // relative to the rigid pose while the owner moves on the GPU.
+    in TransformComponent root = world.getComponent<TransformComponent>(owner);
+    in TransformComponent child = world.getComponent<TransformComponent>(entity);
+    RelativeTransformValues(
+        VectorSingle(root.position), SafeNormalizeQuat(VectorSingle(root.rotation)),
+        VectorSingle(child.position), SafeNormalizeQuat(VectorSingle(child.rotation)),
+        outRelPos, outRelRot
+    );
+    outBodyId = id;
+    outWorldScale = VectorSingle(child.scale);
+    return true;
 }
 
 b8 TryResolveGpuResidentRigidBodyAncestorOffset(
@@ -460,12 +498,14 @@ b8 TryBuildEcsGpuRenderTransformBinding(
             return true;
     }
 
-    if(env.hasAnyPhysicsParents && env.hasLiveResident && EntityUsesLocalHierarchyTransform(world, entity)){
+    if(env.hasLiveResident){
         BodyId ancestorBodyId;
         VectorSingle relPos(0.0f);
         VectorSingle relRot(0.0f, 0.0f, 0.0f, 1.0f);
         VectorSingle childWorldScale(1.0f, 1.0f, 1.0f, 0.0f);
-        if(TryResolveGpuResidentRigidBodyAncestorOffset(entity, env, world, poseCache, ancestorBodyId, relPos, relRot, childWorldScale)){
+        const b8 hasAncestor = env.hasAnyPhysicsParents && EntityUsesLocalHierarchyTransform(world, entity)
+            && TryResolveGpuResidentRigidBodyAncestorOffset(entity, env, world, poseCache, ancestorBodyId, relPos, relRot, childWorldScale);
+        if(hasAncestor || TryResolveGpuResidentModelBodyOffset(entity, env, world, ancestorBodyId, relPos, relRot, childWorldScale)){
             outBinding.bodyDestFlags = u32x4(ancestorBodyId.index, destIndex, entity.index(), exportFlags);
             outBinding.scalePad = f32x4(childWorldScale * localScale, 0.0f);
             outBinding.localOffsetPosFlag = f32x4(relPos.x, relPos.y, relPos.z, 1.0f);

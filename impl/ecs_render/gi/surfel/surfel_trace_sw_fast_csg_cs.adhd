@@ -35,7 +35,9 @@ class SurfelTraceSwFastCsgPipeline{
     ){
         const u32x3u groupID = GpuGroupId3();
         const u32x3u groupThreadID = GpuLocalIndex3();
+        NwbGiSwInitShared(groupThreadID.x, materialContextSlots.loadUniform());
         NwbGiSwTraceBackend backend;
+        backend.setLane(groupThreadID.x);
         NwbSurfelTraceDispatch<NwbGiSwTraceBackend>(
             backend,
             groupID,

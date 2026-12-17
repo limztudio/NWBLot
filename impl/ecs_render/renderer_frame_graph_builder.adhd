@@ -358,18 +358,14 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     RayTracingSceneGraphReads sceneReads;
     GpuTaskId effectsReady = postGbufferTask;
     if(ShouldImportSharedHardwareOpticalSceneReads(rayTracingShadowVisibilityPlan.hardwareTransparentTrace, declaresHardwareCaustics, causticOpticalReader)){
-        // On one queue the G-buffer already follows the trace uploads. Keep the
-        // optical bounds between it and GI so the graph can merge both edges.
-        GpuTaskId opticalDependency = traceContextPriorReadersDrained;
-        if(!dedicatedAsyncCompute)
-            opticalDependency = postGbufferTask;
+        const GpuTaskId opticalDependency = postGbufferTask;
         auto sceneReadsResult = ImportRayTracingSceneGraphReads(sceneResources, this.m_raytracingSystem.sceneTlasBackingInitialState(), opticalDependency, this.m_deferredLightingTaskGraph);
         if(!sceneReadsResult.has_value()){
             warning("RendererSystem: could not import shared hardware optical scene reads");
             return;
         }
         sceneReads = sceneReadsResult.value();
-        if(!dedicatedAsyncCompute && sceneReads.opticalReady.valid())
+        if(sceneReads.opticalReady.valid())
             effectsReady = sceneReads.opticalReady;
     }
 

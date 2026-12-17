@@ -4,6 +4,7 @@
 
 const u32 s_ShaderReflectionDepthPyramidGroupSize = 16u;
 const u32 s_ShaderReflectionMaxDepthMips = 32u;
+const u32 s_ShaderReflectionScreenMipLutSize = 16u;
 const u32 s_ShaderReflectionSpatialGroupSize = 8u;
 const u32 s_ShaderReflectionSpatialMaxRadius = 3u;
 const u32 s_ShaderReflectionTemporalGroupSize = 8u;

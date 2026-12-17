@@ -15,7 +15,7 @@
 #include <impl/ecs_render/deferred/deferred_frame_targets.adhd>
 #include <impl/ecs_render/shared/renderer_frame_bindings.adhd>
 
-static_assert(size_of<ReflectionFrameParameters>() == 192u, "Reflection frame parameters must match the shader");
+static_assert(size_of<ReflectionFrameParameters>() == 448u, "Reflection frame parameters must match the shader");
 static_assert(offset_of<ReflectionFrameParameters>(opaqueSpecular) == 16u, "Reflection frame parameters must match the shader");
 static_assert(offset_of<ReflectionFrameParameters>(maxRayDistance) == 120u, "Reflection frame parameters must match the shader");
 static_assert(offset_of<ReflectionFrameParameters>(environmentTopR) == 132u, "Reflection frame parameters must match the shader");

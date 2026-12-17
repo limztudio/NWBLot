@@ -90,6 +90,11 @@ void PopulateReflectionPreparedFrameParameters(
     outParameters.args = args;
     outParameters.depthPyramid = depthPyramid;
     outParameters.depthMipCount = depthMipCount;
+    for(u32 mip = 0u; mip < s_ShaderReflectionScreenMipLutSize; ++mip){
+        const f32 dimX = cast<f32>(Max(1u, width >> mip));
+        const f32 dimY = cast<f32>(Max(1u, height >> mip));
+        outParameters.depthMipDimAndInv[mip] = f32x4(dimX, dimY, 1.0f / dimX, 1.0f / dimY);
+    }
 }
 
 void PopulateReflectionSnapshotFrameParameters(

@@ -378,7 +378,7 @@ Expected<GpuTaskId> FrameGraphRefractionResolve::declare(in FrameGraphRefraction
     refractionResolveHeadScheduling.cost = GpuTaskCostHint::Large;
     refractionResolveHeadScheduling.forceSubmissionBoundary = false;
     refractionResolveHeadScheduling.allowPacketMerge = true;
-    refractionResolveHeadScheduling.mergeWithPrevious = false;
+    refractionResolveHeadScheduling.mergeWithPrevious = true;
     refractionResolveHeadScheduling.allowMergeAcrossConsumerFrontier = true;
     refractionResolveHeadScheduling.overlapPreferred = false;
     refractionResolveHeadScheduling.avoidQueueCrossing = true;

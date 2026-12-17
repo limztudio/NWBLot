@@ -41,8 +41,9 @@ f32 NwbCsgRayCollapsedOpticalBoundary(
         i32 negativeDelta = 0;
         i32 positiveDelta = 0;
         do{
-            negativeDelta += Min(crossings[first].windingDelta, 0);
-            positiveDelta += Max(crossings[first].windingDelta, 0);
+            const i32 delta = NwbCsgCrossingWindingDelta(crossings[first].primitiveAndFlags);
+            negativeDelta += Min(delta, 0);
+            positiveDelta += Max(delta, 0);
             ++first;
         }while(first < crossingCount && NwbCsgRaySameCrossingDistance(distance, crossings[first].distance));
         winding += negativeDelta + positiveDelta;
@@ -52,12 +53,13 @@ f32 NwbCsgRayCollapsedOpticalBoundary(
             continue;
         const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex];
         b8 tangent = true;
+        const u32 groupBeginPrim = NwbCsgCrossingPrimitive(crossings[groupBegin].primitiveAndFlags);
         for(u32 index = groupBegin + 1u; index < first; ++index){
             if(!NwbRayTraceIncidentBoundary(
                 material,
-                crossings[groupBegin].primitive,
+                groupBeginPrim,
                 VectorSingle(crossings[groupBegin].barycentrics.x, crossings[groupBegin].barycentrics.y, 0.0f, 0.0f),
-                crossings[index].primitive,
+                NwbCsgCrossingPrimitive(crossings[index].primitiveAndFlags),
                 VectorSingle(crossings[index].barycentrics.x, crossings[index].barycentrics.y, 0.0f, 0.0f)
             )){
                 tangent = false;

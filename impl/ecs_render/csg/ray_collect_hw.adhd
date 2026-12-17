@@ -78,6 +78,10 @@ NwbCsgRayCollection NwbCsgRayCollectCrossingsHw<T : NwbCsgRayOpenVisitor>(
             continue;
 
         const u32 primitive = query.CandidatePrimitiveIndex();
+        if(primitive > s_CsgCrossingPrimitiveMask){
+            result.failure = s_ShaderCsgRayFailureTopology;
+            return result;
+        }
         if(!allClosed && !NwbCsgRayPrimitiveClosed(contextSlot, membershipOffset, primitive)){
             const u32 failure = openVisitor.visit(primitive, query.CandidateTriangleRayT(), query.CandidateTriangleBarycentrics(), minimum, maximum, cuts, cutCount);
             if(failure != 0u){
@@ -89,15 +93,11 @@ NwbCsgRayCollection NwbCsgRayCollectCrossingsHw<T : NwbCsgRayOpenVisitor>(
 
         NwbCsgRayCrossing crossing;
         crossing.distance = query.CandidateTriangleRayT();
-        crossing.primitive = primitive;
-        crossing.barycentrics = query.CandidateTriangleBarycentrics();
+        u32 packedMeta = primitive;
         if(query.CandidateTriangleFrontFace())
-            crossing.windingDelta = 1;
-        else
-            crossing.windingDelta = -1;
-#if NWB_CSG_RAY_STRICT_NORMALS
-        crossing.normalAmbiguous = false;
-#endif
+            packedMeta |= 2u << s_CsgCrossingWindingShift;
+        crossing.primitiveAndFlags = packedMeta;
+        crossing.barycentrics = query.CandidateTriangleBarycentrics();
         const u32 failure = NwbCsgRayInsertCrossing(materialSlot, instanceIndex, crossing, crossings, crossingCount);
         if(failure != 0u){
             result.failure = failure;

@@ -125,6 +125,7 @@ class RayTracingRefractionGraphResources{
     public b8 diagnosticsEnabled = false;
     public b8 csgEnabled = false;
     public b8 csgAllExactBoxes = false;
+    public b8 csgAllTransparentRefractive = false;
     public b8 refractionEnabled = true;
     public b8 usesHardwareTrace = false;
 

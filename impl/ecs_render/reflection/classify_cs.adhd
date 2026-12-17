@@ -68,13 +68,10 @@ b8 NwbReflectionClassifySurfacePixel<const b8 glass>(
     if(settings.traceMode == s_ShaderReflectionModeDisabled)
         return false;
 
+    const NwbMeshViewBuffer loadView = params.view.loadUniform();
     NwbReflectionSurface surface;
     b8 stableTraceEligible = false;
-    b8 valid = false;
-    {
-        const NwbMeshViewBuffer loadView = params.view.loadUniform();
-        valid = NwbReflectionLoadSurfaceWithSample<glass>(params, resources, loadView, pixel, firstSample, surface, stableTraceEligible);
-    }
+    const b8 valid = NwbReflectionLoadSurfaceWithSample<glass>(params, resources, loadView, pixel, firstSample, surface, stableTraceEligible);
     if(stableTraceEligible){
         observations = s_ReflectionPotentialObservation;
         if(!glass && surface.roughness > 0.0h)
@@ -90,45 +87,52 @@ b8 NwbReflectionClassifySurfacePixel<const b8 glass>(
         return false;
     }
 
+    const VectorSingle worldOrigin = VectorSingle(surface.position) + VectorSingle(surface.normal) * surface.bias;
     const VectorSingle surfaceDir = VectorSingle(surface.direction);
-    const VectorHalf environment = NwbReflectionEnvironment(params, surfaceDir);
-    const VectorHalf envWeighted = surfaceWeight * environment;
-    result = VectorHalf(envWeighted.x, envWeighted.y, envWeighted.z, 1.0h);
+    const f32 surfaceBias = surface.bias;
+    const f16 surfaceRoughness = surface.roughness;
 
     GpuRWRawBuffer counters = params.counter;
     const b8 hybrid = settings.traceMode == s_ShaderReflectionModeHybrid;
     const b8 hardware = params.hardwareEnabled != 0u
         && (settings.traceMode == s_ShaderReflectionModeHardware || (hybrid && cast<f32>(maxWeight) >= params.minHybridHardwareWeight));
     const b8 screen = settings.traceMode == s_ShaderReflectionModeScreen || hybrid;
+    b8 hasScreenResult = false;
+    VectorHalf screenRadiance = VectorHalf(0.0h);
+    f16 screenConfidence = 0.0h;
     if(screen && stableTraceEligible){
-        if(tile.bypass && hardware && surface.roughness == 0.0h){
+        if(tile.bypass && hardware && surfaceRoughness == 0.0h){
             screenWork = 1u << s_ReflectionScreenWorkBypassShift;
         }
         else{
             observations |= s_ReflectionAttemptObservation;
             if(params.diagnosticsEnabled != 0u)
                 counters.atomicAdd(s_ShaderReflectionCounterScreenAttempts, 1u);
-            VectorHalf radiance = VectorHalf(0.0h);
-            f16 confidence = 0.0h;
             u32 iterations = 0u;
             b8 limited = false;
-            const b8 returned = NwbReflectionTraceScreen(settings, resources, params.view, pixel, surface, radiance, confidence, iterations, limited);
+            hasScreenResult = NwbReflectionTraceScreen(params, settings, resources, loadView, pixel, worldOrigin, surfaceDir, surfaceBias, screenRadiance, screenConfidence, iterations, limited);
             u32 limitFlag = 0u;
             if(limited)
                 limitFlag = 1u << s_ReflectionScreenWorkLimitShift;
             screenWork = iterations | limitFlag;
-            if(returned){
-                observations |= s_ReflectionReturnObservation;
-                const VectorHalf blended = surfaceWeight * Lerp(environment, radiance, confidence);
-                const f16 encodedSource = cast<f16>(s_ShaderReflectionSourceScreen + s_ShaderReflectionSourceConfidenceEncodeScale * cast<f32>(confidence));
-                result = VectorHalf(blended.x, blended.y, blended.z, encodedSource);
-                if(cast<f32>(confidence) >= settings.screenConfidenceThreshold){
-                    if(params.diagnosticsEnabled != 0u)
-                        counters.atomicAdd(s_ShaderReflectionCounterScreenHits, 1u);
-                    return false;
-                }
-            }
         }
+    }
+
+    const VectorHalf environment = NwbReflectionEnvironment(params, surfaceDir);
+    if(hasScreenResult){
+        observations |= s_ReflectionReturnObservation;
+        const VectorHalf blended = surfaceWeight * Lerp(environment, screenRadiance, screenConfidence);
+        const f16 encodedSource = cast<f16>(s_ShaderReflectionSourceScreen + s_ShaderReflectionSourceConfidenceEncodeScale * cast<f32>(screenConfidence));
+        result = VectorHalf(blended.x, blended.y, blended.z, encodedSource);
+        if(cast<f32>(screenConfidence) >= settings.screenConfidenceThreshold){
+            if(params.diagnosticsEnabled != 0u)
+                counters.atomicAdd(s_ShaderReflectionCounterScreenHits, 1u);
+            return false;
+        }
+    }
+    else{
+        const VectorHalf envWeighted = surfaceWeight * environment;
+        result = VectorHalf(envWeighted.x, envWeighted.y, envWeighted.z, 1.0h);
     }
 
     if(params.diagnosticsEnabled != 0u)

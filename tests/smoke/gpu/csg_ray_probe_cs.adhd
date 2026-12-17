@@ -106,10 +106,10 @@ class CsgRayProbePipeline{
         for(u32 i = 0u; i < count; ++i){
             crossings[i] = NwbCsgRayCrossing();
             crossings[i].distance = AsFloat(0x3f800000u + i);
+            i32 delta = -1;
             if(i == 0u || i == 2u)
-                crossings[i].windingDelta = 1;
-            else
-                crossings[i].windingDelta = -1;
+                delta = 1;
+            crossings[i].primitiveAndFlags = NwbCsgCrossingPackMeta(0u, delta, false);
         }
         NwbBvhNode root;
         root.aabbMin = f32x3u(-1.0f);
@@ -125,7 +125,7 @@ class CsgRayProbePipeline{
             return false;
         if(NwbCsgRayNextSolidSpan(crossings, count, iterator, nearBoundary, farBoundary))
             return false;
-        crossings[0u].windingDelta = -1;
+        crossings[0u].primitiveAndFlags = NwbCsgCrossingPackMeta(0u, -1, false);
         return NwbCsgRayBeginSolidWalk(crossings, count, VectorSingle(0.0f, 0.0f, -2.0f, 0.0f), root, iterator) == s_ShaderCsgRayFailureTopology;
     }
 
@@ -165,12 +165,11 @@ class CsgRayProbePipeline{
         for(u32 i = 0u; i < 3u; ++i)
             crossings[i] = NwbCsgRayCrossing();
         crossings[0u].distance = 1.0f;
-        crossings[0u].windingDelta = 1;
-        crossings[0u].normalAmbiguous = ambiguous;
+        crossings[0u].primitiveAndFlags = NwbCsgCrossingPackMeta(0u, 1, ambiguous);
         crossings[1u].distance = 1.0f;
-        crossings[1u].normalAmbiguous = ambiguous;
+        crossings[1u].primitiveAndFlags = NwbCsgCrossingPackMeta(0u, 0, ambiguous);
         crossings[2u].distance = 2.0f;
-        crossings[2u].windingDelta = -1;
+        crossings[2u].primitiveAndFlags = NwbCsgCrossingPackMeta(0u, -1, false);
         NwbBvhNode root;
         root.aabbMin = f32x3u(-1.0f);
         root.aabbMax = f32x3u(1.0f);

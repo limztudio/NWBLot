@@ -22,6 +22,10 @@
 #define NWB_REFRACTION_CSG_DEFERRED_RESUME 0
 #endif
 
+#ifndef NWB_REFRACTION_ALL_TRANSPARENT_REFRACTIVE
+#define NWB_REFRACTION_ALL_TRANSPARENT_REFRACTIVE 0
+#endif
+
 #include "resolve_common.adhd"
 #include "impl/ecs_render/raytrace/material_context_slots_types.adhd"
 #include "impl/ecs_render/mesh/bindless_heap_mesh.adhd"
@@ -1062,6 +1066,17 @@ b8 NwbRefractionTryResolveHardware(
             }
 #endif
         }
+#if NWB_REFRACTION_CSG_DEFERRED_RESUME && NWB_REFRACTION_ALL_TRANSPARENT_REFRACTIVE && !NWB_REFRACTION_DIAGNOSTICS
+        if(nonOpaque)
+            NwbRefractionCount(s_ShaderRefractionCounterSecondaryGlassPixels);
+        return false;
+#else
+#if !NWB_REFRACTION_DIAGNOSTICS
+        if(!needEntry && nonOpaque && (material.flags & s_ShaderRtInstanceMaterialFlagRefractive) != 0u){
+            NwbRefractionCount(s_ShaderRefractionCounterSecondaryGlassPixels);
+            return false;
+        }
+#endif
         const NwbMeshSurface surface = NwbRayTraceEvaluateGeometrySurface(material, instanceHeapSlot, materialTypedHeapSlot, viewHeapSlot, position, rayDirection, geometry);
 #if NWB_REFRACTION_DIAGNOSTICS
         if(needEntry){
@@ -1113,6 +1128,7 @@ b8 NwbRefractionTryResolveHardware(
         accumulated = accumulated + shaded * (transmittance * coverage);
         transmittance = transmittance * (1.0h - coverage);
         segmentOrigin = position;
+#endif
 #endif
     }
 #if NWB_REFRACTION_CSG_FAST || NWB_REFRACTION_CSG_STREAM

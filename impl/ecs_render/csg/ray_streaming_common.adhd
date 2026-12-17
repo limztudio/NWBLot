@@ -12,7 +12,15 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_CsgRayStreamingSeenCapacity = 16u;
+#ifndef NWB_CSG_STREAM_SEEN_CAPACITY
+#if NWB_CSG_STREAM_SHARED_EDGE_DEDUP
+#define NWB_CSG_STREAM_SEEN_CAPACITY 8u
+#else
+#define NWB_CSG_STREAM_SEEN_CAPACITY 16u
+#endif
+#endif
+
+const u32 s_CsgRayStreamingSeenCapacity = NWB_CSG_STREAM_SEEN_CAPACITY;
 
 class NwbCsgRayTwoCuts{
     public u32 cutCount = 0u;
@@ -35,13 +43,17 @@ class NwbCsgRayStreamingState{
     public u32 hitCount = 0u;
     public f32x4 seenT0 = f32x4(0.0f);
     public f32x4 seenT1 = f32x4(0.0f);
+#if NWB_CSG_STREAM_SEEN_CAPACITY > 8u
     public f32x4 seenT2 = f32x4(0.0f);
     public f32x4 seenT3 = f32x4(0.0f);
+#endif
 #if NWB_CSG_STREAM_SHARED_EDGE_DEDUP
     public u32x4u seenP0 = u32x4u(0u);
     public u32x4u seenP1 = u32x4u(0u);
+#if NWB_CSG_STREAM_SEEN_CAPACITY > 8u
     public u32x4u seenP2 = u32x4u(0u);
     public u32x4u seenP3 = u32x4u(0u);
+#endif
 #endif
     public b8 hasOppositeTie = false;
     public f32 minOppositeTieT = 0.0f;
@@ -489,6 +501,7 @@ b8 NwbCsgRayStreamingConsumeCrossing(
             }
             oppHit = oppHit || oppTie;
         }
+#if NWB_CSG_STREAM_SEEN_CAPACITY > 8u
         if(state.hitCount > 8u){
             NwbCsgRayStreamingCheckSeen4(distance, windingDelta, VectorSingle(state.seenT2), state.seenP2, samePrim, sameTie, oppTie);
             if(sameTie && !foundSameTie){
@@ -505,6 +518,7 @@ b8 NwbCsgRayStreamingConsumeCrossing(
             }
             oppHit = oppHit || oppTie;
         }
+#endif
         if(foundSameTie){
             if(NwbRayTraceCoplanarSeam(materialSlot, instanceIndex, sameTiePrim, primitive))
                 return true;
@@ -563,6 +577,7 @@ b8 NwbCsgRayStreamingConsumeCrossing(
             state.seenT1.z = signedDistance;
             state.seenP1.z = primitive;
         }
+#if NWB_CSG_STREAM_SEEN_CAPACITY > 8u
         else if(state.hitCount == 7u){
             state.seenT1.w = signedDistance;
             state.seenP1.w = primitive;
@@ -600,6 +615,12 @@ b8 NwbCsgRayStreamingConsumeCrossing(
             state.seenP3.w = primitive;
         }
 #else
+        else{
+            state.seenT1.w = signedDistance;
+            state.seenP1.w = primitive;
+        }
+#endif
+#else
         if(state.hitCount >= s_CsgRayStreamingSeenCapacity)
             return false;
         b8 sameTie = false;
@@ -612,6 +633,7 @@ b8 NwbCsgRayStreamingConsumeCrossing(
             foundSameTie = foundSameTie || sameTie;
             oppHit = oppHit || oppTie;
         }
+#if NWB_CSG_STREAM_SEEN_CAPACITY > 8u
         if(state.hitCount > 8u){
             NwbCsgRayStreamingCheckSeen4(distance, windingDelta, VectorSingle(state.seenT2), sameTie, oppTie);
             foundSameTie = foundSameTie || sameTie;
@@ -622,6 +644,7 @@ b8 NwbCsgRayStreamingConsumeCrossing(
             foundSameTie = foundSameTie || sameTie;
             oppHit = oppHit || oppTie;
         }
+#endif
         if(foundSameTie)
             return false;
         u32 oppDummy = 0u;
@@ -650,6 +673,7 @@ b8 NwbCsgRayStreamingConsumeCrossing(
             state.seenT1.y = signedDistance;
         else if(state.hitCount == 6u)
             state.seenT1.z = signedDistance;
+#if NWB_CSG_STREAM_SEEN_CAPACITY > 8u
         else if(state.hitCount == 7u)
             state.seenT1.w = signedDistance;
         else if(state.hitCount == 8u)
@@ -668,6 +692,10 @@ b8 NwbCsgRayStreamingConsumeCrossing(
             state.seenT3.z = signedDistance;
         else
             state.seenT3.w = signedDistance;
+#else
+        else
+            state.seenT1.w = signedDistance;
+#endif
 #endif
     }
     ++state.hitCount;

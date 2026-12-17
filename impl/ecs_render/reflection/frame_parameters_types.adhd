@@ -60,6 +60,7 @@ class ReflectionFrameParameters{
     public u32 padding0 = 0u;
     public u32 padding1 = 0u;
     public u32 padding2 = 0u;
+    public Array<f32x4, s_ShaderReflectionScreenMipLutSize> depthMipDimAndInv;
 }
 
 class ReflectionCsgDispatchPushConstants{

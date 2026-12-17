@@ -13,10 +13,12 @@ class RtRefractionState : NoCopy{
     public u32 m_refractionCertifiedInstanceIndex = u32.max;
     public b8 m_refractionUseHardwareTrace = false;
     public b8 m_refractionHardwareTracingEnabled = true;
+    public b8 m_refractionAllTransparentRefractive = false;
 
     public void invalidateResources(){
         this.m_refractionCertifiedInstanceIndex = u32.max;
         this.m_refractionUseHardwareTrace = false;
+        this.m_refractionAllTransparentRefractive = false;
     }
 }
 

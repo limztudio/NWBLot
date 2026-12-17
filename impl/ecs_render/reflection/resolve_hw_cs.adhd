@@ -123,8 +123,6 @@
 [groupshared] u32 g_NwbOpticalDeferMaskLow;
 [groupshared] u32 g_NwbOpticalDeferMaskHigh;
 [groupshared] u32 g_NwbOpticalDeferBaseIndex;
-#endif
-#if (NWB_REFLECTION_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY) || (NWB_REFLECTION_OPTICAL_TRANSPORT && !NWB_REFLECTION_OPTICAL_FAST && !NWB_REFLECTION_OPTICAL_CSG_FAST && NWB_REFLECTION_DEFERRED_SHADE)
 [groupshared] u32 g_NwbOpticalShadeMaskLow;
 [groupshared] u32 g_NwbOpticalShadeMaskHigh;
 [groupshared] u32 g_NwbOpticalShadeBaseIndex;
@@ -1377,38 +1375,17 @@ class ReflectionResolveHwPipeline{
         }
     }
 
-    if(groupThreadId.x == 0u){
-        g_NwbOpticalShadeMaskLow = 0u;
-        g_NwbOpticalShadeMaskHigh = 0u;
-        g_NwbOpticalShadeBaseIndex = 0u;
+    const u32 shadeCount = WaveActiveCountBits(emitShade);
+    const u32 shadePrefix = WavePrefixCountBits(emitShade);
+    u32 shadeBase = 0u;
+    if(WaveIsFirstLane()){
+        if(shadeCount != 0u)
+            shadeBase = counters.atomicAdd(s_ShaderReflectionCounterShadeCandidates >> 2u, shadeCount);
     }
-    GroupMemoryBarrierWithGroupSync();
+    shadeBase = WaveReadLaneFirst(shadeBase);
 
     if(emitShade){
-        const u32 laneBit = 1u << (groupThreadId.x & 31u);
-        if(groupThreadId.x < 32u)
-            InterlockedOr(g_NwbOpticalShadeMaskLow, laneBit);
-        else
-            InterlockedOr(g_NwbOpticalShadeMaskHigh, laneBit);
-    }
-    GroupMemoryBarrierWithGroupSync();
-
-    if(groupThreadId.x == 0u){
-        const u32 totalShaded = NwbReflectionCountBits(g_NwbOpticalShadeMaskLow) + NwbReflectionCountBits(g_NwbOpticalShadeMaskHigh);
-        if(totalShaded != 0u)
-            g_NwbOpticalShadeBaseIndex = counters.atomicAdd(s_ShaderReflectionCounterShadeCandidates >> 2u, totalShaded);
-    }
-    GroupMemoryBarrierWithGroupSync();
-
-    if(emitShade){
-        const u32 laneBit = 1u << (groupThreadId.x & 31u);
-        const u32 belowMask = laneBit - 1u;
-        u32 localOffset = 0u;
-        if(groupThreadId.x < 32u)
-            localOffset = NwbReflectionCountBits(g_NwbOpticalShadeMaskLow & belowMask);
-        else
-            localOffset = NwbReflectionCountBits(g_NwbOpticalShadeMaskLow) + NwbReflectionCountBits(g_NwbOpticalShadeMaskHigh & belowMask);
-        const u32 dstIndex = g_NwbOpticalShadeBaseIndex + localOffset;
+        const u32 dstIndex = shadeBase + shadePrefix;
         if(dstIndex < params.queueCapacity){
             GpuBuffer<u32> shadeRecordsBuffer(params.shadeRecords.slot);
             NwbReflectionStoreShadeRecord(shadeRecordsBuffer, dstIndex, shadeRecord);

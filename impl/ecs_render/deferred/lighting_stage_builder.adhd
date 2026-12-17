@@ -134,6 +134,10 @@ class DeferredLightingStageBuilder : NoCopy{
         scheduling.allowPacketMerge = true;
         scheduling.allowMergeAcrossConsumerFrontier = true;
         scheduling.mergeWithPrevious = laggedBindlessSlotsGraphOwned;
+        if(!useLaggedLightingHistory){
+            scheduling.overlapPreferred = false;
+            scheduling.avoidQueueCrossing = true;
+        }
         GpuTaskDesc desc;
         desc
             .setIdentity(Name(s_RenderNameRenderDeferredLighting))

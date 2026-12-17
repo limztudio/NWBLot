@@ -141,6 +141,7 @@ b8 CanReuseStaticSceneSwBvh(in b8 staticScene, in b8 hashValid, in u64 cachedHas
 b8 RendererRayTracingSystem::prepareSceneTlasResources(){
     this.m_preparedSceneContentStamp = RayTracingSceneContentStamp();
     this.m_rayTracingState.m_refraction.m_refractionCertifiedInstanceIndex = u32.max;
+    this.m_rayTracingState.m_refraction.m_refractionAllTransparentRefractive = false;
 
     if(!this.m_graphics.queryFeatureSupport(Feature::RayTracingAccelStruct))
         return false;
@@ -203,6 +204,7 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
     b8 staticScene = true;
     b8 contentComplete = true;
     b8 allInstanceBoundsValid = true;
+    b8 allTransparentRefractive = true;
     u32 refractiveInstanceCount = 0u;
     u32 singleRefractiveInstanceIndex = u32.max;
     SceneWorldBoundsAccumulator sceneBounds;
@@ -305,6 +307,8 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
 
         const b8 transparent = (instanceMaterial.flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
         const b8 refractive = (instanceMaterial.flags & s_ShaderRtInstanceMaterialFlagRefractive) != 0u;
+        if(transparent && !refractive)
+            allTransparentRefractive = false;
         instanceDesc.setInstanceMask(ResolveRayTracingInstanceMask(transparent, refractive));
         const VectorSingle localMin = VectorSingle(meshResult.value().meshResources.csgLocalBounds.minBounds);
         const VectorSingle localMax = VectorSingle(meshResult.value().meshResources.csgLocalBounds.maxBounds);
@@ -354,6 +358,7 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
         this.m_sceneGatherScratch.clearHandles();
         return false;
     }
+    this.m_rayTracingState.m_refraction.m_refractionAllTransparentRefractive = contentComplete && allTransparentRefractive;
     for(usize i = 0u; i < instances.size(); ++i){
         if((instanceMaterials[i].flags & (s_ShaderRtInstanceMaterialFlagTransparent | s_ShaderRtInstanceMaterialFlagCsgShadow)) != 0u)
             instances[i].setFlags(RayTracingInstanceFlags::ForceNonOpaque);

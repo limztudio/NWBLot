@@ -8,6 +8,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+usize ComputePhysicsGrain(in usize itemCount, in usize minGrain){
+    const usize workerCount = Max(cast<usize>(SharedCpuTaskScheduler().workerThreadCount()), cast<usize>(1u));
+    const usize targetChunks = workerCount * 4u;
+    return Max(minGrain, itemCount / targetChunks);
+}
+
 f32 AabbPairMinDistanceSq(in VectorSingle minA, in VectorSingle maxA, in VectorSingle minB, in VectorSingle maxB){
     const VectorSingle dMin = Max(minA - maxB, VectorSingle(0.0f));
     const VectorSingle dMax = Max(minB - maxA, VectorSingle(0.0f));

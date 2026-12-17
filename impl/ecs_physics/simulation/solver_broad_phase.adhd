@@ -21,12 +21,6 @@ b8 IsPhysicsCpuParallelEnabled(in PhysicsWorld world){
     return world.isCpuParallelEnabled() && SharedCpuTaskScheduler().isParallelEnabled();
 }
 
-usize ComputePhysicsGrain(in usize itemCount, in usize minGrain){
-    const usize workerCount = Max(cast<usize>(SharedCpuTaskScheduler().workerThreadCount()), cast<usize>(1u));
-    const usize targetChunks = workerCount * 4u;
-    return Max(minGrain, itemCount / targetChunks);
-}
-
 usize ComputePhysicsBucketCount(in usize componentCount){
     const usize workerCount = Max(cast<usize>(SharedCpuTaskScheduler().workerThreadCount()), cast<usize>(1u));
     return Min(componentCount, workerCount * 2u);

@@ -1991,10 +1991,31 @@ class PhysicsWorld{
         this.rayCastAllImpl(input, queryFilter, outHits);
     }
 
+    private void executeCastBatch<THit, CastFn>(in usize count, in CastFn castAt, mut Vector<THit> outHits)const{
+        outHits.resize(count);
+        if(
+            count >= 128u
+            && this.m_enableParallelCpu
+            && !this.m_customFilterCallback.has_value()
+            && !this.m_triangleFilterCallback.has_value()
+            && !this.m_subShapeFilterCallback.has_value()
+            && SharedCpuTaskScheduler().isParallelEnabled()
+        ){
+            mut Span<THit> hits(outHits);
+            const usize grain = ComputePhysicsGrain(count, 16u);
+            parallel_for(usize i = 0u; i < count; i += grain){
+                hits[i] = castAt(i);
+            }
+            return;
+        }
+        for(usize i = 0u; i < count; ++i)
+            outHits[i] = castAt(i);
+    }
+
     public void rayCastBatch(in Span<RayCastInput> inputs, mut Vector<RayCastHit> outHits)const{
-        outHits.resize(inputs.size());
-        for(usize i = 0u; i < inputs.size(); ++i)
-            outHits[i] = this.rayCastClosest(inputs[i]);
+        this.executeCastBatch(inputs.size(), lambda[in this, in inputs](in usize i) -> RayCastHit{
+            return this.rayCastClosest(inputs[i]);
+        }, outHits);
     }
 
     private f32 evalRayCastCollectShape(
@@ -2380,10 +2401,9 @@ class PhysicsWorld{
     }
 
     public void shapeCastBatch(in Span<ShapeProxy> queryProxies, in Span<ShapeCastInput> inputs, mut Vector<ShapeCastHit> outHits)const{
-        const usize n = Min(queryProxies.size(), inputs.size());
-        outHits.resize(n);
-        for(usize i = 0u; i < n; ++i)
-            outHits[i] = this.shapeCastClosest(queryProxies[i], inputs[i]);
+        this.executeCastBatch(Min(queryProxies.size(), inputs.size()), lambda[in this, in queryProxies, in inputs](in usize i) -> ShapeCastHit{
+            return this.shapeCastClosest(queryProxies[i], inputs[i]);
+        }, outHits);
     }
 
     private b8 evalShapeCastCollectCandidate(
@@ -4036,6 +4056,7 @@ PhysicsQuerySnapshot PhysicsWorld::captureQuerySnapshot()const{
     PhysicsQuerySnapshot snap;
     snap.m_world.m_def = this.m_def;
     snap.m_world.m_worldIndex = this.m_worldIndex;
+    snap.m_world.m_enableParallelCpu = this.m_enableParallelCpu;
     snap.m_world.m_worldOriginOffset = this.m_worldOriginOffset;
     snap.m_world.m_bodies = this.m_bodies;
     snap.m_world.m_shapes = this.m_shapes;

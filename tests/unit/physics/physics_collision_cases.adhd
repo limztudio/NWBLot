@@ -1231,6 +1231,68 @@ void VerifyPhysicsEdgeCases_WorldHandleIsolation(){
     EXPECT_TRUE(snapshot.testPoint(shape, VectorSingle(0.0f)));
 }
 
+void VerifyPhysicsEdgeCases_BatchedCastsPreserveOrderAndCallbackAffinity(){
+    PhysicsWorld world;
+    BodyDef bodyDef;
+    for(u32 j = 0u; j < 16u; ++j){
+        bodyDef.position = f32x4(2.0f * cast<f32>(j), 0.0f, 0.0f, 0.0f);
+        const BodyId target = world.createBody(bodyDef).value();
+        ASSERT_TRUE(world.createSphereShape(target, ShapeDef(), MakeSphereShape(VectorSingle(0.0f), 0.5f).value()).has_value());
+    }
+    Vector<RayCastInput> rays;
+    Vector<ShapeCastInput> casts;
+    Vector<ShapeProxy> probes;
+    const ShapeProxy probe = MakeSphereProxy(MakeSphereShape(VectorSingle(0.0f), 0.2f).value());
+    for(u32 i = 0u; i < 257u; ++i){
+        RayCastInput ray;
+        ray.origin = f32x4(2.0f * cast<f32>((i * 11u) % 16u), 2.0f, 0.0f, 0.0f);
+        ray.translation = f32x4(0.0f, -4.0f, 0.0f, 0.0f);
+        if(i % 5u == 0u)
+            ray.filter.maskBits = 0u;
+        rays.push_back(ray);
+        ShapeCastInput input;
+        input.originTransform.position = ray.origin;
+        input.translation = ray.translation;
+        input.filter = ray.filter;
+        casts.push_back(input);
+        probes.push_back(probe);
+    }
+    Vector<RayCastHit> rayHits;
+    Vector<ShapeCastHit> castHits;
+    for(u32 pass = 0u; pass < 2u; ++pass){
+        world.setCpuParallelEnabled(pass != 0u);
+        world.rayCastBatch(Span<RayCastInput>(rays), rayHits);
+        world.shapeCastBatch(Span<ShapeProxy>(probes), Span<ShapeCastInput>(casts), castHits);
+        ASSERT_EQ(rayHits.size(), rays.size());
+        ASSERT_EQ(castHits.size(), casts.size());
+        for(usize i = 0u; i < rays.size(); ++i){
+            const RayCastHit ray = world.rayCastClosest(rays[i]);
+            const ShapeCastHit castHit = world.shapeCastClosest(probes[i], casts[i]);
+            EXPECT_EQ(rayHits[i].hit, i % 5u != 0u);
+            EXPECT_EQ(castHits[i].hit, i % 5u != 0u);
+            EXPECT_TRUE(rayHits[i].shapeId == ray.shapeId);
+            EXPECT_TRUE(castHits[i].shapeId == castHit.shapeId);
+            EXPECT_FLOAT_EQ(rayHits[i].fraction, ray.fraction);
+            EXPECT_FLOAT_EQ(castHits[i].fraction, castHit.fraction);
+        }
+    }
+    const ThreadId owner = QueryCurrentThreadId();
+    world.setCustomFilterCallback(lambda[in owner](in ShapeId ignored, in ShapeId candidate) -> b8{
+        EXPECT_EQ(QueryCurrentThreadId(), owner);
+        return false;
+    });
+    world.rayCastBatch(Span<RayCastInput>(rays), rayHits);
+    world.shapeCastBatch(Span<ShapeProxy>(probes), Span<ShapeCastInput>(casts), castHits);
+    for(usize i = 0u; i < rays.size(); ++i){
+        EXPECT_FALSE(rayHits[i].hit);
+        EXPECT_FALSE(castHits[i].hit);
+    }
+    world.rayCastBatch(Span<RayCastInput>(), rayHits);
+    world.shapeCastBatch(Span<ShapeProxy>(), Span<ShapeCastInput>(casts), castHits);
+    EXPECT_TRUE(rayHits.empty());
+    EXPECT_TRUE(castHits.empty());
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1244,6 +1306,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, Wave2CoreShapesSolverSnapshot, VerifyPhysicsEdg
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave54ContactsPathsClustersAndQueries, VerifyPhysicsEdgeCases_Wave54ContactsPathsClustersAndQueries)
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave4FiltersBroadPhaseLayersAndReferenceJoints, VerifyPhysicsEdgeCases_Wave4FiltersBroadPhaseLayersAndReferenceJoints)
 NWB_ADHD_GTEST(PhysicsEdgeCases, WorldHandleIsolation, VerifyPhysicsEdgeCases_WorldHandleIsolation)
+NWB_ADHD_GTEST(PhysicsEdgeCases, BatchedCastsPreserveOrderAndCallbackAffinity, VerifyPhysicsEdgeCases_BatchedCastsPreserveOrderAndCallbackAffinity)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -24,10 +24,6 @@ NWB_CORE_BEGIN
 namespace ShaderType{
     static constexpr u8 s_ShaderTypeVertexStageBase = 0;
 
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
     enum Enum : u8{
         VertexStage = s_ShaderTypeVertexStageBase,
         HullStage,

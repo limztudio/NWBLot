@@ -151,6 +151,8 @@ The following `physics_world_config_component` fields control contacts. All four
 
 Vehicle wheel springs use `suspension_rest_length` as their unloaded length. The `suspension_max_travel` setting controls the cast range and bump stop. Changing travel alone leaves the spring force and compression-based camber and toe unchanged at the same wheel position within that range.
 
+For standalone vehicle controllers, call `VehicleController.step` once before advancing the physics world with the same frame duration. The controller solves the loads on all wheels together, including wheels sharing a moving support. It accumulates suspension forces and torques for the world to integrate across its substeps. The ECS handles this sequence automatically.
+
 Use `rod_chain` in a `soft_body` or `soft_body_component` asset to connect a sequence of local points. The CPU solver models stretch, shear, bending, and twist. Give it at least two points with nonzero separation between neighbors. The indices in `fixed_particles` start at zero. The following example pins the first end.
 
 ```text
@@ -165,6 +167,27 @@ asset.rod_chain = {
     "fixed_particles": [0]
 };
 ```
+
+### Testing physics in Testbed
+
+The **Spawn** tab can add a vehicle or a controller to any scene. **Rod** creates a 13-particle chain pinned at one end. Use a `dbg` or `opt` build to see physics outlines. Spawning an item without a model turns on its outline automatically in these builds. Enable **SoftNorm** on the **Debug** tab to see the two transverse axes on each rod segment.
+
+Select an actor in the viewport and open **Inspect** to control that character or drive that car. **Return to camera** releases its inputs. **Focus** orbits the selection. Chase and Orbit require a target.
+
+The **Params** tab exposes the contact switches above. Enable **XPBD contacts** to set compliance between 0 and 0.001 in steps of 0.000001. The **Sim** tab reports the solver used for the current scene.
+
+| Key | Action |
+| --- | --- |
+| Tab | Cycle between the camera and available character and vehicle controllers. |
+| W, A, S, D | Move the active controller. Hold S while driving forward to brake, then reverse. |
+| Space | Pause or resume in camera mode, jump as a character, or use the handbrake in a vehicle. |
+| Period | Pause and advance one fixed step. |
+| F, G | Shoot a projectile or trigger an explosion. |
+| F1 | Toggle physics outlines in a debug-enabled build. |
+| F5, F9 | Save or load one in-memory physics snapshot for the current scene. |
+| R | Reset the current scene. |
+
+Loading a snapshot restores simulation settings and control targets and removes objects spawned since the save. Switching scenes, resetting, or deleting an entity from the saved scene clears the snapshot. A physics snapshot cannot recreate a deleted scene entity.
 
 In the default Testbed scene the character moves as one dynamic rigid body. The [compound hull](CoolStuff/Testbed/assets/characters/female_collision.nwb) is cooked from the same mesh in its bind pose. The pieces move together and do not follow individual bones. In camera mode, press `Space` to pause, `R` to reset, and `.` to advance one physics step. Press `F` to launch a sphere toward the center of the view. In `opt` and `dbg`, press `F1` to inspect the collision shapes.
 

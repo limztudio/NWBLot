@@ -2205,6 +2205,10 @@ void NwbPhysicsTestSpatialQueryShape(
     }
     if((meta.w & s_GpuShapeFlagSensor) != 0u && (qFlags & s_GpuQueryFlagIncludeSensors) == 0u)
         return;
+    if(meta.y == cast<u32>(ShapeType::Compound) || meta.y == cast<u32>(ShapeType::Scaled)){
+        needsCpuFallback = true;
+        return;
+    }
     const u32x4u filter = u32x4u(
         spProxy.filterData.x,
         spProxy.filterData.y,

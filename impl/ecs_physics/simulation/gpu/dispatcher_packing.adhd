@@ -914,7 +914,8 @@ b8 ShouldTestResidentFallbackShape(
     in b8 hitSensors,
     in u32 rawIgnoreBodyId,
     in u32 rawIgnoreShapeId,
-    in ShapeId ignoreShapeObj
+    in ShapeId ignoreShapeObj,
+    in b8 useCustomFilter
 ){
     if(shapeIdx >= world.m_shapes.size())
         return false;
@@ -927,9 +928,9 @@ b8 ShouldTestResidentFallbackShape(
         return false;
     if(rawIgnoreBodyId != s_NullIndex && bodyId == rawIgnoreBodyId)
         return false;
-    if(!ShouldCollideFilters(qFilter, shape.filter))
+    if(!world.shouldCollideShapeWithFilter(shape, qFilter))
         return false;
-    if(world.m_customFilterCallback.has_value()){
+    if(useCustomFilter && world.m_customFilterCallback.has_value()){
         if(!world.passesCustomFilter(ignoreShapeObj, world.makeShapeId(shapeIdx)))
             return false;
     }

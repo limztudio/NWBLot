@@ -187,6 +187,7 @@ const u32 s_GpuQueryFlagCullBackfaces = 0x00000004u;
 const u32 s_GpuQueryFlagHasAux = 0x00000008u;
 const u32 s_GpuQueryFlagMultiHit = 0x00000010u;
 const u32 s_GpuQueryFlagHasRotation = 0x00000020u;
+const u32 s_GpuQueryFlagSkipCustomFilter = 0x00000040u;
 const u32 s_GpuQueryResultFlagHit = 0x00000001u;
 const u32 s_GpuQueryResultFlagNeedsCpuFallback = 0x00000002u;
 const u32 s_GpuExportModePatchInstanceBuffer = 1u;

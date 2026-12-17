@@ -703,30 +703,34 @@ class PhysicsDeferredGpuOp{
     public b8 hasSoftBodyWriteB = false;
 }
 
+b8 RequiresExactSpatialQueryFilter(in PhysicsWorld world, in Filter filter){
+    return world.isFilterGpuUnsupported(filter)
+        || (world.m_gpuUnsupportedFilterShapeCount != 0u && filter.maskBits == cast<u64>(u32.max));
+}
+
 void ApplySpatialQueryIgnoreAux(
-    in b8 hasGroupIdx,
-    in i32 groupIdx,
+    in PhysicsWorld world,
+    in i32 groupIndex,
     in BodyId ignoreBody,
     in ShapeId ignoreShape,
     mut u32 qFlags,
     mut GpuPhysicsSpatialQueryAux aux,
     mut b8 anyAux
 ){
-    if(hasGroupIdx){
-        aux.groupIndex = groupIdx;
-        qFlags |= s_GpuQueryFlagHasAux;
-        anyAux = true;
+    if(groupIndex != 0){
+        aux.groupIndex = groupIndex;
+        qFlags |= s_GpuQueryFlagUseGroupIndex | s_GpuQueryFlagHasAux;
     }
-    if(ignoreBody.valid()){
+    if(world.isValidBody(ignoreBody) && world.isBodyEnabled(ignoreBody)){
         aux.ignoreBodyId = ignoreBody.index;
         qFlags |= s_GpuQueryFlagHasAux;
-        anyAux = true;
     }
-    if(ignoreShape.valid()){
+    if(world.isValidShape(ignoreShape)){
         aux.ignoreShapeId = ignoreShape.index;
         qFlags |= s_GpuQueryFlagHasAux;
-        anyAux = true;
     }
+    if((qFlags & s_GpuQueryFlagHasAux) != 0u)
+        anyAux = true;
 }
 
 class PhysicsGpuEventDecoderState{

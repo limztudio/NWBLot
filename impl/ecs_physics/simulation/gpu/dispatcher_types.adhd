@@ -30,6 +30,7 @@ class PhysicsBatchSpatialQueryPending{
     public QueueSubmissionToken token;
     public Vector<GpuPhysicsSpatialQuery> queries;
     public Vector<GpuPhysicsSpatialQueryAux> queryAux;
+    public Vector<Filter> cpuFilters;
     public Vector<ShapeProxy> cpuQueryShapes;
     public Vector<Transform3D> cpuQueryTransforms;
     public Vector<f32x4> cpuQueryEndRotations;

@@ -1468,6 +1468,7 @@ class PhysicsGpuDispatcherState{
     private GpuPhysicsSpatialQueryResult resolveSpatialQueryCpuFallback(
         in PhysicsWorld world,
         in GpuPhysicsSpatialQuery q,
+        in Span<Filter> cpuFilters,
         in GpuPhysicsSpatialQueryAux auxEntry,
         in b8 hasAuxEntry,
         in ShapeProxy cpuQueryShape,
@@ -1484,16 +1485,21 @@ class PhysicsGpuDispatcherState{
     ){
         const u32 qType = q.params.x;
         const u32 qFlags = q.params.w;
+        const b8 useCustomFilter = (qFlags & s_GpuQueryFlagSkipCustomFilter) == 0u;
         Filter qFilter;
-        qFilter.categoryBits = cast<u64>(q.params.y);
-        if(q.params.z == u32.max)
-            qFilter.maskBits = u64.max;
-        else
-            qFilter.maskBits = cast<u64>(q.params.z);
-        if(hasAuxEntry && auxEntry.groupIndex != 0)
-            qFilter.groupIndex = auxEntry.groupIndex;
-        else if((qFlags & s_GpuQueryFlagUseGroupIndex) != 0u)
-            qFilter.groupIndex = cast<i32>(cast<i16>((qFlags >> 16u) & 0xffffu));
+        if(queryIndex < cpuFilters.size())
+            qFilter = cpuFilters[queryIndex];
+        else{
+            qFilter.categoryBits = cast<u64>(q.params.y);
+            if(q.params.z == u32.max)
+                qFilter.maskBits = u64.max;
+            else
+                qFilter.maskBits = cast<u64>(q.params.z);
+            if(hasAuxEntry && auxEntry.groupIndex != 0)
+                qFilter.groupIndex = auxEntry.groupIndex;
+            else if((qFlags & s_GpuQueryFlagUseGroupIndex) != 0u)
+                qFilter.groupIndex = cast<i32>(cast<i16>((qFlags >> 16u) & 0xffffu));
+        }
 
         u32 rawIgnoreBodyId = s_NullIndex;
         u32 rawIgnoreShapeId = s_NullIndex;
@@ -1539,6 +1545,7 @@ class PhysicsGpuDispatcherState{
             rcIn.ignoreBodyId = ignoreBodyObj;
             rcIn.ignoreShapeId = ignoreShapeObj;
             rcIn.hitSensors = hitSensors;
+            rcIn.useCustomFilter = useCustomFilter;
             rcIn.cullBackFaces = cullBackFaces;
 
             b8 hasBest = false;
@@ -1609,9 +1616,9 @@ class PhysicsGpuDispatcherState{
                     qLayerMask,
                     initMaxFrac,
                     qReqNodeFlags,
-                    lambda[in worldRef, in resEntriesSpan, in resOutBodiesSpan, in qFilter, in hitSensors, in rawIgnoreBodyId, in rawIgnoreShapeId, in ignoreShapeObj, in orig, in rayTrans, in maxFrac, in cullBackFaces, in queryIndex, in maxHitsPerQuery, in isMultiHit, mut writtenMultiHits, mut outMultiHits, mut totalHits, mut hasBest, mut bestFrac, mut bestPt, mut bestN, mut bestShapeIdx, mut bestBodyId, mut bestTriIdx, mut bestBary](in u32 proxyId, in u32 entryIdx, in f32 curMaxFrac) -> f32{
+                    lambda[in worldRef, in resEntriesSpan, in resOutBodiesSpan, in qFilter, in hitSensors, in rawIgnoreBodyId, in rawIgnoreShapeId, in ignoreShapeObj, in useCustomFilter, in orig, in rayTrans, in maxFrac, in cullBackFaces, in queryIndex, in maxHitsPerQuery, in isMultiHit, mut writtenMultiHits, mut outMultiHits, mut totalHits, mut hasBest, mut bestFrac, mut bestPt, mut bestN, mut bestShapeIdx, mut bestBodyId, mut bestTriIdx, mut bestBary](in u32 proxyId, in u32 entryIdx, in f32 curMaxFrac) -> f32{
                         in ResidentFallbackShapeEntry entry = resEntriesSpan[entryIdx];
-                        if(!ShouldTestResidentFallbackShape(worldRef, entry.shapeId, entry.bodyId, qFilter, hitSensors, rawIgnoreBodyId, rawIgnoreShapeId, ignoreShapeObj))
+                        if(!ShouldTestResidentFallbackShape(worldRef, entry.shapeId, entry.bodyId, qFilter, hitSensors, rawIgnoreBodyId, rawIgnoreShapeId, ignoreShapeObj, useCustomFilter))
                             return curMaxFrac;
                         in GpuPhysicsBodyOut bo = resOutBodiesSpan[entry.resSlot];
                         const VectorSingle livePos(bo.positionSleepTime.x, bo.positionSleepTime.y, bo.positionSleepTime.z, 0.0f);
@@ -1704,9 +1711,9 @@ class PhysicsGpuDispatcherState{
                     qMask,
                     qLayerMask,
                     qReqNodeFlags,
-                    lambda[in worldRef, in resEntriesSpan, in qFilter, in hitSensors, in rawIgnoreBodyId, in rawIgnoreShapeId, in ignoreShapeObj, in qCenter, in queryIndex, in maxHitsPerQuery, in isMultiHit, mut writtenMultiHits, mut outMultiHits, mut totalHits, mut foundBest, mut bestDistSq, mut bestCenter, mut bestDiff, mut bestShapeIdx, mut bestBodyId](in u32 proxyId, in u32 entryIdx) -> b8{
+                    lambda[in worldRef, in resEntriesSpan, in qFilter, in hitSensors, in rawIgnoreBodyId, in rawIgnoreShapeId, in ignoreShapeObj, in useCustomFilter, in qCenter, in queryIndex, in maxHitsPerQuery, in isMultiHit, mut writtenMultiHits, mut outMultiHits, mut totalHits, mut foundBest, mut bestDistSq, mut bestCenter, mut bestDiff, mut bestShapeIdx, mut bestBodyId](in u32 proxyId, in u32 entryIdx) -> b8{
                         in ResidentFallbackShapeEntry entry = resEntriesSpan[entryIdx];
-                        if(!ShouldTestResidentFallbackShape(worldRef, entry.shapeId, entry.bodyId, qFilter, hitSensors, rawIgnoreBodyId, rawIgnoreShapeId, ignoreShapeObj))
+                        if(!ShouldTestResidentFallbackShape(worldRef, entry.shapeId, entry.bodyId, qFilter, hitSensors, rawIgnoreBodyId, rawIgnoreShapeId, ignoreShapeObj, useCustomFilter))
                             return true;
                         const VectorSingle shCenter = (VectorSingle(entry.aabb.lowerBound) + VectorSingle(entry.aabb.upperBound)) * 0.5f;
                         const VectorSingle diff = shCenter - qCenter;
@@ -1789,9 +1796,9 @@ class PhysicsGpuDispatcherState{
                     qMask,
                     qLayerMask,
                     qReqNodeFlags,
-                    lambda[in worldRef, in resEntriesSpan, in resOutBodiesSpan, in qFilter, in hitSensors, in rawIgnoreBodyId, in rawIgnoreShapeId, in ignoreShapeObj, in pointView, in pointSphere, in spCenter, in identRot, in queryIndex, in maxHitsPerQuery, in isMultiHit, mut sphereHits, mut writtenMultiHits, mut outMultiHits, mut totalHits, mut foundBest, mut bestDistSq, mut bestPoint, mut bestNormal, mut bestShapeIdx, mut bestBodyId](in u32 proxyId, in u32 entryIdx) -> b8{
+                    lambda[in worldRef, in resEntriesSpan, in resOutBodiesSpan, in qFilter, in hitSensors, in rawIgnoreBodyId, in rawIgnoreShapeId, in ignoreShapeObj, in useCustomFilter, in pointView, in pointSphere, in spCenter, in identRot, in queryIndex, in maxHitsPerQuery, in isMultiHit, mut sphereHits, mut writtenMultiHits, mut outMultiHits, mut totalHits, mut foundBest, mut bestDistSq, mut bestPoint, mut bestNormal, mut bestShapeIdx, mut bestBodyId](in u32 proxyId, in u32 entryIdx) -> b8{
                         in ResidentFallbackShapeEntry entry = resEntriesSpan[entryIdx];
-                        if(!ShouldTestResidentFallbackShape(worldRef, entry.shapeId, entry.bodyId, qFilter, hitSensors, rawIgnoreBodyId, rawIgnoreShapeId, ignoreShapeObj))
+                        if(!ShouldTestResidentFallbackShape(worldRef, entry.shapeId, entry.bodyId, qFilter, hitSensors, rawIgnoreBodyId, rawIgnoreShapeId, ignoreShapeObj, useCustomFilter))
                             return true;
                         in GpuPhysicsBodyOut bo = resOutBodiesSpan[entry.resSlot];
                         const VectorSingle livePos(bo.positionSleepTime.x, bo.positionSleepTime.y, bo.positionSleepTime.z, 0.0f);
@@ -1904,9 +1911,9 @@ class PhysicsGpuDispatcherState{
                         qMask,
                         qLayerMask,
                         qReqNodeFlags,
-                        lambda[in worldRef, in resEntriesSpan, in resOutBodiesSpan, in qFilter, in hitSensors, in rawIgnoreBodyId, in rawIgnoreShapeId, in ignoreShapeObj, in pt, in maxDist, in queryIndex, in maxHitsPerQuery, mut writtenMultiHits, mut outMultiHits, mut totalHits, mut hasBest, mut bestDist, mut bestPt, mut bestN, mut bestShapeIdx, mut bestBodyId, mut bestTriIdx](in u32 proxyId, in u32 entryIdx) -> b8{
+                        lambda[in worldRef, in resEntriesSpan, in resOutBodiesSpan, in qFilter, in hitSensors, in rawIgnoreBodyId, in rawIgnoreShapeId, in ignoreShapeObj, in useCustomFilter, in pt, in maxDist, in queryIndex, in maxHitsPerQuery, mut writtenMultiHits, mut outMultiHits, mut totalHits, mut hasBest, mut bestDist, mut bestPt, mut bestN, mut bestShapeIdx, mut bestBodyId, mut bestTriIdx](in u32 proxyId, in u32 entryIdx) -> b8{
                             in ResidentFallbackShapeEntry entry = resEntriesSpan[entryIdx];
-                            if(!ShouldTestResidentFallbackShape(worldRef, entry.shapeId, entry.bodyId, qFilter, hitSensors, rawIgnoreBodyId, rawIgnoreShapeId, ignoreShapeObj))
+                            if(!ShouldTestResidentFallbackShape(worldRef, entry.shapeId, entry.bodyId, qFilter, hitSensors, rawIgnoreBodyId, rawIgnoreShapeId, ignoreShapeObj, useCustomFilter))
                                 return true;
                             in GpuPhysicsBodyOut bo = resOutBodiesSpan[entry.resSlot];
                             const VectorSingle livePos(bo.positionSleepTime.x, bo.positionSleepTime.y, bo.positionSleepTime.z, 0.0f);
@@ -1945,12 +1952,12 @@ class PhysicsGpuDispatcherState{
                         qMask,
                         qLayerMask,
                         qReqNodeFlags,
-                        lambda[in worldRef, in resEntriesSpan, in resOutBodiesSpan, in qFilter, in hitSensors, in rawIgnoreBodyId, in rawIgnoreShapeId, in ignoreShapeObj, in pt, in maxDist, mut totalHits, mut hasBest, mut bestDist, mut bestPt, mut bestN, mut bestShapeIdx, mut bestBodyId, mut bestTriIdx](in u32 proxyId, in u32 entryIdx) -> f32{
+                        lambda[in worldRef, in resEntriesSpan, in resOutBodiesSpan, in qFilter, in hitSensors, in rawIgnoreBodyId, in rawIgnoreShapeId, in ignoreShapeObj, in useCustomFilter, in pt, in maxDist, mut totalHits, mut hasBest, mut bestDist, mut bestPt, mut bestN, mut bestShapeIdx, mut bestBodyId, mut bestTriIdx](in u32 proxyId, in u32 entryIdx) -> f32{
                             f32 curLimit = maxDist;
                             if(hasBest)
                                 curLimit = bestDist;
                             in ResidentFallbackShapeEntry entry = resEntriesSpan[entryIdx];
-                            if(!ShouldTestResidentFallbackShape(worldRef, entry.shapeId, entry.bodyId, qFilter, hitSensors, rawIgnoreBodyId, rawIgnoreShapeId, ignoreShapeObj))
+                            if(!ShouldTestResidentFallbackShape(worldRef, entry.shapeId, entry.bodyId, qFilter, hitSensors, rawIgnoreBodyId, rawIgnoreShapeId, ignoreShapeObj, useCustomFilter))
                                 return curLimit;
                             in GpuPhysicsBodyOut bo = resOutBodiesSpan[entry.resSlot];
                             const VectorSingle livePos(bo.positionSleepTime.x, bo.positionSleepTime.y, bo.positionSleepTime.z, 0.0f);
@@ -2019,9 +2026,9 @@ class PhysicsGpuDispatcherState{
                     qMask,
                     qLayerMask,
                     qReqNodeFlags,
-                    lambda[in worldRef, in resEntriesSpan, in resOutBodiesSpan, in qFilter, in hitSensors, in rawIgnoreBodyId, in rawIgnoreShapeId, in ignoreShapeObj, in pt, in queryIndex, in maxHitsPerQuery, in isMultiHit, mut writtenMultiHits, mut outMultiHits, mut totalHits, mut foundBest, mut bestShapeIdx, mut bestBodyId](in u32 proxyId, in u32 entryIdx) -> b8{
+                    lambda[in worldRef, in resEntriesSpan, in resOutBodiesSpan, in qFilter, in hitSensors, in rawIgnoreBodyId, in rawIgnoreShapeId, in ignoreShapeObj, in useCustomFilter, in pt, in queryIndex, in maxHitsPerQuery, in isMultiHit, mut writtenMultiHits, mut outMultiHits, mut totalHits, mut foundBest, mut bestShapeIdx, mut bestBodyId](in u32 proxyId, in u32 entryIdx) -> b8{
                         in ResidentFallbackShapeEntry entry = resEntriesSpan[entryIdx];
-                        if(!ShouldTestResidentFallbackShape(worldRef, entry.shapeId, entry.bodyId, qFilter, hitSensors, rawIgnoreBodyId, rawIgnoreShapeId, ignoreShapeObj))
+                        if(!ShouldTestResidentFallbackShape(worldRef, entry.shapeId, entry.bodyId, qFilter, hitSensors, rawIgnoreBodyId, rawIgnoreShapeId, ignoreShapeObj, useCustomFilter))
                             return true;
                         in GpuPhysicsBodyOut bo = resOutBodiesSpan[entry.resSlot];
                         const VectorSingle livePos(bo.positionSleepTime.x, bo.positionSleepTime.y, bo.positionSleepTime.z, 0.0f);
@@ -2112,6 +2119,7 @@ class PhysicsGpuDispatcherState{
             scIn.ignoreBodyId = ignoreBodyObj;
             scIn.ignoreShapeId = ignoreShapeObj;
             scIn.hitSensors = hitSensors;
+            scIn.useCustomFilter = useCustomFilter;
             scIn.hasRotation = useCastRot;
 
             b8 hasBest = false;
@@ -2177,9 +2185,9 @@ class PhysicsGpuDispatcherState{
                         qMask,
                         qLayerMask,
                         qReqNodeFlags,
-                        lambda[in worldRef, in resEntriesSpan, in resOutBodiesSpan, in qFilter, in hitSensors, in rawIgnoreBodyId, in rawIgnoreShapeId, in ignoreShapeObj, in isGenericShape, in orig, in castRadius, in rayTrans, in effectiveResView, in startRot, in useCastRot, in normEndRot, in maxFrac, in dirLen, in queryIndex, in maxHitsPerQuery, mut writtenMultiHits, mut outMultiHits, mut totalHits, mut hasBest, mut bestFrac, mut bestPt, mut bestN, mut bestShapeIdx, mut bestBodyId, mut bestTriIdx, mut bestBary](in u32 proxyId, in u32 entryIdx) -> b8{
+                        lambda[in worldRef, in resEntriesSpan, in resOutBodiesSpan, in qFilter, in hitSensors, in rawIgnoreBodyId, in rawIgnoreShapeId, in ignoreShapeObj, in useCustomFilter, in isGenericShape, in orig, in castRadius, in rayTrans, in effectiveResView, in startRot, in useCastRot, in normEndRot, in maxFrac, in dirLen, in queryIndex, in maxHitsPerQuery, mut writtenMultiHits, mut outMultiHits, mut totalHits, mut hasBest, mut bestFrac, mut bestPt, mut bestN, mut bestShapeIdx, mut bestBodyId, mut bestTriIdx, mut bestBary](in u32 proxyId, in u32 entryIdx) -> b8{
                             in ResidentFallbackShapeEntry entry = resEntriesSpan[entryIdx];
-                            if(!ShouldTestResidentFallbackShape(worldRef, entry.shapeId, entry.bodyId, qFilter, hitSensors, rawIgnoreBodyId, rawIgnoreShapeId, ignoreShapeObj))
+                            if(!ShouldTestResidentFallbackShape(worldRef, entry.shapeId, entry.bodyId, qFilter, hitSensors, rawIgnoreBodyId, rawIgnoreShapeId, ignoreShapeObj, useCustomFilter))
                                 return true;
                             in GpuPhysicsBodyOut bo = resOutBodiesSpan[entry.resSlot];
                             const VectorSingle livePos(bo.positionSleepTime.x, bo.positionSleepTime.y, bo.positionSleepTime.z, 0.0f);
@@ -2226,9 +2234,9 @@ class PhysicsGpuDispatcherState{
                         qLayerMask,
                         initMaxFrac,
                         qReqNodeFlags,
-                        lambda[in worldRef, in resEntriesSpan, in resOutBodiesSpan, in qFilter, in hitSensors, in rawIgnoreBodyId, in rawIgnoreShapeId, in ignoreShapeObj, in isGenericShape, in orig, in castRadius, in rayTrans, in effectiveResView, in startRot, in useCastRot, in normEndRot, mut totalHits, mut hasBest, mut bestFrac, mut bestPt, mut bestN, mut bestShapeIdx, mut bestBodyId, mut bestTriIdx, mut bestBary](in u32 proxyId, in u32 entryIdx, in f32 curMaxFrac) -> f32{
+                        lambda[in worldRef, in resEntriesSpan, in resOutBodiesSpan, in qFilter, in hitSensors, in rawIgnoreBodyId, in rawIgnoreShapeId, in ignoreShapeObj, in useCustomFilter, in isGenericShape, in orig, in castRadius, in rayTrans, in effectiveResView, in startRot, in useCastRot, in normEndRot, mut totalHits, mut hasBest, mut bestFrac, mut bestPt, mut bestN, mut bestShapeIdx, mut bestBodyId, mut bestTriIdx, mut bestBary](in u32 proxyId, in u32 entryIdx, in f32 curMaxFrac) -> f32{
                             in ResidentFallbackShapeEntry entry = resEntriesSpan[entryIdx];
-                            if(!ShouldTestResidentFallbackShape(worldRef, entry.shapeId, entry.bodyId, qFilter, hitSensors, rawIgnoreBodyId, rawIgnoreShapeId, ignoreShapeObj))
+                            if(!ShouldTestResidentFallbackShape(worldRef, entry.shapeId, entry.bodyId, qFilter, hitSensors, rawIgnoreBodyId, rawIgnoreShapeId, ignoreShapeObj, useCustomFilter))
                                 return curMaxFrac;
                             in GpuPhysicsBodyOut bo = resOutBodiesSpan[entry.resSlot];
                             const VectorSingle livePos(bo.positionSleepTime.x, bo.positionSleepTime.y, bo.positionSleepTime.z, 0.0f);
@@ -2321,9 +2329,9 @@ class PhysicsGpuDispatcherState{
                     qMask,
                     qLayerMask,
                     qReqNodeFlags,
-                    lambda[in worldRef, in resEntriesSpan, in resOutBodiesSpan, in qFilter, in hitSensors, in rawIgnoreBodyId, in rawIgnoreShapeId, in ignoreShapeObj, in qView, in qPos, in qRot, in queryIndex, in maxHitsPerQuery, in isMultiHit, mut writtenMultiHits, mut outMultiHits, mut totalHits, mut foundBest, mut bestDistSq, mut bestPoint, mut bestNormal, mut bestShapeIdx, mut bestBodyId, mut bestTriIdx](in u32 proxyId, in u32 entryIdx) -> b8{
+                    lambda[in worldRef, in resEntriesSpan, in resOutBodiesSpan, in qFilter, in hitSensors, in rawIgnoreBodyId, in rawIgnoreShapeId, in ignoreShapeObj, in useCustomFilter, in qView, in qPos, in qRot, in queryIndex, in maxHitsPerQuery, in isMultiHit, mut writtenMultiHits, mut outMultiHits, mut totalHits, mut foundBest, mut bestDistSq, mut bestPoint, mut bestNormal, mut bestShapeIdx, mut bestBodyId, mut bestTriIdx](in u32 proxyId, in u32 entryIdx) -> b8{
                         in ResidentFallbackShapeEntry entry = resEntriesSpan[entryIdx];
-                        if(!ShouldTestResidentFallbackShape(worldRef, entry.shapeId, entry.bodyId, qFilter, hitSensors, rawIgnoreBodyId, rawIgnoreShapeId, ignoreShapeObj))
+                        if(!ShouldTestResidentFallbackShape(worldRef, entry.shapeId, entry.bodyId, qFilter, hitSensors, rawIgnoreBodyId, rawIgnoreShapeId, ignoreShapeObj, useCustomFilter))
                             return true;
                         in GpuPhysicsBodyOut bo = resOutBodiesSpan[entry.resSlot];
                         const VectorSingle livePos(bo.positionSleepTime.x, bo.positionSleepTime.y, bo.positionSleepTime.z, 0.0f);
@@ -2410,6 +2418,7 @@ class PhysicsGpuDispatcherState{
         in Span<Transform3D> cpuQueryTransforms,
         in Span<f32x4> cpuQueryEndRotations,
         in Span<u8> cpuQueryHasRotation,
+        in Span<Filter> cpuFilters,
         in u32 maxHitsPerQuery
     );
     private u32 acquireSpatialQueryReadbacks();
@@ -2614,6 +2623,7 @@ class PhysicsGpuDispatcherState{
                 outResults[qi] = this.resolveSpatialQueryCpuFallback(
                     world,
                     pending.queries[qi],
+                    Span<Filter>(pending.cpuFilters),
                     auxEntry,
                     hasAuxEntry,
                     cpuShape,
@@ -2669,6 +2679,7 @@ class PhysicsGpuDispatcherState{
         in PhysicsWorld world,
         in Span<GpuPhysicsSpatialQuery> queries,
         in Span<GpuPhysicsSpatialQueryAux> queryAux,
+        in Span<Filter> cpuFilters,
         in u32 maxHitsPerQuery,
         mut Vector<GpuPhysicsSpatialQueryResult> outResults,
         mut Vector<GpuPhysicsSpatialQueryResult> outMultiHits
@@ -2683,6 +2694,7 @@ class PhysicsGpuDispatcherState{
             Span<Transform3D>(),
             Span<f32x4>(),
             Span<u8>(),
+            cpuFilters,
             maxHitsPerQuery
         );
         if(!pending.valid)
@@ -2696,7 +2708,7 @@ class PhysicsGpuDispatcherState{
         mut Vector<GpuPhysicsSpatialQueryResult> outResults
     ){
         this.m_queryFallbackMultiHitScratch.clear();
-        return this.dispatchBatchSpatialQueriesEx(world, queries, Span<GpuPhysicsSpatialQueryAux>(), 0u, outResults, this.m_queryFallbackMultiHitScratch);
+        return this.dispatchBatchSpatialQueriesEx(world, queries, Span<GpuPhysicsSpatialQueryAux>(), Span<Filter>(), 0u, outResults, this.m_queryFallbackMultiHitScratch);
     }
 
     private void resetSpatialQueryBatchScratch(in usize n, in b8 reserveEndRotations);
@@ -2790,8 +2802,9 @@ class PhysicsGpuDispatcherState{
         u32 baseFlags = 0u;
         if(hitSensors)
             baseFlags |= s_GpuQueryFlagIncludeSensors;
-        if(filter.groupIndex != 0)
-            baseFlags |= s_GpuQueryFlagUseGroupIndex | ((cast<u32>(cast<i16>(filter.groupIndex)) & 0xffffu) << 16u);
+        Vector<Filter> cpuFilters;
+        if(RequiresExactSpatialQueryFilter(world, filter))
+            cpuFilters.resize(n, filter);
         if(maxHitsPerQuery > 0u)
             baseFlags |= s_GpuQueryFlagMultiHit;
 
@@ -2808,7 +2821,7 @@ class PhysicsGpuDispatcherState{
             ShapeId ignoreS;
             if(i < ignoreShapeIds.size())
                 ignoreS = ignoreShapeIds[i];
-            ApplySpatialQueryIgnoreAux(filter.groupIndex != 0, filter.groupIndex, ignoreB, ignoreS, qFlags, aux, anyAux);
+            ApplySpatialQueryIgnoreAux(world, filter.groupIndex, ignoreB, ignoreS, qFlags, aux, anyAux);
 
             GpuPhysicsSpatialQuery q;
             q.originMin = f32x4(xf.position.x, xf.position.y, xf.position.z, 0.0f);
@@ -2837,6 +2850,7 @@ class PhysicsGpuDispatcherState{
             Span<Transform3D>(this.m_queryBatchCpuTransformsScratch),
             Span<f32x4>(),
             Span<u8>(),
+            Span<Filter>(cpuFilters),
             maxHitsPerQuery
         );
         if(!pending.valid)
@@ -2863,6 +2877,7 @@ class PhysicsGpuDispatcherState{
         this.m_queryDoubleGpuToInputScratch.clear();
         this.m_queryDoubleGpuToInputScratch.reserve(n);
         b8 anyAux = false;
+        b8 needExactFilters = false;
 
         for(usize i = 0u; i < n; ++i){
             outHits[i] = RayCastDoubleHit();
@@ -2871,33 +2886,23 @@ class PhysicsGpuDispatcherState{
                 continue;
 
             GpuPhysicsSpatialQuery q;
-            const VectorDouble relOrig = VectorDouble(rdi.origin) - originOffset;
-            q.originMin = f32x4(cast<f32>(relOrig.x), cast<f32>(relOrig.y), cast<f32>(relOrig.z), 0.0f);
+            const VectorSingle relOrig = ConvertVectorDoubleToSingle(VectorDouble(rdi.origin) - originOffset);
+            const VectorSingle translation(rdi.translation, 0.0f);
+            if(!IsValidPositionVec3(relOrig) || !IsFinite(translation) || LengthSq(translation.xyz) <= s_NormalizeEpsilonSq)
+                continue;
+            q.originMin = f32x4(relOrig, 0.0f);
             q.dirMax = f32x4(rdi.translation.x, rdi.translation.y, rdi.translation.z, 1.0f);
             u32 qFlags = 0u;
             if(rdi.hitSensors)
                 qFlags |= s_GpuQueryFlagIncludeSensors;
             if(rdi.cullBackFaces)
                 qFlags |= s_GpuQueryFlagCullBackfaces;
-            if(rdi.filter.groupIndex != 0)
-                qFlags |= s_GpuQueryFlagUseGroupIndex | ((cast<u32>(cast<i16>(rdi.filter.groupIndex)) & 0xffffu) << 16u);
-
+            if(!rdi.useCustomFilter)
+                qFlags |= s_GpuQueryFlagSkipCustomFilter;
+            if(RequiresExactSpatialQueryFilter(world, rdi.filter))
+                needExactFilters = true;
             GpuPhysicsSpatialQueryAux aux;
-            if(rdi.ignoreBodyId.valid()){
-                aux.ignoreBodyId = rdi.ignoreBodyId.index;
-                qFlags |= s_GpuQueryFlagHasAux;
-                anyAux = true;
-            }
-            if(rdi.ignoreShapeId.valid()){
-                aux.ignoreShapeId = rdi.ignoreShapeId.index;
-                qFlags |= s_GpuQueryFlagHasAux;
-                anyAux = true;
-            }
-            if(rdi.filter.groupIndex != 0){
-                aux.groupIndex = rdi.filter.groupIndex;
-                qFlags |= s_GpuQueryFlagHasAux;
-                anyAux = true;
-            }
+            ApplySpatialQueryIgnoreAux(world, rdi.filter.groupIndex, rdi.ignoreBodyId, rdi.ignoreShapeId, qFlags, aux, anyAux);
             q.params = u32x4(s_GpuQueryTypeRaycastClosest, cast<u32>(rdi.filter.categoryBits), cast<u32>(rdi.filter.maskBits), qFlags);
 
             this.m_queryBatchQueriesScratch.push_back(q);
@@ -2911,9 +2916,15 @@ class PhysicsGpuDispatcherState{
         Span<GpuPhysicsSpatialQueryAux> auxSpan;
         if(anyAux)
             auxSpan = Span<GpuPhysicsSpatialQueryAux>(this.m_queryBatchAuxScratch);
+        Vector<Filter> cpuFilters;
+        if(needExactFilters){
+            cpuFilters.reserve(this.m_queryDoubleGpuToInputScratch.size());
+            for(in usize index : this.m_queryDoubleGpuToInputScratch)
+                cpuFilters.push_back(inputs[index].filter);
+        }
         this.m_queryDoubleRawResultsScratch.clear();
         this.m_queryFallbackMultiHitScratch.clear();
-        if(!this.dispatchBatchSpatialQueriesEx(world, Span<GpuPhysicsSpatialQuery>(this.m_queryBatchQueriesScratch), auxSpan, 0u, this.m_queryDoubleRawResultsScratch, this.m_queryFallbackMultiHitScratch))
+        if(!this.dispatchBatchSpatialQueriesEx(world, Span<GpuPhysicsSpatialQuery>(this.m_queryBatchQueriesScratch), auxSpan, Span<Filter>(cpuFilters), 0u, this.m_queryDoubleRawResultsScratch, this.m_queryFallbackMultiHitScratch))
             return false;
 
         for(usize gi = 0u; gi < this.m_queryDoubleGpuToInputScratch.size() && gi < this.m_queryDoubleRawResultsScratch.size(); ++gi){
@@ -3468,6 +3479,7 @@ class PhysicsGpuDispatcher : MoveOnly{
             cpuQueryTransforms,
             cpuQueryEndRotations,
             cpuQueryHasRotation,
+            Span<Filter>(),
             maxHitsPerQuery
         );
     }

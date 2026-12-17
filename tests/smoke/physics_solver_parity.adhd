@@ -586,7 +586,82 @@ b8 RunGpuParityLbvhAndBulletToiSubtest(mut PhysicsGpuDispatcher gpuDispatcher, m
     return true;
 }
 
+b8 RunGpuQueryFilterParity(mut PhysicsGpuDispatcher gpuDispatcher){
+    PhysicsWorld world;
+    const SphereShape sphere = MakeSphereShape(VectorSingle(0.0f), 0.5f).value();
+    const BodyId removedBody = world.createBody(BodyDef()).value();
+    const ShapeId removedShape = world.createSphereShape(removedBody, ShapeDef(), sphere).value();
+    if(!world.destroyBody(removedBody))
+        return false;
+    const BodyId body = world.createBody(BodyDef()).value();
+    const ShapeId shape = world.createSphereShape(body, ShapeDef(), sphere).value();
+    Array<RayCastDoubleInput, 3u> rays;
+    rays[0u].origin = f64x4(0.0, 2.0, 0.0, 0.0);
+    rays[0u].translation = f32x4(0.0f, -4.0f, 0.0f, 0.0f);
+    rays[1u] = rays[0u];
+    rays[2u] = rays[0u];
+    rays[0u].ignoreBodyId = removedBody;
+    rays[0u].ignoreShapeId = removedShape;
+    rays[1u].ignoreBodyId = body;
+    rays[2u].ignoreShapeId = shape;
+    Vector<RayCastDoubleHit> hits;
+    if(!gpuDispatcher.rayCastBatchGpuDouble(world, Span<RayCastDoubleInput>(rays.data(), 3u), hits)
+        || hits.size() != 3u || !hits[0u].hit || !(hits[0u].shapeId == shape) || hits[1u].hit || hits[2u].hit){
+        error("PhysicsStressSmoke: GPU ray exclusions did not respect body and shape generations");
+        return false;
+    }
+
+    Array<ShapeProxy, 1u> probes;
+    probes[0u] = MakeSphereProxy(sphere);
+    Array<ShapeCastInput, 1u> casts;
+    casts[0u].originTransform.position = f32x4(0.0f, 2.0f, 0.0f, 0.0f);
+    casts[0u].translation = rays[0u].translation;
+    casts[0u].ignoreBodyId = removedBody;
+    casts[0u].ignoreShapeId = removedShape;
+    Vector<GpuPhysicsSpatialQueryResult> castHits;
+    if(!gpuDispatcher.castShapeBatchGpu(world, Span<ShapeProxy>(probes.data(), 1u), Span<ShapeCastInput>(casts.data(), 1u), castHits)
+        || castHits.size() != 1u || castHits[0u].hitIds.w == 0u || castHits[0u].hitIds.x != shape.index){
+        error("PhysicsStressSmoke: GPU shape cast ignored a reused slot");
+        return false;
+    }
+
+    Filter high;
+    high.categoryBits = 1ull << 49u;
+    high.maskBits = 1ull << 49u;
+    high.broadPhaseLayer = 7u;
+    if(!world.setShapeFilter(shape, high))
+        return false;
+    rays[0u].filter = high;
+    rays[1u] = rays[0u];
+    rays[1u].filter.maskBits = u32.max;
+    rays[2u] = rays[0u];
+    rays[2u].filter.broadPhaseLayer = 5u;
+    world.setBroadPhaseLayerMask(5u, u32.max & ~(1u << 7u));
+    if(!gpuDispatcher.rayCastBatchGpuDouble(world, Span<RayCastDoubleInput>(rays.data(), 3u), hits)
+        || hits.size() != 3u || !hits[0u].hit || hits[1u].hit || hits[2u].hit){
+        error("PhysicsStressSmoke: GPU batch lost 64-bit filter or broad-phase layer rules");
+        return false;
+    }
+
+    world.setCustomFilterCallback(lambda[](in ShapeId a, in ShapeId b) -> b8{ return false; });
+    casts[0u].filter = high;
+    casts[0u].useCustomFilter = false;
+    rays[0u].useCustomFilter = false;
+    rays[1u] = rays[0u];
+    rays[1u].useCustomFilter = true;
+    if(!gpuDispatcher.rayCastBatchGpuDouble(world, Span<RayCastDoubleInput>(rays.data(), 2u), hits)
+        || hits.size() != 2u || !hits[0u].hit || hits[1u].hit
+        || !gpuDispatcher.castShapeBatchGpu(world, Span<ShapeProxy>(probes.data(), 1u), Span<ShapeCastInput>(casts.data(), 1u), castHits)
+        || castHits.size() != 1u || castHits[0u].hitIds.w == 0u || castHits[0u].hitIds.x != shape.index){
+        error("PhysicsStressSmoke: GPU batch did not honor per-query custom filter selection");
+        return false;
+    }
+    return true;
+}
+
 b8 RunGpuParitySpatialQueriesSubtest(mut PhysicsGpuDispatcher gpuDispatcher){
+    if(!RunGpuQueryFilterParity(gpuDispatcher))
+        return false;
     PhysicsWorld qWorld;
     qWorld.setBackendMode(PhysicsBackendMode::CpuOnly);
     ShapeDef sd;

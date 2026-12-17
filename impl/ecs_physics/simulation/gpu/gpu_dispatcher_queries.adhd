@@ -189,6 +189,7 @@ PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitBatchSpatialQue
     in Span<Transform3D> cpuQueryTransforms,
     in Span<f32x4> cpuQueryEndRotations,
     in Span<u8> cpuQueryHasRotation,
+    in Span<Filter> cpuFilters,
     in u32 maxHitsPerQuery
 ){
     PhysicsBatchSpatialQueryPending pending;
@@ -233,8 +234,19 @@ PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitBatchSpatialQue
     if(residentDirtyActive)
         resSyncCount = this.m_gpuResidentBodyCount;
 
-    const b8 forceCpuFallbackAll = world.m_customFilterCallback.has_value() || world.m_triangleFilterCallback.has_value() || world.m_subShapeFilterCallback.has_value();
+    const b8 forceCpuFallbackAll = !cpuFilters.empty()
+        || world.m_nonDefaultBroadPhaseLayerMaskCount != 0u
+        || world.m_gpuUnsupportedFilterShapeCount != 0u
+        || world.m_customFilterCallback.has_value()
+        || world.m_triangleFilterCallback.has_value()
+        || world.m_subShapeFilterCallback.has_value()
+    ;
     if(forceCpuFallbackAll){
+        if(!cpuFilters.empty() && cpuFilters.size() != queries.size())
+            return pending;
+        pending.cpuFilters.reserve(cpuFilters.size());
+        for(in Filter filter : cpuFilters)
+            pending.cpuFilters.push_back(filter);
         this.populateSpatialQueryPendingInputs(
             queries,
             queryAux,
@@ -1014,11 +1026,13 @@ PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitBatchSpatialQue
 
     const b8 needCpuFallbackCopies =
         hasShapeQueries
+        || hasRotShapeQueries
+        || queryHasHeightfield
+        || !world.m_sdfShapes.empty()
         || !cpuQueryShapes.empty()
         || useLbvh
         || queryHasMesh
         || world.m_gpuUnsupportedGeomRefTotal != 0u
-        || world.m_gpuUnsupportedFilterShapeCount != 0u
     ;
     pending.token = token.value();
     pending.readbacks = readbacks;
@@ -1091,6 +1105,7 @@ PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitCastShapeBatchG
     const usize n = queryProxies.size();
     this.resetSpatialQueryBatchScratch(n, true);
     b8 anyAux = false;
+    b8 needExactFilters = false;
 
     for(usize i = 0u; i < n; ++i){
         in ShapeProxy qp = queryProxies[i];
@@ -1105,11 +1120,13 @@ PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitCastShapeBatchG
             qFlags |= s_GpuQueryFlagIncludeSensors;
         if(maxHitsPerQuery > 0u)
             qFlags |= s_GpuQueryFlagMultiHit;
-        if(sci.filter.groupIndex != 0)
-            qFlags |= s_GpuQueryFlagUseGroupIndex | ((cast<u32>(cast<i16>(sci.filter.groupIndex)) & 0xffffu) << 16u);
+        if(!sci.useCustomFilter)
+            qFlags |= s_GpuQueryFlagSkipCustomFilter;
+        if(RequiresExactSpatialQueryFilter(world, sci.filter))
+            needExactFilters = true;
 
         GpuPhysicsSpatialQueryAux aux;
-        ApplySpatialQueryIgnoreAux(sci.filter.groupIndex != 0, sci.filter.groupIndex, sci.ignoreBodyId, sci.ignoreShapeId, qFlags, aux, anyAux);
+        ApplySpatialQueryIgnoreAux(world, sci.filter.groupIndex, sci.ignoreBodyId, sci.ignoreShapeId, qFlags, aux, anyAux);
 
         GpuPhysicsSpatialQueryShape qShape;
         qShape.proxy = PackQueryShapeProxy(qp, extraR, sci.originTransform, this.m_queryHullTempScratch);
@@ -1139,6 +1156,12 @@ PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitCastShapeBatchG
     Span<GpuPhysicsSpatialQueryAux> auxSpan;
     if(anyAux)
         auxSpan = Span<GpuPhysicsSpatialQueryAux>(this.m_queryBatchAuxScratch);
+    Vector<Filter> cpuFilters;
+    if(needExactFilters){
+        cpuFilters.reserve(n);
+        for(in ShapeCastInput input : inputs)
+            cpuFilters.push_back(input.filter);
+    }
     const Span<GpuPhysicsSpatialQuery> qSpan(this.m_queryBatchQueriesScratch);
     const Span<GpuPhysicsSpatialQueryShape> shSpan(this.m_queryShapeUploadScratch);
     const Span<f32x4> hullSpan(this.m_queryHullTempScratch);
@@ -1156,6 +1179,7 @@ PhysicsBatchSpatialQueryPending PhysicsGpuDispatcherState::submitCastShapeBatchG
         cpuXfSpan,
         cpuEndRotSpan,
         cpuHasRotSpan,
+        Span<Filter>(cpuFilters),
         maxHitsPerQuery
     );
 }

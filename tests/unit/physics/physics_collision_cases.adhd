@@ -1659,6 +1659,51 @@ void VerifyPhysicsEdgeCases_NestedGeometryValidationIsAtomic(){
     EXPECT_TRUE(destination.isValidBody(kept));
 }
 
+void VerifyPhysicsEdgeCases_WideBoxFaceCastsKeepNormalsAndFractions(){
+    PhysicsWorld world;
+    BodyDef floor;
+    floor.position = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
+    const BodyId floorId = world.createBody(floor).value();
+    const ShapeId floorShape = world.createHullShape(floorId, ShapeDef(), MakeBoxHull(1000.0f, 0.5f, 1000.0f, 0.0f).value()).value();
+    const ShapeProxy wheel = MakeCylinderProxy(MakeCylinderShape(VectorSingle(0.0f), 0.09f, 0.33f, 0.02f).value());
+    ShapeCastInput input;
+    input.originTransform.rotation = f32x4(SafeNormalizeQuat(VectorSingle(0.0f, 0.0f, -1.0f, 1.0f)));
+    input.translation = f32x4(0.0f, -2.0f, 0.0f, 0.0f);
+    for(u32 i = 0u; i < 32u; ++i){
+        const f32 x = (cast<f32>(i) - 15.5f) * 62.4375f;
+        input.originTransform.position = f32x4(x, 1.0f, -x, 0.0f);
+        const ShapeCastHit hit = world.shapeCastClosest(wheel, input);
+        ASSERT_TRUE(hit.shapeId == floorShape);
+        EXPECT_NEAR(hit.fraction, 0.325f, 1.0e-5f);
+        EXPECT_NEAR(hit.point.x, x, 1.0e-4f);
+        EXPECT_NEAR(hit.point.y, 0.0f, 1.0e-5f);
+        EXPECT_NEAR(hit.normal.y, 1.0f, 1.0e-6f);
+        EXPECT_NEAR(hit.normal.z, 0.0f, 1.0e-6f);
+    }
+
+    ASSERT_TRUE(world.destroyBody(floorId));
+    const ShapeProxy ball = MakeSphereProxy(MakeSphereShape(VectorSingle(0.0f), 0.5f).value());
+    const BodyId box = world.createBody(BodyDef()).value();
+    ASSERT_TRUE(world.createHullShape(box, ShapeDef(), MakeBoxHull(1.0f, 1.0f, 1.0f, 0.0f).value()).has_value());
+    input.originTransform.position = f32x4(1.4f, 3.0f, 0.0f, 0.0f);
+    input.translation = f32x4(0.0f, -4.0f, 0.0f, 0.0f);
+    const ShapeCastHit edge = world.shapeCastClosest(ball, input);
+    ASSERT_TRUE(edge.hit);
+    EXPECT_NEAR(edge.fraction, 0.425f, 1.0e-3f);
+    EXPECT_NEAR(edge.normal.x, 0.8f, 0.01f);
+    input.originTransform.position.z = 1.4f;
+    EXPECT_FALSE(world.shapeCastAny(ball, input));
+    const VectorSingle tilt = SafeNormalizeQuat(VectorSingle(0.0f, 0.0f, 0.25f, 1.0f));
+    ASSERT_TRUE(world.setBodyTransform(box, VectorSingle(0.0f), tilt));
+    const VectorSingle up = Vector3Rotate(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), tilt);
+    input.originTransform.position = f32x4(up * 3.0f, 0.0f);
+    input.translation = f32x4(up * -4.0f, 0.0f);
+    const ShapeCastHit rotated = world.shapeCastClosest(ball, input);
+    ASSERT_TRUE(rotated.hit);
+    EXPECT_NEAR(rotated.fraction, 0.375f, 1.0e-5f);
+    EXPECT_NEAR(Dot(up.xyz, VectorSingle(rotated.normal).xyz), 1.0f, 1.0e-5f);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1681,6 +1726,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, SharedCompoundEditsReachEveryParent, VerifyPhys
 NWB_ADHD_GTEST(PhysicsEdgeCases, SharedMeshRefitThroughScaledCompound, VerifyPhysicsEdgeCases_SharedMeshRefitThroughScaledCompound)
 NWB_ADHD_GTEST(PhysicsEdgeCases, CompoundRefitUpdatesInternalNodes, VerifyPhysicsEdgeCases_CompoundRefitUpdatesInternalNodes)
 NWB_ADHD_GTEST(PhysicsEdgeCases, NestedGeometryValidationIsAtomic, VerifyPhysicsEdgeCases_NestedGeometryValidationIsAtomic)
+NWB_ADHD_GTEST(PhysicsEdgeCases, WideBoxFaceCastsKeepNormalsAndFractions, VerifyPhysicsEdgeCases_WideBoxFaceCastsKeepNormalsAndFractions)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

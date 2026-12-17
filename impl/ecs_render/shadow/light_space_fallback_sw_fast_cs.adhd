@@ -33,14 +33,82 @@
 const u32 s_LightSpaceSwFastSceneStackSize = s_ShaderSwShadowSceneStackSize;
 const u32 s_LightSpaceSwFastMeshStackSize = 32u;
 
+[groupshared] NwbCsgRayContextHeader g_NwbSwFastCsgHeader;
+#if NWB_LIGHT_SPACE_OCCLUDER == 0
+[groupshared] Array<u32, s_LightSpaceSwFastSceneStackSize * s_ShaderLightSpaceFallbackGroupSize> g_NwbSwFastSceneStack;
+[groupshared] NwbCsgCutter g_NwbSwFastSharedCutter;
+[groupshared] u32 g_NwbSwFastHasSharedCutter;
+#endif
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
+b8 NwbSwShadowHitOutsideOpaqueCutter(in VectorSingle hp){
+    const u32 flags = g_NwbSwFastCsgHeader.headerFlags;
+    const u32 fastReq = s_ShaderCsgRayHeaderAllSupported | s_ShaderCsgRayHeaderGlobalCutterBoundsValid;
+    if((flags & fastReq) != fastReq || (flags & s_ShaderCsgRayHeaderOpaqueCutterBoundsValid) == 0u)
+        return false;
+    if((flags & s_ShaderCsgRayHeaderNoOpaqueCutters) != 0u || g_NwbSwFastCsgHeader.cutterCount == 0u)
+        return true;
+    const VectorSingle cMin = VectorSingle(g_NwbSwFastCsgHeader.opaqueCutterMinX, g_NwbSwFastCsgHeader.opaqueCutterMinY, g_NwbSwFastCsgHeader.opaqueCutterMinZ, 0.0f);
+    const VectorSingle cMax = VectorSingle(g_NwbSwFastCsgHeader.opaqueCutterMaxX, g_NwbSwFastCsgHeader.opaqueCutterMaxY, g_NwbSwFastCsgHeader.opaqueCutterMaxZ, 0.0f);
+    return NwbCsgRayPointOutsideAabb(hp, cMin, cMax, 0.0f);
+}
+
+b8 NwbSwShadowHitsOpaqueReceivers(in VectorSingle origin, in VectorSingle direction, in f32 minimum, in f32 maximum){
+    if(g_NwbSwFastCsgHeader.activeReceiverCount == 0u)
+        return false;
+    const u32 flags = g_NwbSwFastCsgHeader.headerFlags;
+    const u32 fastReq = s_ShaderCsgRayHeaderAllSupported | s_ShaderCsgRayHeaderGlobalCutterBoundsValid;
+    if((flags & fastReq) != fastReq)
+        return true;
+    VectorSingle boxMin = VectorSingle(0.0f);
+    VectorSingle boxMax = VectorSingle(0.0f);
+    if((flags & s_ShaderCsgRayHeaderOpaqueReceiverBoundsValid) != 0u){
+        if((flags & s_ShaderCsgRayHeaderNoOpaqueReceivers) != 0u)
+            return false;
+        boxMin = VectorSingle(g_NwbSwFastCsgHeader.opaqueReceiverMinX, g_NwbSwFastCsgHeader.opaqueReceiverMinY, g_NwbSwFastCsgHeader.opaqueReceiverMinZ, 0.0f);
+        boxMax = VectorSingle(g_NwbSwFastCsgHeader.opaqueReceiverMaxX, g_NwbSwFastCsgHeader.opaqueReceiverMaxY, g_NwbSwFastCsgHeader.opaqueReceiverMaxZ, 0.0f);
+    }
+    else if((flags & s_ShaderCsgRayHeaderGlobalReceiverBoundsValid) != 0u){
+        boxMin = VectorSingle(g_NwbSwFastCsgHeader.globalReceiverMinX, g_NwbSwFastCsgHeader.globalReceiverMinY, g_NwbSwFastCsgHeader.globalReceiverMinZ, 0.0f);
+        boxMax = VectorSingle(g_NwbSwFastCsgHeader.globalReceiverMaxX, g_NwbSwFastCsgHeader.globalReceiverMaxY, g_NwbSwFastCsgHeader.globalReceiverMaxZ, 0.0f);
+    }
+    else{
+        return true;
+    }
+    f32 entry = 0.0f;
+    return NwbBvhRayConservativeAabb(origin, direction, minimum, maximum, boxMin, boxMax, entry);
+}
+
+b8 NwbSwShadowOpaqueCutterSegment(in VectorSingle origin, in VectorSingle direction, in f32 minimum, in f32 maximum, mut f32 outCutEntryT, mut f32 outCutExitT){
+    outCutEntryT = minimum;
+    outCutExitT = maximum;
+    const u32 flags = g_NwbSwFastCsgHeader.headerFlags;
+    const u32 fastReq = s_ShaderCsgRayHeaderAllSupported | s_ShaderCsgRayHeaderGlobalCutterBoundsValid;
+    if((flags & fastReq) != fastReq)
+        return true;
+    if(g_NwbSwFastCsgHeader.cutterCount == 0u){
+        outCutExitT = minimum;
+        return false;
+    }
+    VectorSingle boxMin = VectorSingle(g_NwbSwFastCsgHeader.globalCutterMinX, g_NwbSwFastCsgHeader.globalCutterMinY, g_NwbSwFastCsgHeader.globalCutterMinZ, 0.0f);
+    VectorSingle boxMax = VectorSingle(g_NwbSwFastCsgHeader.globalCutterMaxX, g_NwbSwFastCsgHeader.globalCutterMaxY, g_NwbSwFastCsgHeader.globalCutterMaxZ, 0.0f);
+    if((flags & s_ShaderCsgRayHeaderOpaqueCutterBoundsValid) != 0u){
+        if((flags & s_ShaderCsgRayHeaderNoOpaqueCutters) != 0u){
+            outCutExitT = minimum;
+            return false;
+        }
+        boxMin = VectorSingle(g_NwbSwFastCsgHeader.opaqueCutterMinX, g_NwbSwFastCsgHeader.opaqueCutterMinY, g_NwbSwFastCsgHeader.opaqueCutterMinZ, 0.0f);
+        boxMax = VectorSingle(g_NwbSwFastCsgHeader.opaqueCutterMaxX, g_NwbSwFastCsgHeader.opaqueCutterMaxY, g_NwbSwFastCsgHeader.opaqueCutterMaxZ, 0.0f);
+    }
+    return NwbBvhRayConservativeAabbInterval(origin, direction, minimum, maximum, boxMin, boxMax, outCutEntryT, outCutExitT);
+}
+
 void NwbSwShadowEvalInstanceCuts(
     in u32 csgContextSlot,
-    in NwbCsgRayContextHeader csgHeader,
     in u32 instanceIndex,
     in VectorSingle origin,
     in VectorSingle direction,
@@ -58,15 +126,16 @@ void NwbSwShadowEvalInstanceCuts(
     mut f32x2u instCut1,
     mut b8 instCutFallback
 ){
-    instRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, csgHeader, instanceIndex);
-    if((instRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u && instRange.x <= csgHeader.cutterCount && instRange.y <= csgHeader.cutterCount - instRange.x){
+    const u32 cutterCount = g_NwbSwFastCsgHeader.cutterCount;
+    instRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, g_NwbSwFastCsgHeader, instanceIndex);
+    if((instRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u && instRange.x <= cutterCount && instRange.y <= cutterCount - instRange.x){
         if((instRange.z & s_ShaderCsgRayReceiverActive) == 0u || instRange.y == 0u){
             instOverlapsCuts = false;
         }
         else if(isSingleSharedOpaqueCutter && instRange.y == 1u){
             if(!sharedCutEvaluated){
                 sharedCutEvaluated = true;
-                const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, csgHeader, instRange.x);
+                const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, g_NwbSwFastCsgHeader, instRange.x);
                 VectorSingle interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
                 if(NwbCsgTryFastCutterObbInterval(origin, direction, cutter, interval) != s_CsgIntervalResultOk){
                     sharedCutFallback = true;
@@ -87,7 +156,7 @@ void NwbSwShadowEvalInstanceCuts(
         }
         else if(instRange.y <= 2u){
             [loop] for(u32 cutIdx = 0u; cutIdx < instRange.y; ++cutIdx){
-                const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, csgHeader, instRange.x + cutIdx);
+                const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, g_NwbSwFastCsgHeader, instRange.x + cutIdx);
                 VectorSingle interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
                 const u32 evalStatus = NwbCsgTryFastCutterObbInterval(origin, direction, cutter, interval);
                 if(evalStatus != s_CsgIntervalResultOk){
@@ -127,7 +196,6 @@ u32 NwbSwShadowTestOpaqueMeshFast(
     in f32x2u instCut1,
     in u32x4u instRange,
     in f32 cutEntryT,
-    in NwbCsgRayContextHeader csgHeader,
     in VectorSingle origin,
     in VectorSingle direction,
     mut Array<u32, s_LightSpaceSwFastMeshStackSize> meshStack,
@@ -217,7 +285,7 @@ u32 NwbSwShadowTestOpaqueMeshFast(
                         }
                         else{
                             const VectorSingle hp = VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * triHit.t;
-                            if(triHit.t < cutEntryT - s_ShaderCsgBoundsEpsilon || NwbCsgRayOpaqueOcclusionHitCertified(csgHeader, hp, true))
+                            if(triHit.t < cutEntryT - s_ShaderCsgBoundsEpsilon || NwbSwShadowHitOutsideOpaqueCutter(hp))
                                 return 1u;
                             sawCutHit = true;
                         }
@@ -296,7 +364,7 @@ u32 NwbSwShadowTestOpaqueMeshFast(
 u32 NwbSwShadowOpaqueBlockedCsgFast(
     in NwbRayTraceMaterialContextSlots contextSlots,
     in u32 csgContextSlot,
-    in NwbCsgRayContextHeader csgHeader,
+    in u32 localIndex,
     in u32 instanceCount,
     in VectorSingle origin,
     in VectorSingle direction,
@@ -311,7 +379,7 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
     if(instanceCount == 0u || !IsFinite(VectorSingle(origin.xyz, 0.0f)) || !IsFinite(VectorSingle(direction.xyz, 0.0f)))
         return 0u;
 
-    const b8 isSingleSharedOpaqueCutter = (csgHeader.headerFlags & s_ShaderCsgRayHeaderSingleSharedOpaqueCutter) != 0u;
+    const b8 isSingleSharedOpaqueCutter = g_NwbSwFastHasSharedCutter != 0u;
     b8 sharedCutEvaluated = false;
     b8 sharedCutOverlaps = false;
     f32x2u sharedCut0 = f32x2u(0.0f);
@@ -320,22 +388,15 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
     f32 effCutExitT = cutExitT;
     if(cutsPossible && isSingleSharedOpaqueCutter && hitsGlobalReceiver && currentPose){
         sharedCutEvaluated = true;
-        const u32 sharedCutterIdx = (csgHeader.headerFlags >> s_ShaderCsgRayHeaderSharedOpaqueCutterShift) & s_ShaderCsgRayHeaderSharedOpaqueCutterMask;
-        if(sharedCutterIdx >= csgHeader.cutterCount){
+        VectorSingle interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+        if(NwbCsgTryFastCutterObbInterval(origin, direction, g_NwbSwFastSharedCutter, interval) != s_CsgIntervalResultOk){
             sharedCutFallback = true;
         }
-        else{
-            const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, csgHeader, sharedCutterIdx);
-            VectorSingle interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-            if(NwbCsgTryFastCutterObbInterval(origin, direction, cutter, interval) != s_CsgIntervalResultOk){
-                sharedCutFallback = true;
-            }
-            else if(interval.y > interval.x && interval.y > tMin && interval.x < tMax){
-                sharedCutOverlaps = true;
-                sharedCut0 = f32x2u(interval.x, interval.y);
-                effCutEntryT = Max(cutEntryT, interval.x);
-                effCutExitT = Min(cutExitT, interval.y);
-            }
+        else if(interval.y > interval.x && interval.y > tMin && interval.x < tMax){
+            sharedCutOverlaps = true;
+            sharedCut0 = f32x2u(interval.x, interval.y);
+            effCutEntryT = Max(cutEntryT, interval.x);
+            effCutExitT = Min(cutExitT, interval.y);
         }
     }
 
@@ -344,9 +405,8 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
     VectorSingle sceneMaxBias = VectorSingle(0.0f);
     NwbSwShadowRayBiases(origin, direction, sceneInvDir, sceneMinBias, sceneMaxBias);
 
-    Array<u32, s_LightSpaceSwFastSceneStackSize> sceneStack;
     Array<u32, s_LightSpaceSwFastMeshStackSize> meshStack;
-    sceneStack[0u] = 0u;
+    g_NwbSwFastSceneStack[localIndex] = 0u;
     u32 sceneSp = 0u;
 
     const GpuBuffer<NwbBvhNode> sceneNodes = contextSlots.sceneBvhNodes;
@@ -358,7 +418,7 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
                 if(sceneSp == 0u)
                     break;
                 --sceneSp;
-                sceneNode = sceneNodes[sceneStack[sceneSp]];
+                sceneNode = sceneNodes[g_NwbSwFastSceneStack[sceneSp * s_ShaderLightSpaceFallbackGroupSize + localIndex]];
                 continue;
             }
             if(NwbBvhNodeIsLeaf(sceneNode)){
@@ -399,7 +459,7 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
                                     if(NwbBvhRayConservativeAabbInterval(origin, direction, tMin, tMax, VectorSingle(sceneNode.aabbMin, 0.0f), VectorSingle(sceneNode.aabbMax, 0.0f), instEntryT, instExitT)){
                                         instOverlapsCuts = !(instExitT < effCutEntryT - s_ShaderCsgBoundsEpsilon || instEntryT > effCutExitT + s_ShaderCsgBoundsEpsilon);
                                         if(instOverlapsCuts)
-                                            NwbSwShadowEvalInstanceCuts(csgContextSlot, csgHeader, instanceIndex, origin, direction, tMin, tMax, isSingleSharedOpaqueCutter, sharedCutEvaluated, sharedCutOverlaps, sharedCut0, sharedCutFallback, instOverlapsCuts, instRange, instCutCount, instCut0, instCut1, instCutFallback);
+                                            NwbSwShadowEvalInstanceCuts(csgContextSlot, instanceIndex, origin, direction, tMin, tMax, isSingleSharedOpaqueCutter, sharedCutEvaluated, sharedCutOverlaps, sharedCut0, sharedCutFallback, instOverlapsCuts, instRange, instCutCount, instCut0, instCut1, instCutFallback);
                                     }
                                 }
                             }
@@ -409,7 +469,7 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
                             const u32 hitRes = NwbSwShadowTestOpaqueMeshFast(
                                 material, localOrigin, localDir, tMin, tMax, instOverlapsCuts,
                                 instCutFallback, instCutCount, instCut0, instCut1, instRange, effCutEntryT,
-                                csgHeader, origin, direction, meshStack, needsDeferred
+                                origin, direction, meshStack, needsDeferred
                             );
                             if(hitRes != 0u)
                                 return 1u;
@@ -419,7 +479,7 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
                 if(sceneSp == 0u)
                     break;
                 --sceneSp;
-                sceneNode = sceneNodes[sceneStack[sceneSp]];
+                sceneNode = sceneNodes[g_NwbSwFastSceneStack[sceneSp * s_ShaderLightSpaceFallbackGroupSize + localIndex]];
             }
             else{
                 const u32 left = sceneNode.leftChild;
@@ -432,14 +492,14 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
                     if(sceneSp == 0u)
                         break;
                     --sceneSp;
-                    sceneNode = sceneNodes[sceneStack[sceneSp]];
+                    sceneNode = sceneNodes[g_NwbSwFastSceneStack[sceneSp * s_ShaderLightSpaceFallbackGroupSize + localIndex]];
                     continue;
                 }
                 if(!hasFarChild)
                     continue;
                 if((sceneSp + 1u) >= s_LightSpaceSwFastSceneStackSize)
                     return 3u;
-                sceneStack[sceneSp] = farChild;
+                g_NwbSwFastSceneStack[sceneSp * s_ShaderLightSpaceFallbackGroupSize + localIndex] = farChild;
                 ++sceneSp;
             }
         }
@@ -475,6 +535,24 @@ class LightSpaceFallbackSwFastPipeline{
         mut GpuBuffer<u32> deferredFallbackArgs
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
+        const u32 localIndex = GpuGroupIndex();
+        if(localIndex == 0u){
+            NwbCsgRayContextHeader h = NwbCsgRayContextHeader();
+            if(csgContext.valid())
+                h = NwbCsgRayLoadHeader(csgContext.slot);
+            g_NwbSwFastCsgHeader = h;
+#if NWB_LIGHT_SPACE_OCCLUDER == 0
+            g_NwbSwFastHasSharedCutter = 0u;
+            if(csgContext.valid() && NwbCsgRaySupportsGlobalFastPath(h) && (h.headerFlags & s_ShaderCsgRayHeaderSingleSharedOpaqueCutter) != 0u){
+                const u32 sharedIdx = (h.headerFlags >> s_ShaderCsgRayHeaderSharedOpaqueCutterShift) & s_ShaderCsgRayHeaderSharedOpaqueCutterMask;
+                if(sharedIdx < h.cutterCount){
+                    g_NwbSwFastSharedCutter = NwbCsgRayLoadCutterFromHeader(csgContext.slot, h, sharedIdx);
+                    g_NwbSwFastHasSharedCutter = 1u;
+                }
+            }
+#endif
+        }
+        GroupMemoryBarrierWithGroupSync();
 
         const u32 itemIndex = params.firstItem + dispatchThreadID.x;
         const u32 fallbackCount = fallbackArgs[s_ShaderLightSpaceFallbackCountOffset / s_ShaderLightSpacePixelWordBytes];
@@ -506,10 +584,12 @@ class LightSpaceFallbackSwFastPipeline{
             const GpuBuffer<NwbSceneLight> lights = NwbLightSpaceSceneLights(deferred);
             const u32 currentPoseMask = params.csgFlags & s_ShaderCsgShadowFlagCurrentPose;
             const b8 currentPose = currentPoseMask != 0u;
-            const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(csgContext.slot);
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
-            const b8 fastCapable = NwbCsgRaySupportsGlobalFastPath(csgHeader);
+            const u32 csgHeaderFlags = g_NwbSwFastCsgHeader.headerFlags;
+            const u32 csgFastReq = s_ShaderCsgRayHeaderAllSupported | s_ShaderCsgRayHeaderGlobalCutterBoundsValid;
+            const b8 fastCapable = (csgHeaderFlags & csgFastReq) == csgFastReq;
 #else
+            const NwbCsgRayContextHeader csgHeader = g_NwbSwFastCsgHeader;
             const b8 fastCapable = NwbCsgRaySupportsGlobalFastPath(csgHeader) && currentPose;
             const b8 hasActiveReceiverBounds = NwbCsgRaySupportsActiveReceiverBounds(csgHeader);
             const u32 opaqueActiveCount = NwbCsgRayOpaqueActiveReceiverCount(csgContext.slot, csgHeader);
@@ -555,27 +635,14 @@ class LightSpaceFallbackSwFastPipeline{
                     if(NwbShadowBuildLightRay(position, normal, light, jitter, direction, minimum, maximum)){
                         const VectorSingle origin = VectorSingle(position.xyz, 0.0f) + VectorSingle(normal.xyz, 0.0f) * minimum;
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
-                        const b8 hitsGlobalReceiver = NwbCsgRayHitsOpaqueReceivers(csgHeader, origin, direction, minimum, maximum);
+                        const b8 hitsGlobalReceiver = NwbSwShadowHitsOpaqueReceivers(origin, direction, minimum, maximum);
                         f32 cutEntryT = minimum;
                         f32 cutExitT = maximum;
                         b8 cutsPossible = false;
-                        if(hitsGlobalReceiver){
-                            cutsPossible = NwbCsgRayClassCutterSegment(
-                                csgHeader,
-                                s_ShaderCsgRayHeaderOpaqueCutterBoundsValid,
-                                s_ShaderCsgRayHeaderNoOpaqueCutters,
-                                VectorSingle(csgHeader.opaqueCutterMinX, csgHeader.opaqueCutterMinY, csgHeader.opaqueCutterMinZ, 0.0f),
-                                VectorSingle(csgHeader.opaqueCutterMaxX, csgHeader.opaqueCutterMaxY, csgHeader.opaqueCutterMaxZ, 0.0f),
-                                origin,
-                                direction,
-                                minimum,
-                                maximum,
-                                cutEntryT,
-                                cutExitT
-                            );
-                        }
+                        if(hitsGlobalReceiver)
+                            cutsPossible = NwbSwShadowOpaqueCutterSegment(origin, direction, minimum, maximum, cutEntryT, cutExitT);
                         const u32 blockStatus = NwbSwShadowOpaqueBlockedCsgFast(
-                            contextSlots, csgContext.slot, csgHeader, params.instanceCount,
+                            contextSlots, csgContext.slot, localIndex, params.instanceCount,
                             origin, direction, minimum, maximum, hitsGlobalReceiver, cutsPossible, cutEntryT, cutExitT, currentPose
                         );
                         if(blockStatus == 1u){

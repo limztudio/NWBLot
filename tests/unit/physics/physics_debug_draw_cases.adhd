@@ -1156,6 +1156,25 @@ void VerifyPhysicsEdgeCases_Wave4AEcsDebugDrawAndSoftBodyMesh(){
     }
 }
 
+class TestRodDebugLineSink : IPhysicsDebugLineSink{
+    public FixedVector<TestPhysicsDebugLine, 8u> lines;
+
+    public void clear()override{ this.lines.clear(); }
+    public void reserve(in usize capacity)override{}
+    public b8 full()const override{ return this.lines.size() >= 8u; }
+
+    public b8 emit(in VectorSingle p0, in VectorSingle p1, in VectorSingle color)override{
+        if(this.full())
+            return false;
+        TestPhysicsDebugLine line;
+        line.start = f32x4(p0);
+        line.end = f32x4(p1);
+        line.color = f32x4(color);
+        this.lines.push_back(line);
+        return true;
+    }
+}
+
 void VerifyPhysicsEdgeCases_RodDebugSegmentsAndFrames(){
     EcsTestWorld tw;
     Entity entity = tw.world.createEntity();
@@ -1165,6 +1184,11 @@ void VerifyPhysicsEdgeCases_RodDebugSegmentsAndFrames(){
     points[1u] = f32x4( 0.0f, 0.0f, 0.0f, 0.0f);
     points[2u] = f32x4( 0.5f, 0.0f, 0.0f, 0.0f);
     ASSERT_TRUE(sbc.softBody.initRodChain(Span<f32x4>(points.data(), points.size()), 0.2f, 0.02f, 0.0f, 0.0f, 0.0f));
+    sbc.softBody.rodElements[0u].orientation = f32x4(QuatFromBasisCols(
+        VectorSingle(0.0f, 1.0f, 0.0f, 0.0f),
+        VectorSingle(0.0f, 0.0f, 1.0f, 0.0f),
+        VectorSingle(1.0f, 0.0f, 0.0f, 0.0f)
+    ));
     PhysicsWorld world;
     PhysicsDebugDrawScratch scratch;
     for(u32 pass = 0u; pass < 3u; ++pass){
@@ -1174,13 +1198,11 @@ void VerifyPhysicsEdgeCases_RodDebugSegmentsAndFrames(){
         options.maxLines = 8u;
         if(pass == 2u)
             options.maxLines = 1u;
-        GpuDebugLineCollector collector;
-        PhysicsGpuDebugLineSink sink(collector, options.maxLines, true, 1.0f, MatrixIdentity());
+        TestRodDebugLineSink sink;
         PhysicsDebugPhaseBudget budget(options.maxLines);
         AppendEcsSoftBodyDebugLineItem(entity.id(), sbc, world, options, PhysicsDebugScreenProjector(), false,
             Optional<in PhysicsSystem>(), VectorSingle(1.0f), scratch, sink, budget);
-        Vector<TestPhysicsDebugLine> lines;
-        FinalizeTestDebugCollectorLines(collector, lines);
+        in FixedVector<TestPhysicsDebugLine, 8u> lines = sink.lines;
         if(pass == 2u){
             EXPECT_EQ(lines.size(), 1u);
             EXPECT_GT(budget.dropped(), 0u);
@@ -1190,6 +1212,8 @@ void VerifyPhysicsEdgeCases_RodDebugSegmentsAndFrames(){
             EXPECT_FLOAT_EQ(lines[1u].start.x, -0.25f);
             const VectorSingle d1 = VectorSingle(lines[1u].end) - VectorSingle(lines[1u].start);
             const VectorSingle d2 = VectorSingle(lines[2u].end) - VectorSingle(lines[2u].start);
+            EXPECT_NEAR(d1.y, 0.125f, 1.0e-5f);
+            EXPECT_NEAR(d2.z, 0.125f, 1.0e-5f);
             EXPECT_NEAR(Length(d1.xyz), 0.125f, 1.0e-5f);
             EXPECT_NEAR(Length(d2.xyz), 0.125f, 1.0e-5f);
             EXPECT_NEAR(Dot(d1.xyz, d2.xyz), 0.0f, 1.0e-6f);

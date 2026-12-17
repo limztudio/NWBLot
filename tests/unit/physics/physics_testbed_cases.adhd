@@ -3,6 +3,7 @@
 
 
 #include <CoolStuff/Testbed/physics_controls.adhd>
+#include <impl/ecs_physics/simulation/solver.adhd>
 #include <tests/common/gtest_macros.adhd>
 
 
@@ -48,11 +49,56 @@ void VerifyTestbedPhysics_ReverseAndBrake(){
     EXPECT_FLOAT_EQ(released.steer, 0.0f);
 }
 
+void VerifyTestbedPhysics_VehicleRideAndDrive(){
+    ColliderComponent collider;
+    VehicleComponent vehicle;
+    ConfigureTestbedVehicle(collider, vehicle);
+    ASSERT_EQ(vehicle.wheels.size(), 4u);
+    const VectorSingle he(collider.primaryShape.halfExtents);
+    for(u32 rate = 30u; rate <= 120u; rate *= 2u){
+        const f32 dt = 1.0f / cast<f32>(rate);
+        PhysicsWorld world;
+        BodyDef road;
+        road.position = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
+        ASSERT_TRUE(world.createHullShape(world.createBody(road).value(), ShapeDef(), MakeBoxHull(50.0f, 0.5f, 50.0f, 0.0f).value()).has_value());
+        BodyDef chassis;
+        chassis.type = BodyType::Dynamic;
+        chassis.position = f32x4(0.0f, 0.9f, 0.0f, 0.0f);
+        const BodyId body = world.createBody(chassis).value();
+        ShapeDef shape;
+        shape.density = collider.primaryShape.density;
+        ASSERT_TRUE(world.createHullShape(body, shape, MakeBoxHull(he.x, he.y, he.z, 0.0f).value()).has_value());
+        mut VehicleController car = vehicle.controller;
+        car.init(body, vehicle.engine, Span<VehicleWheelDef>(vehicle.wheels.data(), vehicle.wheels.size()));
+        for(u32 i = 0u; i < rate * 2u; ++i){
+            car.step(world, VehicleInput(), dt);
+            StepPhysicsWorld(world, dt, 4u);
+        }
+        EXPECT_NEAR(world.tryGetBodyMass(body).value(), 1200.0f, 0.1f);
+        EXPECT_NEAR(world.tryGetBodyTransform(body).value().position.y, 0.766f, 0.03f);
+        for(usize i = 0u; i < car.wheelStates.size(); ++i)
+            EXPECT_TRUE(car.wheelStates[i].isGrounded);
+        for(u32 i = 0u; i < rate; ++i){
+            car.step(world, BuildTestbedVehicleInput(car, VectorSingle(0.0f, -1.0f, 0.0f, 0.0f), false), dt);
+            StepPhysicsWorld(world, dt, 4u);
+        }
+        EXPECT_EQ(car.currentGear, -1);
+        EXPECT_LT(world.tryGetLinearVelocity(body).value().z, -0.5f);
+        for(u32 i = 0u; i < rate * 2u; ++i){
+            car.step(world, BuildTestbedVehicleInput(car, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), false), dt);
+            StepPhysicsWorld(world, dt, 4u);
+        }
+        EXPECT_GT(car.currentGear, 0);
+        EXPECT_GT(world.tryGetLinearVelocity(body).value().z, 0.5f);
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 NWB_ADHD_GTEST(TestbedPhysics, ReverseAndBrake, VerifyTestbedPhysics_ReverseAndBrake)
+NWB_ADHD_GTEST(TestbedPhysics, VehicleRideAndDrive, VerifyTestbedPhysics_VehicleRideAndDrive)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

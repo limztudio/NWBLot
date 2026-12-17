@@ -2,11 +2,35 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_physics/simulation/vehicle.adhd>
+#include <impl/ecs_physics/components.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+void ConfigureTestbedVehicle(mut ColliderComponent col, mut VehicleComponent vc){
+    const VectorSingle halfExtents(0.75f, 0.25f, 1.25f, 0.0f);
+    const f32 chassisMass = 1200.0f;
+    col.primaryShape.shapeType = ShapeType::Hull;
+    col.primaryShape.halfExtents = f32x4(halfExtents);
+    col.primaryShape.density = chassisMass / (8.0f * halfExtents.x * halfExtents.y * halfExtents.z);
+    col.dirty = true;
+    vc.wheels.clear();
+    for(u32 wi = 0u; wi < 4u; ++wi){
+        VehicleWheelDef wd;
+        f32 wx = -0.7f;
+        if((wi & 1u) != 0u)
+            wx = 0.7f;
+        f32 wz = 0.95f;
+        if(wi >= 2u)
+            wz = -0.95f;
+        wd.attachmentPoint = f32x4(wx, -0.1f, wz, 0.0f);
+        wd.isSteerable = (wi < 2u);
+        wd.isDriven = (wi >= 2u);
+        vc.wheels.push_back(wd);
+    }
+    vc.dirty = true;
+}
 
 VehicleInput BuildTestbedVehicleInput(in VehicleController controller, in VectorSingle controlAxes, in b8 actionPressed){
     VehicleInput input;

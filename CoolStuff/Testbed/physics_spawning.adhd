@@ -68,22 +68,6 @@ void PopulateTestbedRagdollBones(mut RagdollComponent rc, in f32 boneSpacingY, i
     }
 }
 
-void PopulateTestbedVehicleWheels(mut VehicleComponent vc){
-    for(u32 wi = 0u; wi < 4u; ++wi){
-        VehicleWheelDef wd;
-        f32 wx = -0.7f;
-        if((wi & 1u) != 0u)
-            wx = 0.7f;
-        f32 wz = 0.95f;
-        if(wi >= 2u)
-            wz = -0.95f;
-        wd.attachmentPoint = f32x4(wx, -0.1f, wz, 0.0f);
-        wd.isSteerable = (wi < 2u);
-        wd.isDriven = (wi >= 2u);
-        vc.wheels.push_back(wd);
-    }
-}
-
 ArticulationLinkDef MakeTestbedArticulationLink(in u32 parentIndex, in f32 parentJointY, in ArticulationJointType jointType, in f32 childOffsetY, in f32 mass){
     ArticulationLinkDef link;
     link.parentIndex = parentIndex;
@@ -259,14 +243,9 @@ EntityID SpawnTestbedRagdollEntity(mut World world, in VectorSingle pos, in f32 
 
 Entity SpawnTestbedVehicleEntity(mut World world, in VectorSingle pos){
     Entity ent = CreateRigidBodyTestbedEntity(world, pos, BodyType::Dynamic);
-    mut ColliderComponent col = ent.addComponent<ColliderComponent>();
-    col.primaryShape.shapeType = ShapeType::Hull;
-    col.primaryShape.halfExtents = f32x4(0.75f, 0.25f, 1.25f, 0.0f);
-    col.primaryShape.density = 3.0f;
-    col.dirty = true;
+    ent.addComponent<ColliderComponent>();
     mut VehicleComponent vc = ent.addComponent<VehicleComponent>();
-    PopulateTestbedVehicleWheels(vc);
-    vc.dirty = true;
+    ConfigureTestbedVehicle(ent.getComponent<ColliderComponent>(), vc);
     return ent;
 }
 

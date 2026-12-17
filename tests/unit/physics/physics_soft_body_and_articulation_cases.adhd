@@ -1065,6 +1065,47 @@ void VerifyPhysicsEdgeCases_RodPoseRespectsNonuniformAndMirroredScale(){
     }
 }
 
+void VerifyPhysicsEdgeCases_ArticulationPoseQueriesObserveSphericalEdits(){
+    Array<ArticulationLinkDef, 3u> links;
+    links[0u].jointType = ArticulationJointType::Fixed;
+    links[1u].parentIndex = 0u;
+    links[1u].jointType = ArticulationJointType::Revolute;
+    links[1u].jointToChild.position = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+    links[2u].parentIndex = 1u;
+    links[2u].jointType = ArticulationJointType::Spherical;
+    links[2u].jointToChild.position = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+    Articulation art;
+    ASSERT_TRUE(art.init(Transform3D(), true, Span<ArticulationLinkDef>(links.data(), 3u)));
+    Vector<f32> before;
+    Vector<f32> after;
+    u32 dofs = 0u;
+    art.computeMassMatrixCRBA(before, dofs);
+    ASSERT_EQ(dofs, 4u);
+    art.linkStates[2u].q3.x = 0.5f * s_Pi;
+    art.computeMassMatrixCRBA(after, dofs);
+    EXPECT_NEAR(before[0u] - after[0u], 2.0f, 1.0e-4f);
+    art.computeForwardKinematics();
+    EXPECT_NEAR(art.linkStates[2u].worldTransform.position.x, 1.0f, 1.0e-5f);
+    EXPECT_NEAR(art.linkStates[2u].worldTransform.position.y, 1.0f, 1.0e-5f);
+    const VectorSingle gravity(0.0f, -9.81f, 0.0f, 0.0f);
+    Vector<f32> torques;
+    art.computeGravityAndCoriolisTorques(gravity, torques);
+    ASSERT_EQ(torques.size(), dofs);
+    EXPECT_NEAR(torques[1u], 0.0f, 1.0e-4f);
+    art.computeLinkSpatialVelocities();
+    EXPECT_NEAR(art.linkStates[2u].worldTransform.position.y, 1.0f, 1.0e-5f);
+    art.computeMassMatrixCRBA(before, dofs);
+    for(usize i = 0u; i < before.size(); ++i)
+        EXPECT_NEAR(before[i], after[i], 1.0e-5f);
+
+    art.linkStates[2u].jointRotation = f32x4(QuaternionIdentity());
+    art.computeGravityAndCoriolisTorques(gravity, torques);
+    EXPECT_NEAR(torques[1u], 9.81f, 1.0e-4f);
+    art.computeForwardKinematics();
+    EXPECT_NEAR(art.linkStates[2u].worldTransform.position.x, 2.0f, 1.0e-5f);
+    EXPECT_NEAR(art.linkStates[2u].q3.x, 0.0f, 1.0e-5f);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1074,6 +1115,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, Wave2B2BArticulationFixesAndFeatures, VerifyPhy
 NWB_ADHD_GTEST(PhysicsEdgeCases, RodInitializationReplacesOnlyValidTopology, VerifyPhysicsEdgeCases_RodInitializationReplacesOnlyValidTopology)
 NWB_ADHD_GTEST(PhysicsEdgeCases, RodAxialStretchIsIndependentOfRotationalInertia, VerifyPhysicsEdgeCases_RodAxialStretchIsIndependentOfRotationalInertia)
 NWB_ADHD_GTEST(PhysicsEdgeCases, RodPoseRespectsNonuniformAndMirroredScale, VerifyPhysicsEdgeCases_RodPoseRespectsNonuniformAndMirroredScale)
+NWB_ADHD_GTEST(PhysicsEdgeCases, ArticulationPoseQueriesObserveSphericalEdits, VerifyPhysicsEdgeCases_ArticulationPoseQueriesObserveSphericalEdits)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

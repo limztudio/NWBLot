@@ -150,7 +150,7 @@ void Articulation::applyIkDeltaVector(in Span<f32> dq, in b8 enforceLimits){
     this.m_fkDirty = true;
     if(this.m_hasPoseDependentSubspace)
         this.refreshPoseDependentSubspaces();
-    this.computeForwardKinematics();
+    this.rebuildForwardKinematics();
 }
 
 ArticulationIkResult Articulation::solveInverseKinematics(in Span<ArticulationIkTarget> targets, in ArticulationIkParams params){
@@ -546,7 +546,7 @@ ArticulationIkResult Articulation::solveInverseKinematics(in Span<ArticulationIk
                             this.baseTransform.rotation = f32x4(newRootRot);
                         else
                             this.linkStates[rootIdx].worldTransform.rotation = f32x4(newRootRot);
-                        this.computeForwardKinematics();
+                        this.rebuildForwardKinematics();
                     }
                     if(t.matchPosition && t.positionWeight > 0.0f){
                         in Transform3D postRotEndXf = this.linkStates[tIdx].worldTransform;
@@ -556,12 +556,12 @@ ArticulationIkResult Articulation::solveInverseKinematics(in Span<ArticulationIk
                             this.baseTransform.position = f32x4(VectorSingle(this.baseTransform.position) + linDelta, 0.0f);
                         else
                             this.linkStates[rootIdx].worldTransform.position = f32x4(VectorSingle(this.linkStates[rootIdx].worldTransform.position) + linDelta, 0.0f);
-                        this.computeForwardKinematics();
+                        this.rebuildForwardKinematics();
                     }
                     this.markPoseDirty();
                 }
                 if(targets.size() > 1u)
-                    this.computeForwardKinematics();
+                    this.rebuildForwardKinematics();
             }
         }
     }
@@ -617,7 +617,7 @@ ArticulationIkResult Articulation::solveInverseKinematics(in Span<ArticulationIk
                             this.baseTransform.position = f32x4(VectorSingle(this.baseTransform.position) + linDelta, 0.0f);
                         else
                             this.linkStates[rootIdx].worldTransform.position = f32x4(VectorSingle(this.linkStates[rootIdx].worldTransform.position) + linDelta, 0.0f);
-                        this.computeForwardKinematics();
+                        this.rebuildForwardKinematics();
                     }
                     else{
                         this.m_ikPtsScratch.resize(cLen + 1u);
@@ -805,7 +805,7 @@ ArticulationIkResult Articulation::solveInverseKinematics(in Span<ArticulationIk
                 }
 
                 if(wantRot){
-                    this.computeForwardKinematics();
+                    this.rebuildForwardKinematics();
                     const f32 rotScale = Clamp(stepScale * t.rotationWeight, 0.0f, 1.0f);
                     const VectorSingle qTgt = SafeNormalizeQuat(VectorSingle(t.targetRotation));
                     if(floatingRoot){
@@ -819,7 +819,7 @@ ArticulationIkResult Articulation::solveInverseKinematics(in Span<ArticulationIk
                                 this.baseTransform.rotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(dqW, SafeNormalizeQuat(VectorSingle(this.baseTransform.rotation)))));
                             else
                                 this.linkStates[rootIdx].worldTransform.rotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(dqW, SafeNormalizeQuat(VectorSingle(this.linkStates[rootIdx].worldTransform.rotation)))));
-                            this.computeForwardKinematics();
+                            this.rebuildForwardKinematics();
                         }
                     }
                     for(usize rev = 0u; rev < cLen; ++rev){
@@ -873,13 +873,13 @@ ArticulationIkResult Articulation::solveInverseKinematics(in Span<ArticulationIk
                 }
 
                 if(targets.size() > 1u)
-                    this.computeForwardKinematics();
+                    this.rebuildForwardKinematics();
             }
         }
     }
 
     if(this.m_fkDirty)
-        this.computeForwardKinematics();
+        this.rebuildForwardKinematics();
     if(!res.converged){
         f32 finalPosE = 0.0f;
         f32 finalRotE = 0.0f;

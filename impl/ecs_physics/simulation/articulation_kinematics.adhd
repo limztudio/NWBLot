@@ -32,7 +32,48 @@ Transform3D Articulation::computeJointTransform(in usize idx)const{
     return Transform3D(a0 * s.q3.x + a1 * s.q3.y, QuaternionRotationNormal(a2, s.q3.z));
 }
 
-void Articulation::computeForwardKinematics(){
+b8 Articulation::canReuseRelativeTransforms()const{
+    const usize count = this.linkDefs.size();
+    if(this.m_cachesDirty || this.m_fkDirty || !this.m_fkValid || this.m_relP2C.size() != count
+        || this.m_syncedQ3.size() != count || this.m_syncedJointRot.size() != count)
+        return false;
+    for(usize i = 1u; i < count; ++i){
+        in ArticulationLinkState state = this.linkStates[i];
+        if(LengthSq((VectorSingle(state.q3) - VectorSingle(this.m_syncedQ3[i])).xyz) > 0.0f)
+            return false;
+        if(this.linkDefs[i].jointType == ArticulationJointType::Spherical
+            && LengthSq(VectorSingle(state.jointRotation) - VectorSingle(this.m_syncedJointRot[i])) > 0.0f)
+            return false;
+    }
+    return true;
+}
+
+Transform3D Articulation::relativeTransformForDynamics(in usize idx, in b8 cached)const{
+    if(cached)
+        return this.m_relP2C[idx];
+    in ArticulationLinkDef link = this.linkDefs[idx];
+    Transform3D joint = this.computeJointTransform(idx);
+    if(link.jointType == ArticulationJointType::Spherical){
+        in ArticulationLinkState state = this.linkStates[idx];
+        VectorSingle prevAngles(0.0f);
+        VectorSingle prevRotation = QuaternionIdentity();
+        if(idx < this.m_syncedQ3.size() && idx < this.m_syncedJointRot.size()){
+            prevAngles = VectorSingle(this.m_syncedQ3[idx]);
+            prevRotation = VectorSingle(this.m_syncedJointRot[idx]);
+        }
+        if(LengthSq((VectorSingle(state.q3) - prevAngles).xyz) > 1.0e-10f
+            && LengthSq(VectorSingle(state.jointRotation) - prevRotation) <= 1.0e-10f){
+            VectorSingle a0(0.0f);
+            VectorSingle a1(0.0f);
+            VectorSingle a2(0.0f);
+            this.resolveLinkBasis(idx, link, a0, a1, a2);
+            joint.rotation = f32x4(ArticulationQuatFromRotVec(a0 * state.q3.x + a1 * state.q3.y + a2 * state.q3.z));
+        }
+    }
+    return ComposeTransform(link.parentToJoint, ComposeTransform(joint, link.jointToChild));
+}
+
+void Articulation::rebuildForwardKinematics(){
     const usize n = this.linkDefs.size();
     if(this.m_relP2C.size() < n)
         this.m_rootFactors.resize(n);

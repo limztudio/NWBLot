@@ -381,13 +381,19 @@ class Articulation{
     private void ensureLinkCaches();
     public b8 init(in Transform3D rootTransform, in b8 isFixedBase, in Span<ArticulationLinkDef> links);
     private Transform3D computeJointTransform(in usize idx)const;
-    public void computeForwardKinematics();
+    private b8 canReuseRelativeTransforms()const;
+    private Transform3D relativeTransformForDynamics(in usize idx, in b8 cached)const;
+    private void rebuildForwardKinematics();
+    public void computeForwardKinematics(){
+        this.syncDofStateInputs();
+        this.rebuildForwardKinematics();
+    }
 
     private void ensureForwardKinematicsValid(){
         const usize n = this.linkDefs.size();
         if(this.m_fkValid && !this.m_fkDirty && this.m_relP2C.size() == n && this.linkStates.size() == n)
             return;
-        this.computeForwardKinematics();
+        this.rebuildForwardKinematics();
     }
 
     private void recomputeLinkFkTransform(in usize i);
@@ -898,6 +904,7 @@ class Articulation{
 
         const b8 canUseInertiaCache = (!this.m_cachesDirty && this.m_linkSpatialInertia.size() == n);
 
+        const b8 canUseRelCache = this.canReuseRelativeTransforms();
         work.resize(n);
 
         u32 curPackedOff = 0u;
@@ -934,50 +941,7 @@ class Articulation{
                 }
             }
             else{
-                VectorSingle a0(0.0f);
-                VectorSingle a1(0.0f);
-                VectorSingle a2(0.0f);
-                const b8 needBasis = (
-                    d.jointType == ArticulationJointType::Revolute
-                    || d.jointType == ArticulationJointType::Helical
-                    || d.jointType == ArticulationJointType::Prismatic
-                    || d.jointType == ArticulationJointType::Universal
-                    || d.jointType == ArticulationJointType::Planar
-                );
-                if(needBasis)
-                    this.resolveLinkBasis(i, d, a0, a1, a2);
-
-                Transform3D jXf;
-                if(d.jointType == ArticulationJointType::Fixed){
-                    jXf = Transform3D();
-                }
-                else if(d.jointType == ArticulationJointType::Revolute){
-                    jXf = Transform3D(VectorSingle(0.0f), QuaternionRotationNormal(a0, s.q3.x));
-                }
-                else if(d.jointType == ArticulationJointType::Helical){
-                    jXf = Transform3D(a0 * (d.screwPitch * s.q3.x), QuaternionRotationNormal(a0, s.q3.x));
-                }
-                else if(d.jointType == ArticulationJointType::Prismatic){
-                    jXf = Transform3D(a0 * s.q3.x, VectorSingle(0.0f, 0.0f, 0.0f, 1.0f));
-                }
-                else if(d.jointType == ArticulationJointType::Universal){
-                    const VectorSingle qRot = SafeNormalizeQuat(QuaternionMultiply(QuaternionRotationNormal(a0, s.q3.x), QuaternionRotationNormal(a1, s.q3.y)));
-                    jXf = Transform3D(VectorSingle(0.0f), qRot);
-                }
-                else if(d.jointType == ArticulationJointType::Planar){
-                    jXf = Transform3D(a0 * s.q3.x + a1 * s.q3.y, QuaternionRotationNormal(a2, s.q3.z));
-                }
-                else{
-                    VectorSingle jRotQ = SafeNormalizeQuat(VectorSingle(s.jointRotation));
-                    if(LengthSq(VectorSingle(s.q3).xyz) > 1.0e-12f && LengthSq(jRotQ - VectorSingle(0.0f, 0.0f, 0.0f, 1.0f)) <= 1.0e-12f){
-                        VectorSingle sa0(0.0f); VectorSingle sa1(0.0f); VectorSingle sa2(0.0f);
-                        this.resolveLinkBasis(i, d, sa0, sa1, sa2);
-                        jRotQ = ArticulationQuatFromRotVec(sa0 * s.q3.x + sa1 * s.q3.y + sa2 * s.q3.z);
-                    }
-                    jXf = Transform3D(VectorSingle(0.0f), jRotQ);
-                }
-
-                const Transform3D rp = ComposeTransform(d.parentToJoint, ComposeTransform(jXf, d.jointToChild));
+                const Transform3D rp = this.relativeTransformForDynamics(i, canUseRelCache);
                 work[i].relXf = rp;
                 work[i].worldRot = f32x4(SafeNormalizeQuat(QuaternionMultiply(VectorSingle(work[d.parentIndex].worldRot), VectorSingle(rp.rotation))));
                 in ArticulationSubspace sub = activeSubs[i];
@@ -1250,7 +1214,7 @@ class Articulation{
 
         const b8 canUseInertiaCache = (!this.m_cachesDirty && this.m_linkSpatialInertia.size() == n);
         const b8 canUseSubspaceCache = (!this.m_cachesDirty && this.m_linkSubspaces.size() == n);
-        const b8 canUseRelCache = (!this.m_cachesDirty && !this.m_fkDirty && this.m_fkValid && this.m_relP2C.size() == n);
+        const b8 canUseRelCache = this.canReuseRelativeTransforms();
         const b8 canUseDofOffCache = (!this.m_cachesDirty && this.m_cachedFixedBase == this.fixedBase && this.m_linkDofOffsets.size() == n);
 
         scratch.crbaIcList.resize(n);
@@ -1291,10 +1255,7 @@ class Articulation{
                     runningOff += 6u;
             }
             else{
-                if(canUseRelCache)
-                    scratch.crbaRelP2C[i] = this.m_relP2C[i];
-                else
-                    scratch.crbaRelP2C[i] = ComposeTransform(d.parentToJoint, ComposeTransform(this.computeJointTransform(i), d.jointToChild));
+                scratch.crbaRelP2C[i] = this.relativeTransformForDynamics(i, canUseRelCache);
                 if(canUseSubspaceCache && d.jointType != ArticulationJointType::Universal && d.jointType != ArticulationJointType::Planar)
                     scratch.crbaSubs[i] = this.m_linkSubspaces[i];
                 else

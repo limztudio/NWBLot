@@ -110,7 +110,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             }
             else if(this.m_physicsSceneMode == TestbedPhysicsSceneMode::Showcase){
                 CreateShowcasePhysicsScene(this.m_physicsBackendChoice, this.m_world, this.m_physicsConfigEntity, this.m_physicsEntities, this.m_showcaseRefs);
-                this.m_showPhysicsDebug = true;
+                this.m_showPhysicsDebug = CanEnableDebugRuntime();
                 this.m_physicsDebugOptions.drawSubsystems = true;
                 this.m_uiWindow.requestContentRefit();
                 [essential] info("ProjectTestbed: switched physics scene to showcase (all 7 subsystems + shapes + joints)");
@@ -218,7 +218,8 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                 this.m_selectedEntity
             );
             in World world = this.m_world.deref();
-            if(this.m_selectedEntity != previous && this.m_selectedEntity.valid() && world.alive(this.m_selectedEntity) && !world.hasComponent<ModelComponent>(this.m_selectedEntity)){
+            if(CanEnableDebugRuntime() && this.m_selectedEntity != previous && this.m_selectedEntity.valid()
+                && world.alive(this.m_selectedEntity) && !world.hasComponent<ModelComponent>(this.m_selectedEntity)){
                 this.m_showPhysicsDebug = true;
                 if(world.hasComponent<ColliderComponent>(this.m_selectedEntity))
                     this.m_physicsDebugOptions.drawShapes = true;
@@ -357,7 +358,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                 this.m_pendingShoot = true;
             else if(key == cast<i32>(Key::G))
                 this.m_pendingExplosion = true;
-            else if(key == cast<i32>(Key::F1)){
+            else if(key == cast<i32>(Key::F1) && CanEnableDebugRuntime()){
                 this.m_showPhysicsDebug = !this.m_showPhysicsDebug;
                 if(this.m_showPhysicsDebug)
                     this.m_hasCachedPhaseLine = false;
@@ -816,6 +817,8 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             WidgetOptions btnOpts = WidgetOptions();
             btnOpts.width = LayoutSize(LayoutSizePolicy::Stretch, 1.0f);
 
+            WidgetOptions debugOptions = btnOpts;
+            debugOptions.enabled = CanEnableDebugRuntime();
             declared = context.ui.beginRow("testbed_tab_row") && declared;
             Array<StringView, 5u> tabIds;
             tabIds[0u] = "tab_sim"; tabIds[1u] = "tab_debug"; tabIds[2u] = "tab_spawn"; tabIds[3u] = "tab_params"; tabIds[4u] = "tab_inspect";
@@ -857,7 +860,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                         this.m_pendingSceneSwitch = true;
                     }
                 }
-                if(context.ui.checkbox("physics_debug_toggle", "Debug", btnOpts, this.m_showPhysicsDebug)){
+                if(context.ui.checkbox("physics_debug_toggle", "Debug", debugOptions, this.m_showPhysicsDebug)){
                     if(this.m_showPhysicsDebug)
                         this.m_hasCachedPhaseLine = false;
                     this.m_uiWindow.requestContentRefit();
@@ -949,11 +952,13 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             }
             else if(this.m_activeTab == TestbedUiTab::Debug){
                 debugTabRendered = true;
+                if(!CanEnableDebugRuntime())
+                    declared = context.ui.label("dbg_build_note", "Physics outlines require a dbg or opt build.", hudLabel) && declared;
                 declared = context.ui.beginRow("dbg_top_row") && declared;
                 StringView dbgBtn = "Debug: Off";
                 if(this.m_showPhysicsDebug)
                     dbgBtn = "Debug: On";
-                if(context.ui.button("dbg_master", dbgBtn, btnOpts))
+                if(context.ui.button("dbg_master", dbgBtn, debugOptions))
                     this.m_showPhysicsDebug = !this.m_showPhysicsDebug;
                 if(context.ui.button("dbg_colormode", this.colorModeLabel(), btnOpts)){
                     const u8 nextMode = (cast<u8>(this.m_physicsDebugOptions.colorMode) + 1u) % cast<u8>(PhysicsDebugColorMode::kCount);
@@ -1041,6 +1046,8 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                 declared = context.ui.slider("dbg_maxl_sld", maxLOpts, this.m_sliderDebugMaxLines) && declared;
             }
             else if(this.m_activeTab == TestbedUiTab::Spawn){
+                if(!CanEnableDebugRuntime())
+                    declared = context.ui.label("spn_build_note", "Use a dbg or opt build to see objects without models.", hudLabel) && declared;
                 Array<StringView, 4u> spnRowIds;
                 spnRowIds[0u] = "spn_r1"; spnRowIds[1u] = "spn_r2"; spnRowIds[2u] = "spn_r3"; spnRowIds[3u] = "spn_r4";
                 Array<StringView, 12u> spnIds;

@@ -142,6 +142,7 @@ void PhysicsGpuDispatcherState::buildResidentJoints(in PhysicsWorld world, in f3
         GpuPhysicsJointRefreshMeta meta;
         meta.localAnchorA = f32x3u(m0Vec.x, m0Vec.y, m0Vec.z);
         meta.jointId = jointId;
+        meta.jointGeneration = joint.generation;
         meta.localAnchorB = f32x3u(m1Vec.x, m1Vec.y, m1Vec.z);
         meta.breakForce = joint.breakForce;
         meta.groundAnchorA = f32x3u(groundA.x, groundA.y, groundA.z);

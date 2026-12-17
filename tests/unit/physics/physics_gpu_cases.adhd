@@ -1087,6 +1087,82 @@ void VerifyPhysicsEdgeCases_GpuReadbackUpdatesDoubleBodyOrigin(){
     EXPECT_FLOAT_EQ(body.sleepTime, 0.375f);
 }
 
+void VerifyPhysicsEdgeCases_GpuEventsTrackGenerationsAndBothSensorDirections(){
+    PhysicsWorld world;
+    BodyDef dynamicDef;
+    dynamicDef.type = BodyType::Dynamic;
+    const BodyId fixed = world.createBody(BodyDef()).value();
+    const BodyId moving = world.createBody(dynamicDef).value();
+    const SphereShape ball = MakeSphereShape(VectorSingle(0.0f), 0.5f).value();
+    ShapeDef sensor;
+    sensor.isSensor = true;
+    sensor.enableSensorEvents = true;
+    const ShapeId a = world.createSphereShape(fixed, sensor, ball).value();
+    const ShapeId b = world.createSphereShape(moving, sensor, ball).value();
+    PhysicsGpuEventDecoderState state;
+    Array<GpuPhysicsEvent, 1u> events;
+    const Span<GpuPhysicsEvent> batch(events.data(), 1u);
+    events[0u].header = u32x4(s_GpuEventSensorOverlap, a.index, b.index, 1u);
+    events[0u].extraData = NwbPhysicsPackEventGenerations(a.generation, b.generation);
+    ApplyGpuResidentEventsToWorld(batch, Span<u32>(), world, state);
+    ASSERT_EQ(world.sensorBeginEvents().size(), 2u);
+    EXPECT_FALSE(world.sensorBeginEvents()[0u].sensorShapeId == world.sensorBeginEvents()[1u].sensorShapeId);
+    world.m_sensorBeginEvents.clear();
+    ApplyGpuResidentEventsToWorld(batch, Span<u32>(), world, state);
+    EXPECT_EQ(world.sensorStayEvents().size(), 2u);
+    world.m_sensorStayEvents.clear();
+
+    ASSERT_TRUE(world.destroyShape(b, true));
+    const ShapeId replacement = world.createSphereShape(moving, ShapeDef(), ball).value();
+    ASSERT_EQ(b.index, replacement.index);
+    EXPECT_NE(b.generation, replacement.generation);
+    ApplyGpuResidentEventsToWorld(batch, Span<u32>(), world, state);
+    EXPECT_TRUE(world.sensorBeginEvents().empty());
+    EXPECT_TRUE(world.sensorStayEvents().empty());
+    ASSERT_EQ(world.sensorEndEvents().size(), 2u);
+    for(in SensorEndTouchEvent ev : world.sensorEndEvents()){
+        EXPECT_TRUE(ev.sensorShapeId == b || ev.visitorShapeId == b);
+        EXPECT_FALSE(ev.sensorShapeId == replacement || ev.visitorShapeId == replacement);
+    }
+    events[0u].extraData = NwbPhysicsPackEventGenerations(a.generation, replacement.generation);
+    ApplyGpuResidentEventsToWorld(batch, Span<u32>(), world, state);
+    ASSERT_EQ(world.sensorBeginEvents().size(), 1u);
+    EXPECT_TRUE(world.sensorBeginEvents()[0u].visitorShapeId == replacement);
+
+    ASSERT_TRUE(world.setShapeSensor(a, false));
+    events[0u].header = u32x4(s_GpuEventContactActive, a.index, replacement.index, 1u);
+    ApplyGpuResidentEventsToWorld(batch, Span<u32>(), world, state);
+    ASSERT_EQ(world.contactBeginEvents().size(), 1u);
+    world.m_contactBeginEvents.clear();
+    ASSERT_TRUE(world.destroyShape(replacement, true));
+    const ShapeId next = world.createSphereShape(moving, ShapeDef(), ball).value();
+    events[0u].extraData = NwbPhysicsPackEventGenerations(a.generation, next.generation);
+    ApplyGpuResidentEventsToWorld(batch, Span<u32>(), world, state);
+    EXPECT_TRUE(world.contactPersistEvents().empty());
+    ASSERT_EQ(world.contactEndEvents().size(), 1u);
+    EXPECT_TRUE(world.contactEndEvents()[0u].shapeIdB == replacement);
+    ASSERT_EQ(world.contactBeginEvents().size(), 1u);
+    EXPECT_TRUE(world.contactBeginEvents()[0u].shapeIdB == next);
+
+    JointDef def;
+    def.bodyIdA = fixed;
+    def.bodyIdB = moving;
+    const JointId oldJoint = world.createJoint(def).value();
+    ASSERT_TRUE(world.destroyJoint(oldJoint));
+    const JointId current = world.createJoint(def).value();
+    ASSERT_EQ(current.index, oldJoint.index);
+    events[0u].header = u32x4(s_GpuEventJointBreak, current.index, 0u, 0u);
+    events[0u].extraData = oldJoint.generation;
+    ApplyGpuResidentEventsToWorld(batch, Span<u32>(), world, state);
+    EXPECT_TRUE(world.isValidJoint(current));
+    EXPECT_TRUE(world.jointBreakEvents().empty());
+    events[0u].extraData = current.generation;
+    ApplyGpuResidentEventsToWorld(batch, Span<u32>(), world, state);
+    EXPECT_FALSE(world.isValidJoint(current));
+    ASSERT_EQ(world.jointBreakEvents().size(), 1u);
+    EXPECT_TRUE(world.jointBreakEvents()[0u].jointId == current);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1103,6 +1179,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, Wave4CGpuExportAndSoftBodyMesh, VerifyPhysicsEd
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave3BGpuSubsystems, VerifyPhysicsEdgeCases_Wave3BGpuSubsystems)
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave4GpuParityAndFixes, VerifyPhysicsEdgeCases_Wave4GpuParityAndFixes)
 NWB_ADHD_GTEST(PhysicsEdgeCases, GpuReadbackUpdatesDoubleBodyOrigin, VerifyPhysicsEdgeCases_GpuReadbackUpdatesDoubleBodyOrigin)
+NWB_ADHD_GTEST(PhysicsEdgeCases, GpuEventsTrackGenerationsAndBothSensorDirections, VerifyPhysicsEdgeCases_GpuEventsTrackGenerationsAndBothSensorDirections)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

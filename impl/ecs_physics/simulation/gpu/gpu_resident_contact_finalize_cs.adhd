@@ -157,7 +157,7 @@ void ResidentContactStoreWarmKernel(
                     bodyIdA,
                     bodyIdB,
                     0.0f,
-                    slotB
+                    NwbPhysicsPackEventGenerations(matA.shapeGeneration, matB.shapeGeneration)
                 );
             }
         }

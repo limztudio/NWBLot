@@ -363,7 +363,7 @@ void NwbPhysicsResApplySingleBulletToi(
             worldBodyIdA,
             worldBodyIdB,
             0.0f,
-            resSlotB
+            NwbPhysicsPackEventGenerations(matA.shapeGeneration, matB.shapeGeneration)
         );
     }
 }

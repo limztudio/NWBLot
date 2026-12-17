@@ -121,8 +121,6 @@ class PhysicsGpuDispatcherState{
     private u32 m_lastResidentBroadphasePairs = 0u;
     private u32 m_lastResidentActiveContacts = 0u;
     private u32 m_lastSpatialQuerySlot = s_NullIndex;
-    private u16 m_stepEventWorldIndex = 0u;
-    private u64 m_stepEventWorldGen = 0u;
     private PhysicsGpuEventDecoderState m_stepEventDecoder;
     private Vector<GpuPhysicsEvent> m_stepEventsScratch;
 
@@ -1202,12 +1200,6 @@ class PhysicsGpuDispatcherState{
         mut PhysicsWorld world,
         in Vector<GpuPhysicsEvent> events
     ){
-        if(this.m_stepEventWorldIndex != world.m_worldIndex || this.m_stepEventWorldGen != world.m_worldGeneration){
-            this.m_stepEventDecoder.clearPairs();
-            this.m_stepEventWorldIndex = world.m_worldIndex;
-            this.m_stepEventWorldGen = world.m_worldGeneration;
-        }
-
         world.m_inStep = true;
         world.m_contactBeginEvents.clear();
         world.m_contactEndEvents.clear();

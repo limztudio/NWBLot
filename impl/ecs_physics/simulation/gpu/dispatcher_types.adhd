@@ -245,7 +245,7 @@ static_assert(offset_of<GpuPhysicsShapeMaterial>(aniso1RestPad) == 64u, "ShapeMa
 static_assert(offset_of<GpuPhysicsEvent>(bodyIdA) == 48u, "Event.bodyIdA offset mismatch");
 static_assert(offset_of<GpuPhysicsEvent>(bodyIdB) == 52u, "Event.bodyIdB offset mismatch");
 static_assert(offset_of<GpuPhysicsEvent>(impactImpulse) == 56u, "Event.impactImpulse offset mismatch");
-static_assert(offset_of<GpuPhysicsEvent>(extraSlot) == 60u, "Event.extraSlot offset mismatch");
+static_assert(offset_of<GpuPhysicsEvent>(extraData) == 60u, "Event.extraData offset mismatch");
 static_assert(offset_of<GpuPhysicsWarmCacheEntry>(meta) == 8u, "WarmCacheEntry.meta offset mismatch");
 static_assert(offset_of<GpuPhysicsWarmCacheEntry>(twistImpulse) == 12u, "WarmCacheEntry.twistImpulse offset mismatch");
 static_assert(offset_of<GpuPhysicsWarmCacheEntry>(featureIds) == 16u, "WarmCacheEntry.featureIds offset mismatch");
@@ -870,7 +870,7 @@ GpuPhysicsShapeMaterial PackGpuShapeMaterial(
     outMat.fricRestStatRoll = f32x4(shape.material.friction, shape.material.restitution, statFric, shape.material.rollingResistance);
     outMat.tangentSpeed = shape.material.tangentSpeed;
     outMat.flags = matFlags;
-    outMat.restThreshold = 0.0f;
+    outMat.shapeGeneration = shape.generation;
     outMat.residentBodySlot = resBodySlot;
     outMat.surfaceVelocity = f32x3u(sv.x, sv.y, sv.z);
     outMat.bodyId = shape.bodyId;

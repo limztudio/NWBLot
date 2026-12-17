@@ -253,8 +253,6 @@ void PhysicsGpuDispatcherState::invalidateWorldCaches(){
     this.m_resJointScratchIds.clear();
     this.m_lastResidentBroadphasePairs = 0u;
     this.m_lastResidentActiveContacts = 0u;
-    this.m_stepEventWorldIndex = 0u;
-    this.m_stepEventWorldGen = 0u;
     this.m_stepEventDecoder.clear();
     this.m_stepEventsScratch.clear();
     this.m_lastSpatialQuerySlot = s_NullIndex;

@@ -733,11 +733,32 @@ void ApplySpatialQueryIgnoreAux(
         anyAux = true;
 }
 
+class PhysicsGpuEventPair{
+    public ShapeId first;
+    public ShapeId second;
+
+    public PhysicsGpuEventPair(in ShapeId a, in ShapeId b){
+        this.first = a;
+        this.second = b;
+    }
+
+    public b8 operator==(in PhysicsGpuEventPair other)const{
+        return this.first == other.first && this.second == other.second;
+    }
+
+    public usize hash()const{
+        const u64 ids = (cast<u64>(this.first.index) << 32u) | cast<u64>(this.second.index);
+        const u32 generations = NwbPhysicsPackEventGenerations(this.first.generation, this.second.generation);
+        return HashCombineValue(HashValue(ids), generations);
+    }
+}
+
 class PhysicsGpuEventDecoderState{
-    public HashSet<u64> prevContactPairs;
-    public HashSet<u64> currContactPairs;
-    public HashSet<u64> prevSensorPairs;
-    public HashSet<u64> currSensorPairs;
+    public u64 worldGeneration = 0u;
+    public HashSet<PhysicsGpuEventPair> prevContactPairs;
+    public HashSet<PhysicsGpuEventPair> currContactPairs;
+    public HashSet<PhysicsGpuEventPair> prevSensorPairs;
+    public HashSet<PhysicsGpuEventPair> currSensorPairs;
     public Vector<u32> pendingCpuWakeBodies;
 
     public void clear(){
@@ -766,6 +787,10 @@ void ApplyGpuResidentEventsToWorld(
     mut PhysicsWorld world,
     mut PhysicsGpuEventDecoderState state
 ){
+    if(state.worldGeneration != world.m_worldGeneration){
+        state.clearPairs();
+        state.worldGeneration = world.m_worldGeneration;
+    }
     state.currContactPairs.clear();
     state.currSensorPairs.clear();
     state.pendingCpuWakeBodies.clear();
@@ -773,47 +798,37 @@ void ApplyGpuResidentEventsToWorld(
     for(usize ei = 0u; ei < events.size(); ++ei){
         in GpuPhysicsEvent ev = events[ei];
         const u32 evType = ev.header.x;
-        if(evType == s_GpuEventContactActive){
-            const u32 sA = ev.header.y;
-            const u32 sB = ev.header.z;
-            u32 loS = sA;
-            u32 hiS = sB;
-            if(sB < sA){
-                loS = sB;
-                hiS = sA;
+        if(evType == s_GpuEventContactActive || evType == s_GpuEventSensorOverlap || evType == s_GpuEventContactHit){
+            const ShapeId a = world.makeShapeId(ev.header.y);
+            const ShapeId b = world.makeShapeId(ev.header.z);
+            if(!a.valid() || !b.valid() || ev.extraData != NwbPhysicsPackEventGenerations(a.generation, b.generation))
+                continue;
+            if(evType == s_GpuEventContactActive){
+                if(a.index < b.index)
+                    state.currContactPairs.emplace(PhysicsGpuEventPair(a, b));
+                else
+                    state.currContactPairs.emplace(PhysicsGpuEventPair(b, a));
             }
-            const u64 pairKey = (cast<u64>(loS) << 32u) | cast<u64>(hiS);
-            state.currContactPairs.emplace(pairKey);
-        }
-        else if(evType == s_GpuEventSensorOverlap){
-            const u32 sA = ev.header.y;
-            const u32 sB = ev.header.z;
-            u32 sensorId = sA;
-            u32 visitorId = sB;
-            const b8 aIsSensor = (sensorId < world.m_shapes.size() && world.m_shapes[sensorId].isSensor());
-            const b8 bIsSensor = (visitorId < world.m_shapes.size() && world.m_shapes[visitorId].isSensor());
-            if(!aIsSensor && bIsSensor){
-                sensorId = sB;
-                visitorId = sA;
+            else if(evType == s_GpuEventSensorOverlap){
+                in Shape shapeA = world.m_shapes[a.index];
+                in Shape shapeB = world.m_shapes[b.index];
+                if(shapeA.isSensor() && shapeA.enableSensorEvents())
+                    state.currSensorPairs.emplace(PhysicsGpuEventPair(a, b));
+                if(shapeB.isSensor() && shapeB.enableSensorEvents())
+                    state.currSensorPairs.emplace(PhysicsGpuEventPair(b, a));
             }
-            else if(aIsSensor && bIsSensor && sB < sA){
-                sensorId = sB;
-                visitorId = sA;
+            else{
+                ContactHitEvent hitEv;
+                hitEv.shapeIdA = a;
+                hitEv.shapeIdB = b;
+                hitEv.point = ev.pointImpulse;
+                hitEv.normalApproachSpeed = ev.normalApproach;
+                world.m_contactHitEvents.push_back(hitEv);
             }
-            const u64 pairKey = (cast<u64>(sensorId) << 32u) | cast<u64>(visitorId);
-            state.currSensorPairs.emplace(pairKey);
-        }
-        else if(evType == s_GpuEventContactHit){
-            ContactHitEvent hitEv;
-            hitEv.shapeIdA = world.makeShapeId(ev.header.y);
-            hitEv.shapeIdB = world.makeShapeId(ev.header.z);
-            hitEv.point = ev.pointImpulse;
-            hitEv.normalApproachSpeed = ev.normalApproach;
-            world.m_contactHitEvents.push_back(hitEv);
         }
         else if(evType == s_GpuEventJointBreak){
             const u32 jIdx = ev.header.y;
-            if(jIdx < world.m_joints.size() && world.m_joints[jIdx].alive()){
+            if(jIdx < world.m_joints.size() && world.m_joints[jIdx].alive() && world.m_joints[jIdx].generation == ev.extraData){
                 in Joint jRef = world.m_joints[jIdx];
                 JointBreakEvent jbEv;
                 jbEv.jointId = world.makeJointId(jIdx);
@@ -853,57 +868,49 @@ void ApplyGpuResidentEventsToWorld(
         }
     }
 
-    for(in u64 k : state.currContactPairs){
-        const u32 loS = cast<u32>((k >> 32u) & 0xffffffffu);
-        const u32 hiS = cast<u32>(k & 0xffffffffu);
-        if(state.prevContactPairs.find(k) == state.prevContactPairs.end()){
+    for(in PhysicsGpuEventPair pair : state.currContactPairs){
+        if(state.prevContactPairs.find(pair) == state.prevContactPairs.end()){
             ContactBeginTouchEvent ev;
-            ev.shapeIdA = world.makeShapeId(loS);
-            ev.shapeIdB = world.makeShapeId(hiS);
+            ev.shapeIdA = pair.first;
+            ev.shapeIdB = pair.second;
             world.m_contactBeginEvents.push_back(ev);
         }
         else{
             ContactPersistEvent ev;
-            ev.shapeIdA = world.makeShapeId(loS);
-            ev.shapeIdB = world.makeShapeId(hiS);
+            ev.shapeIdA = pair.first;
+            ev.shapeIdB = pair.second;
             world.m_contactPersistEvents.push_back(ev);
         }
     }
-    for(in u64 k : state.prevContactPairs){
-        if(state.currContactPairs.find(k) == state.currContactPairs.end()){
-            const u32 loS = cast<u32>((k >> 32u) & 0xffffffffu);
-            const u32 hiS = cast<u32>(k & 0xffffffffu);
+    for(in PhysicsGpuEventPair pair : state.prevContactPairs){
+        if(state.currContactPairs.find(pair) == state.currContactPairs.end()){
             ContactEndTouchEvent ev;
-            ev.shapeIdA = world.makeShapeId(loS);
-            ev.shapeIdB = world.makeShapeId(hiS);
+            ev.shapeIdA = pair.first;
+            ev.shapeIdB = pair.second;
             world.m_contactEndEvents.push_back(ev);
         }
     }
     state.prevContactPairs.swap(state.currContactPairs);
 
-    for(in u64 k : state.currSensorPairs){
-        const u32 sId = cast<u32>((k >> 32u) & 0xffffffffu);
-        const u32 vId = cast<u32>(k & 0xffffffffu);
-        if(state.prevSensorPairs.find(k) == state.prevSensorPairs.end()){
+    for(in PhysicsGpuEventPair pair : state.currSensorPairs){
+        if(state.prevSensorPairs.find(pair) == state.prevSensorPairs.end()){
             SensorBeginTouchEvent ev;
-            ev.sensorShapeId = world.makeShapeId(sId);
-            ev.visitorShapeId = world.makeShapeId(vId);
+            ev.sensorShapeId = pair.first;
+            ev.visitorShapeId = pair.second;
             world.m_sensorBeginEvents.push_back(ev);
         }
         else{
             SensorStayEvent ev;
-            ev.sensorShapeId = world.makeShapeId(sId);
-            ev.visitorShapeId = world.makeShapeId(vId);
+            ev.sensorShapeId = pair.first;
+            ev.visitorShapeId = pair.second;
             world.m_sensorStayEvents.push_back(ev);
         }
     }
-    for(in u64 k : state.prevSensorPairs){
-        if(state.currSensorPairs.find(k) == state.currSensorPairs.end()){
-            const u32 sId = cast<u32>((k >> 32u) & 0xffffffffu);
-            const u32 vId = cast<u32>(k & 0xffffffffu);
+    for(in PhysicsGpuEventPair pair : state.prevSensorPairs){
+        if(state.currSensorPairs.find(pair) == state.currSensorPairs.end()){
             SensorEndTouchEvent ev;
-            ev.sensorShapeId = world.makeShapeId(sId);
-            ev.visitorShapeId = world.makeShapeId(vId);
+            ev.sensorShapeId = pair.first;
+            ev.visitorShapeId = pair.second;
             world.m_sensorEndEvents.push_back(ev);
         }
     }

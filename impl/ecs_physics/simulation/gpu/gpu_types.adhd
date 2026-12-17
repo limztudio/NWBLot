@@ -249,7 +249,7 @@ class GpuPhysicsShapeMaterial{
     public f32x4 fricRestStatRoll(0.6f, 0.0f, 0.6f, 0.0f);
     public f32 tangentSpeed = 0.0f;
     public u32 flags = 0u;
-    public f32 restThreshold = 0.0f;
+    public u32 shapeGeneration = 0u;
     public u32 residentBodySlot = s_NullIndex;
     public f32x3u surfaceVelocity = f32x3u(0.0f, 0.0f, 0.0f);
     public u32 bodyId = s_NullIndex;
@@ -276,7 +276,7 @@ class GpuPhysicsEvent{
     public u32 bodyIdA = s_NullIndex;
     public u32 bodyIdB = s_NullIndex;
     public f32 impactImpulse = 0.0f;
-    public u32 extraSlot = 0u;
+    public u32 extraData = 0u;
 }
 
 [align(16)]
@@ -342,7 +342,7 @@ class GpuPhysicsJointRefreshMeta{
     public u32 bodyIdA = s_NullIndex;
     public u32 bodyIdB = s_NullIndex;
     public f32 invMassScaleB = 1.0f;
-    public u32 pad0 = 0u;
+    public u32 jointGeneration = 0u;
 }
 
 [align(16)]

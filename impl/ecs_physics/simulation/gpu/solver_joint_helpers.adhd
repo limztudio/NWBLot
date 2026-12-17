@@ -308,7 +308,7 @@ void NwbPhysicsCheckResidentJointBreak(
         meta.bodyIdA,
         meta.bodyIdB,
         0.0f,
-        jointIdx
+        meta.jointGeneration
     );
 }
 

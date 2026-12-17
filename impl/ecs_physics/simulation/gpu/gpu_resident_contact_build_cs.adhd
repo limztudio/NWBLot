@@ -160,13 +160,17 @@ class ResidentContactBuildPipeline{
                 slotA = matA.residentBodySlot;
                 slotB = matB.residentBodySlot;
                 if(((matFA | matFB) & s_GpuMatFlagIsSensor) != 0u){
-                    if(((matFA | matFB) & s_GpuMatFlagEnableSensorEvents) != 0u){
+                    const u32 sensorEventFlags = s_GpuMatFlagIsSensor | s_GpuMatFlagEnableSensorEvents;
+                    if((matFA & sensorEventFlags) == sensorEventFlags || (matFB & sensorEventFlags) == sensorEventFlags){
                         const u32 bodyIdA = matA.bodyId;
                         const u32 bodyIdB = matB.bodyId;
                         const GpuPhysicsNarrowphaseManifold sensGm = manifolds[tid];
                         const VectorSingle pt0 = VectorSingle(sensGm.points[0u].anchorA, 0.0f);
                         const VectorSingle norm0 = VectorSingle(sensGm.normal, 0.0f);
-                        NwbPhysicsEmitEvent(prepCounters, events, maxEvents, s_GpuEventSensorOverlap, shapeA, shapeB, pointCount, pt0, norm0, bodyIdA, bodyIdB, 0.0f, (slotA & 0xffffu) | ((slotB & 0xffffu) << 16u));
+                        NwbPhysicsEmitEvent(
+                            prepCounters, events, maxEvents, s_GpuEventSensorOverlap, shapeA, shapeB, pointCount, pt0, norm0,
+                            bodyIdA, bodyIdB, 0.0f, NwbPhysicsPackEventGenerations(matA.shapeGeneration, matB.shapeGeneration)
+                        );
                     }
                 }
                 else{
@@ -214,13 +218,10 @@ class ResidentContactBuildPipeline{
                                     const u32 bodyIdB = matB.bodyId;
                                     const VectorSingle pt0 = VectorSingle(evGm.points[0u].anchorA, 0.0f);
                                     const VectorSingle norm0 = VectorSingle(evGm.normal, 0.0f);
-                                    u32 evSlotA = s_NullIndex;
-                                    if(hasA)
-                                        evSlotA = slotA;
-                                    u32 evSlotB = s_NullIndex;
-                                    if(hasB)
-                                        evSlotB = slotB;
-                                    NwbPhysicsEmitEvent(prepCounters, events, maxEvents, s_GpuEventContactActive, shapeA, shapeB, pointCount, pt0, norm0, bodyIdA, bodyIdB, 0.0f, (evSlotA & 0xffffu) | ((evSlotB & 0xffffu) << 16u));
+                                    NwbPhysicsEmitEvent(
+                                        prepCounters, events, maxEvents, s_GpuEventContactActive, shapeA, shapeB, pointCount, pt0, norm0,
+                                        bodyIdA, bodyIdB, 0.0f, NwbPhysicsPackEventGenerations(matA.shapeGeneration, matB.shapeGeneration)
+                                    );
                                 }
                             }
 

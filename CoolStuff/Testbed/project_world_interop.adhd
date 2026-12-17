@@ -111,6 +111,10 @@ class TestbedPhysicsRuntimeParams{
 class TestbedPhysicsSnapshot{
     public Vector<u8> bytes;
     public usize entityCount = 0u;
+    public TestbedShowcaseRefs refs;
+    public TestbedPhysicsRuntimeParams params;
+    public TestbedPhysicsBackendChoice backend = TestbedPhysicsBackendChoice::Auto;
+    public TestbedControlMode control = TestbedControlMode::Camera;
 
     public void clear(){
         this.bytes.clear();

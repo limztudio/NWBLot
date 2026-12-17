@@ -26,10 +26,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         this.m_historyAwake.fill(0.0f);
         this.m_sliderDebugThickness.setValue(1.5);
         this.m_sliderDebugMaxLines.setValue(32768.0);
-        this.m_sliderGravityY.setValue(-9.81);
-        this.m_sliderSubSteps.setValue(4.0);
-        this.m_sliderFixedHz.setValue(60.0);
-        this.m_sliderContactHertz.setValue(cast<f64>(s_MaxContactHertz));
+        this.syncRuntimeSliders();
         this.m_sliderInspectGravScale.setValue(1.0);
     }
 
@@ -133,8 +130,13 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         }
         if(this.m_pendingSnapCapture){
             this.m_pendingSnapCapture = false;
-            if(CaptureTestbedPhysicsSnapshot(this.m_world, this.m_physicsSnapshot.bytes))
+            if(CaptureTestbedPhysicsSnapshot(this.m_world, this.m_physicsSnapshot.bytes)){
                 this.m_physicsSnapshot.entityCount = this.m_physicsEntities.size();
+                this.m_physicsSnapshot.refs = this.m_showcaseRefs;
+                this.m_physicsSnapshot.params = this.m_runtimeParams;
+                this.m_physicsSnapshot.backend = this.m_physicsBackendChoice;
+                this.m_physicsSnapshot.control = this.m_controlMode;
+            }
             else
                 this.m_physicsSnapshot.clear();
         }
@@ -146,6 +148,14 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                 if(this.m_selectedEntity.valid() && !this.m_world.deref().alive(this.m_selectedEntity))
                     this.m_selectedEntity = s_InvalidEntityId;
                 if(RestoreTestbedPhysicsSnapshot(this.m_world, Span<u8>(this.m_physicsSnapshot.bytes))){
+                    this.m_showcaseRefs = this.m_physicsSnapshot.refs;
+                    this.m_runtimeParams = this.m_physicsSnapshot.params;
+                    this.m_physicsBackendChoice = this.m_physicsSnapshot.backend;
+                    this.setControlMode(this.m_physicsSnapshot.control);
+                    this.m_softBodyCentroidCache = TestbedSoftBodyCentroidCache();
+                    this.syncRuntimeSliders();
+                    this.m_pendingParamsApply = true;
+                    this.m_uiWindow.requestContentRefit();
                     this.m_physicsStepOnce = false;
                     this.m_hasCachedHudStats = false;
                     this.m_hasCachedPhaseLine = false;
@@ -258,6 +268,13 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         }
         this.syncPhysicsDebugState();
         return TickProjectWorld(this.m_world, tickDelta);
+    }
+
+    private void syncRuntimeSliders(){
+        this.m_sliderGravityY.setValue(cast<f64>(this.m_runtimeParams.gravityY));
+        this.m_sliderSubSteps.setValue(cast<f64>(this.m_runtimeParams.subStepCount));
+        this.m_sliderFixedHz.setValue(cast<f64>(this.m_runtimeParams.fixedHz));
+        this.m_sliderContactHertz.setValue(cast<f64>(this.m_runtimeParams.contactHertz));
     }
 
     private void syncPhysicsDebugState(){

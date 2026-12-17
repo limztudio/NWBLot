@@ -418,19 +418,15 @@ void WakeJointConnectedIslands(mut PhysicsWorld world){
             const u32 otherBody = joint.edges[edgeIdx ^ 1u].bodyId;
             if(otherBody < world.m_bodies.size() && world.m_bodies[otherBody].alive && world.m_bodies[otherBody].setIndex >= 3u)
                 WakeBodyWithGraph(world.m_graph, world.m_bodies, world.m_islands, world.m_solverSets, world.m_freeSolverSetIds, world.m_contacts, otherBody);
-            Array<u32, 2u> refJointIds;
-            refJointIds[0u] = joint.referenceJointA.index;
-            refJointIds[1u] = joint.referenceJointB.index;
-            for(usize ri = 0u; ri < 2u; ++ri){
-                const u32 rIdx = refJointIds[ri];
-                if(rIdx < world.m_joints.size() && world.m_joints[rIdx].alive()){
-                    in Joint refJ = world.m_joints[rIdx];
-                    for(usize ei = 0u; ei < 2u; ++ei){
-                        const u32 rBody = refJ.edges[ei].bodyId;
-                        if(rBody < world.m_bodies.size() && world.m_bodies[rBody].alive && world.m_bodies[rBody].setIndex >= 3u)
-                            WakeBodyWithGraph(world.m_graph, world.m_bodies, world.m_islands, world.m_solverSets, world.m_freeSolverSetIds, world.m_contacts, rBody);
-                    }
-                }
+            if(world.m_referenceJointCount == 0u)
+                continue;
+            Array<u32, 4u> carriers;
+            u32 count = 0u;
+            AppendJointReferenceBodies(joint, world.m_joints, carriers, count);
+            for(u32 ri = 0u; ri < count; ++ri){
+                const u32 carrier = carriers[ri];
+                if(carrier < world.m_bodies.size() && world.m_bodies[carrier].alive && world.m_bodies[carrier].setIndex >= 3u)
+                    WakeBodyWithGraph(world.m_graph, world.m_bodies, world.m_islands, world.m_solverSets, world.m_freeSolverSetIds, world.m_contacts, carrier);
             }
         }
     }

@@ -266,14 +266,14 @@ void LinkJointToIslandWithGraph(
     const u32 bodyIdA = joint.edges[0u].bodyId;
     const u32 bodyIdB = joint.edges[1u].bodyId;
     u32 targetIsland = ResolveOrMergeConstraintTargetIsland(graph, bodies, islands, freeIslandIds, sets, freeSolverSetIds, contacts, joints, bodyIdA, bodyIdB);
-    Array<u32, 2u> refJointIds;
-    refJointIds[0u] = joint.referenceJointA.index;
-    refJointIds[1u] = joint.referenceJointB.index;
+    Array<JointId, 2u> refs;
+    refs[0u] = joint.referenceJointA;
+    refs[1u] = joint.referenceJointB;
     for(usize ri = 0u; ri < 2u; ++ri){
-        const u32 rIdx = refJointIds[ri];
-        if(rIdx < joints.size() && joints[rIdx].alive()){
-            in Joint refJ = joints[rIdx];
-            const u32 rIsland = ResolveOrMergeConstraintTargetIsland(graph, bodies, islands, freeIslandIds, sets, freeSolverSetIds, contacts, joints, refJ.edges[0u].bodyId, refJ.edges[1u].bodyId);
+        const u32 primary = joint.edges[ri].bodyId;
+        const u32 carrier = ResolveJointCarrierBody(joints, refs[ri], primary);
+        if(carrier != s_NullIndex){
+            const u32 rIsland = ResolveOrMergeConstraintTargetIsland(graph, bodies, islands, freeIslandIds, sets, freeSolverSetIds, contacts, joints, primary, carrier);
             if(targetIsland == s_NullIndex)
                 targetIsland = rIsland;
             else if(rIsland != s_NullIndex && rIsland != targetIsland)

@@ -408,7 +408,12 @@ b8 ValidateRestoredPhysicsWorld(in PhysicsWorld tmp){
         in Joint j = tmp.m_joints[ji];
         if(!j.alive())
             continue;
-        if(j.jointId != cast<u32>(ji))
+        if(j.jointId != cast<u32>(ji) || j.referenceJointA.index == ji || j.referenceJointB.index == ji)
+            return false;
+        if(
+            !ValidJointReference(tmp.m_joints, j.type, j.referenceJointA, j.edges[0u].bodyId)
+            || !ValidJointReference(tmp.m_joints, j.type, j.referenceJointB, j.edges[1u].bodyId)
+        )
             return false;
         if(j.edges[0u].bodyId >= bodyCap || !tmp.m_bodies[j.edges[0u].bodyId].alive)
             return false;

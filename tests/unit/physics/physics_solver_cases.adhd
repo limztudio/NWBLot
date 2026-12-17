@@ -1267,6 +1267,64 @@ void VerifyPhysicsEdgeCases_InertiaIsIndependentOfLocalOrigin(){
     EXPECT_NEAR(cube.inertia.row0.z, 0.0f, 1.0e-5f);
 }
 
+void VerifyPhysicsEdgeCases_GearReferencesDoNotFollowReusedHinges(){
+    PhysicsWorld world;
+    const BodyId base = world.createBody(BodyDef()).value();
+    BodyDef dynamicDef;
+    dynamicDef.type = BodyType::Dynamic;
+    Array<BodyId, 3u> wheels;
+    const SphereShape sphere = MakeSphereShape(VectorSingle(0.0f), 0.4f).value();
+    for(usize i = 0u; i < wheels.size(); ++i){
+        dynamicDef.position = f32x4(cast<f32>(i) * 2.0f, 0.0f, 0.0f, 0.0f);
+        wheels[i] = world.createBody(dynamicDef).value();
+        ASSERT_TRUE(world.createSphereShape(wheels[i], ShapeDef(), sphere).has_value());
+    }
+    JointDef hinge;
+    hinge.bodyIdA = base;
+    hinge.bodyIdB = wheels[0u];
+    hinge.settings.type = JointType::Revolute;
+    const JointId refA = world.createJoint(hinge).value();
+    hinge.bodyIdB = wheels[1u];
+    const JointId refB = world.createJoint(hinge).value();
+    JointDef gear;
+    gear.bodyIdA = wheels[0u];
+    gear.bodyIdB = wheels[1u];
+    gear.settings.type = JointType::Gear;
+    gear.referenceJointA = refA;
+    gear.referenceJointB = refB;
+    const JointId drive = world.createJoint(gear).value();
+    world.m_joints[drive.index].setMotorImpulse(3.0f);
+    ASSERT_TRUE(world.destroyJoint(refA));
+    ASSERT_TRUE(world.isValidJoint(drive));
+    EXPECT_FALSE(world.m_joints[drive.index].referenceJointA.valid());
+    EXPECT_TRUE(world.m_joints[drive.index].referenceJointB == refB);
+    EXPECT_EQ(world.m_joints[drive.index].motorImpulse(), 0.0f);
+    EXPECT_EQ(world.m_referenceJointCount, 1u);
+
+    hinge.bodyIdB = wheels[2u];
+    const JointId replacement = world.createJoint(hinge).value();
+    ASSERT_EQ(replacement.index, refA.index);
+    ASSERT_NE(replacement.generation, refA.generation);
+    ASSERT_TRUE(world.setBodyAwake(wheels[2u], false));
+    ASSERT_FALSE(world.isBodyAwake(wheels[2u]));
+    WakeJointConnectedIslands(world);
+    EXPECT_FALSE(world.isBodyAwake(wheels[2u]));
+    EXPECT_FALSE(world.createJoint(gear).has_value());
+    gear.referenceJointA = replacement;
+    EXPECT_FALSE(world.createJoint(gear).has_value());
+
+    Vector<u8> snapshot;
+    ASSERT_TRUE(SerializePhysicsWorldSnapshot(world, snapshot));
+    PhysicsWorld restored;
+    ASSERT_TRUE(RestorePhysicsWorldSnapshot(Span<u8>(snapshot), restored));
+    EXPECT_TRUE(restored.isValidJoint(restored.m_joints[drive.index].referenceJointB));
+    ASSERT_TRUE(restored.destroyJoint(restored.makeJointId(refB.index)));
+    EXPECT_FALSE(restored.m_joints[drive.index].referenceJointB.valid());
+    EXPECT_EQ(restored.m_referenceJointCount, 0u);
+    ASSERT_TRUE(restored.destroyJoint(restored.makeJointId(drive.index)));
+    EXPECT_EQ(restored.m_referenceJointCount, 0u);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1282,6 +1340,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, Wave1CoreFixesAndFeatures, VerifyPhysicsEdgeCas
 NWB_ADHD_GTEST(PhysicsEdgeCases, NonDynamicContactRuleTransitions, VerifyPhysicsEdgeCases_NonDynamicContactRuleTransitions)
 NWB_ADHD_GTEST(PhysicsEdgeCases, SmallMotionWithLargeCenterOffset, VerifyPhysicsEdgeCases_SmallMotionWithLargeCenterOffset)
 NWB_ADHD_GTEST(PhysicsEdgeCases, InertiaIsIndependentOfLocalOrigin, VerifyPhysicsEdgeCases_InertiaIsIndependentOfLocalOrigin)
+NWB_ADHD_GTEST(PhysicsEdgeCases, GearReferencesDoNotFollowReusedHinges, VerifyPhysicsEdgeCases_GearReferencesDoNotFollowReusedHinges)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

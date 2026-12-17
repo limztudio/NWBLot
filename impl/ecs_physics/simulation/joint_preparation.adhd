@@ -699,18 +699,9 @@ void ResolveGearReferenceJoint(
     outInvIRef = MatrixSingle(0.0f);
     outRRef0 = VectorSingle(0.0f);
     outHasRef = false;
-    if(!refJointId.valid() || refJointId.index >= joints.size())
+    if(refJointId.index == selfJoint.jointId)
         return;
-    in Joint rj = joints[refJointId.index];
-    if(!rj.alive() || rj.generation != refJointId.generation || rj.jointId == selfJoint.jointId)
-        return;
-    u32 carrierBodyId = s_NullIndex;
-    if(rj.edges[0u].bodyId == primaryBodyId)
-        carrierBodyId = rj.edges[1u].bodyId;
-    else if(rj.edges[1u].bodyId == primaryBodyId)
-        carrierBodyId = rj.edges[0u].bodyId;
-    else
-        return;
+    const u32 carrierBodyId = ResolveJointCarrierBody(joints, refJointId, primaryBodyId);
     if(carrierBodyId >= bodies.size())
         return;
     in Body cBody = bodies[carrierBodyId];

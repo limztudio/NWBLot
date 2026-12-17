@@ -740,6 +740,26 @@ class Joint{
     }
 }
 
+u32 ResolveJointCarrierBody(in Vector<Joint> joints, in JointId reference, in u32 primaryBody){
+    if(!reference.valid() || reference.index >= joints.size())
+        return s_NullIndex;
+    in Joint ref = joints[reference.index];
+    if(!ref.alive() || ref.generation != reference.generation)
+        return s_NullIndex;
+    if(ref.edges[0u].bodyId == primaryBody)
+        return ref.edges[1u].bodyId;
+    if(ref.edges[1u].bodyId == primaryBody)
+        return ref.edges[0u].bodyId;
+    return s_NullIndex;
+}
+
+b8 ValidJointReference(in Vector<Joint> joints, in JointType type, in JointId reference, in u32 primaryBody){
+    if(reference.index == s_NullIndex)
+        return true;
+    return (type == JointType::Gear || type == JointType::RackAndPinion)
+        && ResolveJointCarrierBody(joints, reference, primaryBody) != s_NullIndex;
+}
+
 class JointLink{
     public u32 jointId = s_NullIndex;
     public u32 bodyIdA = s_NullIndex;

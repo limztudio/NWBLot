@@ -76,9 +76,12 @@ void PhysicsWorld::wakeJointCollisionPeersInternal(in u32 bodyIdA, in u32 bodyId
 Expected<JointId> PhysicsWorld::createJoint(in JointDef def){
     if(!this.isValidBody(def.bodyIdA) || !this.isValidBody(def.bodyIdB))
         return MakeUnexpected(Failure());
-    if(def.referenceJointA.valid() && !this.isValidJoint(def.referenceJointA))
-        return MakeUnexpected(Failure());
-    if(def.referenceJointB.valid() && !this.isValidJoint(def.referenceJointB))
+    if(
+        (def.referenceJointA.index != s_NullIndex && def.referenceJointA.worldIndex != this.m_worldIndex)
+        || (def.referenceJointB.index != s_NullIndex && def.referenceJointB.worldIndex != this.m_worldIndex)
+        || !ValidJointReference(this.m_joints, def.settings.type, def.referenceJointA, def.bodyIdA.index)
+        || !ValidJointReference(this.m_joints, def.settings.type, def.referenceJointB, def.bodyIdB.index)
+    )
         return MakeUnexpected(Failure());
     const u32 bodyIdA = def.bodyIdA.index;
     const u32 bodyIdB = def.bodyIdB.index;
@@ -1142,6 +1145,32 @@ void PhysicsWorld::destroyJointInternal(in u32 jointIdx){
 
     if(this.m_joints[jointIdx].islandId != s_NullIndex)
         UnlinkJointFromIsland(this.m_islands, this.m_solverSets, this.m_joints, jointIdx);
+
+    if(this.m_referenceJointCount > 0u){
+        const JointId removed = this.makeJointId(jointIdx);
+        for(u32 side = 0u; side < 2u; ++side){
+            const u32 primary = this.m_joints[jointIdx].edges[side].bodyId;
+            u32 key = this.m_bodies[primary].headJointKey;
+            while(key != s_NullIndex){
+                const u32 dependentIdx = DecodeJointKeyId(key);
+                mut Joint dependent = this.m_joints[dependentIdx];
+                key = dependent.edges[DecodeJointKeyEdge(key)].nextKey;
+                const b8 detachA = dependent.referenceJointA == removed;
+                const b8 detachB = dependent.referenceJointB == removed;
+                if(!detachA && !detachB)
+                    continue;
+                if(detachA)
+                    dependent.referenceJointA = JointId();
+                if(detachB)
+                    dependent.referenceJointB = JointId();
+                if(!dependent.referenceJointA.valid() && !dependent.referenceJointB.valid())
+                    --this.m_referenceJointCount;
+                if(dependent.islandId != s_NullIndex)
+                    MarkIslandDirtySplit(this.m_islands, this.m_solverSets, dependent.islandId);
+                this.resetJointWarmStartAndWake(dependentIdx);
+            }
+        }
+    }
 
     for(u32 edgeIdx = 0u; edgeIdx < 2u; ++edgeIdx){
         const u32 bodyId = this.m_joints[jointIdx].edges[edgeIdx].bodyId;

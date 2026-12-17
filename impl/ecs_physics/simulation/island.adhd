@@ -335,19 +335,15 @@ b8 MergeIslandBodyComponents(in u32 a, in u32 b, mut Vector<u32> parents, mut Ve
     return true;
 }
 
-void AppendJointReferenceBodies(in Joint j, in Vector<Joint> joints, mut Array<u32, 6u> outBodies, mut u32 ioCount){
-    if(j.referenceJointA.index < joints.size() && joints[j.referenceJointA.index].alive()){
-        in Joint rA = joints[j.referenceJointA.index];
-        outBodies[ioCount] = rA.edges[0u].bodyId;
-        ++ioCount;
-        outBodies[ioCount] = rA.edges[1u].bodyId;
+void AppendJointReferenceBodies(in Joint j, in Vector<Joint> joints, mut Array<u32, 4u> outBodies, mut u32 ioCount){
+    const u32 carrierA = ResolveJointCarrierBody(joints, j.referenceJointA, j.edges[0u].bodyId);
+    if(carrierA != s_NullIndex){
+        outBodies[ioCount] = carrierA;
         ++ioCount;
     }
-    if(j.referenceJointB.index < joints.size() && joints[j.referenceJointB.index].alive()){
-        in Joint rB = joints[j.referenceJointB.index];
-        outBodies[ioCount] = rB.edges[0u].bodyId;
-        ++ioCount;
-        outBodies[ioCount] = rB.edges[1u].bodyId;
+    const u32 carrierB = ResolveJointCarrierBody(joints, j.referenceJointB, j.edges[1u].bodyId);
+    if(carrierB != s_NullIndex){
+        outBodies[ioCount] = carrierB;
         ++ioCount;
     }
 }
@@ -414,7 +410,7 @@ void SplitIslandInWorld(
     in Vector<JointLink> baseJoints = islands[baseIslandId].joints;
     for(usize i = 0u; i < jointCount; ++i){
         in JointLink link = baseJoints[i];
-        Array<u32, 6u> cBodies;
+        Array<u32, 4u> cBodies;
         cBodies[0u] = link.bodyIdA;
         cBodies[1u] = link.bodyIdB;
         u32 cCount = 2u;
@@ -521,7 +517,7 @@ void SplitIslandInWorld(
                 targetIslandId = bodyAssignedIsland[bB.islandIndex];
             }
             else if(link.jointId < joints.size()){
-                Array<u32, 6u> refBodies;
+                Array<u32, 4u> refBodies;
                 u32 refCnt = 0u;
                 AppendJointReferenceBodies(joints[link.jointId], joints, refBodies, refCnt);
                 for(u32 ri = 0u; ri < refCnt; ++ri){

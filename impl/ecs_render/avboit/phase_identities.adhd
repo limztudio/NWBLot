@@ -16,6 +16,7 @@ const Name s_AvboitClearDepthWarpIdentity = "render.avboit.clear.depth_warp";
 const Name s_AvboitClearControlIdentity = "render.avboit.clear.control";
 const Name s_AvboitClearExtinctionIdentity = "render.avboit.clear.extinction";
 const Name s_AvboitClearExtinctionOverflowIdentity = "render.avboit.clear.extinction_overflow";
+const Name s_AvboitClearTransmittanceDirtyStartIdentity = "render.avboit.clear.transmittance_dirty_start";
 const Name s_AvboitClearTransmittanceIdentity = "render.avboit.clear.transmittance";
 
 const Name s_AvboitAccumulationGeometryIdentity = "render.avboit.accumulation.material_geometry";

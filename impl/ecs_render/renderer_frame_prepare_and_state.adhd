@@ -656,7 +656,6 @@ void RendererFramePipeline::resetDeferredFrameTaskIdsAndFlags(){
     this.m_deferredLaggedLightingHistorySlotsUploadTask = GpuTaskId();
     this.m_graphicsPrefixGraph.m_graphicsPrefixMeshViewSetupTask = GpuTaskId();
     this.m_graphicsPrefixGraph.m_graphicsPrefixSceneShadingSetupTask = GpuTaskId();
-    this.m_graphicsPrefixGraph.m_graphicsPrefixDeferredClearTask = GpuTaskId();
     this.m_graphicsPrefixGraph.resetGraphicsPrefixTaskState();
     this.m_graphicsPrefixGraph.m_graphicsPrefixMeshViewSetupReady = false;
     this.m_graphicsPrefixGraph.m_graphicsPrefixSceneShadingSetupReady = false;

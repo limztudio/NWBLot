@@ -51,6 +51,7 @@ class AvboitIntegrationStageInputs{
     public GpuGraphResourceId extinction;
     public GpuGraphResourceId control;
     public GpuGraphResourceId extinctionOverflow;
+    public GpuGraphResourceId transmittanceDirtyStart;
     public GpuGraphResourceId transmittance;
     public GpuGraphResourceId currentBindlessSlots;
     public GpuTaskId depthWarpTask;
@@ -63,6 +64,7 @@ class AvboitIntegrationStageInputs{
         in GpuGraphResourceId extinction,
         in GpuGraphResourceId control,
         in GpuGraphResourceId extinctionOverflow,
+        in GpuGraphResourceId transmittanceDirtyStart,
         in GpuGraphResourceId transmittance,
         in GpuGraphResourceId currentBindlessSlots,
         in GpuTaskId depthWarpTask,
@@ -76,6 +78,7 @@ class AvboitIntegrationStageInputs{
         this.extinction = extinction;
         this.control = control;
         this.extinctionOverflow = extinctionOverflow;
+        this.transmittanceDirtyStart = transmittanceDirtyStart;
         this.transmittance = transmittance;
         this.currentBindlessSlots = currentBindlessSlots;
         this.depthWarpTask = depthWarpTask;

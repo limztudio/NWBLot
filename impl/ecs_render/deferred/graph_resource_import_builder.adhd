@@ -24,6 +24,7 @@ class DeferredGraphResourceImportInputs{
     public Optional<in DeferredLaggedLightingHistoryResources> history;
     public Optional<in DeferredLaggedLightingHistoryResources> captureHistory;
     public b8 clearAvboitTargets = false;
+    public b8 clearAvboitTransmittance = false;
     public b8 capturesLaggedLightingHistory = false;
     public b8 hasCsgFrameWork = false;
 

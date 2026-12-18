@@ -217,14 +217,12 @@ Expected<DeferredFrameTopologyResult> DeferredFrameTopologyValidator::validate(
         || shadowPrepareQueue.value().queueClass != CommandQueue::Graphics
         || !this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixMeshViewSetupTask.valid()
         || !this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixSceneShadingSetupTask.valid()
-        || !this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixDeferredClearTask.valid()
         || !this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixGbufferTask.valid()
         || (hasOpaqueCsgFrameWork && (!this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalCombineTask.valid()
             || !this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalSampleTask.valid()))
         || !this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixTask.valid()
         || !deferredCompiledPlan.findTask(this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixMeshViewSetupTask).valid()
         || !deferredCompiledPlan.findTask(this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixSceneShadingSetupTask).valid()
-        || !deferredCompiledPlan.findTask(this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixDeferredClearTask).valid()
         || !deferredCompiledPlan.findTask(this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixGbufferTask).valid()
         || (hasOpaqueCsgFrameWork && (
             !deferredCompiledPlan.findTask(this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalCombineTask).valid()
@@ -386,7 +384,6 @@ void GraphicsPrefixTimingResolver::resolve(
     const Array<GpuTaskId, s_GraphicsPrefixTimingTaskCount> resolvedTasks(
         pipeline.m_graphicsPrefixGraph.m_graphicsPrefixMeshViewSetupTask,
         pipeline.m_graphicsPrefixGraph.m_graphicsPrefixSceneShadingSetupTask,
-        pipeline.m_graphicsPrefixGraph.m_graphicsPrefixDeferredClearTask,
         pipeline.m_graphicsPrefixGraph.m_graphicsPrefixGbufferTask,
         GraphicsPrefixTaskOrFallback(pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalCombineTask, pipeline.m_graphicsPrefixGraph.m_graphicsPrefixGbufferTask),
         GraphicsPrefixTaskOrFallback(pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalSampleTask, pipeline.m_graphicsPrefixGraph.m_graphicsPrefixGbufferTask),

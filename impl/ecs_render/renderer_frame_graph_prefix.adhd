@@ -142,8 +142,6 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
     mut DeferredFrameTargets deferredTargets,
     mut ObjectGeometryCacheGraph objectGeometry,
     mut Optional<GpuTimingMeasure> asyncPrefixTiming,
-    mut Optional<GpuTimingMeasure> deferredClearTiming,
-    mut GraphClearTimingRecordState deferredClearTimingState,
     mut GraphClearTimingRecordState csgIntervalClearTimingState,
     mut Optional<GpuTimingMeasure> opaqueRegularSharedComputeEmulationTiming,
     mut Optional<GpuTimingMeasure> opaqueCsgIntervalSampleComputeEmulationTiming
@@ -151,7 +149,6 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
 
     this.m_graphicsPrefixMeshViewSetupTask = GpuTaskId();
     this.m_graphicsPrefixSceneShadingSetupTask = GpuTaskId();
-    this.m_graphicsPrefixDeferredClearTask = GpuTaskId();
     this.m_graphicsPrefixCsgIntervalClearFirstTask = GpuTaskId();
     this.m_graphicsPrefixCsgIntervalClearTask = GpuTaskId();
     this.resetGraphicsPrefixTaskState();
@@ -192,7 +189,6 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
             resources.csgRemovedIntervalCount.valid()
         )
         || !HasRequiredGraphicsPrefixTimingSlots(timingTickets.size())
-        || !deferredClearTimingState.usesRebindableTiming(deferredClearTiming)
     )
         return MakeUnexpected(Failure());
     for(usize timingSlot = 0u; timingSlot < cast<usize>(DeferredGraphicsPrefixTimingSlot::kCount); ++timingSlot){
@@ -225,27 +221,6 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
     this.m_graphicsPrefixSceneShadingSetupTask = prefixSceneUploadResult.value().sceneShadingSetupTask;
     const RayTracingLightingClassification rayTracingLightingClassification = prefixSceneUploadResult.value().lightingClassification;
     const u32 sceneLightCount = prefixSceneUploadResult.value().lightCount;
-    GpuTaskSchedulingHint clearScheduling;
-    clearScheduling.cost = GpuTaskCostHint::Tiny;
-    clearScheduling.forceSubmissionBoundary = false;
-    clearScheduling.allowPacketMerge = true;
-    clearScheduling.mergeWithPrevious = true;
-    const GpuClearTextureTaskRecordHooks deferredClearHooks = deferredClearTimingState.hooks(true, true);
-    GpuTaskDesc deferredClearDesc;
-    deferredClearDesc.setIdentity(Name(s_FrameGraphNameRenderGraphicsPrefixDeferredClearOpaqueColor)).setMarkerLabel("Deferred Clear Opaque Color").setScheduling(clearScheduling).setDependency(this.m_graphicsPrefixSceneShadingSetupTask);
-    GpuClearTextureTaskDesc opaqueColorClearDesc;
-    opaqueColorClearDesc.destination = resources.opaqueColor;
-    opaqueColorClearDesc.subresources = s_FramebufferSubresources;
-    opaqueColorClearDesc.valueType = GpuClearTextureTaskValueType::Float;
-    opaqueColorClearDesc.floatValue = s_ClearColor;
-    opaqueColorClearDesc.recordHooks = deferredClearHooks;
-    const auto graphicsPrefixDeferredClearTaskResult = context.graph.addClearTextureTask(deferredClearDesc, opaqueColorClearDesc);
-    if(!graphicsPrefixDeferredClearTaskResult.has_value()){
-        this.m_graphicsPrefixDeferredClearTask = GpuTaskId();
-        warning("RendererSystem: could not declare deferred-clear task");
-        return MakeUnexpected(Failure());
-    }
-    this.m_graphicsPrefixDeferredClearTask = graphicsPrefixDeferredClearTaskResult.value();
 
     MaterialPassDrawItemPartitions opaqueDrawItems;
     InstanceGpuDataVector instanceData;
@@ -292,7 +267,7 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
     uploadInputs.csgCutters = resources.csgCutters;
     uploadInputs.csgClipContextSlots = resources.csgClipContextSlots;
     uploadInputs.csgIntervalSampleState = resources.csgIntervalSampleState;
-    uploadInputs.dependencyTask = this.m_graphicsPrefixDeferredClearTask;
+    uploadInputs.dependencyTask = this.m_graphicsPrefixSceneShadingSetupTask;
     uploadInputs.instanceTransformPatchContributor = context.instanceTransformPatchContributor;
     auto opaqueUploadChainResult = opaqueUploadChainBuilder.declare(uploadInputs, instanceData);
     if(!opaqueUploadChainResult.has_value()){

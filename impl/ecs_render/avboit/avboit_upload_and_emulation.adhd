@@ -196,9 +196,15 @@ Expected<FrameGraphAvboitMaterialUploadResult> FrameGraphAvboitPassUploadChain::
         || result.csgComputeEmulationPlanCaptured
         || result.sharedComputeEmulationPlanCaptured;
     in FramebufferInfoEx fbInfo = framebuffer.deref().getFramebufferInfo();
+    u32 csgFbWidth = fbInfo.width;
+    u32 csgFbHeight = fbInfo.height;
+    if(pass == MaterialPipelinePass::AvboitOccupancy){
+        csgFbWidth = inputs.targets.avboit.fullWidth;
+        csgFbHeight = inputs.targets.avboit.fullHeight;
+    }
     const CsgFrameGpuDataView csgFrameDataView(csgFrameData);
     const b8 uploadMaterialStreams = requiresPhaseStreamTask || !uploadedStreams.matchesMaterial(streamToken);
-    const b8 uploadCsgStreams = hasCsgDrawItems && (requiresPhaseStreamTask || !uploadedStreams.matchesCsg(streamToken, fbInfo.width, fbInfo.height, csgFrameDataView));
+    const b8 uploadCsgStreams = hasCsgDrawItems && (requiresPhaseStreamTask || !uploadedStreams.matchesCsg(streamToken, csgFbWidth, csgFbHeight, csgFrameDataView));
 
     if(uploadMaterialStreams || uploadCsgStreams){
         const auto csgStreamsUploadedResult = DeclareAvboitMaterialUploads(inputs, phase,
@@ -219,7 +225,7 @@ Expected<FrameGraphAvboitMaterialUploadResult> FrameGraphAvboitPassUploadChain::
         if(uploadMaterialStreams)
             uploadedStreams.markMaterialUploaded(streamToken);
         if(uploadCsgStreams)
-            uploadedStreams.markCsgUploaded(fbInfo.width, fbInfo.height, csgFrameDataView);
+            uploadedStreams.markCsgUploaded(csgFbWidth, csgFbHeight, csgFrameDataView);
     }
 
     rasterPayload.snapshot.capture(drawItems, csgFrameData, instanceData.size(), materialTypedBytes.size());

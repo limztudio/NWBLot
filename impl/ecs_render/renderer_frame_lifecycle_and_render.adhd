@@ -257,8 +257,6 @@ void RendererFramePipeline::render(in FramebufferPtr framebuffer){
         deferredTargets,
         timing.frameTimingTransaction,
         timing.asyncPrefixTiming,
-        timing.deferredClearTiming,
-        timing.deferredClearTimingState,
         timing.opaqueCsgIntervalClearTimingState,
         timing.opaqueRegularSharedComputeEmulationTiming,
         timing.opaqueCsgIntervalSampleComputeEmulationTiming,

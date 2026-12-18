@@ -35,6 +35,7 @@ class AvboitTargetAllocationBytes{
     public u64 controlBytes = 0u;
     public u64 extinctionBytes = 0u;
     public u64 extinctionOverflowBytes = 0u;
+    public u64 transmittanceDirtyStartBytes = 0u;
 }
 
 
@@ -48,6 +49,7 @@ AvboitTargetAllocationBytes ResolveAvboitTargetAllocationBytes(in AvboitTargetLa
     bytes.controlBytes = cast<u64>(s_AvboitControlWordCount) * 4u;
     bytes.extinctionBytes = layout.extinctionWordCount * 4u;
     bytes.extinctionOverflowBytes = layout.pixelCount * 4u;
+    bytes.transmittanceDirtyStartBytes = layout.pixelCount * 4u;
     return bytes;
 }
 
@@ -75,6 +77,7 @@ b8 AvboitFrameTargets::valid()const{
         && this.controlBuffer.valid()
         && this.extinctionBuffer.valid()
         && this.extinctionOverflowBuffer.valid()
+        && this.transmittanceDirtyStartBuffer.valid()
         && this.refractionTileList.valid()
         && this.refractionTileArguments.valid()
         && (this.refractionCsgDescriptors.empty() || this.csgRefractionBuffersValid())
@@ -83,6 +86,7 @@ b8 AvboitFrameTargets::valid()const{
         && this.controlBufferDescriptor.valid()
         && this.extinctionBufferDescriptor.valid()
         && this.extinctionOverflowBufferDescriptor.valid()
+        && this.transmittanceDirtyStartBufferDescriptor.valid()
         && this.transmittanceTextureStorageDescriptor.valid()
         && this.refractionTileListDescriptor.valid()
         && this.refractionTileArgumentsDescriptor.valid()
@@ -154,6 +158,7 @@ void RendererAvboitSystem::resetAvboitFrameTargets(mut AvboitFrameTargets target
     targets.controlBuffer.reset();
     targets.extinctionBuffer.reset();
     targets.extinctionOverflowBuffer.reset();
+    targets.transmittanceDirtyStartBuffer.reset();
     targets.refractionTileList.reset();
     targets.refractionTileArguments.reset();
     targets.refractionCsgDeferredPixels.reset();
@@ -295,6 +300,13 @@ b8 RendererAvboitSystem::createAvboitFrameTargets(mut DeferredFrameTargets creat
     }
     avboitTargets.extinctionOverflowBuffer = extinctionOverflowBufferResult.value();
 
+    Expected<BufferHandle> transmittanceDirtyStartBufferResult = CreateAvboitU32Buffer(this.m_graphics, allocationBytes.transmittanceDirtyStartBytes, Name("engine/avboit/transmittance_dirty_start"));
+    if(!transmittanceDirtyStartBufferResult.has_value()){
+        error("RendererSystem: failed to create AVBOIT transmittance dirty-start buffer");
+        return false;
+    }
+    avboitTargets.transmittanceDirtyStartBuffer = transmittanceDirtyStartBufferResult.value();
+
     Expected<TextureHandle> transmittanceTextureResult = CreateAvboitTransmittanceVolume(this.m_graphics, avboitTargets.lowWidth, avboitTargets.lowHeight, avboitTargets.physicalSliceCount, avboitTargets.transmittanceFormat);
     if(!transmittanceTextureResult.has_value()){
         error("RendererSystem: failed to create AVBOIT transmittance volume");
@@ -325,6 +337,7 @@ b8 RendererAvboitSystem::registerAvboitFrameTargetDescriptors(mut DeferredFrameT
     assert(avboitTargets.controlBuffer.valid());
     assert(avboitTargets.extinctionBuffer.valid());
     assert(avboitTargets.extinctionOverflowBuffer.valid());
+    assert(avboitTargets.transmittanceDirtyStartBuffer.valid());
     assert(avboitTargets.transmittanceTexture.valid());
     assert(avboitTargets.refractionTileList.valid());
     assert(avboitTargets.refractionTileArguments.valid());
@@ -333,6 +346,7 @@ b8 RendererAvboitSystem::registerAvboitFrameTargetDescriptors(mut DeferredFrameT
     assert(!avboitTargets.controlBufferDescriptor.valid());
     assert(!avboitTargets.extinctionBufferDescriptor.valid());
     assert(!avboitTargets.extinctionOverflowBufferDescriptor.valid());
+    assert(!avboitTargets.transmittanceDirtyStartBufferDescriptor.valid());
     assert(!avboitTargets.transmittanceTextureStorageDescriptor.valid());
     assert(!avboitTargets.refractionTileListDescriptor.valid());
     assert(!avboitTargets.refractionTileArgumentsDescriptor.valid());
@@ -343,6 +357,7 @@ b8 RendererAvboitSystem::registerAvboitFrameTargetDescriptors(mut DeferredFrameT
         && AssignDescriptorHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.controlBuffer), avboitTargets.controlBufferDescriptor)
         && AssignDescriptorHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.extinctionBuffer), avboitTargets.extinctionBufferDescriptor)
         && AssignDescriptorHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.extinctionOverflowBuffer), avboitTargets.extinctionOverflowBufferDescriptor)
+        && AssignDescriptorHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.transmittanceDirtyStartBuffer), avboitTargets.transmittanceDirtyStartBufferDescriptor)
         && AssignDescriptorHandle(avboitTargets.descriptors.registerRWTexture3D<f32>(heap, avboitTargets.transmittanceTexture, avboitTargets.transmittanceFormat, s_FramebufferSubresources, TextureDimension::Texture3D), avboitTargets.transmittanceTextureStorageDescriptor)
         && AssignDescriptorHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.refractionTileList), avboitTargets.refractionTileListDescriptor)
         && AssignDescriptorHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.refractionTileArguments), avboitTargets.refractionTileArgumentsDescriptor)
@@ -359,6 +374,7 @@ b8 RendererAvboitSystem::registerAvboitFrameTargetDescriptors(mut DeferredFrameT
     createdTargets.bindless.slots.avboitControl = avboitTargets.controlBufferDescriptor;
     createdTargets.bindless.slots.avboitExtinction = avboitTargets.extinctionBufferDescriptor;
     createdTargets.bindless.slots.avboitExtinctionOverflow = avboitTargets.extinctionOverflowBufferDescriptor;
+    createdTargets.bindless.slots.avboitTransmittanceDirtyStart = avboitTargets.transmittanceDirtyStartBufferDescriptor;
     createdTargets.bindless.slots.avboitTransmittanceStorage = avboitTargets.transmittanceTextureStorageDescriptor;
 
     return true;

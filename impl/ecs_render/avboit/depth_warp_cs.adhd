@@ -13,6 +13,8 @@ const u32 s_ShaderAvboitCoverageMarkerMaskBin4 = 0x11111111u;
 const u32 s_ShaderAvboitCoverageMarkerMaskBin8 = 0x01010101u;
 const u32 s_ShaderAvboitCoverageMarkerMaskBin16 = 0x00010001u;
 const u32 s_ShaderAvboitCoverageMarkerMaskBin32 = 0x00000001u;
+const u32 s_ShaderAvboitDepthWarpMaxSharedWords = 64u;
+const u32 s_ShaderAvboitDepthWarpMaxShifts = 16u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -96,45 +98,14 @@ class AvboitDepthWarpPipeline{
         return occupiedCount;
     }
 
-    [numthreads(s_ShaderAvboitDepthWarpGroupSizeX)]
-    public void compute(in NwbAvboitPushHeader pushHeader){
-        const GpuBuffer<u32> coverageWords = NwbAvboitCoverageWords(pushHeader);
-        GpuBuffer<u32> depthWarp = NwbAvboitDepthWarpUav(pushHeader);
-        GpuBuffer<u32> control = NwbAvboitControl(pushHeader);
-
-        const u32 virtualSliceCount = NwbAvboitPushVirtualSliceCount(pushHeader);
-        const u32 physicalSliceCount = NwbAvboitPushPhysicalSliceCount(pushHeader);
-
-        u32 compressionShift = 0u;
-        u32 occupiedCount = this.countOccupiedBins(coverageWords, virtualSliceCount, compressionShift);
-        while(occupiedCount > physicalSliceCount && ((1u << compressionShift) < virtualSliceCount)){
-            ++compressionShift;
-            occupiedCount = this.countOccupiedBins(coverageWords, virtualSliceCount, compressionShift);
-        }
-
-        const u32 binCount = this.coarseBinCount(virtualSliceCount, compressionShift);
-        u32 physicalIndex = 0u;
-        u32 previousPhysicalIndex = 0u;
-        u32 cachedWordIndex = s_ShaderAvboitWarpInvalid;
-        u32 cachedCoverageWord = 0u;
-
-        for(u32 bin = 0u; bin < binCount; ++bin){
-            const b8 occupied = this.coarseBinOccupied(coverageWords, virtualSliceCount, bin, compressionShift, cachedWordIndex, cachedCoverageWord);
-            u32 mappedIndex = previousPhysicalIndex;
-            if(occupied)
-                mappedIndex = Min(physicalIndex, physicalSliceCount - 1u);
-            const u32 beginSlice = bin << compressionShift;
-            const u32 endSlice = beginSlice + Min(1u << compressionShift, virtualSliceCount - beginSlice);
-
-            for(u32 virtualSlice = beginSlice; virtualSlice < endSlice; ++virtualSlice)
-                depthWarp[virtualSlice] = mappedIndex;
-
-            if(occupied){
-                previousPhysicalIndex = mappedIndex;
-                ++physicalIndex;
-            }
-        }
-
+    private void writeControl(
+        mut GpuBuffer<u32> control,
+        in NwbAvboitPushHeader pushHeader,
+        in u32 occupiedCount,
+        in u32 compressionShift,
+        in u32 virtualSliceCount,
+        in u32 physicalSliceCount
+    )const{
         control[s_ShaderAvboitControlActivePhysicalSlices] = Min(Max(occupiedCount, 1u), physicalSliceCount);
         control[s_ShaderAvboitControlCompressionShift] = compressionShift;
         control[s_ShaderAvboitControlVirtualSliceCount] = virtualSliceCount;
@@ -143,6 +114,162 @@ class AvboitDepthWarpPipeline{
         control[s_ShaderAvboitControlLowHeight] = NwbAvboitPushLowHeight(pushHeader);
         control[s_ShaderAvboitControlFullWidth] = NwbAvboitPushFullWidth(pushHeader);
         control[s_ShaderAvboitControlFullHeight] = NwbAvboitPushFullHeight(pushHeader);
+    }
+
+    [numthreads(s_ShaderAvboitDepthWarpGroupSizeX)]
+    public void compute(in NwbAvboitPushHeader pushHeader){
+        const GpuBuffer<u32> coverageWords = NwbAvboitCoverageWords(pushHeader);
+        GpuBuffer<u32> depthWarp = NwbAvboitDepthWarpUav(pushHeader);
+        GpuBuffer<u32> control = NwbAvboitControl(pushHeader);
+
+        const u32 virtualSliceCount = NwbAvboitPushVirtualSliceCount(pushHeader);
+        const u32 physicalSliceCount = NwbAvboitPushPhysicalSliceCount(pushHeader);
+        const u32 lane = GpuLocalIndex3().x;
+
+        [groupshared] Array<u32, s_ShaderAvboitDepthWarpMaxSharedWords> s_CovWords;
+        [groupshared] Array<u32, s_ShaderAvboitDepthWarpMaxShifts> s_ShiftOccupied;
+        [groupshared] Array<u32, s_ShaderAvboitDepthWarpMaxSharedWords> s_WordCoarse;
+        [groupshared] Array<u32, s_ShaderAvboitDepthWarpMaxSharedWords> s_Prefix;
+
+        u32 wordCount = virtualSliceCount >> s_ShaderAvboitCoverageWordShift;
+        if((virtualSliceCount & s_ShaderAvboitCoverageBitMask) != 0u)
+            wordCount = wordCount + 1u;
+
+        if(wordCount > s_ShaderAvboitDepthWarpMaxSharedWords){
+            if(lane == 0u){
+                u32 compressionShift = 0u;
+                u32 occupiedCount = this.countOccupiedBins(coverageWords, virtualSliceCount, compressionShift);
+                while(occupiedCount > physicalSliceCount && ((1u << compressionShift) < virtualSliceCount)){
+                    ++compressionShift;
+                    occupiedCount = this.countOccupiedBins(coverageWords, virtualSliceCount, compressionShift);
+                }
+
+                const u32 binCount = this.coarseBinCount(virtualSliceCount, compressionShift);
+                u32 physicalIndex = 0u;
+                u32 previousPhysicalIndex = 0u;
+                u32 cachedWordIndex = s_ShaderAvboitWarpInvalid;
+                u32 cachedCoverageWord = 0u;
+
+                for(u32 bin = 0u; bin < binCount; ++bin){
+                    const b8 occupied = this.coarseBinOccupied(coverageWords, virtualSliceCount, bin, compressionShift, cachedWordIndex, cachedCoverageWord);
+                    u32 mappedIndex = previousPhysicalIndex;
+                    if(occupied)
+                        mappedIndex = Min(physicalIndex, physicalSliceCount - 1u);
+                    const u32 beginSlice = bin << compressionShift;
+                    const u32 endSlice = beginSlice + Min(1u << compressionShift, virtualSliceCount - beginSlice);
+
+                    for(u32 virtualSlice = beginSlice; virtualSlice < endSlice; ++virtualSlice)
+                        depthWarp[virtualSlice] = mappedIndex;
+
+                    if(occupied){
+                        previousPhysicalIndex = mappedIndex;
+                        ++physicalIndex;
+                    }
+                }
+
+                this.writeControl(control, pushHeader, occupiedCount, compressionShift, virtualSliceCount, physicalSliceCount);
+            }
+            return;
+        }
+
+        if(lane < wordCount)
+            s_CovWords[lane] = this.coverageWord(coverageWords, lane, virtualSliceCount);
+        GroupMemoryBarrierWithGroupSync();
+
+        u32 maxShift = 0u;
+        while((1u << maxShift) < virtualSliceCount)
+            ++maxShift;
+
+        if(lane <= maxShift){
+            u32 occ = 0u;
+            if(lane <= s_ShaderAvboitCoverageWordShift){
+                for(u32 w = 0u; w < wordCount; ++w)
+                    occ = occ + cast<u32>(CountSetBits(this.coarsenCoverageWord(s_CovWords[w], lane)));
+            }
+            else{
+                const u32 wordsPerBin = 1u << (lane - s_ShaderAvboitCoverageWordShift);
+                for(u32 wBase = 0u; wBase < wordCount; wBase = wBase + wordsPerBin){
+                    u32 anyBits = 0u;
+                    const u32 wEnd = Min(wBase + wordsPerBin, wordCount);
+                    for(u32 w = wBase; w < wEnd; ++w)
+                        anyBits = anyBits | s_CovWords[w];
+                    if(anyBits != 0u)
+                        occ = occ + 1u;
+                }
+            }
+            s_ShiftOccupied[lane] = occ;
+        }
+        GroupMemoryBarrierWithGroupSync();
+
+        u32 compressionShift = 0u;
+        u32 occupiedCount = s_ShiftOccupied[0u];
+        while(occupiedCount > physicalSliceCount && compressionShift < maxShift){
+            ++compressionShift;
+            occupiedCount = s_ShiftOccupied[compressionShift];
+        }
+
+        if(compressionShift <= s_ShaderAvboitCoverageWordShift){
+            if(lane < wordCount)
+                s_WordCoarse[lane] = this.coarsenCoverageWord(s_CovWords[lane], compressionShift);
+            GroupMemoryBarrierWithGroupSync();
+
+            if(lane == 0u){
+                u32 running = 0u;
+                for(u32 w = 0u; w < wordCount; ++w){
+                    s_Prefix[w] = running;
+                    running = running + cast<u32>(CountSetBits(s_WordCoarse[w]));
+                }
+            }
+            GroupMemoryBarrierWithGroupSync();
+
+            for(u32 v = lane; v < virtualSliceCount; v = v + s_ShaderAvboitDepthWarpGroupSizeX){
+                const u32 beginSlice = (v >> compressionShift) << compressionShift;
+                const u32 w = beginSlice >> s_ShaderAvboitCoverageWordShift;
+                const u32 bitPos = beginSlice & s_ShaderAvboitCoverageBitMask;
+                const u32 lowMask = (~0u) >> (s_ShaderAvboitCoverageBitMask - bitPos);
+                const u32 incCount = s_Prefix[w] + cast<u32>(CountSetBits(s_WordCoarse[w] & lowMask));
+                u32 mappedIndex = 0u;
+                if(incCount > 0u)
+                    mappedIndex = Min(incCount - 1u, physicalSliceCount - 1u);
+                depthWarp[v] = mappedIndex;
+            }
+        }
+        else{
+            const u32 wordsPerBin = 1u << (compressionShift - s_ShaderAvboitCoverageWordShift);
+            const u32 binCount = this.coarseBinCount(virtualSliceCount, compressionShift);
+            for(u32 b = lane; b < binCount; b = b + s_ShaderAvboitDepthWarpGroupSizeX){
+                const u32 wBase = b * wordsPerBin;
+                const u32 wEnd = Min(wBase + wordsPerBin, wordCount);
+                u32 anyBits = 0u;
+                for(u32 w = wBase; w < wEnd; ++w)
+                    anyBits = anyBits | s_CovWords[w];
+                u32 binOccupied = 0u;
+                if(anyBits != 0u)
+                    binOccupied = 1u;
+                s_WordCoarse[b] = binOccupied;
+            }
+            GroupMemoryBarrierWithGroupSync();
+
+            if(lane == 0u){
+                u32 running = 0u;
+                for(u32 b = 0u; b < binCount; ++b){
+                    running = running + s_WordCoarse[b];
+                    s_Prefix[b] = running;
+                }
+            }
+            GroupMemoryBarrierWithGroupSync();
+
+            for(u32 v = lane; v < virtualSliceCount; v = v + s_ShaderAvboitDepthWarpGroupSizeX){
+                const u32 incCount = s_Prefix[v >> compressionShift];
+                u32 mappedIndex = 0u;
+                if(incCount > 0u)
+                    mappedIndex = Min(incCount - 1u, physicalSliceCount - 1u);
+                depthWarp[v] = mappedIndex;
+            }
+        }
+
+        if(lane == 0u)
+            this.writeControl(control, pushHeader, occupiedCount, compressionShift, virtualSliceCount, physicalSliceCount);
     }
 }
 

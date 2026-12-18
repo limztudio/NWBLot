@@ -153,9 +153,6 @@ b8 RendererFramePipeline::appendFrameGraph(mut FrameGraphBuilder builder){
     builder.addEdge(frameSetup, meshViewBuffer, FrameGraphEdgeKind::Writes);
     builder.addEdge(frameSetup, sceneShadingBuffer, FrameGraphEdgeKind::Writes);
 
-    const FrameGraphNodeHandle deferredClear = AppendRendererTelemetryPass(builder, lastPass, s_TimingScopeDeferredClear, "Deferred Clear");
-    builder.addEdge(deferredClear, deferredTargets, FrameGraphEdgeKind::Writes);
-
     const FrameGraphNodeHandle materialUpload = AppendRendererTelemetryPass(builder, lastPass, s_TimingScopeMaterialUpload, "Material Upload");
     builder.addEdge(materialUpload, materialBuffers, FrameGraphEdgeKind::Writes);
 

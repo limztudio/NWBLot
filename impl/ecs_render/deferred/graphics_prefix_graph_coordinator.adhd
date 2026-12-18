@@ -67,8 +67,6 @@ class GraphicsPrefixGraphCoordinator : NoCopy{
         mut DeferredFrameTargets deferredTargets,
         mut ObjectGeometryCacheGraph objectGeometry,
         mut Optional<GpuTimingMeasure> asyncPrefixTiming,
-        mut Optional<GpuTimingMeasure> deferredClearTiming,
-        mut GraphClearTimingRecordState deferredClearTimingState,
         mut GraphClearTimingRecordState csgIntervalClearTimingState,
         mut Optional<GpuTimingMeasure> opaqueRegularSharedComputeEmulationTiming,
         mut Optional<GpuTimingMeasure> opaqueCsgIntervalSampleComputeEmulationTiming
@@ -77,7 +75,6 @@ class GraphicsPrefixGraphCoordinator : NoCopy{
 
     public GpuTaskId m_graphicsPrefixMeshViewSetupTask;
     public GpuTaskId m_graphicsPrefixSceneShadingSetupTask;
-    public GpuTaskId m_graphicsPrefixDeferredClearTask;
     public GpuTaskId m_graphicsPrefixCsgIntervalClearFirstTask;
     public GpuTaskId m_graphicsPrefixCsgIntervalClearTask;
     public GpuTaskId m_graphicsPrefixOpaqueComputeEmulationTask;

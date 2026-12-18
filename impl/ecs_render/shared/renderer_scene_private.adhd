@@ -17,7 +17,7 @@
 
 static_assert(size_of<RayTracingLightingClassificationInput>() == size_of<u32>());
 static_assert(size_of<RayTracingLightingClassification>() == size_of<u32>() * 2u);
-static_assert(size_of<DeferredBindlessResourceSlots>() == size_of<u32>() * 43u, "Deferred bindless slots must match 43 typed handles");
+static_assert(size_of<DeferredBindlessResourceSlots>() == size_of<u32>() * 44u, "Deferred bindless slots must match 44 typed handles");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

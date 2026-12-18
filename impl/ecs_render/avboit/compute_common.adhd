@@ -31,6 +31,10 @@ GpuBuffer<u32> NwbAvboitExtinctionOverflowDepth(in NwbAvboitPushHeader pushHeade
     return NwbAvboitHeapExtinctionOverflowDepth(NwbAvboitPushDeferredSlotsDescriptor(pushHeader));
 }
 
+GpuBuffer<u32> NwbAvboitTransmittanceDirtyStart(in NwbAvboitPushHeader pushHeader){
+    return NwbAvboitHeapTransmittanceDirtyStart(NwbAvboitPushDeferredSlotsDescriptor(pushHeader));
+}
+
 GpuRWTexture3D<f32> NwbAvboitTransmittanceUav(in NwbAvboitPushHeader pushHeader){
     return NwbAvboitHeapTransmittanceUav(NwbAvboitPushDeferredSlotsDescriptor(pushHeader));
 }

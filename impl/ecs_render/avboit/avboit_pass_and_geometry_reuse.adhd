@@ -116,7 +116,7 @@ b8 RendererAvboitSystem::prepareAvboitPassResources(in CsgFrameState csgFrameSta
     const b8 hasTransparentCsgWork = HasTransparentCsgWork(csgFrameState.hasTransparentStaticWork, csgFrameState.hasTransparentSkinnedWork);
     if(hasTransparentCsgWork)
         passes.push_back(TransparentPassPrepareDesc(targets.depthReadOnlyFramebuffer, MaterialPipelinePass::CsgReceiverSurface));
-    passes.push_back(TransparentPassPrepareDesc(avboitTargets.lowFramebuffer, MaterialPipelinePass::AvboitOccupancy));
+    passes.push_back(TransparentPassPrepareDesc(avboitTargets.lowFramebuffer, MaterialPipelinePass::AvboitOccupancy, avboitTargets.accumulationFramebuffer));
     passes.push_back(TransparentPassPrepareDesc(avboitTargets.accumulationFramebuffer, MaterialPipelinePass::AvboitAccumulate));
     if(avboitTargets.refractionFramebuffer.valid())
         passes.push_back(TransparentPassPrepareDesc(avboitTargets.refractionFramebuffer, MaterialPipelinePass::AvboitRefractionCapture));

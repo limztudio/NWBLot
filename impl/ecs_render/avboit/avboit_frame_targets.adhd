@@ -39,6 +39,7 @@ class AvboitFrameTargets{
     public GpuBuffer<u32> controlBufferDescriptor;
     public GpuBuffer<u32> extinctionBufferDescriptor;
     public GpuBuffer<u32> extinctionOverflowBufferDescriptor;
+    public GpuBuffer<u32> transmittanceDirtyStartBufferDescriptor;
     public GpuRWTexture3D<f32> transmittanceTextureStorageDescriptor;
     public GpuBuffer<u32> refractionTileListDescriptor;
     public GpuBuffer<u32> refractionTileArgumentsDescriptor;
@@ -65,6 +66,7 @@ class AvboitFrameTargets{
     public BufferHandle controlBuffer;
     public BufferHandle extinctionBuffer;
     public BufferHandle extinctionOverflowBuffer;
+    public BufferHandle transmittanceDirtyStartBuffer;
     public BufferHandle refractionTileList;
     public BufferHandle refractionTileArguments;
     public BufferHandle refractionCsgDeferredPixels;

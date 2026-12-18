@@ -317,8 +317,6 @@ class RendererFramePipeline : NoCopy{
         mut DeferredFrameTargets deferredTargets,
         mut GpuTimingFrameTransaction frameTimingTransaction,
         mut Optional<GpuTimingMeasure> asyncPrefixTiming,
-        mut Optional<GpuTimingMeasure> deferredClearTiming,
-        mut GraphClearTimingRecordState deferredClearTimingState,
         mut GraphClearTimingRecordState opaqueCsgIntervalClearTimingState,
         mut Optional<GpuTimingMeasure> opaqueRegularSharedComputeEmulationTiming,
         mut Optional<GpuTimingMeasure> opaqueCsgIntervalSampleComputeEmulationTiming,

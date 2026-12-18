@@ -15,7 +15,6 @@ class FrameExecuteTimingState : NoCopy{
     public GpuTimingSubmissionTicket shadowPrepareTimingTicket;
     public GpuTimingSubmissionTicket graphicsPrefixMeshViewSetupTimingTicket;
     public GpuTimingSubmissionTicket graphicsPrefixSceneShadingSetupTimingTicket;
-    public GpuTimingSubmissionTicket graphicsPrefixDeferredClearTimingTicket;
     public GpuTimingSubmissionTicket graphicsPrefixGbufferTimingTicket;
     public GpuTimingSubmissionTicket graphicsPrefixCsgIntervalCombineTimingTicket;
     public GpuTimingSubmissionTicket graphicsPrefixCsgIntervalSampleTimingTicket;
@@ -24,8 +23,6 @@ class FrameExecuteTimingState : NoCopy{
     public Array<GraphicsPrefixTimingTicket, s_GraphicsPrefixTimingTaskCount> graphicsPrefixOwnedTimingTickets;
     public b8 asyncPrefixTimingSpansOnePacket = true;
     public Optional<GpuTimingMeasure> asyncPrefixTiming;
-    public Optional<GpuTimingMeasure> deferredClearTiming;
-    public GraphClearTimingRecordState deferredClearTimingState;
     public Optional<GpuTimingMeasure> opaqueCsgIntervalClearTiming;
     public GraphClearTimingRecordState opaqueCsgIntervalClearTimingState;
     public Optional<GpuTimingMeasure> opaqueRegularSharedComputeEmulationTiming;
@@ -62,12 +59,10 @@ class FrameExecuteTimingState : NoCopy{
         this.shadowPrepareTimingTicket = GpuTimingSubmissionTicket(graphics.gpuTiming());
         this.graphicsPrefixMeshViewSetupTimingTicket = GpuTimingSubmissionTicket(graphics.gpuTiming());
         this.graphicsPrefixSceneShadingSetupTimingTicket = GpuTimingSubmissionTicket(graphics.gpuTiming());
-        this.graphicsPrefixDeferredClearTimingTicket = GpuTimingSubmissionTicket(graphics.gpuTiming());
         this.graphicsPrefixGbufferTimingTicket = GpuTimingSubmissionTicket(graphics.gpuTiming());
         this.graphicsPrefixCsgIntervalCombineTimingTicket = GpuTimingSubmissionTicket(graphics.gpuTiming());
         this.graphicsPrefixCsgIntervalSampleTimingTicket = GpuTimingSubmissionTicket(graphics.gpuTiming());
         this.graphicsPrefixNormalizeTimingTicket = GpuTimingSubmissionTicket(graphics.gpuTiming());
-        this.deferredClearTimingState = GraphClearTimingRecordState(graphics, this.deferredClearTiming, this.graphicsPrefixTimingTickets[cast<usize>(DeferredGraphicsPrefixTimingSlot::DeferredClear)], s_TimingScopeDeferredClear);
         this.opaqueCsgIntervalClearTimingState = GraphClearTimingRecordState(graphics, this.opaqueCsgIntervalClearTiming, this.graphicsPrefixTimingTickets[cast<usize>(DeferredGraphicsPrefixTimingSlot::Gbuffer)], s_TimingScopeCsgIntervalClear);
         this.shadowVisibilityTimingTicket = GpuTimingSubmissionTicket(graphics.gpuTiming());
         this.softwareCausticsTimingTicket = GpuTimingSubmissionTicket(graphics.gpuTiming());
@@ -85,11 +80,10 @@ class FrameExecuteTimingState : NoCopy{
         this.frameTimingTransaction = GpuTimingFrameTransaction(graphics.gpuTiming());
         this.graphicsPrefixOwnedTimingTickets[0u] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixMeshViewSetupTimingTicket);
         this.graphicsPrefixOwnedTimingTickets[1u] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixSceneShadingSetupTimingTicket);
-        this.graphicsPrefixOwnedTimingTickets[2u] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixDeferredClearTimingTicket);
-        this.graphicsPrefixOwnedTimingTickets[3u] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixGbufferTimingTicket);
-        this.graphicsPrefixOwnedTimingTickets[4u] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixCsgIntervalCombineTimingTicket);
-        this.graphicsPrefixOwnedTimingTickets[5u] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixCsgIntervalSampleTimingTicket);
-        this.graphicsPrefixOwnedTimingTickets[6u] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixNormalizeTimingTicket);
+        this.graphicsPrefixOwnedTimingTickets[2u] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixGbufferTimingTicket);
+        this.graphicsPrefixOwnedTimingTickets[3u] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixCsgIntervalCombineTimingTicket);
+        this.graphicsPrefixOwnedTimingTickets[4u] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixCsgIntervalSampleTimingTicket);
+        this.graphicsPrefixOwnedTimingTickets[5u] = Optional<mut GpuTimingSubmissionTicket>(this.graphicsPrefixNormalizeTimingTicket);
         this.graphicsPrefixTimingTickets = this.graphicsPrefixOwnedTimingTickets;
     }
 
@@ -116,7 +110,6 @@ class FrameExecuteTimingState : NoCopy{
 
     public void discardAll(){
         DiscardGpuTimingMeasure(this.asyncPrefixTiming);
-        DiscardGpuTimingMeasure(this.deferredClearTiming);
         DiscardGpuTimingMeasure(this.asyncFinalTiming);
         DiscardGpuTimingMeasure(this.causticPhotonTiming);
         DiscardGpuTimingMeasure(this.causticResolveTiming);

@@ -16,7 +16,6 @@ const GpuTimingScopeDefinition s_TimingScopeAsyncShadow("render.async_shadow");
 const GpuTimingScopeDefinition s_TimingScopeAsyncSurfelGi("render.async_surfel_gi");
 const GpuTimingScopeDefinition s_TimingScopeAsyncFinal("render.async_final");
 const GpuTimingScopeDefinition s_TimingScopeDeferredGraphQueueOverlap("render.deferred_graph.queue_overlap");
-const GpuTimingScopeDefinition s_TimingScopeDeferredClear("render.deferred_clear");
 const GpuTimingScopeDefinition s_TimingScopeShadowVisibility("render.shadow_visibility");
 const GpuTimingScopeDefinition s_TimingScopeLightSpaceShadowCull("render.shadow.light_space_cull");
 const GpuTimingScopeDefinition s_TimingScopeLightSpaceShadowViews("render.shadow.light_space_views");

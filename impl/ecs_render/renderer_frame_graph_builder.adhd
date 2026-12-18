@@ -108,8 +108,6 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     mut DeferredFrameTargets deferredTargets,
     mut GpuTimingFrameTransaction frameTimingTransaction,
     mut Optional<GpuTimingMeasure> asyncPrefixTiming,
-    mut Optional<GpuTimingMeasure> deferredClearTiming,
-    mut GraphClearTimingRecordState deferredClearTimingState,
     mut GraphClearTimingRecordState opaqueCsgIntervalClearTimingState,
     mut Optional<GpuTimingMeasure> opaqueRegularSharedComputeEmulationTiming,
     mut Optional<GpuTimingMeasure> opaqueCsgIntervalSampleComputeEmulationTiming,
@@ -209,6 +207,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     importInputs.history = history;
     importInputs.captureHistory = captureHistory;
     importInputs.clearAvboitTargets = clearAvboitTargets;
+    importInputs.clearAvboitTransmittance = this.m_avboitSystem.extinctionBuffersNeedClear();
     importInputs.capturesLaggedLightingHistory = capturesLaggedLightingHistory;
     importInputs.hasCsgFrameWork = !csgFrameState.empty();
     auto deferredGraphResources = deferredGraphResourceImportBuilder.declare(importInputs);
@@ -269,8 +268,6 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
         deferredTargets,
         objectGeometry,
         asyncPrefixTiming,
-        deferredClearTiming,
-        deferredClearTimingState,
         opaqueCsgIntervalClearTimingState,
         opaqueRegularSharedComputeEmulationTiming,
         opaqueCsgIntervalSampleComputeEmulationTiming

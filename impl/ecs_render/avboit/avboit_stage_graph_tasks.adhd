@@ -19,6 +19,7 @@ const StringView s_AvboitClearDepthWarpLabel = "AVBOIT Clear Depth Warp";
 const StringView s_AvboitClearControlLabel = "AVBOIT Clear Control";
 const StringView s_AvboitClearExtinctionLabel = "AVBOIT Clear Extinction";
 const StringView s_AvboitClearExtinctionOverflowLabel = "AVBOIT Clear Extinction Overflow";
+const StringView s_AvboitClearTransmittanceDirtyStartLabel = "AVBOIT Clear Transmittance Dirty Start";
 const StringView s_AvboitClearTransmittanceLabel = "AVBOIT Clear Transmittance";
 
 
@@ -47,7 +48,8 @@ b8 AreAllAvboitClearResourcesValid(
     in b8 depthWarpValid,
     in b8 controlValid,
     in b8 extinctionValid,
-    in b8 extinctionOverflowValid
+    in b8 extinctionOverflowValid,
+    in b8 transmittanceDirtyStartValid
 ){
     return accumColorValid
         && accumExtinctionValid
@@ -58,7 +60,8 @@ b8 AreAllAvboitClearResourcesValid(
         && depthWarpValid
         && controlValid
         && extinctionValid
-        && extinctionOverflowValid;
+        && extinctionOverflowValid
+        && transmittanceDirtyStartValid;
 }
 
 
@@ -152,6 +155,7 @@ Expected<FrameGraphAvboitStageResult> FrameGraphAvboitStage::declare(in FrameGra
         inputs.resources.avboitControl,
         inputs.resources.avboitExtinction,
         inputs.resources.avboitExtinctionOverflow,
+        inputs.resources.avboitTransmittanceDirtyStart,
         occupancyUploadChainResult.value().uploadTask,
         inputs.clearTargets
     );
@@ -214,6 +218,7 @@ Expected<FrameGraphAvboitStageResult> FrameGraphAvboitStage::declare(in FrameGra
             inputs.resources.avboitExtinction,
             inputs.resources.avboitControl,
             inputs.resources.avboitExtinctionOverflow,
+            inputs.resources.avboitTransmittanceDirtyStart,
             inputs.resources.avboitTransmittance,
             inputs.resources.currentBindlessSlots,
             avboitDepthWarpCompletionTask,
@@ -313,7 +318,8 @@ Expected<AvboitClearChainResult> DeclareAvboitClearChain(in AvboitClearChainInpu
             inputs.depthWarp.valid(),
             inputs.control.valid(),
             inputs.extinction.valid(),
-            inputs.extinctionOverflow.valid()
+            inputs.extinctionOverflow.valid(),
+            inputs.transmittanceDirtyStart.valid()
         )){
             stageState.m_clearFirstTask = GpuTaskId();
             stageState.m_clearTask = GpuTaskId();
@@ -338,6 +344,7 @@ Expected<AvboitClearChainResult> DeclareAvboitClearChain(in AvboitClearChainInpu
             clearDesc.recordHooks = recordHooks;
             return clearDesc;
         };
+        const b8 clearTransmittance = inputs.clearExtinctionBuffers;
         const GpuClearTextureTaskRecordHooks avboitClearBeginHooks = clearTimingState.hooks(true, false);
         const Color transparentBlack(0.0f, 0.0f, 0.0f, 0.0f);
         GpuTaskId avboitClearFirstTask = GpuTaskId();
@@ -365,9 +372,15 @@ Expected<AvboitClearChainResult> DeclareAvboitClearChain(in AvboitClearChainInpu
             avboitClearTask = avboitClearTaskResult3.value();
             const Array<GpuGraphResourceId, 2u> foregroundClearTargets(inputs.foregroundColor, inputs.foregroundExtinction);
             for(in GpuGraphResourceId target : foregroundClearTargets){
+                GpuTaskSchedulingHint fgScheduling = avboitStatelessClearScheduling;
+                GpuClearTextureTaskRecordHooks fgHooks = GpuClearTextureTaskRecordHooks();
+                if(target == inputs.foregroundExtinction && !clearTransmittance){
+                    fgScheduling = avboitClearScheduling;
+                    fgHooks = clearTimingState.hooks(false, true);
+                }
                 const auto avboitClearTaskResult4 = graph.addClearTextureTask(
-                    AvboitClearTaskDesc(avboitStatelessClearScheduling, identityPolicy.selectForegroundClearIdentity(target == inputs.foregroundColor), s_AvboitClearForegroundLabel, avboitClearTask),
-                    makeAvboitFloatClearDesc(target, transparentBlack, GpuClearTextureTaskRecordHooks())
+                    AvboitClearTaskDesc(fgScheduling, identityPolicy.selectForegroundClearIdentity(target == inputs.foregroundColor), s_AvboitClearForegroundLabel, avboitClearTask),
+                    makeAvboitFloatClearDesc(target, transparentBlack, fgHooks)
                 );
                 if(!avboitClearTaskResult4.has_value()){
                     stageState.m_clearFirstTask = GpuTaskId();
@@ -396,27 +409,28 @@ Expected<AvboitClearChainResult> DeclareAvboitClearChain(in AvboitClearChainInpu
         }
         if(!avboitClearFirstTask.valid())
             avboitClearFirstTask = avboitClearTask;
-        if(inputs.clearExtinctionBuffers){
+        if(clearTransmittance){
             if(
                 !appendAvboitBufferClear(s_AvboitClearExtinctionIdentity, s_AvboitClearExtinctionLabel, inputs.extinction, 0u)
                 || !appendAvboitBufferClear(s_AvboitClearExtinctionOverflowIdentity, s_AvboitClearExtinctionOverflowLabel, inputs.extinctionOverflow, s_ShaderAvboitOverflowInvalid)
+                || !appendAvboitBufferClear(s_AvboitClearTransmittanceDirtyStartIdentity, s_AvboitClearTransmittanceDirtyStartLabel, inputs.transmittanceDirtyStart, s_ShaderAvboitOverflowInvalid)
             ){
                 stageState.m_clearFirstTask = GpuTaskId();
                 stageState.m_clearTask = GpuTaskId();
                 return MakeUnexpected(Failure());
             }
+            const GpuClearTextureTaskRecordHooks avboitTransmittanceHooks = clearTimingState.hooks(!inputs.clearAccumulationTargets, true);
+            const auto avboitClearTaskResult5 = graph.addClearTextureTask(
+                AvboitClearTaskDesc(avboitClearScheduling, s_AvboitClearTransmittanceIdentity, s_AvboitClearTransmittanceLabel, avboitClearTask),
+                makeAvboitFloatClearDesc(inputs.transmittance, Color(1.0f, 1.0f, 1.0f, 1.0f), avboitTransmittanceHooks)
+            );
+            if(!avboitClearTaskResult5.has_value()){
+                stageState.m_clearFirstTask = GpuTaskId();
+                stageState.m_clearTask = GpuTaskId();
+                return MakeUnexpected(Failure());
+            }
+            avboitClearTask = avboitClearTaskResult5.value();
         }
-        const GpuClearTextureTaskRecordHooks avboitTransmittanceHooks = clearTimingState.hooks(!inputs.clearAccumulationTargets, true);
-        const auto avboitClearTaskResult5 = graph.addClearTextureTask(
-            AvboitClearTaskDesc(avboitClearScheduling, s_AvboitClearTransmittanceIdentity, s_AvboitClearTransmittanceLabel, avboitClearTask),
-            makeAvboitFloatClearDesc(inputs.transmittance, Color(1.0f, 1.0f, 1.0f, 1.0f), avboitTransmittanceHooks)
-        );
-        if(!avboitClearTaskResult5.has_value()){
-            stageState.m_clearFirstTask = GpuTaskId();
-            stageState.m_clearTask = GpuTaskId();
-            return MakeUnexpected(Failure());
-        }
-        avboitClearTask = avboitClearTaskResult5.value();
         stageState.m_clearFirstTask = avboitClearFirstTask;
         stageState.m_clearTask = avboitClearTask;
     }

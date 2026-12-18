@@ -45,6 +45,7 @@ class DeferredBindlessResourceSlots{
     public GpuBuffer<u32> avboitControl;
     public GpuBuffer<u32> avboitExtinction;
     public GpuBuffer<u32> avboitExtinctionOverflow;
+    public GpuBuffer<u32> avboitTransmittanceDirtyStart;
     public GpuRWTexture3D<f32> avboitTransmittanceStorage;
 
     public GpuRWTexture2DArray<f32x4> csgCapBackNormal;

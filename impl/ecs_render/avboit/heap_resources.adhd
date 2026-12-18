@@ -28,6 +28,10 @@ GpuBuffer<u32> NwbAvboitHeapExtinctionOverflowDepth(in GpuConstant<DeferredBindl
     return NwbLoadDeferredBindlessResources(deferredSlotsDescriptor).avboitExtinctionOverflow;
 }
 
+GpuBuffer<u32> NwbAvboitHeapTransmittanceDirtyStart(in GpuConstant<DeferredBindlessResourceSlots> deferredSlotsDescriptor){
+    return NwbLoadDeferredBindlessResources(deferredSlotsDescriptor).avboitTransmittanceDirtyStart;
+}
+
 GpuRWTexture3D<f32> NwbAvboitHeapTransmittanceUav(in GpuConstant<DeferredBindlessResourceSlots> deferredSlotsDescriptor){
     return NwbLoadDeferredBindlessResources(deferredSlotsDescriptor).avboitTransmittanceStorage;
 }

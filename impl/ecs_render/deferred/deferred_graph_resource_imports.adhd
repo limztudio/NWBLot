@@ -44,6 +44,7 @@ b8 DeferredAvboitResourceImports::validAvboitInputs()const{
         && this.m_avboitControl.has_value()
         && this.m_avboitExtinction.has_value()
         && this.m_avboitExtinctionOverflow.has_value()
+        && this.m_avboitTransmittanceDirtyStart.has_value()
         && this.m_avboitMaterialDomain.has_value()
         && this.m_avboitCsgDomain.has_value()
     ;
@@ -66,6 +67,7 @@ void DeferredAvboitResourceImports::publish(mut DeferredGraphResourceImportResul
     result.avboitControl = this.m_avboitControl.value();
     result.avboitExtinction = this.m_avboitExtinction.value();
     result.avboitExtinctionOverflow = this.m_avboitExtinctionOverflow.value();
+    result.avboitTransmittanceDirtyStart = this.m_avboitTransmittanceDirtyStart.value();
     result.avboitMaterialDomain = this.m_avboitMaterialDomain.value();
     result.avboitCsgDomain = this.m_avboitCsgDomain.value();
 }
@@ -124,7 +126,7 @@ Expected<GpuGraphResourceId> ImportDeferredAvboitTexture(
     return ImportExternalTexture(graph, texture, identity, label);
 }
 
-void DeferredAvboitResourceImports::capture(mut GpuTaskGraph graph, in DeferredFrameTargets deferredTargets, in b8 clearTargets){
+void DeferredAvboitResourceImports::capture(mut GpuTaskGraph graph, in DeferredFrameTargets deferredTargets, in b8 clearTargets, in b8 clearTransmittance){
     this.m_avboitLowRaster = ImportDeferredAvboitTexture(deferredTargets.avboit.lowRasterTarget, Name(s_DeferredImportNameRenderAvboitLowRaster), "AVBOIT Low Raster", clearTargets, graph);
     this.m_avboitAccumColor = ImportDeferredAvboitTexture(deferredTargets.avboit.accumColor, Name(s_DeferredImportNameRenderAvboitAccumColor), "AVBOIT Accumulated Color", clearTargets, graph);
     this.m_avboitAccumExtinction = ImportDeferredAvboitTexture(deferredTargets.avboit.accumExtinction, Name(s_DeferredImportNameRenderAvboitAccumExtinction), "AVBOIT Accumulated Extinction", clearTargets, graph);
@@ -135,12 +137,13 @@ void DeferredAvboitResourceImports::capture(mut GpuTaskGraph graph, in DeferredF
     this.m_refractionResolve = ImportDeferredAvboitTexture(deferredTargets.avboit.refractionResolve, Name(s_DeferredImportNameRenderAvboitRefractionResolve), "AVBOIT refractionResolve", clearTargets, graph);
     this.m_avboitForegroundColor = ImportDeferredAvboitTexture(deferredTargets.avboit.foregroundAccumColor, Name(s_DeferredImportNameRenderAvboitAvboitForegroundColor), "AVBOIT avboitForegroundColor", clearTargets, graph);
     this.m_avboitForegroundExtinction = ImportDeferredAvboitTexture(deferredTargets.avboit.foregroundAccumExtinction, Name(s_DeferredImportNameRenderAvboitAvboitForegroundExtinction), "AVBOIT avboitForegroundExtinction", clearTargets, graph);
-    this.m_avboitTransmittance = ImportDeferredAvboitTexture(deferredTargets.avboit.transmittanceTexture, Name(s_DeferredImportNameRenderAvboitTransmittance), "AVBOIT Transmittance", clearTargets, graph);
+    this.m_avboitTransmittance = ImportDeferredAvboitTexture(deferredTargets.avboit.transmittanceTexture, Name(s_DeferredImportNameRenderAvboitTransmittance), "AVBOIT Transmittance", clearTransmittance, graph);
     this.m_avboitCoverage = ImportExternalBuffer(graph, deferredTargets.avboit.coverageBuffer, Name(s_DeferredImportNameRenderAvboitCoverage), "AVBOIT Coverage");
     this.m_avboitDepthWarp = ImportExternalBuffer(graph, deferredTargets.avboit.depthWarpBuffer, Name(s_AvboitDepthWarpName), s_AvboitDepthWarpLabel);
     this.m_avboitControl = ImportExternalBuffer(graph, deferredTargets.avboit.controlBuffer, Name(s_DeferredImportNameRenderAvboitControl), "AVBOIT Control");
     this.m_avboitExtinction = ImportExternalBuffer(graph, deferredTargets.avboit.extinctionBuffer, Name(s_AvboitExtinctionName), s_AvboitExtinctionLabel);
     this.m_avboitExtinctionOverflow = ImportExternalBuffer(graph, deferredTargets.avboit.extinctionOverflowBuffer, Name(s_DeferredImportNameRenderAvboitExtinctionOverflow), "AVBOIT Extinction Overflow");
+    this.m_avboitTransmittanceDirtyStart = ImportExternalBuffer(graph, deferredTargets.avboit.transmittanceDirtyStartBuffer, Name(s_DeferredImportNameRenderAvboitTransmittanceDirtyStart), "AVBOIT Transmittance Dirty Start");
     this.m_avboitMaterialDomain = graph.importHazardDomain(HazardDomainDesc(Name(s_DeferredImportNameRenderAvboitMaterialDomain), "Transparent Materials and Geometry"));
     this.m_avboitCsgDomain = graph.importHazardDomain(HazardDomainDesc(Name(s_DeferredImportNameRenderAvboitCsgDomain), s_TransparentCsgIntervalsLabel));
 }
@@ -258,7 +261,7 @@ Expected<DeferredGraphResourceImportResult> DeferredGraphResourceImportBuilder::
         }
     }
 
-    avboit.capture(this.m_graph, targets, inputs.clearAvboitTargets);
+    avboit.capture(this.m_graph, targets, inputs.clearAvboitTargets, inputs.clearAvboitTransmittance);
     if(!complete || !avboit.validRefractionInputs() || !avboit.validAvboitInputs()
         || !ValidDeferredOptionalGraphImports(inputs.hasCsgFrameWork, csg.valid(), materialContext.valid(), result.materialContextSlots.valid(),
             inputs.capturesLaggedLightingHistory, result.historyCopyShadowVisibility.valid() && result.historyCopyCausticIrradiance.valid()

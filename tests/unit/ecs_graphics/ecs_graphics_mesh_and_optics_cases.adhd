@@ -300,7 +300,7 @@ void VerifyAvboitClearChain_FailedDeclarationResetsStageAndLeavesGraphClean(){
     AvboitClearChainInputs inputs(
         resource, resource, resource, resource, resource,
         resource, resource, resource, resource, resource,
-        uploadTask, true
+        resource, uploadTask, true
     );
     RendererAvboitTaskGraphStageState stageState = RendererAvboitTaskGraphStageState();
     stageState.m_clearFirstTask = uploadTask;

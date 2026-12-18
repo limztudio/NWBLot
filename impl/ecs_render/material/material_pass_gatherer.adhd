@@ -1051,7 +1051,10 @@ b8 RendererMaterialSystem::prepareTransparentMaterialPassesImpl(
     usize dimCount = 0u;
 
     for(usize p = 0u; p < passCount; ++p){
-        in FramebufferInfoEx fbInfo = passes[p].framebuffer.deref().getFramebufferInfo();
+        FramebufferHandle csgWorkFb = passes[p].framebuffer;
+        if(passes[p].csgWorkFramebuffer.valid())
+            csgWorkFb = passes[p].csgWorkFramebuffer;
+        in FramebufferInfoEx fbInfo = csgWorkFb.deref().getFramebufferInfo();
         usize foundDim = dimCount;
         for(usize d = 0u; d < dimCount; ++d){
             if(dimWidths[d] == fbInfo.width && dimHeights[d] == fbInfo.height){

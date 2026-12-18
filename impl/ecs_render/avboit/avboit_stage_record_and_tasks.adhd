@@ -53,8 +53,8 @@ b8 AreAvboitDepthWarpResourcesValid(in b8 coverageValid, in b8 depthWarpValid, i
     return coverageValid && depthWarpValid && controlValid && currentBindlessSlotsValid;
 }
 
-b8 AreAvboitIntegrationResourcesValid(in b8 depthWarpTaskValid, in b8 coverageValid, in b8 depthWarpValid, in b8 extinctionValid, in b8 controlValid, in b8 extinctionOverflowValid, in b8 transmittanceValid, in b8 currentBindlessSlotsValid){
-    return depthWarpTaskValid && coverageValid && depthWarpValid && extinctionValid && controlValid && extinctionOverflowValid && transmittanceValid && currentBindlessSlotsValid;
+b8 AreAvboitIntegrationResourcesValid(in b8 depthWarpTaskValid, in b8 coverageValid, in b8 depthWarpValid, in b8 extinctionValid, in b8 controlValid, in b8 extinctionOverflowValid, in b8 transmittanceDirtyStartValid, in b8 transmittanceValid, in b8 currentBindlessSlotsValid){
+    return depthWarpTaskValid && coverageValid && depthWarpValid && extinctionValid && controlValid && extinctionOverflowValid && transmittanceDirtyStartValid && transmittanceValid && currentBindlessSlotsValid;
 }
 
 GpuTaskSchedulingHint BuildAvboitComputeEffectSchedulingHint(){
@@ -629,12 +629,12 @@ Expected<AvboitDepthWarpStageResult> AvboitComputeEffectChainBuilder::declareDep
 
 b8 AvboitComputeEffectChainBuilder::declareIntegration(mut AvboitIntegrationStageInputs inputs){
     if(!AreAvboitIntegrationResourcesValid(inputs.depthWarpTask.valid(), inputs.coverage.valid(), inputs.depthWarp.valid(), inputs.extinction.valid(), inputs.control.valid(), inputs.extinctionOverflow.valid(),
-        inputs.transmittance.valid(), inputs.currentBindlessSlots.valid()))
+        inputs.transmittanceDirtyStart.valid(), inputs.transmittance.valid(), inputs.currentBindlessSlots.valid()))
         return false;
-    const Array<GpuTaskResourceUse, 7u> uses = Array<GpuTaskResourceUse, 7u>(
+    const Array<GpuTaskResourceUse, 8u> uses = Array<GpuTaskResourceUse, 8u>(
         ReadUse(inputs.coverage, ResourceStates::UnorderedAccess), ReadUse(inputs.depthWarp),
         ReadWriteUse(inputs.extinction, ResourceStates::UnorderedAccess), ReadUse(inputs.control), ReadWriteUse(inputs.extinctionOverflow, ResourceStates::UnorderedAccess),
-        ReadWriteUse(inputs.transmittance, ResourceStates::UnorderedAccess), ReadUse(inputs.currentBindlessSlots, ResourceStates::ConstantBuffer)
+        ReadWriteUse(inputs.transmittanceDirtyStart, ResourceStates::UnorderedAccess), ReadWriteUse(inputs.transmittance, ResourceStates::UnorderedAccess), ReadUse(inputs.currentBindlessSlots, ResourceStates::ConstantBuffer)
     );
     GpuTaskDesc desc;
     desc.setIdentity(Name(s_RenderIdentityRenderAvboitIntegration)).setMarkerLabel(s_AvboitIntegrationLabel)

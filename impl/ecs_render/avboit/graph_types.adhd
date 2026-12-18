@@ -19,6 +19,7 @@ class AvboitClearChainInputs{
     public GpuGraphResourceId control;
     public GpuGraphResourceId extinction;
     public GpuGraphResourceId extinctionOverflow;
+    public GpuGraphResourceId transmittanceDirtyStart;
     public GpuTaskId uploadTask;
     public b8 clearTargets;
     public b8 clearAccumulationTargets;
@@ -35,6 +36,7 @@ class AvboitClearChainInputs{
         this.control = GpuGraphResourceId();
         this.extinction = GpuGraphResourceId();
         this.extinctionOverflow = GpuGraphResourceId();
+        this.transmittanceDirtyStart = GpuGraphResourceId();
         this.uploadTask = GpuTaskId();
         this.clearTargets = false;
         this.clearAccumulationTargets = true;
@@ -52,6 +54,7 @@ class AvboitClearChainInputs{
         in GpuGraphResourceId control,
         in GpuGraphResourceId extinction,
         in GpuGraphResourceId extinctionOverflow,
+        in GpuGraphResourceId transmittanceDirtyStart,
         in GpuTaskId uploadTask,
         in b8 clearTargets
     ){
@@ -65,6 +68,7 @@ class AvboitClearChainInputs{
         this.control = control;
         this.extinction = extinction;
         this.extinctionOverflow = extinctionOverflow;
+        this.transmittanceDirtyStart = transmittanceDirtyStart;
         this.uploadTask = uploadTask;
         this.clearTargets = clearTargets;
         this.clearAccumulationTargets = true;

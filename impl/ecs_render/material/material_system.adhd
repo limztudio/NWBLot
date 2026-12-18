@@ -43,6 +43,7 @@ class MaterialPassGatherOutputs{
 
 class TransparentPassPrepareDesc{
     public FramebufferHandle framebuffer;
+    public FramebufferHandle csgWorkFramebuffer;
     public MaterialPipelinePass pass;
 
     public TransparentPassPrepareDesc(){
@@ -50,6 +51,11 @@ class TransparentPassPrepareDesc{
     }
     public TransparentPassPrepareDesc(in FramebufferHandle inFramebuffer, in MaterialPipelinePass inPass){
         this.framebuffer = inFramebuffer;
+        this.pass = inPass;
+    }
+    public TransparentPassPrepareDesc(in FramebufferHandle inFramebuffer, in MaterialPipelinePass inPass, in FramebufferHandle inCsgWorkFramebuffer){
+        this.framebuffer = inFramebuffer;
+        this.csgWorkFramebuffer = inCsgWorkFramebuffer;
         this.pass = inPass;
     }
 }

@@ -428,12 +428,12 @@ Expected<SoftShadowLightSpaceMaps> SoftShadowSplitTaskChainBuilder::declareLight
     }
     const LightSpaceShadowGraph maps = mapsResult.value();
     SoftShadowLightSpaceMaps result;
-    const b8 directHwOpaque = lightSpaceSnapshot.directHwOpaqueCsg;
+    const b8 directOpaque = lightSpaceSnapshot.directHwOpaqueCsg || lightSpaceSnapshot.directSwOpaqueCsg;
     const Array<GpuGraphResourceId, 3u> mapBuffers(maps.counts, maps.events, maps.views);
     for(const GpuGraphResourceId resource : mapBuffers){
         if(!resource.valid())
             continue;
-        if(!directHwOpaque)
+        if(!directOpaque)
             uses.opaque.push_back(ReadUse(resource, ResourceStates::ShaderResource));
         uses.transparentTrace.push_back(ReadUse(resource, ResourceStates::ShaderResource));
     }
@@ -442,14 +442,14 @@ Expected<SoftShadowLightSpaceMaps> SoftShadowSplitTaskChainBuilder::declareLight
         uses.opaque.push_back(ReadWriteUse(maps.csgContext, ResourceStates::UnorderedAccess));
         uses.transparentTrace.push_back(ReadWriteUse(maps.csgContext, ResourceStates::UnorderedAccess));
         if(maps.csgOpaqueDepth.valid()){
-            if(!directHwOpaque)
+            if(!directOpaque)
                 uses.opaque.push_back(ReadUse(maps.csgOpaqueDepth, ResourceStates::ShaderResource));
             uses.transparentTrace.push_back(ReadUse(maps.csgOpaqueDepth, ResourceStates::ShaderResource));
         }
     }
     if(maps.depth.valid()){
         const TextureSubresourceSet layers(0u, 1u, 0u, lightSpaceSnapshot.plan.viewCount);
-        if(!directHwOpaque)
+        if(!directOpaque)
             uses.opaque.push_back(ReadTextureUse(maps.depth, layers, ResourceStates::ShaderResource));
         uses.transparentTrace.push_back(ReadTextureUse(maps.depth, layers, ResourceStates::ShaderResource));
     }

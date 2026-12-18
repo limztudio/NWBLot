@@ -28,7 +28,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const usize s_LightSpaceComputePipelineTableCount = 21u;
+const usize s_LightSpaceComputePipelineTableCount = 22u;
 const usize s_LightSpaceCsgStorageBufferCount = 4u;
 const usize s_LightSpaceFallbackSlotCount = 4u;
 
@@ -198,6 +198,8 @@ AssetRef<ComputeShader> SelectLightSpaceComputeShader(const u32 stage, const b8 
             return AssetRef<ComputeShader>(GpuShaderId(LightSpaceDirectHwCsgPipeline, "compute"));
         case 20u:
             return AssetRef<ComputeShader>(GpuShaderId(LightSpaceDirectHwStreamPipeline, "compute"));
+        case 21u:
+            return AssetRef<ComputeShader>(GpuShaderId(LightSpaceDirectSwCsgPipeline, "compute"));
         default:
             return AssetRef<ComputeShader>();
     }
@@ -531,6 +533,13 @@ void RendererRayTracingSystem::prepareLightSpaceShadows(const Span<NwbSceneLight
         && !snapshot.captureTicket.reuse;
     if(snapshot.directHwOpaqueCsg)
         snapshot.csgFlags |= s_ShaderCsgShadowFlagDirectHwOpaque;
+    snapshot.directSwOpaqueCsg = state.m_csg.snapshot.hasCsg
+        && !this.m_shadowVisibilityHardwareSupported
+        && state.m_settings.backend == SoftwareShadowBackend::Automatic
+        && state.m_settings.captureCadence == SoftwareShadowCaptureCadence::EveryFrame
+        && !snapshot.captureTicket.reuse;
+    if(snapshot.directSwOpaqueCsg)
+        snapshot.csgFlags |= s_ShaderCsgShadowFlagDirectSwOpaque;
     snapshot.ready = true;
     mut FrozenLightSpaceShadowSnapshot target = frozen.deref();
     target.casters.clear();
@@ -607,6 +616,7 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowPipelines(){
     this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(LightSpaceShadePipeline, "compute"), 0u);
     this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(LightSpaceDirectHwCsgPipeline, "compute"), 0u);
     this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(LightSpaceDirectHwStreamPipeline, "compute"), 0u);
+    this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(LightSpaceDirectSwCsgPipeline, "compute"), 0u);
     for(u32 index = 0u; index < s_LightSpaceComputePipelineTableCount; ++index){
         if(ShouldSkipLightSpacePipeline(index, csg, hardwareCsg))
             continue;
@@ -1153,6 +1163,7 @@ u32 RendererRayTracingSystem::invalidateLightSpaceShaderPipelines(const Name sha
         || shaderAssetId == GpuShaderId(LightSpaceFallbackHwFastPipeline, "compute")
         || shaderAssetId == GpuShaderId(LightSpaceDirectHwCsgPipeline, "compute")
         || shaderAssetId == GpuShaderId(LightSpaceDirectHwStreamPipeline, "compute")
+        || shaderAssetId == GpuShaderId(LightSpaceDirectSwCsgPipeline, "compute")
         || shaderAssetId == GpuShaderId(LightSpaceFallbackSwFastPipeline, "compute")
         || shaderAssetId == GpuShaderId(LightSpaceFallbackSwStreamPipeline, "compute")
         || shaderAssetId == GpuShaderId(LightSpaceResolvePipeline, "compute")

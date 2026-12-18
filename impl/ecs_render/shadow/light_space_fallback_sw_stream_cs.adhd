@@ -6,6 +6,7 @@
 #define NWB_LIGHT_SPACE_CSG_ENABLED 1
 #define NWB_CSG_RAY_HARDWARE 0
 #define NWB_CSG_EXACT_BOX_ONLY 1
+#define NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS 1
 
 #include "light_space_view.adhd"
 #include "shadow_heap_resources.adhd"
@@ -64,7 +65,7 @@ class LightSpaceFallbackSwStreamPipeline{
         u32x2u pixel = u32x2u(0u);
         b8 active = false;
         if(itemIndex < fallbackCount){
-            const u32 packedPixel = fallbackList[itemIndex];
+            const u32 packedPixel = fallbackList.loadUniform(itemIndex);
             pixel = u32x2u(packedPixel & s_HalfBitsMask, packedPixel >> s_HalfBitCount);
             active = pixel.x < halfExtent.x && pixel.y < halfExtent.y;
         }
@@ -93,13 +94,13 @@ class LightSpaceFallbackSwStreamPipeline{
                 if(light.params.z < 0.0f)
                     continue;
                 const u32x3u outputPixel = u32x3u(pixel.x, pixel.y, cast<u32>(light.params.z));
-                const VectorSingle existing = VectorSingle(outputStorage[outputPixel]);
+                const VectorSingle existing = VectorSingle(outputStorage.loadUniform(outputPixel));
                 if(existing.w > 0.0f)
                     continue;
 
                 if(!receiverValid){
                     const VectorHalf failResult = NwbCsgShadowRayFailure(csgContext, s_ShaderCsgRayFailureUnsupported);
-                    outputStorage[outputPixel] = f32x4(cast<f32>(failResult.x), cast<f32>(failResult.y), cast<f32>(failResult.z), 1.0f);
+                    outputStorage.storeUniform(outputPixel, f32x4(cast<f32>(failResult.x), cast<f32>(failResult.y), cast<f32>(failResult.z), 1.0f));
                     continue;
                 }
                 if(!fastCapable || existing.w == 0.0f){
@@ -130,7 +131,7 @@ class LightSpaceFallbackSwStreamPipeline{
                                     sampleDeferred = true;
                                     break;
                                 }
-                                if((NwbHeapRtInstanceMaterials(materialSlot)[instIndex].flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u)
+                                if((NwbHeapRtInstanceMaterials(materialSlot).loadUniform(instIndex).flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u)
                                     continue;
                                 const u32 st = NwbCsgRayTryOpaqueOccludedStreamingSwWithSkip<s_LightSpaceSwStreamMeshStackSize, true>(
                                     csgContext.slot,
@@ -166,16 +167,16 @@ class LightSpaceFallbackSwStreamPipeline{
                 }
 
                 if(fullDeferred){
-                    outputStorage[outputPixel] = f32x4(0.0f);
+                    outputStorage.storeUniform(outputPixel, f32x4(0.0f));
                     anyDeferred = true;
                     continue;
                 }
                 if(nextDeferredMask != 0u){
-                    outputStorage[outputPixel] = f32x4(cast<f32>(result.x), cast<f32>(result.y), cast<f32>(result.z), -cast<f32>(nextDeferredMask));
+                    outputStorage.storeUniform(outputPixel, f32x4(cast<f32>(result.x), cast<f32>(result.y), cast<f32>(result.z), -cast<f32>(nextDeferredMask)));
                     anyDeferred = true;
                     continue;
                 }
-                outputStorage[outputPixel] = f32x4(cast<f32>(result.x), cast<f32>(result.y), cast<f32>(result.z), 1.0f);
+                outputStorage.storeUniform(outputPixel, f32x4(cast<f32>(result.x), cast<f32>(result.y), cast<f32>(result.z), 1.0f));
             }
         }
 
@@ -208,12 +209,13 @@ class LightSpaceFallbackSwStreamPipeline{
                     deferredOffset = CountSetBits(maskLo) + CountSetBits(maskHi & belowMask);
                 const u32 listIndex = g_NwbSwStreamDeferBase + deferredOffset;
                 const u32 packedPixel = (pixel.x & s_HalfBitsMask) | ((pixel.y & s_HalfBitsMask) << s_HalfBitCount);
-                deferredFallbackList[listIndex] = packedPixel;
+                deferredFallbackList.storeUniform(listIndex, packedPixel);
             }
         }
     }
 }
 
+#undef NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS
 #undef NWB_CSG_EXACT_BOX_ONLY
 #undef NWB_CSG_RAY_HARDWARE
 #undef NWB_LIGHT_SPACE_CSG_ENABLED

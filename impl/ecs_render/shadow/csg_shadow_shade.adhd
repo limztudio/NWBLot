@@ -210,7 +210,9 @@ b8 NwbCsgShadowConvertEvents(
 
     const u32 materialSlot = contextSlots.instanceMaterial.slot;
     const u32 cutterCount = csgHeader.cutterCount;
-    const f32 existingOpaqueDepth = AsFloat(csgOpaqueDepth[pixel]);
+    f32 existingOpaqueDepth = AsFloat(s_FloatMaxBits);
+    if(outHasOpaque)
+        existingOpaqueDepth = AsFloat(csgOpaqueDepth[pixel]);
     u32 outputCount = 0u;
     f32 opaqueDepth = AsFloat(s_FloatMaxBits);
     b8 anyOpenEmitted = false;

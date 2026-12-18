@@ -119,7 +119,7 @@ b8 LightSpaceCasterEligibleForCapturePass(const b8 casterTransparent, const b8 c
         return false;
     if(casterTransparent)
         return passTransparent;
-    if((csgFlags & s_ShaderCsgShadowFlagDirectHwOpaque) != 0u)
+    if((csgFlags & s_ShaderCsgShadowFlagDirectOpaqueMask) != 0u)
         return false;
     return casterCsg || !passTransparent;
 }

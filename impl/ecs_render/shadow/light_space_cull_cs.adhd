@@ -32,11 +32,11 @@ class LightSpaceCullPipeline{
         const u32x3u group = GpuGroupId3();
         const u32 groupIndex = GpuGroupIndex();
         const b8 csgEnabled = NwbCsgShadowEnabled(params.csgFlags);
-        const b8 directHwOpaque = (params.csgFlags & s_ShaderCsgShadowFlagDirectHwOpaque) != 0u;
+        const b8 directOpaque = (params.csgFlags & s_ShaderCsgShadowFlagDirectOpaqueMask) != 0u;
         if(groupIndex == 0u){
             if(group.y < params.viewCount){
                 g_NwbLightSpaceCullView = views.loadUniform(group.y);
-                if(csgEnabled && !directHwOpaque)
+                if(csgEnabled && !directOpaque)
                     g_NwbLightSpaceCullCutterNdc = NwbLightSpaceComputeViewCutterNdc(g_NwbLightSpaceCullView, csgContext.slot);
                 else
                     g_NwbLightSpaceCullCutterNdc = NwbLightSpaceViewCutterNdc();
@@ -73,10 +73,10 @@ class LightSpaceCullPipeline{
 
             const NwbRtInstanceMaterial material = NwbLightSpaceMaterial(contextSlots, instanceIndex);
             const b8 casterTransparent = (material.flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
-            emitOpaqueArg = !directHwOpaque;
-            emitTransparentArg = !directHwOpaque || casterTransparent;
+            emitOpaqueArg = !directOpaque;
+            emitTransparentArg = !directOpaque || casterTransparent;
 
-            if(!directHwOpaque || casterTransparent){
+            if(!directOpaque || casterTransparent){
                 LightSpaceCaptureTransformGpu xform;
                 if(localCommandIndex == 0u && instanceIndex < params.instanceCount){
                     if(view.depthRange.w != 0.0f){

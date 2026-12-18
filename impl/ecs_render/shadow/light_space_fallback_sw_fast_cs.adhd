@@ -11,6 +11,7 @@
 #define NWB_LIGHT_SPACE_CSG_ENABLED 1
 #define NWB_CSG_RAY_HARDWARE 0
 #define NWB_CSG_EXACT_BOX_ONLY 1
+#define NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS 1
 
 #include "light_space_view.adhd"
 #include "shadow_heap_resources.adhd"
@@ -34,11 +35,11 @@ const u32 s_LightSpaceSwFastSceneStackSize = s_ShaderSwShadowSceneStackSize;
 const u32 s_LightSpaceSwFastMeshStackSize = 32u;
 
 [groupshared] NwbCsgRayContextHeader g_NwbSwFastCsgHeader;
-[groupshared] Array<u32, 2u> g_NwbSwFastDeferMask;
-[groupshared] u32 g_NwbSwFastDeferBase;
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
 [groupshared] Array<u32, s_LightSpaceSwFastSceneStackSize * s_ShaderLightSpaceFallbackGroupSize> g_NwbSwFastSceneStack;
 [groupshared] Array<u32, s_LightSpaceSwFastMeshStackSize * s_ShaderLightSpaceFallbackGroupSize> g_NwbSwFastMeshStack;
+[groupshared] Array<u32, s_ShaderLightSpaceFallbackGroupSize> g_NwbSwFastMatFlags;
+[groupshared] u32 g_NwbSwFastMatFlagCount;
 [groupshared] NwbCsgCutter g_NwbSwFastSharedCutter;
 [groupshared] u32 g_NwbSwFastHasSharedCutter;
 #endif
@@ -539,9 +540,13 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
             if(NwbBvhNodeIsLeaf(sceneNode)){
                 const u32 instanceIndex = NwbBvhLeafPrimitive(sceneNode);
                 if(instanceIndex < instanceCount){
-                    const NwbRtInstanceMaterial material = contextSlots.instanceMaterial[instanceIndex];
-                    if((material.flags & s_ShaderRtInstanceMaterialFlagTransparent) == 0u){
-                        const b8 isCsg = (material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
+                    u32 matFlags = 0u;
+                    if(instanceIndex < g_NwbSwFastMatFlagCount)
+                        matFlags = g_NwbSwFastMatFlags[instanceIndex];
+                    else
+                        matFlags = contextSlots.instanceMaterial.loadUniform(instanceIndex).flags;
+                    if((matFlags & s_ShaderRtInstanceMaterialFlagTransparent) == 0u){
+                        const b8 isCsg = (matFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
                         const b8 testInstance = (!isCsg || (currentPose && hitsGlobalReceiver));
                         if(testInstance){
                             b8 instOverlapsCuts = false;
@@ -578,7 +583,7 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
                                     }
                                 }
                             }
-                            const NwbSwBvhInstance swInstance = contextSlots.sceneInstances[instanceIndex];
+                            const NwbSwBvhInstance swInstance = contextSlots.sceneInstances.loadUniform(instanceIndex);
                             const VectorSingle localOrigin = NwbSwBvhTransformPoint(swInstance, origin);
                             const VectorSingle localDir = NwbSwBvhTransformVector(swInstance, direction);
                             const u32 hitRes = NwbSwShadowTestOpaqueMeshFast(
@@ -634,6 +639,337 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void NwbSwFastInitShared(
+    const u32 csgContextSlot,
+    const b8 contextValid,
+    const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+    const u32 instanceCount,
+    const u32 localIndex
+){
+    if(localIndex == 0u){
+        NwbCsgRayContextHeader h = NwbCsgRayContextHeader();
+        if(contextValid)
+            h = NwbCsgRayLoadHeader(csgContextSlot);
+        g_NwbSwFastCsgHeader = h;
+#if NWB_LIGHT_SPACE_OCCLUDER == 0
+        g_NwbSwFastMatFlagCount = Min(instanceCount, s_ShaderLightSpaceFallbackGroupSize);
+        g_NwbSwFastHasSharedCutter = 0u;
+        if(contextValid && NwbCsgRaySupportsGlobalFastPath(h) && (h.headerFlags & s_ShaderCsgRayHeaderSingleSharedOpaqueCutter) != 0u){
+            const u32 sharedIdx = (h.headerFlags >> s_ShaderCsgRayHeaderSharedOpaqueCutterShift) & s_ShaderCsgRayHeaderSharedOpaqueCutterMask;
+            if(sharedIdx < h.cutterCount){
+                g_NwbSwFastSharedCutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, h, sharedIdx);
+                g_NwbSwFastHasSharedCutter = 1u;
+            }
+        }
+#endif
+    }
+#if NWB_LIGHT_SPACE_OCCLUDER == 0
+    if(localIndex < Min(instanceCount, s_ShaderLightSpaceFallbackGroupSize))
+        g_NwbSwFastMatFlags[localIndex] = materialContextSlots.loadUniform().instanceMaterial.loadUniform(localIndex).flags;
+#endif
+    GroupMemoryBarrierWithGroupSync();
+}
+
+void NwbLightSpaceSwDirectLightPreCull(
+    const VectorSingle position,
+    const VectorSingle normal,
+    const NwbSceneLight light,
+    out b8 outBackfacing,
+    out b8 outSkipCsg
+){
+    outBackfacing = false;
+    outSkipCsg = false;
+    const VectorSingle preOrigin = VectorSingle(position.xyz, 0.0f) + VectorSingle(normal.xyz, 0.0f) * s_ShadowRayMinDistance;
+    f32 preConeSinHalf = 0.0f;
+    VectorSingle preCenterDir = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+    f32 preMaxDist = s_ShadowDirectionalRayMaxDistance;
+    if(light.params.y < s_SceneLightTypeDirectionalMax){
+        preCenterDir = VectorSingle(Normalize(VectorSingle(VectorSingle(light.direction).xyz, 0.0f).xyz).xyz, 0.0f);
+        const f32 halfAngle = Max(light.params2.x, 0.0f);
+        if(halfAngle < 0.25f * s_ShaderTwoPi){
+            preConeSinHalf = Sin(halfAngle);
+            outBackfacing = Dot(normal.xyz, preCenterDir.xyz) <= -preConeSinHalf;
+        }
+        else{
+            preConeSinHalf = 1.0f;
+        }
+    }
+    else{
+        const VectorSingle preDelta = VectorSingle(VectorSingle(light.position).xyz, 0.0f) - VectorSingle(position.xyz, 0.0f);
+        const f32 dist = Length(preDelta.xyz);
+        if(dist <= s_ShadowLightDirectionEpsilon + s_ShadowRayEndDistanceBias){
+            outBackfacing = true;
+        }
+        else{
+            preCenterDir = preDelta / dist;
+            preMaxDist = dist - s_ShadowRayEndDistanceBias;
+            preConeSinHalf = Min(Max(light.params2.y, 0.0f) / dist, s_ShadowPointLightSineHalfAngleMax);
+            outBackfacing = Dot(normal.xyz, preCenterDir.xyz) <= -preConeSinHalf;
+        }
+    }
+#if NWB_LIGHT_SPACE_OCCLUDER == 0
+    if(!outBackfacing && NwbCsgRaySupportsGlobalFastPath(g_NwbSwFastCsgHeader)){
+        const b8 boundsValid = (g_NwbSwFastCsgHeader.headerFlags & s_ShaderCsgRayHeaderOpaqueReceiverBoundsValid) != 0u;
+        const b8 boundsEmpty = (g_NwbSwFastCsgHeader.headerFlags & s_ShaderCsgRayHeaderNoOpaqueReceivers) != 0u;
+        const VectorSingle clsMin = VectorSingle(g_NwbSwFastCsgHeader.opaqueReceiverMinX, g_NwbSwFastCsgHeader.opaqueReceiverMinY, g_NwbSwFastCsgHeader.opaqueReceiverMinZ, 0.0f);
+        const VectorSingle clsMax = VectorSingle(g_NwbSwFastCsgHeader.opaqueReceiverMaxX, g_NwbSwFastCsgHeader.opaqueReceiverMaxY, g_NwbSwFastCsgHeader.opaqueReceiverMaxZ, 0.0f);
+        if(boundsValid){
+            if(boundsEmpty){
+                outSkipCsg = true;
+            }
+            else{
+                const VectorSingle clsCenter = (clsMin + clsMax) * 0.5f;
+                const VectorSingle clsHalf = (clsMax - clsMin) * 0.5f;
+                const f32 clsRadius = Length(clsHalf.xyz);
+                const f32 maxProjDist = Max(Dot((clsCenter - preOrigin).xyz, preCenterDir.xyz) + clsRadius, 0.0f);
+                const f32 conePad = Min(maxProjDist, preMaxDist) * preConeSinHalf + 1.0e-3f;
+                f32 preEntry = 0.0f;
+                outSkipCsg = !NwbBvhRayConservativeAabb(preOrigin, preCenterDir, 0.0f, preMaxDist, clsMin - VectorSingle(conePad), clsMax + VectorSingle(conePad), preEntry);
+            }
+        }
+    }
+#endif
+}
+
+void NwbSwFastAppendDeferred(
+    const b8 anyDeferred,
+    const u32x2u pixel,
+    mut GpuBuffer<u32> deferredFallbackList,
+    mut GpuBuffer<u32> deferredFallbackArgs
+){
+    const u32 localCount = WaveActiveCountBits(anyDeferred);
+    if(localCount != 0u){
+        const u32 prefix = WavePrefixCountBits(anyDeferred);
+        u32 waveBase = 0u;
+        if(WaveIsFirstLane()){
+            waveBase = deferredFallbackArgs.atomicAdd(s_ShaderLightSpaceFallbackCountOffset / s_ShaderLightSpacePixelWordBytes, localCount);
+            const u32 neededGroups = (waveBase + localCount + s_ShaderLightSpaceFallbackGroupSize - 1u) / s_ShaderLightSpaceFallbackGroupSize;
+            deferredFallbackArgs.atomicMax(0u, neededGroups);
+        }
+        waveBase = WaveReadLaneFirst(waveBase);
+        if(anyDeferred){
+            const u32 listIndex = waveBase + prefix;
+            const u32 packedPixel = (pixel.x & s_HalfBitsMask) | ((pixel.y & s_HalfBitsMask) << s_HalfBitCount);
+            deferredFallbackList.storeUniform(listIndex, packedPixel);
+        }
+    }
+}
+
+b8 NwbLightSpaceSwFastTracePixel<const b8 directMode>(
+    const GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+    const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+    const GpuConstant<NwbMeshViewBuffer> receiverView,
+    const GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
+    const NwbLightSpaceFallbackParams params,
+    const u32 localIndex,
+    const u32x2u pixel,
+    const u32x2u fullExtent,
+    mut GpuRWTexture2DArray<f32x4> outputStorage,
+    mut GpuBuffer<u32> csgContext
+){
+    const DeferredBindlessResourceSlots deferred = NwbLightSpaceDeferredResources(deferredResources);
+    const NwbRayTraceMaterialContextSlots contextSlots = NwbLightSpaceMaterialContextSlots(materialContextSlots);
+    b8 background = false;
+    VectorSingle position = VectorSingle(0.0f);
+    VectorSingle normal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+    VectorSingle positionError = VectorSingle(0.0f);
+    const b8 receiverValid = NwbLightSpaceLoadReceiverWithHeader<directMode, false>(deferred, receiverView, receiverCsgSampleState, g_NwbSwFastCsgHeader, params.width, params.height, params.receiverFactor, params.csgFlags, pixel, fullExtent, background, position, normal, positionError);
+    const u32 sampleCount = Clamp(params.sampleCount, 1u, s_ShaderSwShadowTransparentSpp);
+    const u32 lightCount = Min(NwbLightSpaceSceneLightCount(deferred), s_ShaderMaxSceneLights);
+    const GpuBuffer<NwbSceneLight> lights = NwbLightSpaceSceneLights(deferred);
+
+    if(directMode && background){
+        [loop] for(u32 index = 0u; index < lightCount; ++index){
+            const f32 slot = lights.loadUniform(index).params.z;
+            if(slot < 0.0f)
+                continue;
+            outputStorage.storeUniform(u32x3u(pixel.x, pixel.y, cast<u32>(slot)), f32x4(1.0f, 1.0f, 1.0f, 1.0f));
+        }
+        return false;
+    }
+
+    const u32 currentPoseMask = params.csgFlags & s_ShaderCsgShadowFlagCurrentPose;
+    const b8 currentPose = currentPoseMask != 0u;
+#if NWB_LIGHT_SPACE_OCCLUDER == 0
+    const u32 csgHeaderFlags = g_NwbSwFastCsgHeader.headerFlags;
+    const u32 csgFastReq = s_ShaderCsgRayHeaderAllSupported | s_ShaderCsgRayHeaderGlobalCutterBoundsValid;
+    const b8 fastCapable = (csgHeaderFlags & csgFastReq) == csgFastReq;
+#else
+    const NwbCsgRayContextHeader csgHeader = g_NwbSwFastCsgHeader;
+    const b8 fastCapable = NwbCsgRaySupportsGlobalFastPath(csgHeader) && currentPose;
+    const b8 hasActiveReceiverBounds = NwbCsgRaySupportsActiveReceiverBounds(csgHeader);
+    const u32 opaqueActiveCount = NwbCsgRayOpaqueActiveReceiverCount(csgContext.slot, csgHeader);
+#endif
+    const u32 materialSlot = contextSlots.instanceMaterial.slot;
+    const u32 allSampleMask = (1u << sampleCount) - 1u;
+
+    b8 anyDeferred = false;
+    [loop] for(u32 index = 0u; index < lightCount; ++index){
+        const NwbSceneLight light = lights.loadUniform(index);
+        if(light.params.z < 0.0f)
+            continue;
+        const u32x3u outputPixel = u32x3u(pixel.x, pixel.y, cast<u32>(light.params.z));
+        VectorSingle existing = VectorSingle(0.0f);
+        if(!directMode){
+            existing = VectorSingle(outputStorage.loadUniform(outputPixel));
+            if(existing.w > 0.0f)
+                continue;
+        }
+
+        if(!receiverValid){
+            const VectorHalf failResult = NwbCsgShadowRayFailure(csgContext, s_ShaderCsgRayFailureUnsupported);
+            outputStorage.storeUniform(outputPixel, f32x4(cast<f32>(failResult.x), cast<f32>(failResult.y), cast<f32>(failResult.z), 1.0f));
+            continue;
+        }
+
+        b8 backfacing = false;
+        b8 skipCsg = false;
+        if(directMode){
+            NwbLightSpaceSwDirectLightPreCull(position, normal, light, backfacing, skipCsg);
+            if(backfacing){
+                outputStorage.storeUniform(outputPixel, f32x4(1.0f, 1.0f, 1.0f, 1.0f));
+                continue;
+            }
+        }
+
+        if(!fastCapable){
+            if(directMode)
+                outputStorage.storeUniform(outputPixel, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
+            anyDeferred = true;
+            if(!directMode)
+                break;
+            continue;
+        }
+
+        u32 activeMask = allSampleMask;
+        VectorHalf result = VectorHalf(0.0h);
+        if(!directMode && existing.w < 0.0f){
+            activeMask = cast<u32>(-existing.w + 0.5f);
+            result = VectorHalf(cast<f16>(existing.x), cast<f16>(existing.y), cast<f16>(existing.z), 0.0h);
+        }
+        u32 deferredMask = 0u;
+        b8 fullDeferred = false;
+        [loop] for(u32 sampleIndex = 0u; sampleIndex < sampleCount; ++sampleIndex){
+            if((activeMask & (1u << sampleIndex)) == 0u)
+                continue;
+            const VectorSingle jitter = NwbLightSpaceSampleJitter(params.frameIndex, pixel, sampleIndex);
+            VectorHalf visibility = VectorHalf(1.0h);
+            VectorSingle direction = VectorSingle(0.0f);
+            f32 minimum = 0.0f;
+            f32 maximum = 0.0f;
+            if(NwbShadowBuildLightRay(position, normal, light, jitter, direction, minimum, maximum)){
+                const VectorSingle origin = VectorSingle(position.xyz, 0.0f) + VectorSingle(normal.xyz, 0.0f) * minimum;
+#if NWB_LIGHT_SPACE_OCCLUDER == 0
+                const b8 hitsGlobalReceiver = !skipCsg && NwbSwShadowHitsOpaqueReceivers(origin, direction, minimum, maximum);
+                f32 cutEntryT = minimum;
+                f32 cutExitT = maximum;
+                b8 cutsPossible = false;
+                if(hitsGlobalReceiver)
+                    cutsPossible = NwbSwShadowOpaqueCutterSegment(origin, direction, minimum, maximum, cutEntryT, cutExitT);
+                const u32 blockStatus = NwbSwShadowOpaqueBlockedCsgFast(
+                    contextSlots, csgContext.slot, localIndex, params.instanceCount,
+                    origin, direction, minimum, maximum, hitsGlobalReceiver, cutsPossible, cutEntryT, cutExitT, currentPose
+                );
+                if(blockStatus == 1u){
+                    visibility = VectorHalf(0.0h);
+                }
+                else if(blockStatus == 2u){
+                    if(sampleIndex < 8u){
+                        deferredMask |= (1u << sampleIndex);
+                        continue;
+                    }
+                    fullDeferred = true;
+                    break;
+                }
+                else if(blockStatus == 3u){
+                    fullDeferred = true;
+                    break;
+                }
+#else
+                const b8 hitsGlobalReceiver = !skipCsg && NwbCsgRayHitsTransparentReceivers(csgHeader, origin, direction, minimum, maximum);
+                b8 hitsAnyTransparent = false;
+                b8 hasRemovedTransparent = false;
+                b8 cutsTransparentCsg = false;
+                if(hitsGlobalReceiver){
+                    f32 cutEntryT = minimum;
+                    const b8 cutsPossible = NwbCsgRayTransparentCutterEntryT(csgHeader, origin, direction, minimum, maximum, cutEntryT);
+                    u32 cursor = opaqueActiveCount;
+                    [loop] while(cursor < csgHeader.activeReceiverCount){
+                        const u32 activeIdx = cursor;
+                        const u32 instanceIndex = NwbCsgRayActiveInstance(csgContext.slot, csgHeader, activeIdx);
+                        ++cursor;
+                        if(instanceIndex >= params.instanceCount){
+                            cutsTransparentCsg = true;
+                            break;
+                        }
+                        if(hasActiveReceiverBounds){
+                            VectorSingle instMin = VectorSingle(0.0f);
+                            VectorSingle instMax = VectorSingle(0.0f);
+                            NwbCsgRayLoadActiveReceiverBounds(csgContext.slot, csgHeader, activeIdx, instMin, instMax);
+                            f32 instEntry = 0.0f;
+                            if(!NwbBvhRayConservativeAabb(origin, direction, minimum, maximum, instMin, instMax, instEntry))
+                                continue;
+                        }
+                        const NwbRtInstanceMaterial mat = NwbHeapRtInstanceMaterials(materialSlot).loadUniform(instanceIndex);
+                        if((mat.flags & s_ShaderRtInstanceMaterialFlagTransparent) == 0u)
+                            continue;
+                        const u32x4u range = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, csgHeader, instanceIndex);
+                        const NwbCsgRayInstance inst = NwbCsgRayLoadInstanceFromHeader(csgContext.slot, csgHeader, instanceIndex);
+                        const NwbBvhNode root = NwbCsgRayReceiverRoot(inst);
+                        if(!NwbCsgRayBoundsIntersect(inst, root, origin, direction, minimum, maximum))
+                            continue;
+                        if(!cutsPossible){
+                            hitsAnyTransparent = true;
+                            break;
+                        }
+                        f32x2u instSeg = f32x2u(0.0f);
+                        NwbCsgRayTwoCuts instCuts;
+                        const u32 cutStatus = NwbCsgRayLoadTwoAnalyticCutsFromHeader(csgContext.slot, csgHeader, range, inst, root, origin, direction, minimum, maximum, instSeg, instCuts);
+                        if(cutStatus == 0u)
+                            continue;
+                        if(cutStatus == 3u){
+                            hasRemovedTransparent = true;
+                            continue;
+                        }
+                        if(cutStatus == 2u || (cutStatus == 1u && instCuts.cutCount != 0u)){
+                            cutsTransparentCsg = true;
+                            break;
+                        }
+                        hitsAnyTransparent = true;
+                    }
+                }
+                if(hasRemovedTransparent && (hitsAnyTransparent || (params.csgFlags & s_ShaderCsgShadowFlagNoOrdinaryTransparent) == 0u))
+                    cutsTransparentCsg = true;
+                if(cutsTransparentCsg){
+                    fullDeferred = true;
+                    break;
+                }
+                if(hitsAnyTransparent || (params.csgFlags & s_ShaderCsgShadowFlagNoOrdinaryTransparent) == 0u){
+                    NwbShadowVisibilityAccumulator accumulator = NwbShadowVisibilityBegin();
+                    NwbSwShadowOccluded<s_ShaderSwShadowOccluderTransparent, false>(materialContextSlots, params.instanceCount, origin, direction, minimum, maximum, accumulator);
+                    visibility = NwbShadowFinalizeVisibility(accumulator);
+                }
+#endif
+            }
+            result = result + visibility / cast<f16>(sampleCount);
+        }
+
+        if(fullDeferred){
+            if(directMode || existing.w < 0.0f)
+                outputStorage.storeUniform(outputPixel, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
+            anyDeferred = true;
+            continue;
+        }
+        if(deferredMask != 0u){
+            outputStorage.storeUniform(outputPixel, f32x4(cast<f32>(result.x), cast<f32>(result.y), cast<f32>(result.z), -cast<f32>(deferredMask)));
+            anyDeferred = true;
+            continue;
+        }
+        outputStorage.storeUniform(outputPixel, f32x4(cast<f32>(result.x), cast<f32>(result.y), cast<f32>(result.z), 1.0f));
+    }
+    return anyDeferred;
+}
+
 [shader_define("NWB_LIGHT_SPACE_OCCLUDER", "0", "1")]
 class LightSpaceFallbackSwFastPipeline{
     [numthreads(s_ShaderLightSpaceFallbackGroupSize)]
@@ -652,26 +988,7 @@ class LightSpaceFallbackSwFastPipeline{
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32 localIndex = GpuGroupIndex();
-        if(localIndex == 0u){
-            g_NwbSwFastDeferMask[0u] = 0u;
-            g_NwbSwFastDeferMask[1u] = 0u;
-            g_NwbSwFastDeferBase = 0u;
-            NwbCsgRayContextHeader h = NwbCsgRayContextHeader();
-            if(csgContext.valid())
-                h = NwbCsgRayLoadHeader(csgContext.slot);
-            g_NwbSwFastCsgHeader = h;
-#if NWB_LIGHT_SPACE_OCCLUDER == 0
-            g_NwbSwFastHasSharedCutter = 0u;
-            if(csgContext.valid() && NwbCsgRaySupportsGlobalFastPath(h) && (h.headerFlags & s_ShaderCsgRayHeaderSingleSharedOpaqueCutter) != 0u){
-                const u32 sharedIdx = (h.headerFlags >> s_ShaderCsgRayHeaderSharedOpaqueCutterShift) & s_ShaderCsgRayHeaderSharedOpaqueCutterMask;
-                if(sharedIdx < h.cutterCount){
-                    g_NwbSwFastSharedCutter = NwbCsgRayLoadCutterFromHeader(csgContext.slot, h, sharedIdx);
-                    g_NwbSwFastHasSharedCutter = 1u;
-                }
-            }
-#endif
-        }
-        GroupMemoryBarrierWithGroupSync();
+        NwbSwFastInitShared(csgContext.slot, csgContext.valid(), materialContextSlots, params.instanceCount, localIndex);
 
         const u32 itemIndex = params.firstItem + dispatchThreadID.x;
         const u32 fallbackCount = fallbackArgs.loadUniform(s_ShaderLightSpaceFallbackCountOffset / s_ShaderLightSpacePixelWordBytes);
@@ -684,220 +1001,54 @@ class LightSpaceFallbackSwFastPipeline{
         u32x2u pixel = u32x2u(0u);
         b8 active = false;
         if(itemIndex < fallbackCount){
-            const u32 packedPixel = fallbackList[itemIndex];
+            const u32 packedPixel = fallbackList.loadUniform(itemIndex);
             pixel = u32x2u(packedPixel & s_HalfBitsMask, packedPixel >> s_HalfBitCount);
             active = pixel.x < halfExtent.x && pixel.y < halfExtent.y;
         }
 
         b8 anyDeferred = false;
-        if(active){
-            const DeferredBindlessResourceSlots deferred = NwbLightSpaceDeferredResources(deferredResources);
-            const NwbRayTraceMaterialContextSlots contextSlots = NwbLightSpaceMaterialContextSlots(materialContextSlots);
-            b8 unusedBackground = false;
-            VectorSingle position = VectorSingle(0.0f);
-            VectorSingle normal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
-            VectorSingle positionError = VectorSingle(0.0f);
-            const b8 receiverValid = NwbLightSpaceLoadReceiver<false, false>(deferred, receiverView, receiverCsgSampleState, csgContext.slot, params.width, params.height, receiverFactor, params.csgFlags, pixel, fullExtent, unusedBackground, position, normal, positionError);
-            const u32 sampleCount = Clamp(params.sampleCount, 1u, s_ShaderSwShadowTransparentSpp);
-            const u32 lightCount = Min(NwbLightSpaceSceneLightCount(deferred), s_ShaderMaxSceneLights);
-            const GpuBuffer<NwbSceneLight> lights = NwbLightSpaceSceneLights(deferred);
-            const u32 currentPoseMask = params.csgFlags & s_ShaderCsgShadowFlagCurrentPose;
-            const b8 currentPose = currentPoseMask != 0u;
-#if NWB_LIGHT_SPACE_OCCLUDER == 0
-            const u32 csgHeaderFlags = g_NwbSwFastCsgHeader.headerFlags;
-            const u32 csgFastReq = s_ShaderCsgRayHeaderAllSupported | s_ShaderCsgRayHeaderGlobalCutterBoundsValid;
-            const b8 fastCapable = (csgHeaderFlags & csgFastReq) == csgFastReq;
-#else
-            const NwbCsgRayContextHeader csgHeader = g_NwbSwFastCsgHeader;
-            const b8 fastCapable = NwbCsgRaySupportsGlobalFastPath(csgHeader) && currentPose;
-            const b8 hasActiveReceiverBounds = NwbCsgRaySupportsActiveReceiverBounds(csgHeader);
-            const u32 opaqueActiveCount = NwbCsgRayOpaqueActiveReceiverCount(csgContext.slot, csgHeader);
-#endif
-            const u32 materialSlot = contextSlots.instanceMaterial.slot;
-            const u32 allSampleMask = (1u << sampleCount) - 1u;
+        if(active)
+            anyDeferred = NwbLightSpaceSwFastTracePixel<false>(deferredResources, materialContextSlots, receiverView, receiverCsgSampleState, params, localIndex, pixel, fullExtent, outputStorage, csgContext);
 
-            [loop] for(u32 index = 0u; index < lightCount; ++index){
-                const NwbSceneLight light = lights.loadUniform(index);
-                if(light.params.z < 0.0f)
-                    continue;
-                const u32x3u outputPixel = u32x3u(pixel.x, pixel.y, cast<u32>(light.params.z));
-                const VectorSingle existing = VectorSingle(outputStorage[outputPixel]);
-                if(existing.w > 0.0f)
-                    continue;
-
-                if(!receiverValid){
-                    const VectorHalf failResult = NwbCsgShadowRayFailure(csgContext, s_ShaderCsgRayFailureUnsupported);
-                    outputStorage[outputPixel] = f32x4(cast<f32>(failResult.x), cast<f32>(failResult.y), cast<f32>(failResult.z), 1.0f);
-                    continue;
-                }
-                if(!fastCapable){
-                    anyDeferred = true;
-                    break;
-                }
-
-                u32 activeMask = allSampleMask;
-                VectorHalf result = VectorHalf(0.0h);
-                if(existing.w < 0.0f){
-                    activeMask = cast<u32>(-existing.w + 0.5f);
-                    result = VectorHalf(cast<f16>(existing.x), cast<f16>(existing.y), cast<f16>(existing.z), 0.0h);
-                }
-                u32 deferredMask = 0u;
-                b8 fullDeferred = false;
-                [loop] for(u32 sampleIndex = 0u; sampleIndex < sampleCount; ++sampleIndex){
-                    if((activeMask & (1u << sampleIndex)) == 0u)
-                        continue;
-                    const VectorSingle jitter = NwbLightSpaceSampleJitter(params.frameIndex, pixel, sampleIndex);
-                    VectorHalf visibility = VectorHalf(1.0h);
-                    VectorSingle direction = VectorSingle(0.0f);
-                    f32 minimum = 0.0f;
-                    f32 maximum = 0.0f;
-                    if(NwbShadowBuildLightRay(position, normal, light, jitter, direction, minimum, maximum)){
-                        const VectorSingle origin = VectorSingle(position.xyz, 0.0f) + VectorSingle(normal.xyz, 0.0f) * minimum;
-#if NWB_LIGHT_SPACE_OCCLUDER == 0
-                        const b8 hitsGlobalReceiver = NwbSwShadowHitsOpaqueReceivers(origin, direction, minimum, maximum);
-                        f32 cutEntryT = minimum;
-                        f32 cutExitT = maximum;
-                        b8 cutsPossible = false;
-                        if(hitsGlobalReceiver)
-                            cutsPossible = NwbSwShadowOpaqueCutterSegment(origin, direction, minimum, maximum, cutEntryT, cutExitT);
-                        const u32 blockStatus = NwbSwShadowOpaqueBlockedCsgFast(
-                            contextSlots, csgContext.slot, localIndex, params.instanceCount,
-                            origin, direction, minimum, maximum, hitsGlobalReceiver, cutsPossible, cutEntryT, cutExitT, currentPose
-                        );
-                        if(blockStatus == 1u){
-                            visibility = VectorHalf(0.0h);
-                        }
-                        else if(blockStatus == 2u){
-                            if(sampleIndex < 8u){
-                                deferredMask |= (1u << sampleIndex);
-                                continue;
-                            }
-                            fullDeferred = true;
-                            break;
-                        }
-                        else if(blockStatus == 3u){
-                            fullDeferred = true;
-                            break;
-                        }
-#else
-                        const b8 hitsGlobalReceiver = NwbCsgRayHitsTransparentReceivers(csgHeader, origin, direction, minimum, maximum);
-                        b8 hitsAnyTransparent = false;
-                        b8 hasRemovedTransparent = false;
-                        b8 cutsTransparentCsg = false;
-                        if(hitsGlobalReceiver){
-                            f32 cutEntryT = minimum;
-                            const b8 cutsPossible = NwbCsgRayTransparentCutterEntryT(csgHeader, origin, direction, minimum, maximum, cutEntryT);
-                            u32 cursor = opaqueActiveCount;
-                            [loop] while(cursor < csgHeader.activeReceiverCount){
-                                const u32 activeIdx = cursor;
-                                const u32 instanceIndex = NwbCsgRayActiveInstance(csgContext.slot, csgHeader, activeIdx);
-                                ++cursor;
-                                if(instanceIndex >= params.instanceCount){
-                                    cutsTransparentCsg = true;
-                                    break;
-                                }
-                                if(hasActiveReceiverBounds){
-                                    VectorSingle instMin = VectorSingle(0.0f);
-                                    VectorSingle instMax = VectorSingle(0.0f);
-                                    NwbCsgRayLoadActiveReceiverBounds(csgContext.slot, csgHeader, activeIdx, instMin, instMax);
-                                    f32 instEntry = 0.0f;
-                                    if(!NwbBvhRayConservativeAabb(origin, direction, minimum, maximum, instMin, instMax, instEntry))
-                                        continue;
-                                }
-                                const NwbRtInstanceMaterial mat = NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex];
-                                if((mat.flags & s_ShaderRtInstanceMaterialFlagTransparent) == 0u)
-                                    continue;
-                                const u32x4u range = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, csgHeader, instanceIndex);
-                                const NwbCsgRayInstance inst = NwbCsgRayLoadInstanceFromHeader(csgContext.slot, csgHeader, instanceIndex);
-                                const NwbBvhNode root = NwbCsgRayReceiverRoot(inst);
-                                if(!NwbCsgRayBoundsIntersect(inst, root, origin, direction, minimum, maximum))
-                                    continue;
-                                if(!cutsPossible){
-                                    hitsAnyTransparent = true;
-                                    break;
-                                }
-                                f32x2u instSeg = f32x2u(0.0f);
-                                NwbCsgRayTwoCuts instCuts;
-                                const u32 cutStatus = NwbCsgRayLoadTwoAnalyticCutsFromHeader(csgContext.slot, csgHeader, range, inst, root, origin, direction, minimum, maximum, instSeg, instCuts);
-                                if(cutStatus == 0u)
-                                    continue;
-                                if(cutStatus == 3u){
-                                    hasRemovedTransparent = true;
-                                    continue;
-                                }
-                                if(cutStatus == 2u || (cutStatus == 1u && instCuts.cutCount != 0u)){
-                                    cutsTransparentCsg = true;
-                                    break;
-                                }
-                                hitsAnyTransparent = true;
-                            }
-                        }
-                        if(hasRemovedTransparent && (hitsAnyTransparent || (params.csgFlags & s_ShaderCsgShadowFlagNoOrdinaryTransparent) == 0u))
-                            cutsTransparentCsg = true;
-                        if(cutsTransparentCsg){
-                            fullDeferred = true;
-                            break;
-                        }
-                        if(hitsAnyTransparent || (params.csgFlags & s_ShaderCsgShadowFlagNoOrdinaryTransparent) == 0u){
-                            NwbShadowVisibilityAccumulator accumulator = NwbShadowVisibilityBegin();
-                            NwbSwShadowOccluded<s_ShaderSwShadowOccluderTransparent, false>(materialContextSlots, params.instanceCount, origin, direction, minimum, maximum, accumulator);
-                            visibility = NwbShadowFinalizeVisibility(accumulator);
-                        }
-#endif
-                    }
-                    result = result + visibility / cast<f16>(sampleCount);
-                }
-
-                if(fullDeferred){
-                    if(existing.w < 0.0f)
-                        outputStorage[outputPixel] = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-                    anyDeferred = true;
-                    continue;
-                }
-                if(deferredMask != 0u){
-                    outputStorage[outputPixel] = f32x4(cast<f32>(result.x), cast<f32>(result.y), cast<f32>(result.z), -cast<f32>(deferredMask));
-                    anyDeferred = true;
-                    continue;
-                }
-                outputStorage[outputPixel] = f32x4(cast<f32>(result.x), cast<f32>(result.y), cast<f32>(result.z), 1.0f);
-            }
-        }
-
-        if(anyDeferred){
-            const u32 laneBit = 1u << (localIndex & 31u);
-            if(localIndex < 32u)
-                InterlockedOr(g_NwbSwFastDeferMask[0u], laneBit);
-            else
-                InterlockedOr(g_NwbSwFastDeferMask[1u], laneBit);
-        }
-        GroupMemoryBarrierWithGroupSync();
-        const u32 maskLo = g_NwbSwFastDeferMask[0u];
-        const u32 maskHi = g_NwbSwFastDeferMask[1u];
-        if((maskLo | maskHi) != 0u){
-            if(localIndex == 0u){
-                const u32 localCount = CountSetBits(maskLo) + CountSetBits(maskHi);
-                const u32 waveBase = deferredFallbackArgs.atomicAdd(s_ShaderLightSpaceFallbackCountOffset / s_ShaderLightSpacePixelWordBytes, localCount);
-                g_NwbSwFastDeferBase = waveBase;
-                const u32 neededGroups = (waveBase + localCount + s_ShaderLightSpaceFallbackGroupSize - 1u) / s_ShaderLightSpaceFallbackGroupSize;
-                deferredFallbackArgs.atomicMax(0u, neededGroups);
-            }
-            GroupMemoryBarrierWithGroupSync();
-            if(anyDeferred){
-                const u32 laneBit = 1u << (localIndex & 31u);
-                const u32 belowMask = laneBit - 1u;
-                u32 prefix = 0u;
-                if(localIndex < 32u)
-                    prefix = CountSetBits(maskLo & belowMask);
-                else
-                    prefix = CountSetBits(maskLo) + CountSetBits(maskHi & belowMask);
-                const u32 listIndex = g_NwbSwFastDeferBase + prefix;
-                const u32 packedPixel = (pixel.x & s_HalfBitsMask) | ((pixel.y & s_HalfBitsMask) << s_HalfBitCount);
-                deferredFallbackList[listIndex] = packedPixel;
-            }
-        }
+        NwbSwFastAppendDeferred(anyDeferred, pixel, deferredFallbackList, deferredFallbackArgs);
     }
 }
 
+class LightSpaceDirectSwCsgPipeline{
+    [numthreads(s_ShaderLightSpaceGroupSize, s_ShaderLightSpaceGroupSize)]
+    public void compute(
+        const GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+        const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        const GpuConstant<NwbMeshViewBuffer> receiverView,
+        const GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
+        const NwbLightSpaceFallbackParams params,
+        mut GpuRWTexture2DArray<f32x4> outputStorage,
+        mut GpuBuffer<u32> csgContext,
+        mut GpuBuffer<u32> deferredFallbackList,
+        mut GpuBuffer<u32> deferredFallbackArgs
+    ){
+        const u32x3u dispatchThreadID = GpuIndex3();
+        const u32 localIndex = GpuGroupIndex();
+        NwbSwFastInitShared(csgContext.slot, csgContext.valid(), materialContextSlots, params.instanceCount, localIndex);
+
+        const u32x2u fullExtent = u32x2u(params.width, params.height);
+        const u32 receiverFactor = params.receiverFactor;
+        const u32x2u halfExtent = u32x2u(
+            (fullExtent.x + receiverFactor - 1u) / receiverFactor,
+            (fullExtent.y + receiverFactor - 1u) / receiverFactor
+        );
+        const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
+        const b8 active = pixel.x < halfExtent.x && pixel.y < halfExtent.y;
+
+        b8 anyDeferred = false;
+        if(active)
+            anyDeferred = NwbLightSpaceSwFastTracePixel<true>(deferredResources, materialContextSlots, receiverView, receiverCsgSampleState, params, localIndex, pixel, fullExtent, outputStorage, csgContext);
+
+        NwbSwFastAppendDeferred(anyDeferred, pixel, deferredFallbackList, deferredFallbackArgs);
+    }
+}
+
+#undef NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS
 #undef NWB_CSG_EXACT_BOX_ONLY
 #undef NWB_CSG_RAY_HARDWARE
 #undef NWB_LIGHT_SPACE_CSG_ENABLED

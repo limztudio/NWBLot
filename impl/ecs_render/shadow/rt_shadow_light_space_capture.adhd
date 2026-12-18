@@ -283,7 +283,7 @@ b8 RecordLightSpaceCaptureView(
     else{
         if(!RecordLightSpaceCaptureMdiPass(snapshot, viewIndex, false, false, false, s_LightSpaceCaptureModeOpaqueD32, captureParams, boundIndexBuffer, ctx))
             return false;
-        if((snapshot.csgFlags & s_ShaderCsgShadowFlagEnabled) != 0u && (snapshot.csgFlags & s_ShaderCsgShadowFlagDirectHwOpaque) == 0u){
+        if((snapshot.csgFlags & s_ShaderCsgShadowFlagEnabled) != 0u && (snapshot.csgFlags & s_ShaderCsgShadowFlagDirectOpaqueMask) == 0u){
             if(!RecordLightSpaceCaptureMdiPass(snapshot, viewIndex, true, false, true, s_LightSpaceCaptureModeOldOpaqueCsgPs, captureParams, boundIndexBuffer, ctx))
                 return false;
         }
@@ -500,6 +500,107 @@ b8 LightSpaceShadowRecorder::resolve(
                     receiverCsgSampleState,
                     fallbackParams,
                     snapshot.csgTlas,
+                    outputStorage,
+                    csgContext
+                ))
+                    return false;
+            }
+        }
+        return true;
+    }
+    if(!transparent && snapshot.directSwOpaqueCsg){
+        Vector<u32> emptyDirectArgs;
+        emptyDirectArgs.resize(s_ShaderLightSpaceFallbackArgsWords);
+        emptyDirectArgs[0u] = 0u;
+        emptyDirectArgs[1u] = 1u;
+        emptyDirectArgs[2u] = 1u;
+        emptyDirectArgs[3u] = 0u;
+        if(
+            !commandList.tryWriteBuffer(snapshot.fallbackArgs[slotIndex].deref(), emptyDirectArgs, 0u)
+            || !commandList.tryWriteBuffer(snapshot.fallbackArgs[deferredSlotIndex].deref(), emptyDirectArgs, 0u)
+        ){
+            error("RendererSystem: failed to reset direct SW CSG shadow fallback arguments");
+            return false;
+        }
+        commandList.setBufferState(snapshot.fallbackArgs[slotIndex].deref(), ResourceStates::UnorderedAccess);
+        commandList.setBufferState(snapshot.fallbackLists[slotIndex].deref(), ResourceStates::UnorderedAccess);
+        commandList.setBufferState(snapshot.fallbackArgs[deferredSlotIndex].deref(), ResourceStates::UnorderedAccess);
+        commandList.setBufferState(snapshot.fallbackLists[deferredSlotIndex].deref(), ResourceStates::UnorderedAccess);
+        if(outputTexture.valid())
+            commandList.setTextureState(outputTexture.deref(), s_AllSubresources, ResourceStates::UnorderedAccess);
+        commandList.commitBarriers();
+
+        const GpuBuffer<u32> deferredListDescriptor = snapshot.fallbackListDescriptors[deferredSlotIndex];
+        const GpuBuffer<u32> deferredArgsDescriptor = snapshot.fallbackArgsDescriptors[deferredSlotIndex];
+        {
+            GpuTimingMeasure measure(timing, s_TimingScopeLightSpaceShadowFallbackOpaque, commandList.getDevice(), commandList);
+            {
+                GpuTimingMeasure fastMeasure(timing, s_TimingScopeLightSpaceShadowFallbackOpaqueFast, commandList.getDevice(), commandList);
+                if(!GpuDispatchGroups(
+                    ctx,
+                    LightSpaceDirectSwCsgPipeline,
+                    resolveGroups.x,
+                    resolveGroups.y,
+                    1u,
+                    snapshot.deferredResourcesDescriptor,
+                    snapshot.materialContextDescriptor,
+                    receiverView,
+                    receiverCsgSampleState,
+                    fallbackParams,
+                    outputStorage,
+                    csgContext,
+                    fallbackListDescriptor,
+                    fallbackArgsDescriptor
+                ))
+                    return false;
+            }
+            commandList.setBufferState(snapshot.fallbackLists[slotIndex].deref(), ResourceStates::ShaderResource);
+            commandList.setBufferState(snapshot.fallbackArgs[slotIndex].deref(), ResourceStates::IndirectArgument | ResourceStates::ShaderResource);
+            if(outputTexture.valid())
+                commandList.setTextureState(outputTexture.deref(), s_AllSubresources, ResourceStates::UnorderedAccess);
+            commandList.commitBarriers();
+            {
+                GpuTimingMeasure streamMeasure(timing, s_TimingScopeLightSpaceShadowFallbackOpaqueStream, commandList.getDevice(), commandList);
+                if(!GpuDispatchIndirect(
+                    ctx,
+                    LightSpaceFallbackSwStreamPipeline,
+                    snapshot.fallbackArgs[slotIndex],
+                    0u,
+                    fallbackArgsDescriptor,
+                    fallbackListDescriptor,
+                    snapshot.deferredResourcesDescriptor,
+                    snapshot.materialContextDescriptor,
+                    receiverView,
+                    receiverCsgSampleState,
+                    fallbackParams,
+                    outputStorage,
+                    csgContext,
+                    deferredListDescriptor,
+                    deferredArgsDescriptor
+                ))
+                    return false;
+            }
+            commandList.setBufferState(snapshot.fallbackLists[deferredSlotIndex].deref(), ResourceStates::ShaderResource);
+            commandList.setBufferState(snapshot.fallbackArgs[deferredSlotIndex].deref(), ResourceStates::IndirectArgument | ResourceStates::ShaderResource);
+            if(outputTexture.valid())
+                commandList.setTextureState(outputTexture.deref(), s_AllSubresources, ResourceStates::UnorderedAccess);
+            commandList.commitBarriers();
+            {
+                GpuTimingMeasure deferredMeasure(timing, s_TimingScopeLightSpaceShadowFallbackOpaqueDeferred, commandList.getDevice(), commandList);
+                if(!GpuDispatchIndirectVariant(
+                    ctx,
+                    LightSpaceFallbackPipeline,
+                    LightSpaceFallbackPipeline::NwbLightSpaceCsgEnabled::V1,
+                    LightSpaceFallbackPipeline::NwbLightSpaceOccluder::V0,
+                    snapshot.fallbackArgs[deferredSlotIndex],
+                    0u,
+                    deferredArgsDescriptor,
+                    deferredListDescriptor,
+                    snapshot.deferredResourcesDescriptor,
+                    snapshot.materialContextDescriptor,
+                    receiverView,
+                    receiverCsgSampleState,
+                    fallbackParams,
                     outputStorage,
                     csgContext
                 ))

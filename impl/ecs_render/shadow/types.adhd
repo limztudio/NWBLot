@@ -239,6 +239,7 @@ class LightSpaceShadowGraph{
     public GpuTaskId shade = GpuTaskId();
     public GpuTaskId ready = GpuTaskId();
     public b8 directHwOpaqueCsg = false;
+    public b8 directSwOpaqueCsg = false;
 
     public b8 valid()const{
         return this.counts.valid() && this.events.valid() && this.views.valid() && this.depth.valid() && this.ready.valid();

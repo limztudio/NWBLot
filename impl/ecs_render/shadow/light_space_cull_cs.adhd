@@ -35,7 +35,7 @@ class LightSpaceCullPipeline{
         const b8 directHwOpaque = (params.csgFlags & s_ShaderCsgShadowFlagDirectHwOpaque) != 0u;
         if(groupIndex == 0u){
             if(group.y < params.viewCount){
-                g_NwbLightSpaceCullView = views[group.y];
+                g_NwbLightSpaceCullView = views.loadUniform(group.y);
                 if(csgEnabled && !directHwOpaque)
                     g_NwbLightSpaceCullCutterNdc = NwbLightSpaceComputeViewCutterNdc(g_NwbLightSpaceCullView, csgContext.slot);
                 else
@@ -48,7 +48,7 @@ class LightSpaceCullPipeline{
         }
         GroupMemoryBarrierWithGroupSync();
 
-        const LightSpaceCullCasterGpu caster = cullCasters[group.z];
+        const LightSpaceCullCasterGpu caster = cullCasters.loadUniform(group.z);
         const u32 localCommandIndex = group.x * s_ShaderLightSpaceCullGroupSize + groupIndex;
         const u32 meshletCount = caster.meshletCount;
         u32 casterDrawCount = 1u;
@@ -80,7 +80,7 @@ class LightSpaceCullPipeline{
                 LightSpaceCaptureTransformGpu xform;
                 if(localCommandIndex == 0u && instanceIndex < params.instanceCount){
                     if(view.depthRange.w != 0.0f){
-                        const NwbMeshInstanceData instXform = contextSlots.meshInstances[material.meshInstanceIndex];
+                        const NwbMeshInstanceData instXform = contextSlots.meshInstances.loadUniform(material.meshInstanceIndex);
                         const VectorSingle rot = VectorSingle(instXform.rotation);
                         const VectorSingle scl = VectorSingle(instXform.scale, 0.0f);
                         const VectorSingle colX = NwbRotateVectorByQuaternion(VectorSingle(scl.x, 0.0f, 0.0f, 0.0f), rot);
@@ -95,13 +95,14 @@ class LightSpaceCullPipeline{
                         const VectorSingle c1 = VectorSingle(Dot(r0.xyz, colY.xyz), Dot(r1.xyz, colY.xyz), Dot(r2.xyz, colY.xyz), Dot(r3.xyz, colY.xyz));
                         const VectorSingle c2 = VectorSingle(Dot(r0.xyz, colZ.xyz), Dot(r1.xyz, colZ.xyz), Dot(r2.xyz, colZ.xyz), Dot(r3.xyz, colZ.xyz));
                         const VectorSingle c3 = VectorSingle(Dot(r0, colW), Dot(r1, colW), Dot(r2, colW), Dot(r3, colW));
-                        if(IsFinite(c0) && IsFinite(c1) && IsFinite(c2) && IsFinite(c3) && material.positions.slot != s_BindlessInvalidSlot){
+                        if(IsFinite(c0) && IsFinite(c1) && IsFinite(c2) && IsFinite(c3) && (material.positionsPtrLo != 0u || material.positionsPtrHi != 0u)){
                             xform.col0 = f32x4(c0.x, c0.y, c0.z, c0.w);
                             xform.col1 = f32x4(c1.x, c1.y, c1.z, c1.w);
                             xform.col2 = f32x4(c2.x, c2.y, c2.z, c2.w);
                             xform.col3 = f32x4(c3.x, c3.y, c3.z, c3.w);
-                            xform.positionsSlot = material.positions.slot;
-                            xform.valid = 1u;
+                            xform.positionsPtrLo = material.positionsPtrLo;
+                            xform.positionsPtrHi = material.positionsPtrHi;
+                            xform.cutFlags = s_ShaderLightSpaceCutFlagValid;
                         }
                     }
                 }
@@ -139,7 +140,7 @@ class LightSpaceCullPipeline{
                 NwbLightSpaceViewCutterNdc cutterNdc = viewCutterNdc;
                 if(checkCuts){
                     const NwbBvhNode instRoot = NwbLightSpaceMeshRoot(contextSlots, csgContext, params.csgFlags, instanceIndex);
-                    const NwbMeshInstanceData instTransform = contextSlots.meshInstances[material.meshInstanceIndex];
+                    const NwbMeshInstanceData instTransform = contextSlots.meshInstances.loadUniform(material.meshInstanceIndex);
                     VectorSingle instWorldMin = VectorSingle(0.0f);
                     VectorSingle instWorldMax = VectorSingle(0.0f);
                     if(NwbLightSpaceComputeWorldAabb(instTransform, VectorSingle(instRoot.aabbMin, 0.0f), VectorSingle(instRoot.aabbMax, 0.0f), instWorldMin, instWorldMax)){
@@ -154,7 +155,7 @@ class LightSpaceCullPipeline{
                     }
                 }
                 if(localCommandIndex == 0u && instanceIndex < params.instanceCount){
-                    if(xform.valid != 0u && view.depthRange.w != 0.0f){
+                    if((xform.cutFlags & s_ShaderLightSpaceCutFlagValid) != 0u && view.depthRange.w != 0.0f){
                         if(forceOpaque || (cutterNdc.valid && cutterNdc.noOpaqueCutters)){
                             xform.cutFlags |= s_ShaderLightSpaceCutFlagNoOpaqueCutters;
                         }

@@ -27,7 +27,7 @@ class NwbSmokeCsgEventStateBxdf : INwbDeferredBxdf{
         [unroll] for(u32 index = 0u; index < s_ShaderCsgReceiverEventLayerCount; ++index){
             if(index >= count)
                 break;
-            const u32 faceSign = resources.csgReceiverEventData.load(u32x3u(px, py, index)).y;
+            const u32 faceSign = resources.csgReceiverEventData.load(u32x3u(px, py, index)).x & 1u;
             if(faceSign == s_ShaderCsgReceiverEventFaceFront)
                 frontCount += 1u;
             else if(faceSign == s_ShaderCsgReceiverEventFaceBack)

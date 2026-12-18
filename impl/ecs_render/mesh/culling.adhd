@@ -100,6 +100,63 @@ b8 NwbMeshCsgFullyRemovedCullEnabled(in NwbMeshDrawPushConstants push){
     return NwbMeshDispatchFlagEnabled(push, s_ShaderMeshDispatchFlagCsgMeshletFullyRemovedCull);
 }
 
+b8 NwbMeshCsgWorkRectCullEnabled(in NwbMeshDrawPushConstants push){
+    return NwbMeshDispatchFlagEnabled(push, s_ShaderMeshDispatchFlagCsgWorkRectCull);
+}
+
+b8 NwbMeshCsgWorkRectCull(in NwbMeshDrawPushConstants push, in NwbMeshletCullContext context, in NwbMeshInstanceData instance){
+    if(!NwbMeshCsgWorkRectCullEnabled(push))
+        return false;
+
+    const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(instance.geometryHeapSlots[s_ShaderMeshInstanceCsgContextHeapSlot]).loadUniform(NwbMeshInstanceIndex(push));
+    if(receiverRange.rangeInfo.y == 0u || receiverRange.screenWorkRect.z <= receiverRange.screenWorkRect.x || receiverRange.screenWorkRect.w <= receiverRange.screenWorkRect.y)
+        return true;
+
+    const VectorSingle viewportRect = VectorSingle(push.viewportRect);
+    const f32 vx0 = viewportRect.x;
+    const f32 vy0 = viewportRect.y;
+    const f32 vx1 = viewportRect.z;
+    const f32 vy1 = viewportRect.w;
+    const f32 vw = vx1 - vx0;
+    const f32 vh = vy1 - vy0;
+    if(vw <= 0.0f || vh <= 0.0f)
+        return false;
+
+    const NwbMeshViewBuffer viewBuffer = NwbHeapMeshViewBuffer(NwbMeshFrameViewHeapSlot(push));
+    const VectorSingle r0 = VectorSingle(viewBuffer.worldToClip[0u]);
+    const VectorSingle r1 = VectorSingle(viewBuffer.worldToClip[1u]);
+    const VectorSingle r3 = VectorSingle(viewBuffer.worldToClip[3u]);
+    const VectorSingle center = VectorSingle(context.center, 0.0f);
+    const f32 radius = context.radius;
+    if(Dot(r3.xyz, center.xyz) + r3.w <= radius * Length(r3.xyz))
+        return false;
+
+    const f32 invVw = 1.0f / vw;
+    const f32 invVh = 1.0f / vh;
+    const f32 minX = cast<f32>(receiverRange.screenWorkRect.x) - 1.0f;
+    const f32 minY = cast<f32>(receiverRange.screenWorkRect.y) - 1.0f;
+    const f32 maxX = cast<f32>(receiverRange.screenWorkRect.z) + 1.0f;
+    const f32 maxY = cast<f32>(receiverRange.screenWorkRect.w) + 1.0f;
+    const f32 ndcMinX = ((minX - vx0) * invVw) * 2.0f - 1.0f;
+    const f32 ndcMaxX = ((maxX - vx0) * invVw) * 2.0f - 1.0f;
+    const f32 ndcMinY = ((vy1 - maxY) * invVh) * 2.0f - 1.0f;
+    const f32 ndcMaxY = ((vy1 - minY) * invVh) * 2.0f - 1.0f;
+
+    const VectorSingle planeL = r0 - r3 * ndcMinX;
+    if(Dot(planeL.xyz, center.xyz) + planeL.w < -radius * Length(planeL.xyz))
+        return true;
+    const VectorSingle planeR = r3 * ndcMaxX - r0;
+    if(Dot(planeR.xyz, center.xyz) + planeR.w < -radius * Length(planeR.xyz))
+        return true;
+    const VectorSingle planeB = r1 - r3 * ndcMinY;
+    if(Dot(planeB.xyz, center.xyz) + planeB.w < -radius * Length(planeB.xyz))
+        return true;
+    const VectorSingle planeT = r3 * ndcMaxY - r1;
+    if(Dot(planeT.xyz, center.xyz) + planeT.w < -radius * Length(planeT.xyz))
+        return true;
+    return false;
+}
+
 u32 NwbMeshCsgClassifyMeshlet(in NwbMeshDrawPushConstants push, in NwbMeshletCullContext context, in NwbMeshInstanceData instance){
     return NwbCsgClassifyMeshlet(instance.geometryHeapSlots[s_ShaderMeshInstanceCsgContextHeapSlot], NwbMeshInstanceIndex(push), VectorSingle(context.center, 0.0f), context.radius);
 }

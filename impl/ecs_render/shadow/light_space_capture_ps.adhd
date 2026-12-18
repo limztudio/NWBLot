@@ -76,7 +76,7 @@ void NwbLightSpaceCaptureOpaqueCsgFragment(
 
     if(validDepth && input.instanceIndex < params.instanceCount){
         const LightSpaceCaptureTransformGpu xform = captureTransforms.loadUniform(params.viewIndex * params.instanceCount + input.instanceIndex);
-        if(xform.valid != 0u){
+        if((xform.cutFlags & s_ShaderLightSpaceCutFlagValid) != 0u){
             b8 fastOpaque = (xform.cutFlags & s_ShaderLightSpaceCutFlagNoOpaqueCutters) != 0u;
             if(!fastOpaque && (xform.cutFlags & s_ShaderLightSpaceCutFlagBoundsValid) != 0u){
                 if(

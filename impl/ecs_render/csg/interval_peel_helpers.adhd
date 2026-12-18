@@ -202,7 +202,7 @@ void NwbCsgCollectCutterIntervalsOnRay(
     in u32 cutterIndex,
     mut Array<NwbCsgIntervalPeelEntry, s_ShaderCsgPeelLayerCount> entries
 ){
-    const NwbCsgCutter cutter = cutters[cutterIndex];
+    const NwbCsgCutter cutter = cutters.loadUniform(cutterIndex);
 #if NWB_CSG_EXACT_BOX_ONLY
     VectorSingle analyticInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
     if(NwbCsgTryExactBoxInterval(rayBegin, rayVector, cutter, analyticInterval) != s_CsgIntervalResultOk || analyticInterval.y <= analyticInterval.x)
@@ -244,12 +244,12 @@ u32 NwbCsgReceiverSpanBuildLoadEventCount(in u32 csgContextHeapSlot, in u32x2u p
 
 NwbCsgReceiverSurfaceEvent NwbCsgReceiverSpanBuildLoadEvent(in u32 csgContextHeapSlot, in u32x2u pixel, in u32 eventIndex){
     const u32x3u texel = u32x3u(pixel.x, pixel.y, eventIndex);
-    const u32x4 data = NwbCsgBindlessResources(csgContextHeapSlot).csgReceiverEventData.load(texel);
+    const u32x2u data = NwbCsgBindlessResources(csgContextHeapSlot).csgReceiverEventData.load(texel);
 
     NwbCsgReceiverSurfaceEvent result;
-    result.receiverIndex = data.x;
-    result.faceSign = data.y;
-    result.depth = AsFloat(data.z);
+    result.receiverIndex = data.x >> 1u;
+    result.faceSign = data.x & 1u;
+    result.depth = AsFloat(data.y);
     return result;
 }
 

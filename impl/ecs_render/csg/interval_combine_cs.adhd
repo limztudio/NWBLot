@@ -349,11 +349,11 @@ void NwbCsgFusedCombineGeneral(
     in u32 initialSpanFlags
 ){
     GpuRWTexture2DArray<u32x2u> removedIntervalCountTex = csgSlots.removedIntervalCount;
-    const GpuRWTexture2DArray<u32x4> eventDataTex = resources.csgReceiverEventData;
+    const GpuRWTexture2DArray<u32x2u> eventDataTex = resources.csgReceiverEventData;
     Array<u32x3u, s_ShaderCsgReceiverEventLayerCount> events;
     [loop] for(u32 eventIndex = 0u; eventIndex < eventCount; ++eventIndex){
-        const u32x4 loadedEvent = eventDataTex.load(u32x3u(pixel.x, pixel.y, eventIndex));
-        events[eventIndex] = u32x3u(loadedEvent.x, loadedEvent.y, loadedEvent.z);
+        const u32x2u loadedEvent = eventDataTex.load(u32x3u(pixel.x, pixel.y, eventIndex));
+        events[eventIndex] = u32x3u(loadedEvent.x >> 1u, loadedEvent.x & 1u, loadedEvent.y);
     }
 
     NwbCsgReceiverSpanBuildSortEvents(events, eventCount);
@@ -397,7 +397,7 @@ void NwbCsgFusedCombineGeneral(
         lastPeeledReceiver = receiverIndex;
         if(receiverIndex >= receiverCount)
             continue;
-        const NwbCsgReceiverRange receiverRange = receiverRanges[receiverIndex];
+        const NwbCsgReceiverRange receiverRange = receiverRanges.loadUniform(receiverIndex);
         if(receiverRange.rangeInfo.y == 0u)
             continue;
         if(pixel.x < receiverRange.screenWorkRect.x || pixel.y < receiverRange.screenWorkRect.y || pixel.x >= receiverRange.screenWorkRect.z || pixel.y >= receiverRange.screenWorkRect.w)
@@ -524,19 +524,23 @@ class CsgIntervalCombinePipeline{
         }
 
         if(eventCount == s_CsgReceiverSpanBuildPairEventCount){
-            const u32x4 data0 = resources.csgReceiverEventData.load(u32x3u(pixel.x, pixel.y, 0u));
-            const u32x4 data1 = resources.csgReceiverEventData.load(u32x3u(pixel.x, pixel.y, 1u));
-            if(data0.x == data1.x && data0.y <= s_ShaderCsgReceiverEventFaceFront && data1.y <= s_ShaderCsgReceiverEventFaceFront){
-                if(data0.y == data1.y){
+            const u32x2u data0 = resources.csgReceiverEventData.load(u32x3u(pixel.x, pixel.y, 0u));
+            const u32x2u data1 = resources.csgReceiverEventData.load(u32x3u(pixel.x, pixel.y, 1u));
+            const u32 r0 = data0.x >> 1u;
+            const u32 f0 = data0.x & 1u;
+            const u32 r1 = data1.x >> 1u;
+            const u32 f1 = data1.x & 1u;
+            if(r0 == r1){
+                if(f0 == f1){
                     flags |= s_ShaderCsgRemovedIntervalReceiverSpanAmbiguousFlag;
                     removedIntervalCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(0u, flags);
                     return;
                 }
-                const f32 d0 = AsFloat(data0.z);
-                const f32 d1 = AsFloat(data1.z);
+                const f32 d0 = AsFloat(data0.y);
+                const f32 d1 = AsFloat(data1.y);
                 f32 enterDepth = d1;
                 f32 exitDepth = d0;
-                if(data0.y == s_ShaderCsgReceiverEventFaceFront){
+                if(f0 == s_ShaderCsgReceiverEventFaceFront){
                     enterDepth = d0;
                     exitDepth = d1;
                 }
@@ -545,13 +549,13 @@ class CsgIntervalCombinePipeline{
                     removedIntervalCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(0u, flags);
                     return;
                 }
-                const u32 receiverIndex = data0.x;
+                const u32 receiverIndex = r0;
                 if(receiverIndex >= NwbCsgIntervalPeelReceiverCount(push)){
                     if(flags != 0u)
                         removedIntervalCountTex[u32x3u(pixel.x, pixel.y, 0u)] = u32x2u(0u, flags);
                     return;
                 }
-                const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot)[receiverIndex];
+                const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot).loadUniform(receiverIndex);
                 if(
                     receiverRange.rangeInfo.y == 0u
                     || pixel.x < receiverRange.screenWorkRect.x

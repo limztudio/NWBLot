@@ -48,6 +48,16 @@ void NwbCsgMarkReceiverSurfaceEvent(in u32 csgContextHeapSlot, in VectorSingle r
     if(pixel.x < sampleState.workMinX || pixel.y < sampleState.workMinY || pixel.x >= sampleState.workMaxX || pixel.y >= sampleState.workMaxY)
         return;
 
+    const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot).loadUniform(receiverIndex);
+    if(
+        receiverRange.rangeInfo.y == 0u
+        || pixel.x < receiverRange.screenWorkRect.x
+        || pixel.y < receiverRange.screenWorkRect.y
+        || pixel.x >= receiverRange.screenWorkRect.z
+        || pixel.y >= receiverRange.screenWorkRect.w
+    )
+        return;
+
     DeferredBindlessResourceSlots resources = NwbCsgBindlessResources(csgContextHeapSlot);
     GpuRWTexture2DArray<u32> receiverEventCount = resources.csgReceiverEventCount;
     const u32 eventIndex = receiverEventCount.atomicAdd(u32x3u(pixel.x, pixel.y, 0u), 1u);
@@ -59,8 +69,8 @@ void NwbCsgMarkReceiverSurfaceEvent(in u32 csgContextHeapSlot, in VectorSingle r
         faceSign = s_ShaderCsgReceiverEventFaceFront;
     const VectorSingle cameraPosition = NwbMeshCameraPosition(sampleState.meshView.slot);
     const f32 eventLinearDepth = Length((VectorSingle(worldPosition.xyz, 0.0f) - VectorSingle(cameraPosition.xyz, 0.0f)).xyz);
-    GpuRWTexture2DArray<u32x4> receiverEventData = resources.csgReceiverEventData;
-    receiverEventData[u32x3u(pixel.x, pixel.y, eventIndex)] = u32x4(receiverIndex, faceSign, AsUInt(eventLinearDepth), 0u);
+    GpuRWTexture2DArray<u32x2u> receiverEventData = resources.csgReceiverEventData;
+    receiverEventData[u32x3u(pixel.x, pixel.y, eventIndex)] = u32x2u((receiverIndex << 1u) | (faceSign & 1u), AsUInt(eventLinearDepth));
 }
 #endif
 

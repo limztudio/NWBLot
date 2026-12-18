@@ -55,13 +55,23 @@ void NwbMeshEntrypointCompute<TBuilder : INwbMeshVertexBuilder>(
     }
 
 #if NWB_CSG_ENABLED
-    const u32 csgMeshletClass = NwbMeshCsgClassifyMeshlet(drawPush, cullContext, instance);
-    if(NwbMeshCsgFullyRemovedCullEnabled(drawPush) && csgMeshletClass == s_ShaderCsgMeshletClassFullyRemoved){
-        for(u32 localPrimitiveIndex = groupThreadID.x; localPrimitiveIndex < primitiveCount; localPrimitiveIndex += s_MeshShaderGroupSizeX)
-            NwbMeshStoreCulledEmulationPrimitive(push, NwbMeshletPrimitiveBase(meshlet, localPrimitiveIndex));
-        return;
+    if(NwbMeshCsgWorkRectCullEnabled(drawPush)){
+        if(NwbMeshCsgWorkRectCull(drawPush, cullContext, instance)){
+            for(u32 localPrimitiveIndex = groupThreadID.x; localPrimitiveIndex < primitiveCount; localPrimitiveIndex += s_MeshShaderGroupSizeX)
+                NwbMeshStoreCulledEmulationPrimitive(push, NwbMeshletPrimitiveBase(meshlet, localPrimitiveIndex));
+            return;
+        }
+        NwbMeshSetMeshletRasterFlags(0u, groupThreadID.x);
     }
-    NwbMeshSetMeshletRasterFlags(NwbMeshCsgRasterFlags(csgMeshletClass), groupThreadID.x);
+    else{
+        const u32 csgMeshletClass = NwbMeshCsgClassifyMeshlet(drawPush, cullContext, instance);
+        if(NwbMeshCsgFullyRemovedCullEnabled(drawPush) && csgMeshletClass == s_ShaderCsgMeshletClassFullyRemoved){
+            for(u32 localPrimitiveIndex = groupThreadID.x; localPrimitiveIndex < primitiveCount; localPrimitiveIndex += s_MeshShaderGroupSizeX)
+                NwbMeshStoreCulledEmulationPrimitive(push, NwbMeshletPrimitiveBase(meshlet, localPrimitiveIndex));
+            return;
+        }
+        NwbMeshSetMeshletRasterFlags(NwbMeshCsgRasterFlags(csgMeshletClass), groupThreadID.x);
+    }
 #else
     NwbMeshSetMeshletRasterFlags(0u, groupThreadID.x);
 #endif
@@ -152,12 +162,21 @@ void NwbMeshEntrypointMesh<TBuilder : INwbMeshVertexBuilder>(
     }
 
 #if NWB_CSG_ENABLED
-    const u32 csgMeshletClass = NwbMeshCsgClassifyMeshlet(push, cullContext, instance);
-    if(NwbMeshCsgFullyRemovedCullEnabled(push) && csgMeshletClass == s_ShaderCsgMeshletClassFullyRemoved){
-        SetMeshOutputCounts(0u, 0u);
-        return;
+    if(NwbMeshCsgWorkRectCullEnabled(push)){
+        if(NwbMeshCsgWorkRectCull(push, cullContext, instance)){
+            SetMeshOutputCounts(0u, 0u);
+            return;
+        }
+        NwbMeshSetMeshletRasterFlags(0u, groupThreadIndex);
     }
-    NwbMeshSetMeshletRasterFlags(NwbMeshCsgRasterFlags(csgMeshletClass), groupThreadIndex);
+    else{
+        const u32 csgMeshletClass = NwbMeshCsgClassifyMeshlet(push, cullContext, instance);
+        if(NwbMeshCsgFullyRemovedCullEnabled(push) && csgMeshletClass == s_ShaderCsgMeshletClassFullyRemoved){
+            SetMeshOutputCounts(0u, 0u);
+            return;
+        }
+        NwbMeshSetMeshletRasterFlags(NwbMeshCsgRasterFlags(csgMeshletClass), groupThreadIndex);
+    }
 #else
     NwbMeshSetMeshletRasterFlags(0u, groupThreadIndex);
 #endif

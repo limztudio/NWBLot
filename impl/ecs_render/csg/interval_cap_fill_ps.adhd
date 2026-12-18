@@ -21,7 +21,7 @@ class CsgIntervalCapFillPipeline{
         if(!cap.visible)
             discard;
 
-        const NwbCsgReceiverRange receiver = NwbCsgReceiverRanges(csgContextHeapSlot)[cap.receiverIndex];
+        const NwbCsgReceiverRange receiver = NwbCsgReceiverRanges(csgContextHeapSlot).loadUniform(cap.receiverIndex);
         const VectorSingle capNormal = VectorSingle(cap.normal, 0.0f);
         const NwbMeshSurface surface = NwbCsgCapSurface(csgContextHeapSlot, cap, receiver, -capNormal);
 

@@ -34,16 +34,18 @@ class NwbSmokeCsgEventDataBxdf : INwbDeferredBxdf{
         [unroll] for(u32 index = 0u; index < s_ShaderCsgReceiverEventLayerCount; ++index){
             if(index >= count)
                 break;
-            const u32x4 data = resources.csgReceiverEventData.load(u32x3u(px, py, index));
-            if(receiverIndex == s_ShaderCsgInvalidReceiverIndex || data.x != receiverIndex)
+            const u32x2u data = resources.csgReceiverEventData.load(u32x3u(px, py, index));
+            const u32 eventReceiverIndex = data.x >> 1u;
+            const u32 faceSign = data.x & 1u;
+            if(receiverIndex == s_ShaderCsgInvalidReceiverIndex || eventReceiverIndex != receiverIndex)
                 continue;
-            if(data.y == s_ShaderCsgReceiverEventFaceFront){
+            if(faceSign == s_ShaderCsgReceiverEventFaceFront){
                 hasFront = true;
-                frontDepth = AsFloat(data.z);
+                frontDepth = AsFloat(data.y);
             }
-            else if(data.y == s_ShaderCsgReceiverEventFaceBack){
+            else if(faceSign == s_ShaderCsgReceiverEventFaceBack){
                 hasBack = true;
-                backDepth = AsFloat(data.z);
+                backDepth = AsFloat(data.y);
             }
         }
 

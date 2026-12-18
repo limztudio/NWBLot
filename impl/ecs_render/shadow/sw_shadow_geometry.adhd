@@ -24,6 +24,10 @@ NwbRayTraceVertexAttrib NwbSwShadowLoadVertexAttrib(in GpuBuffer<NwbRayTracePack
     return NwbRayTraceDecodeVertexAttrib(attributes[attributeIndex]);
 }
 
+NwbRayTraceVertexAttrib NwbSwShadowLoadVertexAttribUniform(in GpuBuffer<NwbRayTracePackedVertexAttrib> attributes, in u32 attributeIndex){
+    return NwbRayTraceDecodeVertexAttrib(attributes.loadUniform(attributeIndex));
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

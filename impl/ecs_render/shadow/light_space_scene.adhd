@@ -27,7 +27,7 @@ VectorSingle NwbLightSpaceAabbCorner(in VectorSingle minimum, in VectorSingle ma
 }
 
 NwbRtInstanceMaterial NwbLightSpaceMaterial(in NwbRayTraceMaterialContextSlots contextSlots, in u32 instance){
-    return contextSlots.instanceMaterial[instance];
+    return contextSlots.instanceMaterial.loadUniform(instance);
 }
 
 NwbSwBvhInstance NwbLightSpaceInstance(in NwbRayTraceMaterialContextSlots contextSlots, in GpuBuffer<u32> csgContext, in u32 csgFlags, in u32 instance){
@@ -40,7 +40,7 @@ NwbSwBvhInstance NwbLightSpaceInstance(in NwbRayTraceMaterialContextSlots contex
         result.primitiveCount = csgInstance.primitiveCount;
         return result;
     }
-    return contextSlots.sceneInstances[instance];
+    return contextSlots.sceneInstances.loadUniform(instance);
 }
 
 NwbBvhNode NwbLightSpaceMeshRoot(in NwbRayTraceMaterialContextSlots contextSlots, in GpuBuffer<u32> csgContext, in u32 csgFlags, in u32 instance){
@@ -62,7 +62,7 @@ NwbBvhNode NwbLightSpaceSceneRoot(
     in u32 instanceCount
 ){
     if(!NwbCsgShadowEnabled(csgFlags))
-        return sceneRootBuffer[0u];
+        return sceneRootBuffer.loadUniform(0u);
 
     NwbBvhNode scene;
     VectorSingle sceneMin = VectorSingle(AsFloat(s_FloatMaxBits));
@@ -79,7 +79,7 @@ NwbBvhNode NwbLightSpaceSceneRoot(
             scene.aabbMin = f32x3u(AsFloat(s_FloatQuietNanBits));
             return scene;
         }
-        const NwbMeshInstanceData transform = NwbHeapMeshInstances(instanceHeapSlot)[NwbHeapRtInstanceMaterials(materialSlot)[index].meshInstanceIndex];
+        const NwbMeshInstanceData transform = NwbHeapMeshInstances(instanceHeapSlot).loadUniform(NwbHeapRtInstanceMaterials(materialSlot).loadUniform(index).meshInstanceIndex);
         const VectorSingle scale = VectorSingle(transform.scale, 1.0f);
         const VectorSingle rotation = VectorSingle(transform.rotation);
         const VectorSingle translation = VectorSingle(transform.translation, 0.0f);

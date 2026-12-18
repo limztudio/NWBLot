@@ -31,8 +31,8 @@ class LightSpaceCaptureTransformGpu{
     public f32x4 col2 = f32x4(0.0f);
     public f32x4 col3 = f32x4(2.0f, 2.0f, 2.0f, 1.0f);
     public f32x4 cutPixelMinMax = f32x4(0.0f);
-    public u32 positionsSlot = 0xffffffffu;
-    public u32 valid = 0u;
+    public u32 positionsPtrLo = 0u;
+    public u32 positionsPtrHi = 0u;
     public f32 cutMinDepth = 0.0f;
     public u32 cutFlags = 0u;
 }

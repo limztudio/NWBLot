@@ -54,11 +54,11 @@ b8 NwbCsgExactBoxWithinTolerance(in VectorSingle q, in f32 maxQ, in f32 toleranc
 }
 
 b8 NwbCsgReceiverPixelDiscardWithWorldTolerance(in u32 csgContextHeapSlot, in u32 receiverIndex, in VectorSingle worldPosition, in f32 worldDistanceTolerance){
-    const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot)[receiverIndex];
+    const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot).loadUniform(receiverIndex);
     const GpuBuffer<NwbCsgCutter> cutters = NwbCsgCutters(csgContextHeapSlot);
     const f32 safeWorldDistanceTolerance = Max(worldDistanceTolerance, 0.0f);
     for(u32 cutterIndex = 0u; cutterIndex < receiverRange.rangeInfo.y; ++cutterIndex){
-        const NwbCsgCutter cutter = cutters[receiverRange.rangeInfo.x + cutterIndex];
+        const NwbCsgCutter cutter = cutters.loadUniform(receiverRange.rangeInfo.x + cutterIndex);
         const f32 shapeDistanceTolerance = safeWorldDistanceTolerance * cutter.worldToShapeScaleBound;
         if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) != 0u){
             VectorSingle q = VectorSingle(0.0f);
@@ -82,7 +82,7 @@ u32 NwbCsgReceiverPixelClipState(
     in f32 worldDistanceTolerance,
     in f32 intervalDistanceTolerance
 ){
-    const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot)[receiverIndex];
+    const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot).loadUniform(receiverIndex);
     const u32 pad = 2u;
     const u32 minX = Max(receiverRange.screenWorkRect.x, pad) - pad;
     const u32 minY = Max(receiverRange.screenWorkRect.y, pad) - pad;
@@ -98,7 +98,7 @@ u32 NwbCsgReceiverPixelClipState(
     const f32 safeIntervalDistanceTolerance = Max(intervalDistanceTolerance, safeWorldDistanceTolerance);
     b8 nearInterval = false;
     for(u32 cutterIndex = 0u; cutterIndex < receiverRange.rangeInfo.y; ++cutterIndex){
-        const NwbCsgCutter cutter = cutters[receiverRange.rangeInfo.x + cutterIndex];
+        const NwbCsgCutter cutter = cutters.loadUniform(receiverRange.rangeInfo.x + cutterIndex);
         const f32 discardTol = safeWorldDistanceTolerance * cutter.worldToShapeScaleBound;
         const f32 intervalTol = safeIntervalDistanceTolerance * cutter.worldToShapeScaleBound;
         if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) != 0u){
@@ -131,11 +131,11 @@ u32 NwbCsgReceiverPixelClipState(
 }
 
 u32 NwbCsgClassifyMeshlet(in u32 csgContextHeapSlot, in u32 receiverIndex, in VectorSingle center, in f32 radius){
-    const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot)[receiverIndex];
+    const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot).loadUniform(receiverIndex);
     const GpuBuffer<NwbCsgCutter> cutters = NwbCsgCutters(csgContextHeapSlot);
     b8 intersectsAny = false;
     for(u32 cutterIndex = 0u; cutterIndex < receiverRange.rangeInfo.y; ++cutterIndex){
-        const NwbCsgCutter cutter = cutters[receiverRange.rangeInfo.x + cutterIndex];
+        const NwbCsgCutter cutter = cutters.loadUniform(receiverRange.rangeInfo.x + cutterIndex);
         const f32 radiusShape = radius * cutter.worldToShapeScaleBound;
         if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) != 0u){
             VectorSingle q = VectorSingle(0.0f);

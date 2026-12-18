@@ -157,11 +157,11 @@ class CsgReceiverSpanBuildPipeline{
             return;
         }
 
-        const GpuRWTexture2DArray<u32x4> eventDataTex = resources.csgReceiverEventData;
+        const GpuRWTexture2DArray<u32x2u> eventDataTex = resources.csgReceiverEventData;
         Array<u32x3u, s_ShaderCsgReceiverEventLayerCount> events;
         [loop] for(u32 eventIndex = 0u; eventIndex < eventCount; ++eventIndex){
-            const u32x4 loadedEvent = eventDataTex.load(u32x3u(pixel.x, pixel.y, eventIndex));
-            events[eventIndex] = u32x3u(loadedEvent.x, loadedEvent.y, loadedEvent.z);
+            const u32x2u loadedEvent = eventDataTex.load(u32x3u(pixel.x, pixel.y, eventIndex));
+            events[eventIndex] = u32x3u(loadedEvent.x >> 1u, loadedEvent.x & 1u, loadedEvent.y);
         }
 
         NwbCsgReceiverSpanBuildSortEvents(events, eventCount);

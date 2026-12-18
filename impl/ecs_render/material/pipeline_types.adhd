@@ -218,6 +218,8 @@ u32 ResolveMaterialPassDrawDispatchFlags(
     u32 flags = ResolveMeshDispatchFlags(runtimeMesh, dynamicMeshletBoundsFresh, dynamicMeshletConesFresh, pass, twoSided, meshletConeCullScaleSafe);
     if(csgMode != MaterialPipelineCsgMode::None)
         flags &= ~s_ShaderMeshDispatchFlagCsgMeshletFullyRemovedCull;
+    if(pass == MaterialPipelinePass::CsgReceiverSurface && csgMode != MaterialPipelineCsgMode::None && (!runtimeMesh || dynamicMeshletBoundsFresh))
+        flags |= s_ShaderMeshDispatchFlagCsgWorkRectCull;
     flags = (flags & s_ShaderMeshDispatchFlagMask) | ((shadingModelId & s_ShaderMeshDispatchShadingModelMask) << s_ShaderMeshDispatchShadingModelShift);
     return flags;
 }

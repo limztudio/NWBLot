@@ -19,6 +19,48 @@
 
 [groupshared] Array<u32x4u, 32u> g_NwbShadeArgsViewMap;
 
+class NwbLightSpaceShadeMaterialPtrView{
+    public u32 pad0 = 0u;
+    public u32 pad1 = 0u;
+    public u32 pad2 = 0u;
+    public u32 pad3 = 0u;
+    public u32 pad4 = 0u;
+    public u32 pad5 = 0u;
+    public u32 pad6 = 0u;
+    public u32 pad7 = 0u;
+    public u32 pad8 = 0u;
+    public u32 pad9 = 0u;
+    public const Ptr<u32> indicesPtr;
+    public const Ptr<f32x3u> positionsPtr;
+    public const Ptr<NwbBvhNode> nodesPtr;
+}
+
+void NwbLightSpaceWaveCompactMask(in b8 active, mut u32 outCount, mut u32 outPrefix){
+    const u32x4 ballot = WaveActiveBallot(active);
+    const u32 lane = WaveGetLaneIndex();
+    const u32 loCount = CountSetBits(ballot.x);
+    const u32 laneMask = (1u << (lane & 31u)) - 1u;
+    if(WaveGetLaneCount() <= 32u){
+        outCount = loCount;
+        outPrefix = CountSetBits(ballot.x & laneMask);
+    }
+    else{
+        outCount = loCount + CountSetBits(ballot.y);
+        if(lane < 32u)
+            outPrefix = CountSetBits(ballot.x & laneMask);
+        else
+            outPrefix = loCount + CountSetBits(ballot.y & laneMask);
+    }
+}
+
+void NwbLightSpaceOrderEvents(mut NwbLightSpaceEvent first, mut NwbLightSpaceEvent second){
+    if(NwbLightSpaceEventBefore(second, first)){
+        const NwbLightSpaceEvent tmp = first;
+        first = second;
+        second = tmp;
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -66,8 +108,9 @@ class LightSpaceShadeArgsPipeline{
             if(!found)
                 active = false;
         }
-        const u32 waveCount = WaveActiveCountBits(active);
-        const u32 prefix = WavePrefixCountBits(active);
+        u32 waveCount = 0u;
+        u32 prefix = 0u;
+        NwbLightSpaceWaveCompactMask(active, waveCount, prefix);
         u32 waveBase = 0u;
         if(waveCount != 0u && WaveIsFirstLane()){
             waveBase = shadeArgs.atomicAdd(3u, waveCount);
@@ -98,7 +141,7 @@ class LightSpaceShadePipeline{
         mut GpuBuffer<u32> cutShadeArgs
     ){
         const u32 itemIndex = GpuIndex3().x;
-        const u32 activeCount = activeShadeArgs[3u];
+        const u32 activeCount = activeShadeArgs.loadUniform(3u);
         b8 active = itemIndex < activeCount;
         u32 packedTexel = 0u;
         u32 viewIndex = 0u;
@@ -107,14 +150,14 @@ class LightSpaceShadePipeline{
         u32 pixelIndex = 0u;
         u32 count = 0u;
         if(active){
-            packedTexel = activeTexels[itemIndex];
+            packedTexel = activeTexels.loadUniform(itemIndex);
             viewIndex = NwbLightSpaceUnpackTexelView(packedTexel);
             pixel = NwbLightSpaceUnpackTexelCoord(packedTexel);
             if(viewIndex >= params.viewCount){
                 active = false;
             }
             else{
-                view = views[viewIndex];
+                view = views.loadUniform(viewIndex);
                 if(pixel.x >= view.map.x || pixel.y >= view.map.y){
                     active = false;
                 }
@@ -169,9 +212,15 @@ class LightSpaceShadePipeline{
 #endif
             u32 cachedInstanceIndex = 0xffffffffu;
             NwbRtInstanceMaterial material = NwbRtInstanceMaterial();
+            NwbLightSpaceShadeMaterialPtrView materialPtrs;
             NwbSwBvhInstance instance = NwbSwBvhInstance();
             NwbMeshInstanceData transform = NwbMeshInstanceData();
             LightSpaceCaptureTransformGpu cachedXform = LightSpaceCaptureTransformGpu();
+            const b8 useRegSort = count <= 4u;
+            NwbLightSpaceEvent regEv0 = NwbLightSpaceEvent();
+            NwbLightSpaceEvent regEv1 = NwbLightSpaceEvent();
+            NwbLightSpaceEvent regEv2 = NwbLightSpaceEvent();
+            NwbLightSpaceEvent regEv3 = NwbLightSpaceEvent();
             [loop] for(u32 record = 0u; record < count; ++record){
                 const u32 primaryBase = NwbLightSpaceEventPrimaryBase(view, pixel, record);
                 const u32x4u rawCap = NwbLightSpaceLoadUint4(events, primaryBase);
@@ -190,8 +239,9 @@ class LightSpaceShadePipeline{
                     if(instanceIndex != cachedInstanceIndex){
                         cachedInstanceIndex = instanceIndex;
                         material = NwbLightSpaceMaterial(contextSlots, instanceIndex);
+                        materialPtrs = GpuBuffer<NwbLightSpaceShadeMaterialPtrView>(contextSlots.instanceMaterial.slot).loadUniform(instanceIndex);
                         instance = NwbLightSpaceInstance(contextSlots, csgContext, params.csgFlags, instanceIndex);
-                        transform = contextSlots.meshInstances[material.meshInstanceIndex];
+                        transform = contextSlots.meshInstances.loadUniform(material.meshInstanceIndex);
                         cachedXform = captureTransforms.loadUniform(viewIndex * params.instanceCount + instanceIndex);
 #if NWB_LIGHT_SPACE_CSG_SHADE
                         if(csgEnabled){
@@ -211,11 +261,11 @@ class LightSpaceShadePipeline{
                             closedFlag = s_ShaderLightSpaceEventClosed;
 #endif
                         const u32 indexBase = primitive * s_RaytraceTriangleCornerCount;
-                        const GpuBuffer<u32> indexBuffer = material.indices;
+                        const Ptr<u32> indexBuffer = materialPtrs.indicesPtr;
                         const u32 i0 = indexBuffer[indexBase + 0u];
                         const u32 i1 = indexBuffer[indexBase + 1u];
                         const u32 i2 = indexBuffer[indexBase + 2u];
-                        const GpuBuffer<f32x3u> positionBuffer = material.positions;
+                        const Ptr<f32x3u> positionBuffer = materialPtrs.positionsPtr;
                         const VectorSingle p0 = VectorSingle(positionBuffer[i0], 0.0f);
                         const VectorSingle p1 = VectorSingle(positionBuffer[i1], 0.0f);
                         const VectorSingle p2 = VectorSingle(positionBuffer[i2], 0.0f);
@@ -246,7 +296,7 @@ class LightSpaceShadePipeline{
                         VectorSingle clip0 = VectorSingle(0.0f);
                         VectorSingle clip1 = VectorSingle(0.0f);
                         VectorSingle clip2 = VectorSingle(0.0f);
-                        if(cachedXform.valid != 0u){
+                        if((cachedXform.cutFlags & s_ShaderLightSpaceCutFlagValid) != 0u){
                             const VectorSingle col0 = VectorSingle(cachedXform.col0);
                             const VectorSingle col1 = VectorSingle(cachedXform.col1);
                             const VectorSingle col2 = VectorSingle(cachedXform.col2);
@@ -261,9 +311,23 @@ class LightSpaceShadePipeline{
                             clip2 = NwbLightSpaceProject(view, NwbLightSpaceWorldPosition(transform, p2));
                         }
                         if(NwbLightSpaceInterpolateBarycentrics(pixel, u32x2u(view.map.x, view.map.y), clip0, clip1, clip2, weights)){
-                            const NwbRayTraceVertexAttrib a0 = NwbSwShadowLoadVertexAttrib(material.attributes, primitive * s_RaytraceTriangleCornerCount);
-                            const NwbRayTraceVertexAttrib a1 = NwbSwShadowLoadVertexAttrib(material.attributes, primitive * s_RaytraceTriangleCornerCount + 1u);
-                            const NwbRayTraceVertexAttrib a2 = NwbSwShadowLoadVertexAttrib(material.attributes, primitive * s_RaytraceTriangleCornerCount + 2u);
+                            NwbRayTraceVertexAttrib a0 = NwbRayTraceVertexAttrib();
+                            NwbRayTraceVertexAttrib a1 = NwbRayTraceVertexAttrib();
+                            NwbRayTraceVertexAttrib a2 = NwbRayTraceVertexAttrib();
+                            {
+                                const u32 attrSlot = material.attributes.slot;
+                                const u32 attrBase = primitive * s_RaytraceTriangleCornerCount;
+                                [loop] while(true){
+                                    const u32 activeSlot = WaveReadLaneFirst(attrSlot);
+                                    if(attrSlot == activeSlot){
+                                        const GpuBuffer<NwbRayTracePackedVertexAttrib> attrBuf = GpuBuffer<NwbRayTracePackedVertexAttrib>(activeSlot);
+                                        a0 = NwbSwShadowLoadVertexAttribUniform(attrBuf, attrBase);
+                                        a1 = NwbSwShadowLoadVertexAttribUniform(attrBuf, attrBase + 1u);
+                                        a2 = NwbSwShadowLoadVertexAttribUniform(attrBuf, attrBase + 2u);
+                                        break;
+                                    }
+                                }
+                            }
                             const VectorSingle local = p0 * weights.x + p1 * weights.y + p2 * weights.z;
                             const VectorSingle world = NwbLightSpaceWorldPosition(transform, local);
                             const VectorSingle n0 = VectorSingle(cast<f32>(a0.normal.x), cast<f32>(a0.normal.y), cast<f32>(a0.normal.z), 0.0f);
@@ -325,9 +389,43 @@ class LightSpaceShadePipeline{
                 if(!eventEvaluated)
                     anyInvalid = true;
 #endif
-                NwbLightSpaceStoreEvent(events, view, pixel, record, shadedEvent);
+                if(useRegSort){
+                    if(record == 0u)
+                        regEv0 = shadedEvent;
+                    else if(record == 1u)
+                        regEv1 = shadedEvent;
+                    else if(record == 2u)
+                        regEv2 = shadedEvent;
+                    else
+                        regEv3 = shadedEvent;
+                }
+                else{
+                    NwbLightSpaceStoreEvent(events, view, pixel, record, shadedEvent);
+                }
             }
-            NwbLightSpaceSortEvents(events, view, pixel, count);
+            if(useRegSort){
+                if(count >= 2u)
+                    NwbLightSpaceOrderEvents(regEv0, regEv1);
+                if(count >= 3u){
+                    NwbLightSpaceOrderEvents(regEv1, regEv2);
+                    NwbLightSpaceOrderEvents(regEv0, regEv1);
+                }
+                if(count == 4u){
+                    NwbLightSpaceOrderEvents(regEv2, regEv3);
+                    NwbLightSpaceOrderEvents(regEv1, regEv2);
+                    NwbLightSpaceOrderEvents(regEv0, regEv1);
+                }
+                NwbLightSpaceStoreEvent(events, view, pixel, 0u, regEv0);
+                if(count >= 2u)
+                    NwbLightSpaceStoreEvent(events, view, pixel, 1u, regEv1);
+                if(count >= 3u)
+                    NwbLightSpaceStoreEvent(events, view, pixel, 2u, regEv2);
+                if(count == 4u)
+                    NwbLightSpaceStoreEvent(events, view, pixel, 3u, regEv3);
+            }
+            else{
+                NwbLightSpaceSortEvents(events, view, pixel, count);
+            }
 #if NWB_LIGHT_SPACE_CSG_SHADE
             if(csgEnabled){
                 if(anyInvalid || hasOpaqueCsg){
@@ -407,8 +505,9 @@ class LightSpaceShadePipeline{
         }
 
 #if NWB_LIGHT_SPACE_CSG_SHADE
-        const u32 cutCount = WaveActiveCountBits(needsCut);
-        const u32 cutPrefix = WavePrefixCountBits(needsCut);
+        u32 cutCount = 0u;
+        u32 cutPrefix = 0u;
+        NwbLightSpaceWaveCompactMask(needsCut, cutCount, cutPrefix);
         u32 cutBase = 0u;
         if(cutCount != 0u && WaveIsFirstLane()){
             cutBase = cutShadeArgs.atomicAdd(3u, cutCount);

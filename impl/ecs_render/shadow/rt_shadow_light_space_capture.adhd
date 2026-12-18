@@ -11,6 +11,7 @@
 #include <impl/ecs_render/shadow/light_space_fallback_cs.adhd>
 #include <impl/ecs_render/shadow/light_space_fallback_hw_cs.adhd>
 #include <impl/ecs_render/shadow/light_space_fallback_hw_fast_cs.adhd>
+#include <impl/ecs_render/shadow/light_space_direct_hw_stream_cs.adhd>
 #include <impl/ecs_render/shadow/light_space_fallback_sw_fast_cs.adhd>
 #include <impl/ecs_render/shadow/light_space_fallback_sw_stream_cs.adhd>
 #include <impl/ecs_render/shadow/light_space_resolve_cs.adhd>
@@ -431,10 +432,9 @@ b8 LightSpaceShadowRecorder::resolve(
             GpuTimingMeasure measure(timing, s_TimingScopeLightSpaceShadowFallbackOpaque, commandList.getDevice(), commandList);
             {
                 GpuTimingMeasure fastMeasure(timing, s_TimingScopeLightSpaceShadowFallbackOpaqueFast, commandList.getDevice(), commandList);
-                if(!GpuDispatchGroupsVariant(
+                if(!GpuDispatchGroups(
                     ctx,
                     LightSpaceDirectHwCsgPipeline,
-                    LightSpaceDirectHwCsgPipeline::NwbLightSpaceOccluder::V0,
                     resolveGroups.x,
                     resolveGroups.y,
                     1u,
@@ -458,10 +458,9 @@ b8 LightSpaceShadowRecorder::resolve(
             commandList.commitBarriers();
             {
                 GpuTimingMeasure streamMeasure(timing, s_TimingScopeLightSpaceShadowFallbackOpaqueStream, commandList.getDevice(), commandList);
-                if(!GpuDispatchIndirectVariant(
+                if(!GpuDispatchIndirect(
                     ctx,
-                    LightSpaceFallbackHwFastPipeline,
-                    LightSpaceFallbackHwFastPipeline::NwbLightSpaceOccluder::V0,
+                    LightSpaceDirectHwStreamPipeline,
                     snapshot.fallbackArgs[slotIndex],
                     0u,
                     fallbackArgsDescriptor,

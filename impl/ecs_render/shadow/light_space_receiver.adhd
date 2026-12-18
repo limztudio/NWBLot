@@ -52,11 +52,11 @@ VectorSingle NwbLightSpacePositionQuantization(in VectorSingle position){
 }
 
 #if NWB_LIGHT_SPACE_CSG_ENABLED
-b8 NwbLightSpaceReceiverPosition<const b8 highPrecisionPositionError>(
+b8 NwbLightSpaceReceiverPositionWithHeader<const b8 highPrecisionPositionError>(
     in DeferredBindlessResourceSlots deferred,
     in GpuConstant<NwbMeshViewBuffer> receiverView,
     in GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
-    in u32 csgContextSlot,
+    in NwbCsgRayContextHeader csgHeader,
     in u32 width,
     in u32 height,
     in u32 csgFlags,
@@ -67,7 +67,7 @@ b8 NwbLightSpaceReceiverPosition<const b8 highPrecisionPositionError>(
 ){
     const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
     const u32x2u extent = u32x2u(width, height);
-    const VectorSingle fp16Pos = VectorSingle(VectorSingle(deferred.gbufferWorldPosition.load(texel)).xyz, 0.0f);
+    const VectorSingle fp16Pos = VectorSingle(VectorSingle(deferred.gbufferWorldPosition.loadUniform(texel)).xyz, 0.0f);
     const VectorSingle fp16Quant = NwbLightSpacePositionQuantization(fp16Pos);
     position = fp16Pos;
     positionError = fp16Quant;
@@ -114,7 +114,7 @@ b8 NwbLightSpaceReceiverPosition<const b8 highPrecisionPositionError>(
                 }
             }
         }
-        if(!NwbCsgRayPointOutsideOpaqueCutter(NwbCsgRayLoadHeader(csgContextSlot), position, 0.05f)){
+        if(!NwbCsgRayPointOutsideOpaqueCutter(csgHeader, position, 0.05f)){
             const CsgIntervalSampleStateGpuData sampleState = receiverCsgSampleState.loadUniform();
             const u32x4u workRect = u32x4u(sampleState.workMinX, sampleState.workMinY, sampleState.workMaxX, sampleState.workMaxY);
             const NwbCsgRemovedCapSample cap = NwbCsgSampleNearestRemovedCap(pixel, workRect, deferred.csgRemovedIntervalDepth, deferred.csgRemovedIntervalData, deferred.csgRemovedIntervalCount, s_ShaderCsgInvalidReceiverIndex);
@@ -129,6 +129,71 @@ b8 NwbLightSpaceReceiverPosition<const b8 highPrecisionPositionError>(
         }
     }
     return IsFinite(VectorSingle(position.xyz, 0.0f)) && IsFinite(VectorSingle(positionError.xyz, 0.0f));
+}
+
+b8 NwbLightSpaceReceiverPosition<const b8 highPrecisionPositionError>(
+    in DeferredBindlessResourceSlots deferred,
+    in GpuConstant<NwbMeshViewBuffer> receiverView,
+    in GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
+    in u32 csgContextSlot,
+    in u32 width,
+    in u32 height,
+    in u32 csgFlags,
+    in u32x2u pixel,
+    in f32 depth,
+    mut VectorSingle position,
+    mut VectorSingle positionError
+){
+    NwbCsgRayContextHeader csgHeader;
+    if((csgFlags & s_ShaderCsgShadowFlagCurrentReceiverCaps) != 0u)
+        csgHeader = NwbCsgRayLoadHeader(csgContextSlot);
+    return NwbLightSpaceReceiverPositionWithHeader<highPrecisionPositionError>(
+        deferred,
+        receiverView,
+        receiverCsgSampleState,
+        csgHeader,
+        width,
+        height,
+        csgFlags,
+        pixel,
+        depth,
+        position,
+        positionError
+    );
+}
+
+b8 NwbLightSpaceLoadReceiverWithHeader<const b8 allowBackground, const b8 highPrecisionPositionError>(
+    in DeferredBindlessResourceSlots deferred,
+    in GpuConstant<NwbMeshViewBuffer> receiverView,
+    in GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
+    in NwbCsgRayContextHeader csgHeader,
+    in u32 width,
+    in u32 height,
+    in u32 receiverFactor,
+    in u32 csgFlags,
+    in u32x2u pixel,
+    in u32x2u fullExtent,
+    mut b8 outBackground,
+    mut VectorSingle outPosition,
+    mut VectorSingle outNormal,
+    mut VectorSingle outPositionError
+){
+    const u32x2u receiverPixel = u32x2u(
+        Min(pixel.x * receiverFactor, fullExtent.x - 1u),
+        Min(pixel.y * receiverFactor, fullExtent.y - 1u)
+    );
+    const i32x3u texel = i32x3u(cast<i32>(receiverPixel.x), cast<i32>(receiverPixel.y), 0);
+    outPosition = VectorSingle(0.0f);
+    outPositionError = VectorSingle(0.0f);
+    outNormal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+    const f32 depth = deferred.gbufferDepth.loadUniform(texel).x;
+    outBackground = allowBackground && depth >= s_SceneBackgroundDepth;
+    b8 receiverValid = true;
+    if(!outBackground)
+        receiverValid = NwbLightSpaceReceiverPositionWithHeader<highPrecisionPositionError>(deferred, receiverView, receiverCsgSampleState, csgHeader, width, height, csgFlags, receiverPixel, depth, outPosition, outPositionError);
+    if(receiverValid)
+        outNormal = NwbGBufferDecodeNormal(VectorSingle(deferred.gbufferNormal.loadUniform(texel)));
+    return receiverValid;
 }
 #endif
 
@@ -156,17 +221,17 @@ b8 NwbLightSpaceLoadReceiver<const b8 allowBackground, const b8 highPrecisionPos
     outPosition = VectorSingle(0.0f);
     outPositionError = VectorSingle(0.0f);
     outNormal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
-    const f32 depth = deferred.gbufferDepth.load(texel).x;
+    const f32 depth = deferred.gbufferDepth.loadUniform(texel).x;
     outBackground = allowBackground && depth >= s_SceneBackgroundDepth;
     b8 receiverValid = true;
 #if NWB_LIGHT_SPACE_CSG_ENABLED
     if(!outBackground)
         receiverValid = NwbLightSpaceReceiverPosition<highPrecisionPositionError>(deferred, receiverView, receiverCsgSampleState, csgContextSlot, width, height, csgFlags, receiverPixel, depth, outPosition, outPositionError);
 #else
-    outPosition = VectorSingle(VectorSingle(deferred.gbufferWorldPosition.load(texel)).xyz, 0.0f);
+    outPosition = VectorSingle(VectorSingle(deferred.gbufferWorldPosition.loadUniform(texel)).xyz, 0.0f);
 #endif
     if(receiverValid)
-        outNormal = NwbGBufferDecodeNormal(VectorSingle(deferred.gbufferNormal.load(texel)));
+        outNormal = NwbGBufferDecodeNormal(VectorSingle(deferred.gbufferNormal.loadUniform(texel)));
     return receiverValid;
 }
 

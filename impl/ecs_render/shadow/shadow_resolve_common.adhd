@@ -38,7 +38,7 @@ const f32 s_ShadowResolveSigmaLumEps = s_ShadowResolveSigmaEpsBase * s_ShadowRes
 
 
 VectorHalf NwbShadowResolveGeomAtHalf(in GpuTexture2D<f32x4> geometry, in i32x2u halfTexel){
-    const VectorSingle sampled = VectorSingle(geometry.load(i32x3u(halfTexel.x, halfTexel.y, 0)));
+    const VectorSingle sampled = VectorSingle(geometry.loadUniform(i32x3u(halfTexel.x, halfTexel.y, 0)));
     return VectorHalf(cast<f16>(sampled.x), cast<f16>(sampled.y), cast<f16>(sampled.z), cast<f16>(sampled.w));
 }
 
@@ -96,7 +96,7 @@ VectorHalf NwbShadowResolveLoadInput(
     in i32x2u tap,
     in u32 slot
 ){
-    const VectorSingle s = VectorSingle(inputColor.load(i32x4u(tap.x, tap.y, cast<i32>(slot), 0)));
+    const VectorSingle s = VectorSingle(inputColor.loadUniform(i32x4u(tap.x, tap.y, cast<i32>(slot), 0)));
 #if NWB_SHADOW_RESOLVE_CHANNELS == 3
     return VectorHalf(cast<f16>(s.x), cast<f16>(s.y), cast<f16>(s.z), 1.0h);
 #else

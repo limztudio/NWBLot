@@ -29,6 +29,10 @@
 #define NWB_CSG_RAY_STRICT_NORMALS 0
 #endif
 
+#ifndef NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS
+#define NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS 0
+#endif
+
 class NwbCsgRayCrossing{
     public f32 distance = 0.0f;
     public u32 primitiveAndFlags = 0u;
@@ -215,6 +219,12 @@ MatrixSingle NwbCsgRayWorldToObject(in NwbCsgRayInstance instance){
 }
 
 NwbBvhNode NwbCsgRayReceiverRoot(in NwbCsgRayInstance instance){
+#if NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS
+    NwbBvhNode root;
+    root.aabbMin = VectorSingle(instance.localMin).xyz;
+    root.aabbMax = VectorSingle(instance.localMax).xyz;
+    return root;
+#else
     if(instance.localBoundsFinalized != 0u){
         NwbBvhNode root;
         root.aabbMin = VectorSingle(instance.localMin).xyz;
@@ -238,6 +248,7 @@ NwbBvhNode NwbCsgRayReceiverRoot(in NwbCsgRayInstance instance){
     root.aabbMin = VectorSingle(instance.localMin).xyz;
     root.aabbMax = VectorSingle(instance.localMax).xyz;
     return root;
+#endif
 }
 
 u32 NwbCsgRayValidateReceiverOrigin(in VectorSingle localOrigin, in NwbBvhNode root){

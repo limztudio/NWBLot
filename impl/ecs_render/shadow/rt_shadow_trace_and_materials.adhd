@@ -122,7 +122,8 @@ RayTracingShadowVisibilityGraphPlanSnapshot RendererRayTracingSystem::snapshotSh
     snapshot.softTransparentFoldReady = softTransparentFoldReady;
     snapshot.combinedSoftUpsample = CanUseCombinedSoftShadowUpsample(
         softTransparentFoldReady,
-        this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowResolveCombinedPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value(),
+        this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowResolveCombinedPipeline, "compute"), GpuVariantName(ShadowResolveCombinedPipeline, ShadowResolveCombinedPipeline::NwbShadowUpsampleFactor4::V0)).has_value()
+            && this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowResolveCombinedPipeline, "compute"), GpuVariantName(ShadowResolveCombinedPipeline, ShadowResolveCombinedPipeline::NwbShadowUpsampleFactor4::V1)).has_value(),
         s_ShaderShadowResolvePassCount,
         s_ShaderShadowResolveTransparentPassCount
     );

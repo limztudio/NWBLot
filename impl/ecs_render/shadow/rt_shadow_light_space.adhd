@@ -16,6 +16,7 @@
 #include <impl/ecs_render/shadow/light_space_fallback_cs.adhd>
 #include <impl/ecs_render/shadow/light_space_fallback_hw_cs.adhd>
 #include <impl/ecs_render/shadow/light_space_fallback_hw_fast_cs.adhd>
+#include <impl/ecs_render/shadow/light_space_direct_hw_stream_cs.adhd>
 #include <impl/ecs_render/shadow/light_space_fallback_sw_fast_cs.adhd>
 #include <impl/ecs_render/shadow/light_space_fallback_sw_stream_cs.adhd>
 #include <impl/ecs_render/shadow/light_space_resolve_cs.adhd>
@@ -194,8 +195,9 @@ AssetRef<ComputeShader> SelectLightSpaceComputeShader(in u32 stage, in b8 hardwa
         case 18u:
             return AssetRef<ComputeShader>(GpuShaderId(LightSpaceShadeCsgCutPipeline, "compute"));
         case 19u:
-        case 20u:
             return AssetRef<ComputeShader>(GpuShaderId(LightSpaceDirectHwCsgPipeline, "compute"));
+        case 20u:
+            return AssetRef<ComputeShader>(GpuShaderId(LightSpaceDirectHwStreamPipeline, "compute"));
         default:
             return AssetRef<ComputeShader>();
     }
@@ -237,10 +239,6 @@ StringView SelectLightSpaceComputeVariant(in u32 stage, in b8 hardwareCsg){
             return GpuVariantName(LightSpaceShadeCsgCutPipeline, LightSpaceShadeCsgCutPipeline::NwbCsgExactBoxOnly::V0);
         case 18u:
             return GpuVariantName(LightSpaceShadeCsgCutPipeline, LightSpaceShadeCsgCutPipeline::NwbCsgExactBoxOnly::V1);
-        case 19u:
-            return GpuVariantName(LightSpaceDirectHwCsgPipeline, LightSpaceDirectHwCsgPipeline::NwbLightSpaceOccluder::V0);
-        case 20u:
-            return GpuVariantName(LightSpaceDirectHwCsgPipeline, LightSpaceDirectHwCsgPipeline::NwbLightSpaceOccluder::V1);
         default:
             return s_ShaderArchiveDefaultVariant;
     }
@@ -607,6 +605,8 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowPipelines(){
     this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(LightSpaceCullPipeline, "compute"), 0u);
     this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(LightSpaceShadeArgsPipeline, "compute"), 0u);
     this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(LightSpaceShadePipeline, "compute"), 0u);
+    this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(LightSpaceDirectHwCsgPipeline, "compute"), 0u);
+    this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(LightSpaceDirectHwStreamPipeline, "compute"), 0u);
     for(u32 index = 0u; index < s_LightSpaceComputePipelineTableCount; ++index){
         if(ShouldSkipLightSpacePipeline(index, csg, hardwareCsg))
             continue;
@@ -1154,6 +1154,8 @@ u32 RendererRayTracingSystem::invalidateLightSpaceShaderPipelines(in Name shader
         || shaderAssetId == GpuShaderId(LightSpaceFallbackPipeline, "compute")
         || shaderAssetId == GpuShaderId(LightSpaceFallbackHwPipeline, "compute")
         || shaderAssetId == GpuShaderId(LightSpaceFallbackHwFastPipeline, "compute")
+        || shaderAssetId == GpuShaderId(LightSpaceDirectHwCsgPipeline, "compute")
+        || shaderAssetId == GpuShaderId(LightSpaceDirectHwStreamPipeline, "compute")
         || shaderAssetId == GpuShaderId(LightSpaceFallbackSwFastPipeline, "compute")
         || shaderAssetId == GpuShaderId(LightSpaceFallbackSwStreamPipeline, "compute")
         || shaderAssetId == GpuShaderId(LightSpaceResolvePipeline, "compute")

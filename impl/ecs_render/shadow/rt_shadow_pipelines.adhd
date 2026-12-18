@@ -338,13 +338,24 @@ b8 ShadowPipelineSet::ensureSoftCombinedUpsamplePipeline(){
     mut SoftShadowResolveState resolve = this.m_shadow.m_softShadowResolve;
     const Name shaderId = GpuShaderId(ShadowResolveCombinedPipeline, "compute");
     this.m_kernelPipelineCache.setShaderPreferredWaveSize(shaderId, 0u);
-    return EnsureCachedShadowPipeline(
-        shaderId,
-        this.m_kernelPipelineCache,
-        this.m_graphics.getDevice(),
-        this.m_shaderSystem,
-        resolve.m_combinedUpsampleFailed
-    );
+    mut Device device = this.m_graphics.getDevice();
+    Array<StringView, 2u> variants;
+    variants[0u] = GpuVariantName(ShadowResolveCombinedPipeline, ShadowResolveCombinedPipeline::NwbShadowUpsampleFactor4::V0);
+    variants[1u] = GpuVariantName(ShadowResolveCombinedPipeline, ShadowResolveCombinedPipeline::NwbShadowUpsampleFactor4::V1);
+    for(u32 index = 0u; index < variants.size(); ++index){
+        if(!RegisterRendererComputePipeline<ShadowSubsystem>(
+            this.m_kernelPipelineCache,
+            device,
+            this.m_shaderSystem,
+            shaderId,
+            variants[index],
+            false
+        )){
+            resolve.m_combinedUpsampleFailed = true;
+            return false;
+        }
+    }
+    return true;
 }
 
 b8 ShadowPipelineSet::ensureSoftCombinedWaveletPipeline(){

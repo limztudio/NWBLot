@@ -3,6 +3,9 @@
 
 
 #define NWB_SHADOW_RESOLVE_CHANNELS 4
+#ifndef NWB_SHADOW_UPSAMPLE_FACTOR4
+#define NWB_SHADOW_UPSAMPLE_FACTOR4 0
+#endif
 
 #include "shadow_resolve_binding_slots.adhd"
 #include "shadow_guided_upsample.adhd"
@@ -11,6 +14,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[shader_define("NWB_SHADOW_UPSAMPLE_FACTOR4", "0", "1")]
 class ShadowResolveCombinedPipeline{
     [numthreads(s_ShaderShadowResolveGroupSize, s_ShaderShadowResolveGroupSize)]
     public void compute(

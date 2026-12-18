@@ -1,0 +1,195 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#ifndef NWB_LIGHT_SPACE_OCCLUDER
+#define NWB_LIGHT_SPACE_OCCLUDER 0
+#endif
+#ifndef NWB_LIGHT_SPACE_CSG_ENABLED
+#define NWB_LIGHT_SPACE_CSG_ENABLED 1
+#endif
+#ifndef NWB_CSG_RAY_HARDWARE
+#define NWB_CSG_RAY_HARDWARE 1
+#endif
+#ifndef NWB_CSG_EXACT_BOX_ONLY
+#define NWB_CSG_EXACT_BOX_ONLY 1
+#endif
+#ifndef NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS
+#define NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS 1
+#endif
+
+#include "light_space_view.adhd"
+#include "shadow_heap_resources.adhd"
+#include "sw_binding_slots.adhd"
+#include "light_space_deferred.adhd"
+#include "light_space_receiver.adhd"
+#include "shadow_ray_setup.adhd"
+#include "csg_shadow_resources.adhd"
+#include "csg_shadow_diagnostics.adhd"
+#include "impl/ecs_render/csg/ray_streaming_hw.adhd"
+#include "impl/ecs_render/raytrace/constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_LightSpaceHwMaxLdsReceivers = 32u;
+
+[groupshared] NwbCsgRayContextHeader g_NwbHwFastCsgHeader;
+[groupshared] u32 g_NwbHwFastHasActiveBounds;
+[groupshared] u32 g_NwbHwFastOpaqueActiveCount;
+[groupshared] u32 g_NwbHwFastActiveCount;
+[groupshared] Array<f32x4u, s_LightSpaceHwMaxLdsReceivers> g_NwbHwFastReceiverMin;
+[groupshared] Array<f32x4u, s_LightSpaceHwMaxLdsReceivers> g_NwbHwFastReceiverMax;
+[groupshared] Array<u32, s_LightSpaceHwMaxLdsReceivers> g_NwbHwFastReceiverInst;
+[groupshared] NwbCsgCutter g_NwbHwFastSharedCutter;
+[groupshared] u32 g_NwbHwFastHasSharedCutter;
+#if NWB_LIGHT_SPACE_OCCLUDER == 0
+[groupshared] u32 g_NwbHwFastOpaqueCsgMask;
+[groupshared] u32 g_NwbHwFastHasOpaqueCsgMask;
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbLightSpaceHwSameCutter(in NwbCsgCutter a, in NwbCsgCutter b){
+    return a.shapeType == b.shapeType
+        && a.worldToShapeScaleBound == b.worldToShapeScaleBound
+        && a.localHalfExtentsXY == b.localHalfExtentsXY
+        && a.localHalfExtentsZFlags == b.localHalfExtentsZFlags
+        && All(VectorSingle(a.worldToShapeRow0) == VectorSingle(b.worldToShapeRow0))
+        && All(VectorSingle(a.worldToShapeRow1) == VectorSingle(b.worldToShapeRow1))
+        && All(VectorSingle(a.worldToShapeRow2) == VectorSingle(b.worldToShapeRow2))
+        && All(VectorSingle(a.parameter0) == VectorSingle(b.parameter0))
+        && All(VectorSingle(a.parameter1) == VectorSingle(b.parameter1));
+}
+
+void NwbLightSpaceHwInitShared(in u32 csgContextSlot, in b8 contextValid, in u32 localIndex){
+    if(localIndex == 0u){
+        NwbCsgRayContextHeader h = NwbCsgRayContextHeader();
+        if(contextValid)
+            h = NwbCsgRayLoadHeader(csgContextSlot);
+        g_NwbHwFastCsgHeader = h;
+        const b8 activeBoundsOk = contextValid && NwbCsgRaySupportsActiveReceiverBounds(h) && h.activeReceiverCount <= s_LightSpaceHwMaxLdsReceivers;
+        u32 hasActiveBounds = 0u;
+        if(activeBoundsOk)
+            hasActiveBounds = 1u;
+        g_NwbHwFastHasActiveBounds = hasActiveBounds;
+        g_NwbHwFastActiveCount = h.activeReceiverCount;
+        u32 opaqueActiveCount = 0u;
+        if(contextValid)
+            opaqueActiveCount = NwbCsgRayOpaqueActiveReceiverCount(csgContextSlot, h);
+        g_NwbHwFastOpaqueActiveCount = opaqueActiveCount;
+        g_NwbHwFastHasSharedCutter = 0u;
+#if NWB_LIGHT_SPACE_OCCLUDER == 0
+        g_NwbHwFastOpaqueCsgMask = 0u;
+        g_NwbHwFastHasOpaqueCsgMask = 0u;
+        if(contextValid && NwbCsgRaySupportsGlobalFastPath(h) && (h.headerFlags & s_ShaderCsgRayHeaderSingleSharedOpaqueCutter) != 0u){
+            const u32 sharedIdx = (h.headerFlags >> s_ShaderCsgRayHeaderSharedOpaqueCutterShift) & s_ShaderCsgRayHeaderSharedOpaqueCutterMask;
+            if(sharedIdx < h.cutterCount){
+                g_NwbHwFastSharedCutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, h, sharedIdx);
+                g_NwbHwFastHasSharedCutter = 1u;
+            }
+        }
+        if(activeBoundsOk){
+            u32 csgMask = 0u;
+            b8 maskOk = true;
+            for(u32 ai = 0u; ai < opaqueActiveCount; ++ai){
+                const u32 instIdx = NwbCsgRayActiveInstance(csgContextSlot, h, ai);
+                if(instIdx >= 32u){
+                    maskOk = false;
+                    break;
+                }
+                const u32x4u range = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, h, instIdx);
+                if(range.y != 0u)
+                    csgMask |= 1u << instIdx;
+            }
+            if(maskOk){
+                g_NwbHwFastOpaqueCsgMask = csgMask;
+                g_NwbHwFastHasOpaqueCsgMask = 1u;
+            }
+        }
+#else
+        if(contextValid && NwbCsgRaySupportsGlobalFastPath(h) && activeBoundsOk && h.activeReceiverCount > opaqueActiveCount){
+            u32 firstCutter = 0u;
+            b8 hasFirst = false;
+            b8 allSameExact = true;
+            for(u32 ai = opaqueActiveCount; ai < h.activeReceiverCount; ++ai){
+                const u32 instIdx = NwbCsgRayActiveInstance(csgContextSlot, h, ai);
+                const u32x4u range = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, h, instIdx);
+                if((range.z & s_ShaderCsgRayReceiverUnsupported) != 0u || range.y != 1u || range.x >= h.cutterCount){
+                    allSameExact = false;
+                    break;
+                }
+                const NwbCsgCutter cand = NwbCsgRayLoadCutterFromHeader(csgContextSlot, h, range.x);
+                if(((cand.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) == 0u){
+                    allSameExact = false;
+                    break;
+                }
+                if(!hasFirst){
+                    firstCutter = range.x;
+                    g_NwbHwFastSharedCutter = cand;
+                    hasFirst = true;
+                }
+                else if(range.x != firstCutter && !NwbLightSpaceHwSameCutter(g_NwbHwFastSharedCutter, cand)){
+                    allSameExact = false;
+                    break;
+                }
+            }
+            if(hasFirst && allSameExact)
+                g_NwbHwFastHasSharedCutter = 1u;
+        }
+#endif
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    if(contextValid && g_NwbHwFastHasActiveBounds != 0u && localIndex < g_NwbHwFastActiveCount){
+        VectorSingle rMin = VectorSingle(0.0f);
+        VectorSingle rMax = VectorSingle(0.0f);
+        NwbCsgRayLoadActiveReceiverBounds(csgContextSlot, g_NwbHwFastCsgHeader, localIndex, rMin, rMax);
+        g_NwbHwFastReceiverMin[localIndex] = f32x4u(rMin.x, rMin.y, rMin.z, 0.0f);
+        g_NwbHwFastReceiverMax[localIndex] = f32x4u(rMax.x, rMax.y, rMax.z, 0.0f);
+        g_NwbHwFastReceiverInst[localIndex] = NwbCsgRayActiveInstance(csgContextSlot, g_NwbHwFastCsgHeader, localIndex);
+    }
+    GroupMemoryBarrierWithGroupSync();
+}
+
+void NwbLightSpaceHwRecordSeenCut4(in f32 signedT, in u32 index, mut VectorSingle seen){
+    if(index == 0u)
+        seen.x = signedT;
+    else if(index == 1u)
+        seen.y = signedT;
+    else if(index == 2u)
+        seen.z = signedT;
+    else
+        seen.w = signedT;
+}
+
+void NwbLightSpaceHwFastAppendDeferred(
+    in b8 anyDeferred,
+    in u32x2u pixel,
+    mut GpuBuffer<u32> deferredFallbackList,
+    mut GpuBuffer<u32> deferredFallbackArgs
+){
+    const u32 waveCount = WaveActiveCountBits(anyDeferred);
+    if(waveCount == 0u)
+        return;
+    const u32 prefix = WavePrefixCountBits(anyDeferred);
+    u32 waveBase = 0u;
+    if(WaveIsFirstLane()){
+        waveBase = deferredFallbackArgs.atomicAdd(s_ShaderLightSpaceFallbackCountOffset / s_ShaderLightSpacePixelWordBytes, waveCount);
+        const u32 neededGroups = (waveBase + waveCount + s_ShaderLightSpaceFallbackGroupSize - 1u) / s_ShaderLightSpaceFallbackGroupSize;
+        deferredFallbackArgs.atomicMax(0u, neededGroups);
+    }
+    waveBase = WaveReadLaneFirst(waveBase);
+    if(anyDeferred){
+        const u32 listIndex = waveBase + prefix;
+        const u32 packedPixel = (pixel.x & s_HalfBitsMask) | ((pixel.y & s_HalfBitsMask) << s_HalfBitCount);
+        deferredFallbackList[listIndex] = packedPixel;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

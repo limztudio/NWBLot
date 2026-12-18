@@ -261,36 +261,50 @@ Expected<u32> RendererRayTracingSystem::renderShadowVisibility(
         const u32 frameIndex = this.m_rayTracingState.softShadow.m_softShadowFrameIndex++;
         producedFrameIndex = frameIndex;
         const u32 softSampleCount = SelectSoftShadowOpaqueSampleCount(this.softShadowTemporalHistoryUsable(), s_ShaderSwShadowSoftTemporalSpp, s_ShaderSwShadowSoftSpp);
+        const b8 directHwOpaque = lightSpace.has_value() && lightSpace.value().ready && lightSpace.value().directHwOpaqueCsg;
 
         {
             GpuTimingMeasure opaqueTraceTiming(this.m_graphics.gpuTiming(), s_TimingScopeShadowOpaqueTrace, this.m_graphics.getDevice(), commandList);
 
-            const NwbShadowRqSoftParams softParams = MakeShadowRqSoftParams(
-                targets.width,
-                targets.height,
-                frameIndex,
-                softSampleCount,
-                targets.shadowReceiverFactor
-            );
-            DeclareShadowRayqueryKernelResources(cmdCtx, targets, targets.bindless.shadowSoftHalfAStorage.slot);
-            if(!GpuDispatchGroups(
-                cmdCtx,
-                ShadowRayquerySoftPipeline,
-                softGroupsX,
-                softGroupsY,
-                1u,
-                targets.bindless.slots.gbufferWorldPosition,
-                targets.bindless.slots.gbufferNormal,
-                targets.bindless.slots.gbufferDepth,
-                targets.bindless.slotsBufferDescriptor,
-                softParams,
-                this.m_rayTracingState.sceneBvh.m_tlasHeapHandle.handle,
-                targets.bindless.shadowSoftHalfAStorage
-            ))
-                return MakeUnexpected(Failure());
+            if(!directHwOpaque){
+                const NwbShadowRqSoftParams softParams = MakeShadowRqSoftParams(
+                    targets.width,
+                    targets.height,
+                    frameIndex,
+                    softSampleCount,
+                    targets.shadowReceiverFactor
+                );
+                DeclareShadowRayqueryKernelResources(cmdCtx, targets, targets.bindless.shadowSoftHalfAStorage.slot);
+                if(!GpuDispatchGroups(
+                    cmdCtx,
+                    ShadowRayquerySoftPipeline,
+                    softGroupsX,
+                    softGroupsY,
+                    1u,
+                    targets.bindless.slots.gbufferWorldPosition,
+                    targets.bindless.slots.gbufferNormal,
+                    targets.bindless.slots.gbufferDepth,
+                    targets.bindless.slotsBufferDescriptor,
+                    softParams,
+                    this.m_rayTracingState.sceneBvh.m_tlasHeapHandle.handle,
+                    targets.bindless.shadowSoftHalfAStorage
+                ))
+                    return MakeUnexpected(Failure());
+            }
+            else{
+                if(!LightSpaceShadowRecorder().resolve(
+                    lightSpace.value(),
+                    frameIndex, softSampleCount,
+                    targets.shadowSoftHalfA, targets.bindless.shadowSoftHalfAStorage, false,
+                    this.m_graphics, this.m_kernelPipelineCache,
+                    commandList, this.m_graphics.gpuTiming()
+                ))
+                    return MakeUnexpected(Failure());
+                LightSpaceShadowLogReporter().reportCsgDispatch(true, true, lightSpace.value().instanceCount, this.m_lightSpaceShadow.m_csgDispatchLogged);
+            }
         }
 
-        if(lightSpace.has_value() && lightSpace.value().ready){
+        if(!directHwOpaque && lightSpace.has_value() && lightSpace.value().ready){
             if(!LightSpaceShadowRecorder().resolve(
                 lightSpace.value(),
                 frameIndex, softSampleCount,

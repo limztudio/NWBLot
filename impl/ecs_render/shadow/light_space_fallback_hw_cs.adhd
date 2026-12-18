@@ -46,11 +46,11 @@ class LightSpaceFallbackHwPipeline{
     ){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32 itemIndex = params.firstItem + dispatchThreadID.x;
-        const u32 fallbackCount = fallbackArgs[s_ShaderLightSpaceFallbackCountOffset / s_ShaderLightSpacePixelWordBytes];
+        const u32 fallbackCount = fallbackArgs.loadUniform(s_ShaderLightSpaceFallbackCountOffset / s_ShaderLightSpacePixelWordBytes);
         if(itemIndex >= fallbackCount)
             return;
 
-        const u32 packedPixel = fallbackList[itemIndex];
+        const u32 packedPixel = fallbackList.loadUniform(itemIndex);
         const u32x2u pixel = u32x2u(packedPixel & s_HalfBitsMask, packedPixel >> s_HalfBitCount);
         const u32x2u fullExtent = u32x2u(params.width, params.height);
         const u32 receiverFactor = params.receiverFactor;
@@ -74,17 +74,20 @@ class LightSpaceFallbackHwPipeline{
         const u32 allSampleMask = (1u << sampleCount) - 1u;
 
         [loop] for(u32 index = 0u; index < lightCount; ++index){
-            const NwbSceneLight light = lights[index];
+            const NwbSceneLight light = lights.loadUniform(index);
             if(light.params.z < 0.0f)
                 continue;
             const u32x3u outputPixel = u32x3u(pixel.x, pixel.y, cast<u32>(light.params.z));
-            const VectorSingle existing = VectorSingle(outputStorage[outputPixel]);
+            const VectorSingle existing = VectorSingle(outputStorage.loadUniform(outputPixel));
             const f32 composeWallVis = existing.x;
             if(existing.w > 0.0f)
                 continue;
 
             b8 compose = NwbCsgShadowHardwareCompose(params.csgFlags);
-#if NWB_LIGHT_SPACE_OCCLUDER == 1
+#if NWB_LIGHT_SPACE_OCCLUDER == 0
+            if((params.csgFlags & s_ShaderCsgShadowFlagDirectHwOpaque) != 0u)
+                compose = false;
+#else
             compose = compose && (params.csgFlags & s_ShaderCsgShadowFlagNoOrdinaryTransparent) == 0u;
 #endif
             u32 activeMask = allSampleMask;
@@ -127,7 +130,7 @@ class LightSpaceFallbackHwPipeline{
                 result = result * VectorHalf(cast<f16>(existing.x), cast<f16>(existing.y), cast<f16>(existing.z), 0.0h);
 #endif
             }
-            outputStorage[outputPixel] = f32x4(cast<f32>(result.x), cast<f32>(result.y), cast<f32>(result.z), 1.0f);
+            outputStorage.storeUniform(outputPixel, f32x4(cast<f32>(result.x), cast<f32>(result.y), cast<f32>(result.z), 1.0f));
         }
     }
 }

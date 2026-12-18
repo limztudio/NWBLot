@@ -102,6 +102,7 @@ const u32 s_LightSpaceLastCsgAuxPipelineIndex = 16u;
 const u32 s_LightSpaceCsgSwStreamFallbackPipelineIndex = 17u;
 const u32 s_LightSpaceShadeCsgCutExactBoxPipelineIndex = 18u;
 const u32 s_LightSpaceFirstCsgDirectHwPipelineIndex = 19u;
+const u32 s_LightSpaceCsgDirectHwStreamPipelineIndex = 20u;
 const u32 s_LightSpaceLastCsgDirectHwPipelineIndex = 20u;
 const u32 s_LightSpaceCountsBufferIndex = 0u;
 const u32 s_LightSpaceEventsBufferIndex = 1u;

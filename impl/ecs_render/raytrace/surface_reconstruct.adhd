@@ -173,7 +173,7 @@ NwbRayTraceSurfaceHit NwbRayTraceReconstructGeometryHitOnly(
         hit.distance = geometry.distance;
         if((geometry.failure & s_ShaderCsgRayFailureAmbiguousNormal) != 0u){
             hit.instance = geometry.instance;
-            hit.flags = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[geometry.instance].flags;
+            hit.flags = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(geometry.instance).flags;
         }
         return hit;
     }
@@ -184,7 +184,7 @@ NwbRayTraceSurfaceHit NwbRayTraceReconstructGeometryHitOnly(
     hit.distance = geometry.distance;
     const VectorSingle hitPos = VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * hit.distance;
     hit.position = f32x4(hitPos.x, hitPos.y, hitPos.z, 0.0f);
-    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[hit.instance];
+    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(hit.instance);
     hit.meshInstanceIndex = material.meshInstanceIndex;
     hit.flags = material.flags;
     hit.shadingModelId = material.shadingModelId;
@@ -212,7 +212,7 @@ NwbRayTraceSurfaceHit NwbRayTraceReconstructValidatedSurfaceHit(
     in NwbRayTraceGeometryHit geometry
 ){
     NwbRayTraceSurfaceHit hit = NwbRayTraceReconstructGeometryHitOnly(instanceMaterialHeapSlot, origin, direction, geometry);
-    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[hit.instance];
+    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(hit.instance);
     const VectorSingle hitPos = VectorSingle(hit.position.x, hit.position.y, hit.position.z, 0.0f);
     hit.surface = NwbRayTraceEvaluateGeometrySurface(material, instanceHeapSlot, materialTypedHeapSlot, viewHeapSlot, hitPos, direction, geometry);
     return hit;

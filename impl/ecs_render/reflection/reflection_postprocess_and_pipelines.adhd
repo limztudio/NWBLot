@@ -322,6 +322,13 @@ b8 RendererReflectionPipelines::prepare(in b8 prepareHardware, in b8 prepareCsgH
     ConfigureRendererComputeAutoAcquire<ReflectionSubsystem>(kernelPipelineCache, device, this.m_shaders);
     if(!kernelPipelineCache.ensureBindingLayout())
         return false;
+    kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(ReflectionCompactPixelsPipeline, "compute"), 0u);
+    kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(ReflectionClassifyDensePipeline, "compute"), 0u);
+    kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(ReflectionClassifyPipeline, "compute"), 0u);
+    kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(ReflectionDepthReduceMip0To2Pipeline, "compute"), 0u);
+    kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(ReflectionDepthReduceChainPipeline, "compute"), 0u);
+    kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(ReflectionBuildArgsPipeline, "compute"), 0u);
+    kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(ReflectionResolveHwShadePipeline, "compute"), 0u);
     resources.depthPyramid.pipelineReady =
         RegisterRendererComputePipeline<ReflectionSubsystem>(
             kernelPipelineCache,
@@ -370,7 +377,14 @@ b8 RendererReflectionPipelines::prepare(in b8 prepareHardware, in b8 prepareCsgH
         device,
         this.m_shaders,
         classifyDenseId,
-        GpuVariantName(ReflectionClassifyDensePipeline, ReflectionClassifyDensePipeline::NwbReflectionClassifySurface::V0),
+        GpuVariantName(ReflectionClassifyDensePipeline, ReflectionClassifyDensePipeline::NwbReflectionClassifySurface::V0, ReflectionClassifyDensePipeline::NwbReflectionDiagnostics::V0),
+        false
+    ) && RegisterRendererComputePipeline<ReflectionSubsystem>(
+        kernelPipelineCache,
+        device,
+        this.m_shaders,
+        classifyDenseId,
+        GpuVariantName(ReflectionClassifyDensePipeline, ReflectionClassifyDensePipeline::NwbReflectionClassifySurface::V0, ReflectionClassifyDensePipeline::NwbReflectionDiagnostics::V1),
         false
     );
     const b8 classifyDenseGlassReady = RegisterRendererComputePipeline<ReflectionSubsystem>(
@@ -378,7 +392,14 @@ b8 RendererReflectionPipelines::prepare(in b8 prepareHardware, in b8 prepareCsgH
         device,
         this.m_shaders,
         classifyDenseId,
-        GpuVariantName(ReflectionClassifyDensePipeline, ReflectionClassifyDensePipeline::NwbReflectionClassifySurface::V1),
+        GpuVariantName(ReflectionClassifyDensePipeline, ReflectionClassifyDensePipeline::NwbReflectionClassifySurface::V1, ReflectionClassifyDensePipeline::NwbReflectionDiagnostics::V0),
+        false
+    ) && RegisterRendererComputePipeline<ReflectionSubsystem>(
+        kernelPipelineCache,
+        device,
+        this.m_shaders,
+        classifyDenseId,
+        GpuVariantName(ReflectionClassifyDensePipeline, ReflectionClassifyDensePipeline::NwbReflectionClassifySurface::V1, ReflectionClassifyDensePipeline::NwbReflectionDiagnostics::V1),
         false
     );
     resources.classifyPipelineReady = classifyOpaqueReady && classifyGlassReady && compactReady && classifyDenseOpaqueReady && classifyDenseGlassReady;

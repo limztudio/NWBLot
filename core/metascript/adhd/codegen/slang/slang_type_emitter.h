@@ -135,6 +135,8 @@ public:
     [[nodiscard]] const TypeArg* findActiveTemplateArg(MStringView name)const noexcept;
     [[nodiscard]] static b8 HasExplicitDefaultCtor(const ClassDecl& decl)noexcept;
     [[nodiscard]] static b8 HasSynthesizedDefaultCtor(const ClassDecl& decl, const SymbolTable& symbols)noexcept;
+    [[nodiscard]] static b8 HasZeroFieldDefaults(const ClassDecl& decl, const SymbolTable& symbols)noexcept;
+    [[nodiscard]] static b8 NeedsDefaultFactory(const ClassDecl& decl, const SymbolTable& symbols)noexcept;
     [[nodiscard]] static b8 NeedsArrayFactory(const ClassDecl& decl, const SymbolTable& symbols)noexcept;
     [[nodiscard]] static MStringView GpuHandleDefaultInitArgs(GpuHandleKind::Enum hk)noexcept;
     static void EmitGpuHandleDefaultInitializer(MString& out, GpuHandleKind::Enum hk);

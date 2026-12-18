@@ -593,12 +593,20 @@ void VerifyAdhdCompiler_Wave1AAbiSerializeReflectAndOperators(){
     {
         CompilerOptions arrays;
         arrays.virtualFilePath = "impl/w1a/array_defaults.adhd";
-        arrays.source = "class Crossing{ public f32 distance = 0.0f; public u32 primitive = 0u; public f32x2u uv = f32x2u(0.0f); public i32 delta = 0; public b8 ambiguous = false; }\r\nclass Interval{ public f32x2u endpoints = f32x2u(0.0f, 0.0f); public u32 first = 0u; public u32 last = 0u; }\r\nclass Nonzero{ public f32x2u uv = f32x2u(0.0f, 1.0f); }\r\nclass SignedZero{ public f32 x = -0.0f; }\r\nclass WithCtor{ public u32 value; public WithCtor(){ this.value = 7u; } }\r\n[gpu_kernel(1)] void Defaults(mut GpuSpan<f32> dst){\r\n    Array<Crossing, 64> crossings;\r\n    Array<Interval, 8> intervals;\r\n    Array<Nonzero, 2> nonzero;\r\n    Array<SignedZero, 2> signedZeros;\r\n    Array<WithCtor, 2> constructed;\r\n    dst[0u] = crossings[0u].distance + intervals[0u].endpoints.x + nonzero[0u].uv.y + signedZeros[0u].x + cast<f32>(constructed[0u].value);\r\n}\r\n";
+        arrays.source = "class Crossing{ public f32 distance = 0.0f; public u32 primitive = 0u; public f32x2u uv = f32x2u(0.0f); public i32 delta = 0; public b8 ambiguous = false; }\r\nclass Interval{ public f32x2u endpoints = f32x2u(0.0f, 0.0f); public u32 first = 0u; public u32 last = 0u; }\r\nclass Nonzero{ public f32x2u uv = f32x2u(0.0f, 1.0f); }\r\nclass SignedZero{ public f32 x = -0.0f; }\r\nclass WithCtor{ public u32 value; public WithCtor(){ this.value = 7u; } }\r\n[groupshared] Nonzero g_Nonzero;\r\n[groupshared] Crossing g_Crossing;\r\n[gpu_kernel(1)] void Defaults(mut GpuSpan<f32> dst){\r\n    if(GpuIndex().x == 0u){ g_Nonzero = Nonzero(); g_Crossing = Crossing(); }\r\n    GroupMemoryBarrierWithGroupSync();\r\n    Array<Crossing, 64> crossings;\r\n    Array<Interval, 8> intervals;\r\n    Array<Nonzero, 2> nonzero;\r\n    Array<SignedZero, 2> signedZeros;\r\n    Array<WithCtor, 2> constructed;\r\n    dst[0u] = g_Nonzero.uv.y + g_Crossing.distance + crossings[0u].distance + intervals[0u].endpoints.x + nonzero[0u].uv.y + signedZeros[0u].x + cast<f32>(constructed[0u].value);\r\n}\r\n";
         CompileResult result(arena.arena);
         ASSERT_TRUE(CompileOptionsResult(arrays, arena.arena, result));
         const StringView slang = GeneratedSlangView(result);
         EXPECT_NE(slang.find("crossings = {};"), usize.max);
         EXPECT_NE(slang.find("intervals = {};"), usize.max);
+        EXPECT_NE(slang.find("static This __adhd_default()"), usize.max);
+        const usize crossingPos = slang.find("struct Crossing{");
+        const usize withCtorPos = slang.find("struct WithCtor{");
+        ASSERT_NE(crossingPos, usize.max);
+        ASSERT_NE(withCtorPos, usize.max);
+        ASSERT_LT(crossingPos, withCtorPos);
+        const StringView defaultStructsSlice = slang.substr(crossingPos, withCtorPos - crossingPos);
+        EXPECT_EQ(defaultStructsSlice.find("__init("), usize.max);
         EXPECT_NE(slang.find("Nonzero::__adhd_default_array1"), usize.max);
         EXPECT_NE(slang.find("SignedZero::__adhd_default_array1"), usize.max);
         EXPECT_NE(slang.find("WithCtor::__adhd_default_array1"), usize.max);

@@ -135,7 +135,7 @@ f32x3x4u NwbReflectionReconstructWorldToObject(
     in u32 instanceHeapSlot,
     in u32 instanceIndex
 ){
-    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[instanceIndex];
+    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(instanceIndex);
     if(csgContextSlot != s_BindlessInvalidSlot && (material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
         const NwbCsgRayInstance csgInst = NwbCsgRayLoadInstance(csgContextSlot, instanceIndex);
         return f32x3x4u(
@@ -144,7 +144,7 @@ f32x3x4u NwbReflectionReconstructWorldToObject(
             csgInst.worldToObjectRow2.x, csgInst.worldToObjectRow2.y, csgInst.worldToObjectRow2.z, csgInst.worldToObjectRow2.w
         );
     }
-    const NwbMeshInstanceData meshInst = NwbHeapMeshInstances(instanceHeapSlot)[material.meshInstanceIndex];
+    const NwbMeshInstanceData meshInst = NwbHeapMeshInstances(instanceHeapSlot).loadUniform(material.meshInstanceIndex);
     const VectorSingle rot = VectorSingle(meshInst.rotation);
     const VectorSingle axisX = NwbRotateVectorByQuaternion(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), rot);
     const VectorSingle axisY = NwbRotateVectorByQuaternion(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), rot);
@@ -171,3 +171,4 @@ f32x3x4u NwbReflectionReconstructWorldToObject(
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -38,7 +38,7 @@ class DeferredLightingPipeline{
         if(insideImage)
             preloadedDepth = resources.gbufferDepth.loadUniform(texel).x;
 
-        if(surfelUpsampleFactor >= 2u && WaveGetLaneCount() == s_ShaderDeferredLightingGroupSize * s_ShaderDeferredLightingGroupSize && !WaveActiveAnyTrue(preloadedDepth < s_SceneBackgroundDepth)){
+        if(surfelUpsampleFactor >= 2u && WaveGetLaneCount() >= s_ShaderDeferredLightingGroupSize * s_ShaderDeferredLightingGroupSize && !WaveActiveAnyTrue(preloadedDepth < s_SceneBackgroundDepth)){
             if(insideImage){
                 const VectorSingle baseColorSample = VectorSingle(resources.gbufferBaseColor.loadUniform(texel));
                 const VectorHalf shadedColor = Max(VectorHalf(cast<f16>(baseColorSample.x), cast<f16>(baseColorSample.y), cast<f16>(baseColorSample.z), 0.0h), VectorHalf(0.0h));

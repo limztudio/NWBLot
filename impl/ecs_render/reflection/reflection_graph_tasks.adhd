@@ -845,6 +845,9 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
     const BufferHandle classifyArgsBuffer = resources.classifyArgs;
     const GpuBuffer<u32> densePixelsDesc = resources.classifyPixelsDescriptor;
     const GpuBuffer<u32> denseArgsDesc = resources.classifyArgsDescriptor;
+    ReflectionClassifyDensePipeline::NwbReflectionDiagnostics denseDiagnosticsVariant = ReflectionClassifyDensePipeline::NwbReflectionDiagnostics::V0;
+    if(resources.parameters.diagnosticsEnabled != 0u)
+        denseDiagnosticsVariant = ReflectionClassifyDensePipeline::NwbReflectionDiagnostics::V1;
 
     if(splitOpaqueAndGlass){
         const GpuTaskSchedulingHint opaqueClassifyScheduling = ReflectionGraphicsComputeScheduling(GpuTaskCostHint::Medium, true);
@@ -883,11 +886,12 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         GpuGraphComputePass opaqueClassifyPass(opaqueClassifyDesc, graph, graphics, reflectionSystem.kernelPipelineCache());
         opaqueClassifyPass.endRenderPassBeforeLaunch();
         const auto opaqueClassifyTask = opaqueClassifyPass.submitBatch(
-            lambda[in denseFrameParams, in denseScreenSettings, in classifyArgsBuffer, in densePixelsDesc, in denseArgsDesc](mut GpuKernelCommandContext ctx, in GpuTaskRecordContext context) -> b8{
+            lambda[in denseFrameParams, in denseScreenSettings, in classifyArgsBuffer, in densePixelsDesc, in denseArgsDesc, in denseDiagnosticsVariant](mut GpuKernelCommandContext ctx, in GpuTaskRecordContext context) -> b8{
                 return GpuDispatchIndirectVariant(
                     ctx,
                     ReflectionClassifyDensePipeline,
                     ReflectionClassifyDensePipeline::NwbReflectionClassifySurface::V0,
+                    denseDiagnosticsVariant,
                     classifyArgsBuffer,
                     0u,
                     denseFrameParams,
@@ -969,11 +973,12 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
                     LogFallbackReflectionResolveIfNeeded(traceMode, fallbackDispatchLogged);
             });
         const auto glassClassifyTask = glassClassifyPass.submitBatch(
-            lambda[in glassDenseFrameParams, in denseScreenSettings, in classifyArgsBuffer, in densePixelsDesc, in denseArgsDesc](mut GpuKernelCommandContext ctx, in GpuTaskRecordContext context) -> b8{
+            lambda[in glassDenseFrameParams, in denseScreenSettings, in classifyArgsBuffer, in densePixelsDesc, in denseArgsDesc, in denseDiagnosticsVariant](mut GpuKernelCommandContext ctx, in GpuTaskRecordContext context) -> b8{
                 return GpuDispatchIndirectVariant(
                     ctx,
                     ReflectionClassifyDensePipeline,
                     ReflectionClassifyDensePipeline::NwbReflectionClassifySurface::V1,
+                    denseDiagnosticsVariant,
                     classifyArgsBuffer,
                     16u,
                     glassDenseFrameParams,
@@ -1081,11 +1086,12 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
                     LogFallbackReflectionResolveIfNeeded(traceMode, fallbackDispatchLogged);
             });
         const auto classifyTask = classifyPass.submitBatch(
-            lambda[in denseFrameParams, in denseScreenSettings, in classifyArgsBuffer, in densePixelsDesc, in denseArgsDesc](mut GpuKernelCommandContext ctx, in GpuTaskRecordContext context) -> b8{
+            lambda[in denseFrameParams, in denseScreenSettings, in classifyArgsBuffer, in densePixelsDesc, in denseArgsDesc, in denseDiagnosticsVariant](mut GpuKernelCommandContext ctx, in GpuTaskRecordContext context) -> b8{
                 return GpuDispatchIndirectVariant(
                     ctx,
                     ReflectionClassifyDensePipeline,
                     ReflectionClassifyDensePipeline::NwbReflectionClassifySurface::V0,
+                    denseDiagnosticsVariant,
                     classifyArgsBuffer,
                     0u,
                     denseFrameParams,
@@ -1096,6 +1102,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
                     ctx,
                     ReflectionClassifyDensePipeline,
                     ReflectionClassifyDensePipeline::NwbReflectionClassifySurface::V1,
+                    denseDiagnosticsVariant,
                     classifyArgsBuffer,
                     16u,
                     denseFrameParams,

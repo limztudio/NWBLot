@@ -541,7 +541,7 @@ class ReflectionResolveHwPipeline{
                                 b8 hitIsCsg = false;
                                 b8 hitIsTrans = false;
                                 if(hitInstance < opticalInstanceCount){
-                                    const u32 hitFlags = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[hitInstance].flags;
+                                    const u32 hitFlags = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(hitInstance).flags;
                                     hitIsCsg = (hitFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
                                     hitIsTrans = (hitFlags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
                                 }
@@ -579,7 +579,7 @@ class ReflectionResolveHwPipeline{
                                     }
                                     else{
                                         const VectorSingle hitPosition = traceOrigin + direction * hitT;
-                                        const NwbRtInstanceMaterial hitMaterial = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[hitInstance];
+                                        const NwbRtInstanceMaterial hitMaterial = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(hitInstance);
                                         const VectorSingle hitGeomNormal = NwbRayTraceTriangleGeometricNormal(hitMaterial, hitPrim, MatrixSingle(hitW2O));
                                         const f32 segmentDistance = Length((hitPosition - traceOrigin).xyz);
                                         if(
@@ -628,14 +628,18 @@ class ReflectionResolveHwPipeline{
         }
     }
 
-    const u32 certCount = WaveActiveCountBits(deferToOpticalCert);
-    const u32 streamCount = WaveActiveCountBits(deferToOpticalStream);
-    const u32 csgOpticalCount = WaveActiveCountBits(deferToCsgOptical);
-    const u32 shadeCount = WaveActiveCountBits(emitShade);
-    const u32 certPrefix = WavePrefixCountBits(deferToOpticalCert);
-    const u32 streamPrefix = WavePrefixCountBits(deferToOpticalStream);
-    const u32 csgOpticalPrefix = WavePrefixCountBits(deferToCsgOptical);
-    const u32 shadePrefix = WavePrefixCountBits(emitShade);
+    u32 certCount = 0u;
+    u32 certPrefix = 0u;
+    NwbReflectionWaveCompactMask(deferToOpticalCert, certCount, certPrefix);
+    u32 streamCount = 0u;
+    u32 streamPrefix = 0u;
+    NwbReflectionWaveCompactMask(deferToOpticalStream, streamCount, streamPrefix);
+    u32 csgOpticalCount = 0u;
+    u32 csgOpticalPrefix = 0u;
+    NwbReflectionWaveCompactMask(deferToCsgOptical, csgOpticalCount, csgOpticalPrefix);
+    u32 shadeCount = 0u;
+    u32 shadePrefix = 0u;
+    NwbReflectionWaveCompactMask(emitShade, shadeCount, shadePrefix);
     u32 certBase = 0u;
     u32 streamBase = 0u;
     u32 csgOpticalBase = 0u;
@@ -939,7 +943,7 @@ class ReflectionResolveHwPipeline{
                                 b8 hitIsCsg = false;
                                 b8 hitIsTrans = false;
                                 if(hitInstance < opticalInstanceCount){
-                                    const u32 hitFlags = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[hitInstance].flags;
+                                    const u32 hitFlags = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(hitInstance).flags;
                                     hitIsCsg = (hitFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
                                     hitIsTrans = (hitFlags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
                                 }
@@ -1015,8 +1019,9 @@ class ReflectionResolveHwPipeline{
         }
     }
 
-    const u32 deferCount = WaveActiveCountBits(deferToOptical);
-    const u32 deferPrefix = WavePrefixCountBits(deferToOptical);
+    u32 deferCount = 0u;
+    u32 deferPrefix = 0u;
+    NwbReflectionWaveCompactMask(deferToOptical, deferCount, deferPrefix);
     u32 deferBase = 0u;
     if(deferCount != 0u && WaveIsFirstLane())
         deferBase = counters.atomicAdd(s_ShaderReflectionCounterOpticalCandidates >> 2u, deferCount);
@@ -1194,10 +1199,12 @@ class ReflectionResolveHwPipeline{
     }
 
 #if NWB_OPTICAL_CSG_CERT_ONLY
-    const u32 deferCount = WaveActiveCountBits(deferToNextOptical);
-    const u32 shadeCount = WaveActiveCountBits(emitShade);
-    const u32 deferPrefix = WavePrefixCountBits(deferToNextOptical);
-    const u32 shadePrefix = WavePrefixCountBits(emitShade);
+    u32 deferCount = 0u;
+    u32 deferPrefix = 0u;
+    NwbReflectionWaveCompactMask(deferToNextOptical, deferCount, deferPrefix);
+    u32 shadeCount = 0u;
+    u32 shadePrefix = 0u;
+    NwbReflectionWaveCompactMask(emitShade, shadeCount, shadePrefix);
     u32 deferBase = 0u;
     u32 shadeBase = 0u;
     if(WaveIsFirstLane()){
@@ -1375,8 +1382,9 @@ class ReflectionResolveHwPipeline{
         }
     }
 
-    const u32 shadeCount = WaveActiveCountBits(emitShade);
-    const u32 shadePrefix = WavePrefixCountBits(emitShade);
+    u32 shadeCount = 0u;
+    u32 shadePrefix = 0u;
+    NwbReflectionWaveCompactMask(emitShade, shadeCount, shadePrefix);
     u32 shadeBase = 0u;
     if(WaveIsFirstLane()){
         if(shadeCount != 0u)

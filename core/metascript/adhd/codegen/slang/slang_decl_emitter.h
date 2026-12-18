@@ -44,7 +44,7 @@ private:
     void emitTypeAliasDecl(MString& out, const TypeAliasDecl& decl, u32 indent)const;
     void emitInterfaceDecl(MString& out, const InterfaceDecl& decl, u32 indent)const;
     void emitDefaultArrayFactories(MString& out, const ClassDecl& decl, u8 mask, u32 indent)const;
-    void emitFieldDefaultInits(MString& out, const ClassDecl& decl, b8 onlyDefaulted, u32 indent)const;
+    void emitFieldDefaultInits(MString& out, const ClassDecl& decl, b8 onlyDefaulted, u32 indent, MStringView receiver = "this")const;
     void emitClassOperatorWrappers(MString& out, const ClassDecl& decl, MStringView emittedStructName, u32 indent)const;
     void emitClassDecl(MString& out, const ClassDecl& decl, u32 indent, b8 isCoherentVariant = false)const;
     void emitCallableBodyOrDecl(MString& out, const ClassDecl* ownerClass, const MethodDecl& method, b8 emitBody, b8 trailingBlankLine, u32 indent)const;

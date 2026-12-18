@@ -151,10 +151,10 @@ VectorHalf NwbRefractionResolveFastTwoStep(
                     const NwbBvhNode candRoot = NwbCsgRayReceiverRoot(candRec);
                     if(NwbCsgRayPointOutsideObjectAabb(candRec, candRoot, entryPos, associationTolerance))
                         continue;
-                    const NwbRtInstanceMaterial candMat = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[candInst];
+                    const NwbRtInstanceMaterial candMat = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(candInst);
                     if(
                         (candMat.flags & s_RefractionNonOpaqueInstanceMaterialFlags) == s_RefractionNonOpaqueInstanceMaterialFlags
-                        && NwbHeapMeshInstances(instanceHeapSlot)[candMat.meshInstanceIndex].entityId == primaryEntityId
+                        && NwbHeapMeshInstances(instanceHeapSlot).loadUniform(candMat.meshInstanceIndex).entityId == primaryEntityId
                     ){
                         matchedInst = candInst;
                         ++matchCount;
@@ -316,7 +316,7 @@ VectorHalf NwbRefractionResolveFastTwoStep(
             exitInst.worldToObjectRow2.x, exitInst.worldToObjectRow2.y, exitInst.worldToObjectRow2.z, exitInst.worldToObjectRow2.w
         );
     }
-    const GpuBuffer<NwbRayTracePackedVertexAttrib> primaryAttributes = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[primaryInstance].attributes;
+    const GpuBuffer<NwbRayTracePackedVertexAttrib> primaryAttributes = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(primaryInstance).attributes;
     VectorSingle exitNormal = NwbRefractionExitNormal(exitGeoWithMat, primaryAttributes);
     const f32 exitDot = Dot(exitNormal.xyz, dir0.xyz);
     if(exitDot < 0.0f)
@@ -347,7 +347,7 @@ VectorHalf NwbRefractionResolveFastTwoStep(
     b8 bgCertified = false;
     u32 hitMatFlags = 0u;
     if(bgGeom.hit)
-        hitMatFlags = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[bgGeom.instance].flags;
+        hitMatFlags = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(bgGeom.instance).flags;
     {
         const NwbCsgRayContextHeader csgH = NwbCsgRayLoadHeader(csgContextSlot);
         if(!bgGeom.hit){
@@ -604,7 +604,7 @@ VectorHalf NwbRefractionResolveFastTir(
             entryCertified = NwbCsgRayMissCertified(csgContextSlot, csgH, camera, entryIncident, minEntry, maxEntry);
         }
         else{
-            entryMat = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[entryGeom.instance];
+            entryMat = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(entryGeom.instance);
             const b8 hitIsCsg = (entryMat.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
             const b8 hitIsTrans = (entryMat.flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
             entryCertified = NwbCsgRayHitCertifiedForClass(csgContextSlot, csgH, camera, entryIncident, minEntry, entryGeom.distance, tol, hitIsCsg, hitIsTrans);
@@ -621,7 +621,7 @@ VectorHalf NwbRefractionResolveFastTir(
             && entryGeom.frontFace
             && (entryMat.flags & s_RefractionNonOpaqueInstanceMaterialFlags) != 0u
             && (entryMat.flags & s_ShaderRtInstanceMaterialFlagRefractive) != 0u
-            && NwbHeapMeshInstances(materialContext.meshInstances.slot)[entryMat.meshInstanceIndex].entityId == rec.primaryEntityId;
+            && NwbHeapMeshInstances(materialContext.meshInstances.slot).loadUniform(entryMat.meshInstanceIndex).entityId == rec.primaryEntityId;
         if(!entryMatched){
             NwbRefractionFallbackRecord fallbackRecord;
             fallbackRecord.packedPixel = 0u;
@@ -746,7 +746,7 @@ VectorHalf NwbRefractionResolveFastTir(
                 exitInst.worldToObjectRow2.x, exitInst.worldToObjectRow2.y, exitInst.worldToObjectRow2.z, exitInst.worldToObjectRow2.w
             );
         }
-        const GpuBuffer<NwbRayTracePackedVertexAttrib> primaryAttributes = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[primaryInstance].attributes;
+        const GpuBuffer<NwbRayTracePackedVertexAttrib> primaryAttributes = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(primaryInstance).attributes;
         VectorSingle exitNormal = NwbRefractionExitNormal(exitGeoWithMat, primaryAttributes);
         const f32 exitDot = Dot(exitNormal.xyz, dir.xyz);
         if(exitDot < 0.0f)
@@ -773,7 +773,7 @@ VectorHalf NwbRefractionResolveFastTir(
     b8 bgCertified = false;
     u32 hitMatFlags = 0u;
     if(bgGeom.hit)
-        hitMatFlags = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[bgGeom.instance].flags;
+        hitMatFlags = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(bgGeom.instance).flags;
     {
         const NwbCsgRayContextHeader csgH = NwbCsgRayLoadHeader(csgContextSlot);
         if(!bgGeom.hit){

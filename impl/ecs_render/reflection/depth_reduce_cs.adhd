@@ -19,7 +19,7 @@ const u32 s_ReflectionDepthPyramidTileTexels = s_ShaderReflectionDepthPyramidGro
 f32 NwbReflectionLoadValidDepth(in GpuTexture2D<f32x4> sourceTexture, in u32x2u groupOrigin, in i32x2u maxSrc, in i32 hx, in i32 hy){
     const i32 sx = Clamp(cast<i32>(groupOrigin.x) + hx, 0, maxSrc.x);
     const i32 sy = Clamp(cast<i32>(groupOrigin.y) + hy, 0, maxSrc.y);
-    const f32 depth = sourceTexture.load(i32x3u(sx, sy, 0)).x;
+    const f32 depth = sourceTexture.loadUniform(i32x3u(sx, sy, 0)).x;
     if(IsFinite(depth) && depth >= 0.0f)
         return Min(depth, 1.0f);
     return 1.0f;
@@ -346,3 +346,4 @@ class ReflectionDepthReduceChainPipeline{
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -64,7 +64,7 @@ VectorSingle NwbRayTraceTriangleGeometricNormal(in NwbRtInstanceMaterial materia
 b8 NwbRayTraceCoplanarSeam(in u32 instanceMaterialHeapSlot, in u32 instance, in u32 firstPrimitive, in u32 secondPrimitive){
     if(firstPrimitive == secondPrimitive)
         return true;
-    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[instance];
+    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(instance);
     const GpuBuffer<u32> indexBuffer = material.indices;
     const u32 firstBase = firstPrimitive * s_RaytraceTriangleCornerCount;
     const u32 secondBase = secondPrimitive * s_RaytraceTriangleCornerCount;

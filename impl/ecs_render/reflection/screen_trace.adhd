@@ -277,6 +277,7 @@ b8 NwbReflectionFinalizeScreenHit(
     in f32 distance,
     in f32x2u floatDimensions,
     in f32x2u invDimensions,
+    in b8 hasOpaqueSpecular,
     mut VectorHalf radiance,
     mut f16 confidence
 ){
@@ -345,15 +346,17 @@ b8 NwbReflectionFinalizeScreenHit(
     f16 computedConfidence = geometryConfidence * geometryConfidence * edgeWeightX * edgeWeightY;
     computedConfidence = computedConfidence * cast<f16>(SmoothStep(s_ReflectionScreenIncidenceMin, s_ReflectionScreenIncidenceFull, Abs(incidence)));
 
-    const VectorSingle specSample = VectorSingle(settings.opaqueSpecular.loadUniform(texel));
-    if(!IsFinite(specSample))
-        return false;
-    const VectorHalf specular = VectorHalf(cast<f16>(specSample.x), cast<f16>(specSample.y), cast<f16>(specSample.z), cast<f16>(specSample.w));
-    const f16 strength = Saturate(Max(specular.x, Max(specular.y, specular.z)) * s_ReflectionScreenSpecularStrengthScale);
-    const f32 alignment = Dot(cameraObserver.xyz, (-surfaceDir).xyz);
-    const f16 satRoughness = Saturate(specular.w);
-    const f16 requiredAlignment = Lerp(s_ReflectionScreenAlignmentSmooth, s_ReflectionScreenAlignmentRough, satRoughness * satRoughness);
-    computedConfidence = computedConfidence * Lerp(1.0h, cast<f16>(SmoothStep(cast<f32>(requiredAlignment) - s_ReflectionScreenAlignmentFadeWidth, cast<f32>(requiredAlignment), alignment)), strength);
+    if(hasOpaqueSpecular){
+        const VectorSingle specSample = VectorSingle(settings.opaqueSpecular.loadUniform(texel));
+        if(!IsFinite(specSample))
+            return false;
+        const VectorHalf specular = VectorHalf(cast<f16>(specSample.x), cast<f16>(specSample.y), cast<f16>(specSample.z), cast<f16>(specSample.w));
+        const f16 strength = Saturate(Max(specular.x, Max(specular.y, specular.z)) * s_ReflectionScreenSpecularStrengthScale);
+        const f32 alignment = Dot(cameraObserver.xyz, (-surfaceDir).xyz);
+        const f16 satRoughness = Saturate(specular.w);
+        const f16 requiredAlignment = Lerp(s_ReflectionScreenAlignmentSmooth, s_ReflectionScreenAlignmentRough, satRoughness * satRoughness);
+        computedConfidence = computedConfidence * Lerp(1.0h, cast<f16>(SmoothStep(cast<f32>(requiredAlignment) - s_ReflectionScreenAlignmentFadeWidth, cast<f32>(requiredAlignment), alignment)), strength);
+    }
     if(incidence > 0.0f)
         computedConfidence = Min(computedConfidence, s_ReflectionScreenBackfaceConfidenceCap);
     computedConfidence = computedConfidence * (1.0h - cast<f16>(SmoothStep(settings.distanceFadeStart, settings.maxRayDistance, distance)));
@@ -381,6 +384,7 @@ b8 NwbReflectionTraceScreen(
     in VectorSingle worldOrigin,
     in VectorSingle surfaceDir,
     in f32 surfaceBias,
+    in b8 hasOpaqueSpecular,
     mut VectorHalf radiance,
     mut f16 confidence,
     mut u32 iterations,
@@ -478,9 +482,13 @@ b8 NwbReflectionTraceScreen(
 
     b8 crossedSurface = false;
     u32x2u hitCell = u32x2u(0u);
-    f32 hitFirst = 0.0f;
-    f32 hitLast = 0.0f;
-    b8 hitKnownOpaque = false;
+    f32 hitIncidence = 0.0f;
+    f32 hitDistance = 0.0f;
+    b8 hitHasDepth = false;
+    f32 hitDepth = 1.0f;
+    VectorSingle hitNormal = VectorSingle(0.0f);
+    VectorSingle hitPosition = VectorSingle(0.0f);
+    VectorSingle hitUv = VectorSingle(0.0f);
     u32 blockedMipMask = 0u;
 
     for(u32 stepIndex = 0u; stepIndex < steps; ++stepIndex){
@@ -514,22 +522,10 @@ b8 NwbReflectionTraceScreen(
                     NwbReflectionSelectScreenMip(params, mip, ray, mipFloatDimensions, mipInvDirStep, mipEdgeBias);
                     continue;
                 }
-                {
-                    f32 candIncidence = 0.0f;
-                    f32 candDistance = 0.0f;
-                    b8 candHasDepth = false;
-                    f32 candDepth = 1.0f;
-                    VectorSingle candNormal = VectorSingle(0.0f);
-                    VectorSingle candPosition = VectorSingle(0.0f);
-                    VectorSingle candUv = VectorSingle(0.0f);
-                    if(NwbReflectionTestScreenHitCell(settings, resources, view, cell, depthInterval.y < 1.0f, surfaceDir, surfaceBias, ray, parameter, cellExit, fullFloatDimensions, candIncidence, candDistance, candHasDepth, candDepth, candNormal, candPosition, candUv)){
-                        crossedSurface = true;
-                        hitCell = cell;
-                        hitFirst = parameter;
-                        hitLast = cellExit;
-                        hitKnownOpaque = depthInterval.y < 1.0f;
-                        break;
-                    }
+                if(NwbReflectionTestScreenHitCell(settings, resources, view, cell, depthInterval.y < 1.0f, surfaceDir, surfaceBias, ray, parameter, cellExit, fullFloatDimensions, hitIncidence, hitDistance, hitHasDepth, hitDepth, hitNormal, hitPosition, hitUv)){
+                    crossedSurface = true;
+                    hitCell = cell;
+                    break;
                 }
                 blockedMipMask |= 2u;
             }
@@ -566,18 +562,8 @@ b8 NwbReflectionTraceScreen(
         }
     }
 
-    if(crossedSurface){
-        f32 hitIncidence = 0.0f;
-        f32 hitDistance = 0.0f;
-        b8 hitHasDepth = false;
-        f32 hitDepth = 1.0f;
-        VectorSingle hitNormal = VectorSingle(0.0f);
-        VectorSingle hitPosition = VectorSingle(0.0f);
-        VectorSingle hitUv = VectorSingle(0.0f);
-        if(NwbReflectionTestScreenHitCell(settings, resources, view, hitCell, hitKnownOpaque, surfaceDir, surfaceBias, ray, hitFirst, hitLast, fullFloatDimensions, hitIncidence, hitDistance, hitHasDepth, hitDepth, hitNormal, hitPosition, hitUv))
-            return NwbReflectionFinalizeScreenHit(settings, resources, view, hitCell, hitHasDepth, hitDepth, hitNormal, hitPosition, hitUv, surfaceDir, ray, hitIncidence, hitDistance, fullFloatDimensions, invFullDimensions, radiance, confidence);
-        return false;
-    }
+    if(crossedSurface)
+        return NwbReflectionFinalizeScreenHit(settings, resources, view, hitCell, hitHasDepth, hitDepth, hitNormal, hitPosition, hitUv, surfaceDir, ray, hitIncidence, hitDistance, fullFloatDimensions, invFullDimensions, hasOpaqueSpecular, radiance, confidence);
 
     limited = IsFinite(parameter)
         && parameter < maxParameter

@@ -248,6 +248,24 @@ b8 NwbReflectionLoadSurface(in GpuConstant<ReflectionFrameParameters> frameParam
     return NwbReflectionLoadSurface(frameParameters, pixel, glass, surface, stableTraceEligible);
 }
 
+void NwbReflectionWaveCompactMask(in b8 active, mut u32 outCount, mut u32 outPrefix){
+    const u32x4 ballot = WaveActiveBallot(active);
+    const u32 lane = WaveGetLaneIndex();
+    const u32 loCount = CountSetBits(ballot.x);
+    const u32 laneMask = (1u << (lane & 31u)) - 1u;
+    if(WaveGetLaneCount() <= 32u){
+        outCount = loCount;
+        outPrefix = CountSetBits(ballot.x & laneMask);
+    }
+    else{
+        outCount = loCount + CountSetBits(ballot.y);
+        if(lane < 32u)
+            outPrefix = CountSetBits(ballot.x & laneMask);
+        else
+            outPrefix = loCount + CountSetBits(ballot.y & laneMask);
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

@@ -1758,7 +1758,7 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
         }
         if(expr.cachedTypeRef && expr.arguments.empty()){
             const ClassDecl* cls = symbols.findClass(baseCallee);
-            if(cls && SlangTypeEmitter::HasGenericFieldDefaults(*cls)){
+            if(cls && (SlangTypeEmitter::HasGenericFieldDefaults(*cls) || SlangTypeEmitter::NeedsDefaultFactory(*cls, symbols))){
                 m_typeEmitter.emitTypeDefaultValue(out, *expr.cachedTypeRef);
                 return;
             }
@@ -1801,9 +1801,14 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
             out.push_back(')');
             return;
         }
-        if(symbols.findClass(baseCallee)){
+        if(const ClassDecl* cls = symbols.findClass(baseCallee)){
             TypeRef calleeType(m_arena);
             calleeType.name = expr.lhs->text;
+            calleeType.templateArgs = expr.callTemplateArgs;
+            if(expr.arguments.empty() && SlangTypeEmitter::NeedsDefaultFactory(*cls, symbols)){
+                m_typeEmitter.emitTypeDefaultValue(out, calleeType);
+                return;
+            }
             m_typeEmitter.emitType(out, calleeType);
             emitCallSuffix(expr.resolvedCallee);
             return;

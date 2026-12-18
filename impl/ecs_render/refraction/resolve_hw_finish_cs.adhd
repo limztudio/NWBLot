@@ -58,7 +58,7 @@ class RefractionResolveHwShadePipeline{
             geometry.worldToObject = NwbRefractionReconstructWorldToObject(csgContextSlot, instanceMaterialSlot, instanceSlot, rec.instance);
         }
 
-        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialSlot)[rec.instance];
+        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialSlot).loadUniform(rec.instance);
         const NwbMeshSurface surface = NwbRayTraceEvaluateGeometrySurface(
             material,
             instanceSlot,
@@ -160,3 +160,4 @@ class RefractionResolveHwScreenFallbackPipeline{
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

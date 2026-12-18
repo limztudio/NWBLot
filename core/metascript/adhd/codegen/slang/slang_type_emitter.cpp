@@ -59,41 +59,6 @@ void AppendNumericToken(MString& out, const MStringView text){
     }
 }
 
-[[nodiscard]] b8 HasZeroFieldDefaults(const ClassDecl& decl, const SymbolTable& symbols)noexcept{
-    if(decl.concreteBase || decl.fields.empty())
-        return false;
-    for(const MethodDecl* method : decl.methods){
-        if(method && method->isConstructor)
-            return false;
-    }
-    for(const FieldDecl* field : decl.fields){
-        if(!field || field->isStatic)
-            continue;
-        if(!field->type || !field->type->templateArgs.empty() || field->hasCtorInit || field->resolvedConstructor || !field->defaultExpr)
-            return false;
-        const MStringView name = field->type->name;
-        const Expr& expr = *field->defaultExpr;
-        if(BuiltinTypeSemantics::IsScalarType(name)){
-            if(!IsZeroLiteral(expr, symbols))
-                return false;
-            continue;
-        }
-        if(!FindBuiltinUnalignedVectorType(name) && !FindBuiltinSimdVectorType(name))
-            return false;
-        if(expr.kind != ExprKind::Call || !expr.lhs || expr.lhs->kind != ExprKind::Identifier || expr.lhs->text != name || expr.arguments.empty())
-            return false;
-        for(const Expr* arg : expr.arguments){
-            if(!arg || !IsZeroLiteral(*arg, symbols))
-                return false;
-        }
-    }
-    return true;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 [[nodiscard]] b8 ClassifyPrintfScalar(const MStringView scalarBase, SlangPrintfValueInfo& outInfo)noexcept{
     if(
         scalarBase == BuiltinTypeSemantics::BoolScalarTypeName()
@@ -340,12 +305,47 @@ b8 SlangTypeEmitter::HasSynthesizedDefaultCtor(const ClassDecl& decl, const Symb
     return false;
 }
 
+b8 SlangTypeEmitter::HasZeroFieldDefaults(const ClassDecl& decl, const SymbolTable& symbols)noexcept{
+    if(decl.concreteBase || decl.fields.empty())
+        return false;
+    for(const MethodDecl* method : decl.methods){
+        if(method && method->isConstructor)
+            return false;
+    }
+    for(const FieldDecl* field : decl.fields){
+        if(!field || field->isStatic)
+            continue;
+        if(!field->type || !field->type->templateArgs.empty() || field->hasCtorInit || field->resolvedConstructor || !field->defaultExpr)
+            return false;
+        const MStringView name = field->type->name;
+        const Expr& expr = *field->defaultExpr;
+        if(BuiltinTypeSemantics::IsScalarType(name)){
+            if(!__hidden_adhd_slang_type_emitter::IsZeroLiteral(expr, symbols))
+                return false;
+            continue;
+        }
+        if(!FindBuiltinUnalignedVectorType(name) && !FindBuiltinSimdVectorType(name))
+            return false;
+        if(expr.kind != ExprKind::Call || !expr.lhs || expr.lhs->kind != ExprKind::Identifier || expr.lhs->text != name || expr.arguments.empty())
+            return false;
+        for(const Expr* arg : expr.arguments){
+            if(!arg || !__hidden_adhd_slang_type_emitter::IsZeroLiteral(*arg, symbols))
+                return false;
+        }
+    }
+    return true;
+}
+
+b8 SlangTypeEmitter::NeedsDefaultFactory(const ClassDecl& decl, const SymbolTable& symbols)noexcept{
+    return HasSynthesizedDefaultCtor(decl, symbols) && (HasGenericFieldDefaults(decl) || !HasZeroFieldDefaults(decl, symbols));
+}
+
 b8 SlangTypeEmitter::NeedsArrayFactory(const ClassDecl& decl, const SymbolTable& symbols)noexcept{
     if(decl.isExtern || !symbols.isSelfDefaultedType(decl.name))
         return false;
     if(!decl.templateParams.empty() || HasExplicitDefaultCtor(decl))
         return true;
-    return HasSynthesizedDefaultCtor(decl, symbols) && !__hidden_adhd_slang_type_emitter::HasZeroFieldDefaults(decl, symbols);
+    return HasSynthesizedDefaultCtor(decl, symbols) && !HasZeroFieldDefaults(decl, symbols);
 }
 
 MStringView SlangTypeEmitter::GpuHandleDefaultInitArgs(const GpuHandleKind::Enum hk)noexcept{
@@ -1129,11 +1129,19 @@ void SlangTypeEmitter::emitTypeDefaultValue(MString& out, const TypeRef& type)co
         return;
     }
     if(const ClassDecl* cls = m_symbols.findClass(baseName)){
-        if(HasExplicitDefaultCtor(*cls) || HasSynthesizedDefaultCtor(*cls, m_symbols)){
+        if(HasExplicitDefaultCtor(*cls)){
             b8 needComma = false;
             emitType(out, type);
             out.push_back('(');
             SlangKernelSemantics::AppendArgs(SlangKernelSemantics::CallableMask(m_symbols.findClassConstructor(*cls, 0u)), out, needComma);
+            appendGenericFieldDefaults(out, needComma, eff);
+            out.push_back(')');
+            return;
+        }
+        if(NeedsDefaultFactory(*cls, m_symbols)){
+            b8 needComma = false;
+            emitType(out, type);
+            out.append("::__adhd_default(");
             appendGenericFieldDefaults(out, needComma, eff);
             out.push_back(')');
             return;

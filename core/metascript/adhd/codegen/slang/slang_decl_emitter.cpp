@@ -3195,8 +3195,14 @@ void SlangDeclEmitter::emitDefaultArrayFactories(MString& out, const ClassDecl& 
         out.append("This").append(dimensions).append(" values;\r\n");
         EmitCodegenIndent(out, indent + 1u);
         out.append("for(int i = 0; i < ").append(size).append("; ++i) values[i] = ");
-        if(n == 1u)
-            out.append(aggregate ? "(" : "This(");
+        if(n == 1u){
+            if(aggregate)
+                out.push_back('(');
+            else if(SlangTypeEmitter::HasExplicitDefaultCtor(decl))
+                out.append("This(");
+            else
+                out.append("This::__adhd_default(");
+        }
         else{
             out.append("This::__adhd_default_array");
             AppendUnsignedDecimal(out, n - 1u);
@@ -3205,7 +3211,7 @@ void SlangDeclEmitter::emitDefaultArrayFactories(MString& out, const ClassDecl& 
         comma = false;
         if(aggregate)
             out.append("initial");
-        else
+        else if(SlangTypeEmitter::HasExplicitDefaultCtor(decl))
             SlangKernelSemantics::AppendArgs(mask, out, comma);
         out.append(");\r\n");
         EmitCodegenIndent(out, indent + 1u);
@@ -3218,7 +3224,7 @@ void SlangDeclEmitter::emitDefaultArrayFactories(MString& out, const ClassDecl& 
     }
 }
 
-void SlangDeclEmitter::emitFieldDefaultInits(MString& out, const ClassDecl& decl, const b8 onlyDefaulted, const u32 indent)const{
+void SlangDeclEmitter::emitFieldDefaultInits(MString& out, const ClassDecl& decl, const b8 onlyDefaulted, const u32 indent, const MStringView receiver)const{
     const auto& fields = (decl.templateParams.empty() && !decl.orderedFields.empty()) ? decl.orderedFields : decl.fields;
     for(const FieldDecl* field : fields){
         if(!field || field->isStatic || !field->type)
@@ -3228,7 +3234,8 @@ void SlangDeclEmitter::emitFieldDefaultInits(MString& out, const ClassDecl& decl
             if(onlyDefaulted && decl.templateParams.empty() && !(element && m_symbols.findClassForTypeRef(*element) && m_symbols.isSelfDefaultedType(*element, &decl)))
                 continue;
             EmitCodegenIndent(out, indent);
-            out.append("this.");
+            out.append(receiver.data(), receiver.size());
+            out.push_back('.');
             out.append(field->name.data(), field->name.size());
             out.append(" = ");
             if(decl.templateParams.empty())
@@ -3241,7 +3248,8 @@ void SlangDeclEmitter::emitFieldDefaultInits(MString& out, const ClassDecl& decl
             continue;
         }
         EmitCodegenIndent(out, indent);
-        out.append("this.");
+        out.append(receiver.data(), receiver.size());
+        out.push_back('.');
         out.append(field->name.data(), field->name.size());
         out.append(" = ");
         if(field->defaultExpr){
@@ -3433,9 +3441,9 @@ void SlangDeclEmitter::emitClassDecl(MString& out, const ClassDecl& decl, const 
         out.append(";\r\n");
     }
 
-    const b8 synthesizeCtor = SlangTypeEmitter::HasSynthesizedDefaultCtor(decl, m_symbols);
+    const b8 needsDefaultFactory = SlangTypeEmitter::NeedsDefaultFactory(decl, m_symbols);
     const b8 genericDefaults = SlangTypeEmitter::HasGenericFieldDefaults(decl);
-    if(synthesizeCtor || genericDefaults){
+    if(needsDefaultFactory || genericDefaults){
         if(!isCoherentVariant)
             m_lineTracker.resetToGenerated(out);
         if(!fields.empty())
@@ -3456,10 +3464,14 @@ void SlangDeclEmitter::emitClassDecl(MString& out, const ClassDecl& decl, const 
             out.append("};\r\n");
         }
     }
-    if(synthesizeCtor){
+    if(needsDefaultFactory){
         EmitCodegenIndent(out, indent + 1u);
-        out.append(genericDefaults ? "__init(__AdhdDefaults __adhd_defaults = {}){\r\n" : "__init(){\r\n");
-        emitFieldDefaultInits(out, decl, false, indent + 2u);
+        out.append(genericDefaults ? "static This __adhd_default(__AdhdDefaults __adhd_defaults = {}){\r\n" : "static This __adhd_default(){\r\n");
+        EmitCodegenIndent(out, indent + 2u);
+        out.append("This __adhd_self;\r\n");
+        emitFieldDefaultInits(out, decl, false, indent + 2u, "__adhd_self");
+        EmitCodegenIndent(out, indent + 2u);
+        out.append("return __adhd_self;\r\n");
         EmitCodegenIndent(out, indent + 1u);
         out.append("}\r\n");
     }
@@ -4599,9 +4611,13 @@ void SlangDeclEmitter::emitDispatchInterfaceHelpers(MString& out, const Translat
                 appendQualImplName();
                 out.append(">(__byteOffset);\r\n        ");
             }
-            else if(SlangTypeEmitter::HasExplicitDefaultCtor(implCls) || SlangTypeEmitter::HasSynthesizedDefaultCtor(implCls, m_symbols)){
+            else if(SlangTypeEmitter::HasExplicitDefaultCtor(implCls)){
                 appendQualImplName();
                 out.append("();\r\n        ");
+            }
+            else if(SlangTypeEmitter::NeedsDefaultFactory(implCls, m_symbols)){
+                appendQualImplName();
+                out.append("::__adhd_default();\r\n        ");
             }
             else{
                 out.append("{};\r\n        ");

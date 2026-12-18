@@ -47,7 +47,7 @@ NwbOpticalSceneHeader NwbOpticalLoadSceneHeader(in u32 opticalSceneSlot){
 }
 
 NwbOpticalInstance NwbOpticalLoadInstanceRecord(in u32 opticalSceneSlot, in u32 instance){
-    return GpuBuffer<NwbOpticalInstance>(opticalSceneSlot)[s_ShaderRtOpticalInstanceFirstElement + instance];
+    return GpuBuffer<NwbOpticalInstance>(opticalSceneSlot).loadUniform(s_ShaderRtOpticalInstanceFirstElement + instance);
 }
 
 

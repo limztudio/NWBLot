@@ -25,7 +25,7 @@ GpuBuffer<u32> NwbMeshMaterialTypedWords(in NwbMeshMaterialContext material){
 }
 
 NwbMeshInstanceData NwbMeshLoadInstance(in NwbMeshMaterialContext material){
-    return NwbHeapMeshInstances(material.instanceHeapSlot)[material.meshInstanceIndex];
+    return NwbHeapMeshInstances(material.instanceHeapSlot).loadUniform(material.meshInstanceIndex);
 }
 
 f32x3x4u NwbMeshInstanceWorldToObject(in NwbMeshInstanceData meshInst){

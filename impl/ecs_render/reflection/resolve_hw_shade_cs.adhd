@@ -57,7 +57,7 @@ class ReflectionResolveHwShadePipeline{
             geometry.worldToObject = NwbReflectionReconstructWorldToObject(csgContextSlot, instanceMaterialSlot, instanceSlot, rec.instance);
         }
 
-        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialSlot)[rec.instance];
+        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialSlot).loadUniform(rec.instance);
         const VectorSingle hitPos = VectorSingle(rec.position, 0.0f);
         const VectorSingle rayDir = VectorSingle(rec.direction, 0.0f);
 
@@ -101,3 +101,4 @@ class ReflectionResolveHwShadePipeline{
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -706,7 +706,7 @@ b8 NwbCsgRayAnyOtherReceiverContainsPointInternal(
         NwbCsgRayLoadActiveReceiverBounds(contextSlot, header, i, rMin, rMax);
         if(NwbCsgRayPointOutsideAabb(point, rMin, rMax, extraPad))
             continue;
-        if(filterTransparent && (NwbHeapRtInstanceMaterials(materialSlot)[candInst].flags & s_ShaderRtInstanceMaterialFlagTransparent) == 0u)
+        if(filterTransparent && (NwbHeapRtInstanceMaterials(materialSlot).loadUniform(candInst).flags & s_ShaderRtInstanceMaterialFlagTransparent) == 0u)
             continue;
         const NwbCsgRayInstance inst = NwbCsgRayLoadInstanceFromHeader(contextSlot, header, candInst);
         const NwbBvhNode root = NwbCsgRayReceiverRoot(inst);
@@ -773,7 +773,7 @@ u32 NwbCsgRayClassifyTransparentOriginPoint(
         NwbCsgRayLoadActiveReceiverBounds(contextSlot, header, i, rMin, rMax);
         if(NwbCsgRayPointOutsideAabb(point, rMin, rMax, extraPad))
             continue;
-        if((NwbHeapRtInstanceMaterials(materialSlot)[candInst].flags & s_ShaderRtInstanceMaterialFlagTransparent) == 0u)
+        if((NwbHeapRtInstanceMaterials(materialSlot).loadUniform(candInst).flags & s_ShaderRtInstanceMaterialFlagTransparent) == 0u)
             continue;
         const NwbCsgRayInstance inst = NwbCsgRayLoadInstanceFromHeader(contextSlot, header, candInst);
         const NwbBvhNode root = NwbCsgRayReceiverRoot(inst);
@@ -1357,7 +1357,7 @@ u32 NwbCsgRayInsertCrossing(in u32 materialSlot, in u32 instanceIndex, in NwbCsg
                 continue;
             const u32 existingMeta = crossings[index].primitiveAndFlags;
             const u32 existingPrimitive = NwbCsgCrossingPrimitive(existingMeta);
-            const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex];
+            const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot).loadUniform(instanceIndex);
             if(!NwbRayTraceIncidentBoundary(
                 material,
                 existingPrimitive,
@@ -1395,7 +1395,7 @@ u32 NwbCsgRayInsertCrossing(in u32 materialSlot, in u32 instanceIndex, in NwbCsg
             const u32 existingPrimitive = NwbCsgCrossingPrimitive(existingMeta);
             if(NwbRayTraceCoplanarSeam(materialSlot, instanceIndex, existingPrimitive, crossingPrimitive))
                 return 0u;
-            const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex];
+            const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot).loadUniform(instanceIndex);
             if(NwbRayTraceIncidentBoundary(
                 material,
                 existingPrimitive,

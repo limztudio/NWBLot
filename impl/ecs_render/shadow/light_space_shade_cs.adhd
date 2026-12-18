@@ -35,24 +35,6 @@ class NwbLightSpaceShadeMaterialPtrView{
     public const Ptr<NwbBvhNode> nodesPtr;
 }
 
-void NwbLightSpaceWaveCompactMask(in b8 active, mut u32 outCount, mut u32 outPrefix){
-    const u32x4 ballot = WaveActiveBallot(active);
-    const u32 lane = WaveGetLaneIndex();
-    const u32 loCount = CountSetBits(ballot.x);
-    const u32 laneMask = (1u << (lane & 31u)) - 1u;
-    if(WaveGetLaneCount() <= 32u){
-        outCount = loCount;
-        outPrefix = CountSetBits(ballot.x & laneMask);
-    }
-    else{
-        outCount = loCount + CountSetBits(ballot.y);
-        if(lane < 32u)
-            outPrefix = CountSetBits(ballot.x & laneMask);
-        else
-            outPrefix = loCount + CountSetBits(ballot.y & laneMask);
-    }
-}
-
 void NwbLightSpaceOrderEvents(mut NwbLightSpaceEvent first, mut NwbLightSpaceEvent second){
     if(NwbLightSpaceEventBefore(second, first)){
         const NwbLightSpaceEvent tmp = first;
@@ -77,6 +59,15 @@ class LightSpaceShadeArgsPipeline{
     ){
         const u32x3u groupId = GpuGroupId3();
         const u32 localIndex = GpuGroupIndex();
+        [groupshared] Array<u32, 4u> g_NwbShadeArgsMask;
+        [groupshared] u32 g_NwbShadeArgsBase;
+        if(localIndex == 0u){
+            g_NwbShadeArgsMask[0u] = 0u;
+            g_NwbShadeArgsMask[1u] = 0u;
+            g_NwbShadeArgsMask[2u] = 0u;
+            g_NwbShadeArgsMask[3u] = 0u;
+            g_NwbShadeArgsBase = 0u;
+        }
         if(localIndex < viewCount && localIndex < 32u)
             g_NwbShadeArgsViewMap[localIndex] = views[localIndex].map;
         GroupMemoryBarrierWithGroupSync();
@@ -84,7 +75,15 @@ class LightSpaceShadeArgsPipeline{
         const u32 groupsX = Max(Min(groupsTotal, s_ShaderLightSpaceShadeMaxGroupsX), 1u);
         const u32 pixelIndex = (groupId.y * groupsX + groupId.x) * s_ShaderLightSpaceShadeGroupSize + localIndex;
         b8 active = pixelIndex < totalPixels && counts[pixelIndex] != 0u;
-        if(!WaveActiveAnyTrue(active))
+        if(active){
+            const u32 activeBit = 1u << (localIndex & 31u);
+            if(localIndex < 32u)
+                InterlockedOr(g_NwbShadeArgsMask[0u], activeBit);
+            else
+                InterlockedOr(g_NwbShadeArgsMask[1u], activeBit);
+        }
+        GroupMemoryBarrierWithGroupSync();
+        if((g_NwbShadeArgsMask[0u] | g_NwbShadeArgsMask[1u]) == 0u)
             return;
 
         u32 packedTexel = 0u;
@@ -108,18 +107,36 @@ class LightSpaceShadeArgsPipeline{
             if(!found)
                 active = false;
         }
-        u32 waveCount = 0u;
-        u32 prefix = 0u;
-        NwbLightSpaceWaveCompactMask(active, waveCount, prefix);
-        u32 waveBase = 0u;
-        if(waveCount != 0u && WaveIsFirstLane()){
-            waveBase = shadeArgs.atomicAdd(3u, waveCount);
-            const u32 neededGroups = (waveBase + waveCount + s_ShaderLightSpaceShadeGroupSize - 1u) / s_ShaderLightSpaceShadeGroupSize;
-            shadeArgs.atomicMax(0u, neededGroups);
+        if(active){
+            const u32 laneBit = 1u << (localIndex & 31u);
+            if(localIndex < 32u)
+                InterlockedOr(g_NwbShadeArgsMask[2u], laneBit);
+            else
+                InterlockedOr(g_NwbShadeArgsMask[3u], laneBit);
         }
-        waveBase = WaveReadLaneFirst(waveBase);
-        if(active)
-            activeTexels[waveBase + prefix] = packedTexel;
+        GroupMemoryBarrierWithGroupSync();
+        const u32 compactLo = g_NwbShadeArgsMask[2u];
+        const u32 compactHi = g_NwbShadeArgsMask[3u];
+        if((compactLo | compactHi) != 0u){
+            if(localIndex == 0u){
+                const u32 waveCount = CountSetBits(compactLo) + CountSetBits(compactHi);
+                const u32 waveBase = shadeArgs.atomicAdd(3u, waveCount);
+                g_NwbShadeArgsBase = waveBase;
+                const u32 neededGroups = (waveBase + waveCount + s_ShaderLightSpaceShadeGroupSize - 1u) / s_ShaderLightSpaceShadeGroupSize;
+                shadeArgs.atomicMax(0u, neededGroups);
+            }
+            GroupMemoryBarrierWithGroupSync();
+            if(active){
+                const u32 laneBit = 1u << (localIndex & 31u);
+                const u32 belowMask = laneBit - 1u;
+                u32 prefix = 0u;
+                if(localIndex < 32u)
+                    prefix = CountSetBits(compactLo & belowMask);
+                else
+                    prefix = CountSetBits(compactLo) + CountSetBits(compactHi & belowMask);
+                activeTexels[g_NwbShadeArgsBase + prefix] = packedTexel;
+            }
+        }
     }
 }
 
@@ -141,6 +158,21 @@ class LightSpaceShadePipeline{
         mut GpuBuffer<u32> cutShadeArgs
     ){
         const u32 itemIndex = GpuIndex3().x;
+        const u32 localIndex = GpuGroupIndex();
+        [groupshared] u32 g_NwbShadeAnyActive;
+#if NWB_LIGHT_SPACE_CSG_SHADE
+        [groupshared] Array<u32, 2u> g_NwbShadeCutMask;
+        [groupshared] u32 g_NwbShadeCutBase;
+#endif
+        if(localIndex == 0u){
+            g_NwbShadeAnyActive = 0u;
+#if NWB_LIGHT_SPACE_CSG_SHADE
+            g_NwbShadeCutMask[0u] = 0u;
+            g_NwbShadeCutMask[1u] = 0u;
+            g_NwbShadeCutBase = 0u;
+#endif
+        }
+        GroupMemoryBarrierWithGroupSync();
         const u32 activeCount = activeShadeArgs.loadUniform(3u);
         b8 active = itemIndex < activeCount;
         u32 packedTexel = 0u;
@@ -191,7 +223,10 @@ class LightSpaceShadePipeline{
                 active = false;
         }
 
-        if(!WaveActiveAnyTrue(active))
+        if(active)
+            InterlockedOr(g_NwbShadeAnyActive, 1u);
+        GroupMemoryBarrierWithGroupSync();
+        if(g_NwbShadeAnyActive == 0u)
             return;
 
         b8 needsCut = false;
@@ -315,18 +350,10 @@ class LightSpaceShadePipeline{
                             NwbRayTraceVertexAttrib a1 = NwbRayTraceVertexAttrib();
                             NwbRayTraceVertexAttrib a2 = NwbRayTraceVertexAttrib();
                             {
-                                const u32 attrSlot = material.attributes.slot;
                                 const u32 attrBase = primitive * s_RaytraceTriangleCornerCount;
-                                [loop] while(true){
-                                    const u32 activeSlot = WaveReadLaneFirst(attrSlot);
-                                    if(attrSlot == activeSlot){
-                                        const GpuBuffer<NwbRayTracePackedVertexAttrib> attrBuf = GpuBuffer<NwbRayTracePackedVertexAttrib>(activeSlot);
-                                        a0 = NwbSwShadowLoadVertexAttribUniform(attrBuf, attrBase);
-                                        a1 = NwbSwShadowLoadVertexAttribUniform(attrBuf, attrBase + 1u);
-                                        a2 = NwbSwShadowLoadVertexAttribUniform(attrBuf, attrBase + 2u);
-                                        break;
-                                    }
-                                }
+                                a0 = NwbSwShadowLoadVertexAttrib(material.attributes, attrBase);
+                                a1 = NwbSwShadowLoadVertexAttrib(material.attributes, attrBase + 1u);
+                                a2 = NwbSwShadowLoadVertexAttrib(material.attributes, attrBase + 2u);
                             }
                             const VectorSingle local = p0 * weights.x + p1 * weights.y + p2 * weights.z;
                             const VectorSingle world = NwbLightSpaceWorldPosition(transform, local);
@@ -505,18 +532,36 @@ class LightSpaceShadePipeline{
         }
 
 #if NWB_LIGHT_SPACE_CSG_SHADE
-        u32 cutCount = 0u;
-        u32 cutPrefix = 0u;
-        NwbLightSpaceWaveCompactMask(needsCut, cutCount, cutPrefix);
-        u32 cutBase = 0u;
-        if(cutCount != 0u && WaveIsFirstLane()){
-            cutBase = cutShadeArgs.atomicAdd(3u, cutCount);
-            const u32 neededGroups = (cutBase + cutCount + s_ShaderLightSpaceShadeGroupSize - 1u) / s_ShaderLightSpaceShadeGroupSize;
-            cutShadeArgs.atomicMax(0u, neededGroups);
+        if(needsCut){
+            const u32 laneBit = 1u << (localIndex & 31u);
+            if(localIndex < 32u)
+                InterlockedOr(g_NwbShadeCutMask[0u], laneBit);
+            else
+                InterlockedOr(g_NwbShadeCutMask[1u], laneBit);
         }
-        cutBase = WaveReadLaneFirst(cutBase);
-        if(needsCut)
-            cutShadeTexels[cutBase + cutPrefix] = packedTexel;
+        GroupMemoryBarrierWithGroupSync();
+        const u32 cutLo = g_NwbShadeCutMask[0u];
+        const u32 cutHi = g_NwbShadeCutMask[1u];
+        if((cutLo | cutHi) != 0u){
+            if(localIndex == 0u){
+                const u32 cutCount = CountSetBits(cutLo) + CountSetBits(cutHi);
+                const u32 cutBase = cutShadeArgs.atomicAdd(3u, cutCount);
+                g_NwbShadeCutBase = cutBase;
+                const u32 neededGroups = (cutBase + cutCount + s_ShaderLightSpaceShadeGroupSize - 1u) / s_ShaderLightSpaceShadeGroupSize;
+                cutShadeArgs.atomicMax(0u, neededGroups);
+            }
+            GroupMemoryBarrierWithGroupSync();
+            if(needsCut){
+                const u32 laneBit = 1u << (localIndex & 31u);
+                const u32 belowMask = laneBit - 1u;
+                u32 cutPrefix = 0u;
+                if(localIndex < 32u)
+                    cutPrefix = CountSetBits(cutLo & belowMask);
+                else
+                    cutPrefix = CountSetBits(cutLo) + CountSetBits(cutHi & belowMask);
+                cutShadeTexels[g_NwbShadeCutBase + cutPrefix] = packedTexel;
+            }
+        }
 #endif
     }
 }

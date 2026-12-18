@@ -29,7 +29,7 @@ class NwbAvboitRefractionCapturePixelOutput{
 NwbAvboitRefractionCapturePixelOutput NwbAvboitRefractionCapturePsMain<TProvider : INwbMaterialSurfaceProvider>(in TProvider provider, in NwbMeshPixelInput input, in NwbAvboitDrawPushConstants push){
     const DeferredBindlessResourceSlots resources = NwbAvboitDeferredBindlessResources(push);
     const i32x3u fullTexel = i32x3u(cast<i32>(input.position.x), cast<i32>(input.position.y), 0);
-    const f32 opaqueDepth = resources.gbufferDepth.load(fullTexel).x;
+    const f32 opaqueDepth = resources.gbufferDepth.loadUniform(fullTexel).x;
     if(input.position.z > opaqueDepth)
         discard;
 

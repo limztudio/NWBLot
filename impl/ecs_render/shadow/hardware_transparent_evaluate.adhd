@@ -51,44 +51,20 @@ class NwbHardwareTransparentStream{
 
 
 u32x3u NwbHwShadowWaveLoadTriIndices(in u32 slot, in u32 indexBase){
-    u32x3u result = u32x3u(0u);
-    [loop] while(true){
-        const u32 activeSlot = WaveReadLaneFirst(slot);
-        if(slot == activeSlot){
-            const GpuBuffer<u32> indexBuffer = GpuBuffer<u32>(activeSlot);
-            result = u32x3u(
-                indexBuffer.loadUniform(indexBase + 0u),
-                indexBuffer.loadUniform(indexBase + 1u),
-                indexBuffer.loadUniform(indexBase + 2u)
-            );
-            break;
-        }
-    }
-    return result;
+    const GpuBuffer<u32> indexBuffer = GpuBuffer<u32>(slot);
+    return u32x3u(
+        indexBuffer[indexBase + 0u],
+        indexBuffer[indexBase + 1u],
+        indexBuffer[indexBase + 2u]
+    );
 }
 
 VectorSingle NwbHwShadowWaveLoadPos(in u32 slot, in u32 vertexIndex){
-    VectorSingle result = VectorSingle(0.0f);
-    [loop] while(true){
-        const u32 activeSlot = WaveReadLaneFirst(slot);
-        if(slot == activeSlot){
-            result = VectorSingle(GpuBuffer<f32x3u>(activeSlot).loadUniform(vertexIndex), 0.0f);
-            break;
-        }
-    }
-    return result;
+    return VectorSingle(GpuBuffer<f32x3u>(slot)[vertexIndex], 0.0f);
 }
 
 NwbRayTraceVertexAttrib NwbHwShadowWaveLoadAttrib(in u32 slot, in u32 cornerIndex){
-    NwbRayTraceVertexAttrib result;
-    [loop] while(true){
-        const u32 activeSlot = WaveReadLaneFirst(slot);
-        if(slot == activeSlot){
-            result = NwbRayTraceDecodeVertexAttrib(GpuBuffer<NwbRayTracePackedVertexAttrib>(activeSlot).loadUniform(cornerIndex));
-            break;
-        }
-    }
-    return result;
+    return NwbRayTraceDecodeVertexAttrib(GpuBuffer<NwbRayTracePackedVertexAttrib>(slot)[cornerIndex]);
 }
 
 VectorSingle NwbHwShadowGeometricNormal(in NwbRtInstanceMaterial material, in u32 primitive){

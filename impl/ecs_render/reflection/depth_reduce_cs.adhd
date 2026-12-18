@@ -116,7 +116,7 @@ class ReflectionDepthReduceMip0To2Pipeline{
         const u32 dst0X = groupOriginX + lx;
         const u32 dst0Y = groupOriginY + ly;
         if(dst0X < width0 && dst0Y < height0)
-            dstMip0.store(u32x2u(dst0X, dst0Y), f32x4(depthMin, depthMax, 0.0f, 0.0f));
+            dstMip0.storeUniform(u32x2u(dst0X, dst0Y), f32x4(depthMin, depthMax, 0.0f, 0.0f));
 
         if(mipWriteCount < 2u)
             return;
@@ -144,7 +144,7 @@ class ReflectionDepthReduceMip0To2Pipeline{
                 const u32 dst1X = (groupOriginX >> 1u) + (lx >> 1u);
                 const u32 dst1Y = (groupOriginY >> 1u) + (ly >> 1u);
                 if(dst1X < w1 && dst1Y < h1)
-                    dstMip1.store(u32x2u(dst1X, dst1Y), f32x4(min1, max1, 0.0f, 0.0f));
+                    dstMip1.storeUniform(u32x2u(dst1X, dst1Y), f32x4(min1, max1, 0.0f, 0.0f));
             }
             if(waveMip2){
                 const f32 min2H = Min(min1, WaveReadLaneAt(min1, waveLane ^ 2u));
@@ -155,7 +155,7 @@ class ReflectionDepthReduceMip0To2Pipeline{
                     const u32 dst2X = (groupOriginX >> 2u) + (lx >> 2u);
                     const u32 dst2Y = (groupOriginY >> 2u) + (ly >> 2u);
                     if(dst2X < w2 && dst2Y < h2)
-                        dstMip2.store(u32x2u(dst2X, dst2Y), f32x4(min2, max2, 0.0f, 0.0f));
+                        dstMip2.storeUniform(u32x2u(dst2X, dst2Y), f32x4(min2, max2, 0.0f, 0.0f));
                 }
             }
             return;
@@ -185,7 +185,7 @@ class ReflectionDepthReduceMip0To2Pipeline{
             const f32 min1 = Min(Min(g_DepthMinA[r0 + sx0], g_DepthMinA[r0 + sx1]), Min(g_DepthMinA[r1 + sx0], g_DepthMinA[r1 + sx1]));
             const f32 max1 = Max(Max(g_DepthMaxA[r0 + sx0], g_DepthMaxA[r0 + sx1]), Max(g_DepthMaxA[r1 + sx0], g_DepthMaxA[r1 + sx1]));
             if(dst1X < w1 && dst1Y < h1)
-                dstMip1.store(u32x2u(dst1X, dst1Y), f32x4(min1, max1, 0.0f, 0.0f));
+                dstMip1.storeUniform(u32x2u(dst1X, dst1Y), f32x4(min1, max1, 0.0f, 0.0f));
             const u32 m1Idx = ly * 8u + lx;
             g_DepthHalo[m1Idx] = min1;
             g_DepthHalo[64u + m1Idx] = max1;
@@ -215,7 +215,7 @@ class ReflectionDepthReduceMip0To2Pipeline{
             const f32 min2 = Min(Min(g_DepthHalo[r0 + sx0], g_DepthHalo[r0 + sx1]), Min(g_DepthHalo[r1 + sx0], g_DepthHalo[r1 + sx1]));
             const f32 max2 = Max(Max(g_DepthHalo[64u + r0 + sx0], g_DepthHalo[64u + r0 + sx1]), Max(g_DepthHalo[64u + r1 + sx0], g_DepthHalo[64u + r1 + sx1]));
             if(dst2X < w2 && dst2Y < h2)
-                dstMip2.store(u32x2u(dst2X, dst2Y), f32x4(min2, max2, 0.0f, 0.0f));
+                dstMip2.storeUniform(u32x2u(dst2X, dst2Y), f32x4(min2, max2, 0.0f, 0.0f));
         }
     }
 }
@@ -262,12 +262,12 @@ class ReflectionDepthReduceChainPipeline{
             f32 max0 = 0.0f;
             for(u32 y = 0u; y < spanY; ++y){
                 for(u32 x = 0u; x < spanX; ++x){
-                    const VectorSingle v = VectorSingle(sourceTexture.load(i32x3u(cast<i32>(beginX + x), cast<i32>(beginY + y), 0)));
+                    const VectorSingle v = VectorSingle(sourceTexture.loadUniform(i32x3u(cast<i32>(beginX + x), cast<i32>(beginY + y), 0)));
                     min0 = Min(min0, v.x);
                     max0 = Max(max0, v.y);
                 }
             }
-            dstMip0.store(u32x2u(dst0X, dst0Y), f32x4(min0, max0, 0.0f, 0.0f));
+            dstMip0.storeUniform(u32x2u(dst0X, dst0Y), f32x4(min0, max0, 0.0f, 0.0f));
             const u32 ldsIdx = ly * s_ShaderReflectionDepthPyramidGroupSize + lx;
             g_DepthBounds[ldsIdx] = f32x2u(min0, max0);
         }
@@ -320,13 +320,13 @@ class ReflectionDepthReduceChainPipeline{
                     const u32x2u outCoord = u32x2u(dstX, dstY);
                     const f32x4 outValue = f32x4(vMin, vMax, 0.0f, 0.0f);
                     if(step == 1u)
-                        dstMip1.store(outCoord, outValue);
+                        dstMip1.storeUniform(outCoord, outValue);
                     else if(step == 2u)
-                        dstMip2.store(outCoord, outValue);
+                        dstMip2.storeUniform(outCoord, outValue);
                     else if(step == 3u)
-                        dstMip3.store(outCoord, outValue);
+                        dstMip3.storeUniform(outCoord, outValue);
                     else
-                        dstMip4.store(outCoord, outValue);
+                        dstMip4.storeUniform(outCoord, outValue);
                     const u32 outIdx = outBase + ly * outStride + lx;
                     g_DepthBounds[outIdx] = f32x2u(vMin, vMax);
                 }

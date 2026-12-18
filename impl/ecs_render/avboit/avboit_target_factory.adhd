@@ -44,8 +44,6 @@ Expected<TextureHandle> CreateAvboitTransmittanceVolume(mut GraphicsRuntime grap
         .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
         .setName(s_AvboitTransmittanceVolumeTargetName)
         .setClearValue(Color(1.0f, 1.0f, 1.0f, 1.0f))
-        .setInitialState(ResourceStates::Common)
-        .setKeepInitialState(true)
     ;
     return graphics.createTexture(desc);
 }

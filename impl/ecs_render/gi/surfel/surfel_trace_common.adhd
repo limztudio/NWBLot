@@ -876,6 +876,9 @@ b8 NwbSurfelTraceIndexedRay<T : INwbGiTraceBackend>(
     return ambiguous;
 }
 
+[groupshared] Array<u32, 2u> g_NwbSurfelFallbackMask;
+[groupshared] u32 g_NwbSurfelFallbackBase;
+
 void NwbSurfelTraceStreamRayDispatch<T : INwbGiTraceBackend>(
     mut T backend,
     in u32x3u groupID,
@@ -897,6 +900,13 @@ void NwbSurfelTraceStreamRayDispatch<T : INwbGiTraceBackend>(
     mut GpuBuffer<u32> outFallbackArgs
 ){
     const u32 groupIndex = groupThreadID.x;
+    if(groupIndex == 0u){
+        g_NwbSurfelFallbackMask[0u] = 0u;
+        g_NwbSurfelFallbackMask[1u] = 0u;
+        g_NwbSurfelFallbackBase = 0u;
+    }
+    GroupMemoryBarrierWithGroupSync();
+
     const NwbSurfelConstants constants = constantsBuffer.loadUniform();
     const u32 maxStreamRays = constants.poolCapacity * s_ShaderSurfelMaxDeferredRaysPerSurfel;
     const u32 itemCount = Min(streamRayArgs[3u], maxStreamRays);
@@ -910,19 +920,36 @@ void NwbSurfelTraceStreamRayDispatch<T : INwbGiTraceBackend>(
         );
     }
 
-    const u32 waveMaskCount = WaveActiveCountBits(ambiguous);
-    if(waveMaskCount != 0u){
-        const u32 waveOffset = WavePrefixCountBits(ambiguous);
-        u32 baseIndex = 0u;
-        if(WaveIsFirstLane()){
-            baseIndex = outFallbackArgs.atomicAdd(3u, waveMaskCount);
+    if(ambiguous){
+        const u32 laneBit = 1u << (groupIndex & 31u);
+        if(groupIndex < 32u)
+            InterlockedOr(g_NwbSurfelFallbackMask[0u], laneBit);
+        else
+            InterlockedOr(g_NwbSurfelFallbackMask[1u], laneBit);
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    const u32 maskLow = g_NwbSurfelFallbackMask[0u];
+    const u32 maskHigh = g_NwbSurfelFallbackMask[1u];
+    if((maskLow | maskHigh) != 0u){
+        if(groupIndex == 0u){
+            const u32 waveMaskCount = CountSetBits(maskLow) + CountSetBits(maskHigh);
+            const u32 baseIndex = outFallbackArgs.atomicAdd(3u, waveMaskCount);
+            g_NwbSurfelFallbackBase = baseIndex;
             const u32 endCount = Min(baseIndex + waveMaskCount, maxStreamRays);
             const u32 groups = (endCount + s_ShaderSurfelTraceRayListGroupSize - 1u) / s_ShaderSurfelTraceRayListGroupSize;
             const u32 ignored = outFallbackArgs.atomicMax(0u, groups);
         }
-        baseIndex = WaveReadLaneFirst(baseIndex);
+        GroupMemoryBarrierWithGroupSync();
         if(ambiguous){
-            const u32 dstIndex = baseIndex + waveOffset;
+            const u32 laneBit = 1u << (groupIndex & 31u);
+            const u32 belowMask = laneBit - 1u;
+            u32 waveOffset = 0u;
+            if(groupIndex < 32u)
+                waveOffset = CountSetBits(maskLow & belowMask);
+            else
+                waveOffset = CountSetBits(maskLow) + CountSetBits(maskHigh & belowMask);
+            const u32 dstIndex = g_NwbSurfelFallbackBase + waveOffset;
             if(dstIndex < maxStreamRays)
                 outFallbackRayList[dstIndex] = globalRayIdx;
         }

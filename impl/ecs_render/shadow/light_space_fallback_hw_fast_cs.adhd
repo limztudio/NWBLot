@@ -931,7 +931,7 @@ class LightSpaceFallbackHwFastPipeline{
         if(active)
             anyDeferred = NwbLightSpaceHwStreamTracePixel(deferredResources, materialContextSlots, receiverView, receiverCsgSampleState, params, tlas, pixel, fullExtent, outputStorage, csgContext);
 
-        NwbLightSpaceHwFastAppendDeferred(anyDeferred, pixel, deferredFallbackList, deferredFallbackArgs);
+        NwbLightSpaceHwFastAppendDeferred(GpuGroupIndex(), anyDeferred, pixel, deferredFallbackList, deferredFallbackArgs);
     }
 }
 
@@ -965,7 +965,7 @@ class LightSpaceDirectHwCsgPipeline{
         if(active)
             anyDeferred = NwbLightSpaceHwDirectTracePixel(deferredResources, materialContextSlots, receiverView, receiverCsgSampleState, params, tlas, pixel, fullExtent, outputStorage, csgContext);
 
-        NwbLightSpaceHwFastAppendDeferred(anyDeferred, pixel, deferredFallbackList, deferredFallbackArgs);
+        NwbLightSpaceHwFastAppendDeferred(GpuGroupIndex(), anyDeferred, pixel, deferredFallbackList, deferredFallbackArgs);
     }
 }
 

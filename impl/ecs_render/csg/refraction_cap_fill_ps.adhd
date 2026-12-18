@@ -34,11 +34,11 @@ class CsgRefractionCapFillPipeline{
             discard;
 
         const CsgClipContextSlots contextSlots = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot);
-        const f32 opaqueDepth = NwbLoadDeferredBindlessResources(contextSlots.deferredBindlessResources).gbufferDepth.load(i32x3u(cast<i32>(input.position.x), cast<i32>(input.position.y), 0)).x;
+        const f32 opaqueDepth = NwbLoadDeferredBindlessResources(contextSlots.deferredBindlessResources).gbufferDepth.loadUniform(i32x3u(cast<i32>(input.position.x), cast<i32>(input.position.y), 0)).x;
         if(cap.depth > opaqueDepth)
             discard;
 
-        const NwbCsgReceiverRange receiver = NwbCsgReceiverRanges(csgContextHeapSlot)[cap.receiverIndex];
+        const NwbCsgReceiverRange receiver = contextSlots.receiverRanges.loadUniform(cap.receiverIndex);
         const u32 viewSlot = NwbCsgIntervalSampleStateCurrent(csgContextHeapSlot).meshView.slot;
         const VectorSingle cameraPosition = NwbMeshCameraPosition(viewSlot);
         const VectorSingle incidentDirection = NwbSafeNormalize(VectorSingle(cap.worldPosition, 0.0f) - VectorSingle(cameraPosition.xyz, 0.0f), -VectorSingle(cap.normal, 0.0f));
@@ -54,7 +54,7 @@ class CsgRefractionCapFillPipeline{
             VectorSingle(1.0f)
         );
         const f16 clampedCoverage = cast<f16>(Clamp(cast<f32>(surface.renderCoverage), 0.0f, 1.0f));
-        const f32x2u packedEntity = NwbAvboitPackRefractionCapIdentity(contextSlots.meshInstances[receiver.materialContext.z].entityId);
+        const f32x2u packedEntity = NwbAvboitPackRefractionCapIdentity(contextSlots.meshInstances.loadUniform(receiver.materialContext.z).entityId);
 
         NwbCsgRefractionCapFillPixelOutput output;
         output.normalIor = f32x4(encodedNormal.x, encodedNormal.y, encodedNormal.z, cast<f32>(ior));

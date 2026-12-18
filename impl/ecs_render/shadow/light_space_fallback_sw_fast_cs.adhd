@@ -34,6 +34,8 @@ const u32 s_LightSpaceSwFastSceneStackSize = s_ShaderSwShadowSceneStackSize;
 const u32 s_LightSpaceSwFastMeshStackSize = 32u;
 
 [groupshared] NwbCsgRayContextHeader g_NwbSwFastCsgHeader;
+[groupshared] Array<u32, 2u> g_NwbSwFastDeferMask;
+[groupshared] u32 g_NwbSwFastDeferBase;
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
 [groupshared] Array<u32, s_LightSpaceSwFastSceneStackSize * s_ShaderLightSpaceFallbackGroupSize> g_NwbSwFastSceneStack;
 [groupshared] Array<u32, s_LightSpaceSwFastMeshStackSize * s_ShaderLightSpaceFallbackGroupSize> g_NwbSwFastMeshStack;
@@ -651,6 +653,9 @@ class LightSpaceFallbackSwFastPipeline{
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32 localIndex = GpuGroupIndex();
         if(localIndex == 0u){
+            g_NwbSwFastDeferMask[0u] = 0u;
+            g_NwbSwFastDeferMask[1u] = 0u;
+            g_NwbSwFastDeferBase = 0u;
             NwbCsgRayContextHeader h = NwbCsgRayContextHeader();
             if(csgContext.valid())
                 h = NwbCsgRayLoadHeader(csgContext.slot);
@@ -858,19 +863,37 @@ class LightSpaceFallbackSwFastPipeline{
             }
         }
 
-        const u32 localCount = WaveActiveCountBits(anyDeferred);
-        const u32 prefix = WavePrefixCountBits(anyDeferred);
-        u32 waveBase = 0u;
-        if(WaveIsFirstLane() && localCount != 0u){
-            waveBase = deferredFallbackArgs.atomicAdd(s_ShaderLightSpaceFallbackCountOffset / s_ShaderLightSpacePixelWordBytes, localCount);
-            const u32 neededGroups = (waveBase + localCount + s_ShaderLightSpaceFallbackGroupSize - 1u) / s_ShaderLightSpaceFallbackGroupSize;
-            deferredFallbackArgs.atomicMax(0u, neededGroups);
-        }
-        waveBase = WaveReadLaneFirst(waveBase);
         if(anyDeferred){
-            const u32 listIndex = waveBase + prefix;
-            const u32 packedPixel = (pixel.x & s_HalfBitsMask) | ((pixel.y & s_HalfBitsMask) << s_HalfBitCount);
-            deferredFallbackList[listIndex] = packedPixel;
+            const u32 laneBit = 1u << (localIndex & 31u);
+            if(localIndex < 32u)
+                InterlockedOr(g_NwbSwFastDeferMask[0u], laneBit);
+            else
+                InterlockedOr(g_NwbSwFastDeferMask[1u], laneBit);
+        }
+        GroupMemoryBarrierWithGroupSync();
+        const u32 maskLo = g_NwbSwFastDeferMask[0u];
+        const u32 maskHi = g_NwbSwFastDeferMask[1u];
+        if((maskLo | maskHi) != 0u){
+            if(localIndex == 0u){
+                const u32 localCount = CountSetBits(maskLo) + CountSetBits(maskHi);
+                const u32 waveBase = deferredFallbackArgs.atomicAdd(s_ShaderLightSpaceFallbackCountOffset / s_ShaderLightSpacePixelWordBytes, localCount);
+                g_NwbSwFastDeferBase = waveBase;
+                const u32 neededGroups = (waveBase + localCount + s_ShaderLightSpaceFallbackGroupSize - 1u) / s_ShaderLightSpaceFallbackGroupSize;
+                deferredFallbackArgs.atomicMax(0u, neededGroups);
+            }
+            GroupMemoryBarrierWithGroupSync();
+            if(anyDeferred){
+                const u32 laneBit = 1u << (localIndex & 31u);
+                const u32 belowMask = laneBit - 1u;
+                u32 prefix = 0u;
+                if(localIndex < 32u)
+                    prefix = CountSetBits(maskLo & belowMask);
+                else
+                    prefix = CountSetBits(maskLo) + CountSetBits(maskHi & belowMask);
+                const u32 listIndex = g_NwbSwFastDeferBase + prefix;
+                const u32 packedPixel = (pixel.x & s_HalfBitsMask) | ((pixel.y & s_HalfBitsMask) << s_HalfBitCount);
+                deferredFallbackList[listIndex] = packedPixel;
+            }
         }
     }
 }

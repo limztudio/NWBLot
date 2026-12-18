@@ -341,7 +341,7 @@ class LightSpaceDirectHwStreamPipeline{
             }
         }
 
-        NwbLightSpaceHwFastAppendDeferred(anyDeferred, pixel, deferredFallbackList, deferredFallbackArgs);
+        NwbLightSpaceHwFastAppendDeferred(GpuGroupIndex(), anyDeferred, pixel, deferredFallbackList, deferredFallbackArgs);
     }
 }
 

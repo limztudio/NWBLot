@@ -58,28 +58,56 @@ class RefractionClassifyPixelsPipeline{
         mut GpuBuffer<u32> pixelArguments
     ){
         const u32x3u dispatchThreadId = GpuIndex3();
+        const u32 groupIndex = GpuGroupIndex();
+        [groupshared] Array<u32, 2u> g_NwbRefrPixelMask;
+        [groupshared] u32 g_NwbRefrPixelBase;
+        if(groupIndex == 0u){
+            g_NwbRefrPixelMask[0u] = 0u;
+            g_NwbRefrPixelMask[1u] = 0u;
+            g_NwbRefrPixelBase = 0u;
+        }
+        GroupMemoryBarrierWithGroupSync();
+
         const u32x2u pixel = u32x2u(dispatchThreadId.x, dispatchThreadId.y);
         b8 active = false;
         if(pixel.x < width && pixel.y < height){
             const f32 depth = refractionDepth.loadUniform(i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0)).x;
             active = depth < 1.0f;
         }
-
-        const u32 totalActive = WaveActiveCountBits(active);
-        const u32 localOffset = WavePrefixCountBits(active);
-        u32 baseIndex = 0u;
-        if(WaveIsFirstLane() && totalActive != 0u){
-            baseIndex = pixelArguments.atomicAdd(s_ShaderRefractionTileCounterWordIndex, totalActive);
-            const u32 endCount = Min(baseIndex + totalActive, pixelCapacity);
-            const u32 groups = (endCount + s_ShaderRefractionDeferredGroupSize - 1u) / s_ShaderRefractionDeferredGroupSize;
-            pixelArguments.atomicMax(0u, groups);
-        }
-        baseIndex = WaveReadLaneFirst(baseIndex);
-
         if(active){
-            const u32 dstIndex = baseIndex + localOffset;
-            if(dstIndex < pixelCapacity)
-                pixelList[dstIndex] = (pixel.y << 16u) | (pixel.x & 0xffffu);
+            const u32 laneBit = 1u << (groupIndex & 31u);
+            if(groupIndex < 32u)
+                InterlockedOr(g_NwbRefrPixelMask[0u], laneBit);
+            else
+                InterlockedOr(g_NwbRefrPixelMask[1u], laneBit);
+        }
+        GroupMemoryBarrierWithGroupSync();
+
+        const u32 maskLo = g_NwbRefrPixelMask[0u];
+        const u32 maskHi = g_NwbRefrPixelMask[1u];
+        if((maskLo | maskHi) != 0u){
+            if(groupIndex == 0u){
+                const u32 totalActive = CountSetBits(maskLo) + CountSetBits(maskHi);
+                const u32 baseIndex = pixelArguments.atomicAdd(s_ShaderRefractionTileCounterWordIndex, totalActive);
+                g_NwbRefrPixelBase = baseIndex;
+                const u32 endCount = Min(baseIndex + totalActive, pixelCapacity);
+                const u32 groups = (endCount + s_ShaderRefractionDeferredGroupSize - 1u) / s_ShaderRefractionDeferredGroupSize;
+                pixelArguments.atomicMax(0u, groups);
+            }
+            GroupMemoryBarrierWithGroupSync();
+
+            if(active){
+                const u32 laneBit = 1u << (groupIndex & 31u);
+                const u32 belowMask = laneBit - 1u;
+                u32 localOffset = 0u;
+                if(groupIndex < 32u)
+                    localOffset = CountSetBits(maskLo & belowMask);
+                else
+                    localOffset = CountSetBits(maskLo) + CountSetBits(maskHi & belowMask);
+                const u32 dstIndex = g_NwbRefrPixelBase + localOffset;
+                if(dstIndex < pixelCapacity)
+                    pixelList[dstIndex] = (pixel.y << 16u) | (pixel.x & 0xffffu);
+            }
         }
     }
 }

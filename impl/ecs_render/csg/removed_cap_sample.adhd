@@ -34,18 +34,21 @@ NwbCsgRemovedCapSample NwbCsgSampleRemovedCapAtPixelWithDims(
     if(pixel.x >= dims.x || pixel.y >= dims.y)
         return result;
 
-    const u32 rawCount = removedIntervalCount.load(u32x3u(pixel.x, pixel.y, 0u)).x;
+    const u32 rawCount = removedIntervalCount.loadUniform(u32x3u(pixel.x, pixel.y, 0u)).x;
+    if(rawCount == 0u)
+        return result;
+
     const u32 count = Min(rawCount, Min(dims.z, s_ShaderCsgRemovedIntervalLayerCount));
     [unroll] for(u32 index = 0u; index < s_ShaderCsgRemovedIntervalLayerCount; ++index){
         if(index >= count)
             break;
 
         const u32x3u texel = u32x3u(pixel.x, pixel.y, index);
-        const u32x4 data = removedIntervalData.load(texel);
+        const u32x4 data = removedIntervalData.loadUniform(texel);
         if((receiverIndex != s_ShaderCsgInvalidReceiverIndex && data.x != receiverIndex) || (data.y & s_ShaderCsgRemovedIntervalBackCapVisibleFlag) == 0u)
             continue;
 
-        const VectorSingle depth = VectorSingle(removedIntervalDepth.load(texel));
+        const VectorSingle depth = VectorSingle(removedIntervalDepth.loadUniform(texel));
         if(!IsFinite(depth.y) || depth.y >= result.depth)
             continue;
 

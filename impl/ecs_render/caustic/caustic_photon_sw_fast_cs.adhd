@@ -150,50 +150,31 @@ class CausticPhotonSwFastPipeline{
                 NwbCausticSplatPhoton(params, view, depthTex, worldPositionTex, VectorSingle(splat.worldPos, 0.0f), VectorHalf(splat.flux), accumulator);
         }
 
-        if(WaveGetLaneCount() >= s_CausticSwGroupSize){
-            const u32 waveCount = WaveActiveCountBits(defer);
-            if(waveCount != 0u){
-                const u32 wavePrefix = WavePrefixCountBits(defer);
-                u32 waveBase = 0u;
-                if(WaveIsFirstLane()){
-                    waveBase = deferredArgsWrite.atomicAdd(3u, waveCount);
-                    const u32 endCount = Min(waveBase + waveCount, params.deferredCapacity);
-                    const u32 groups = (endCount + s_CausticSwGroupSize - 1u) / s_CausticSwGroupSize;
-                    const u32 ignored = deferredArgsWrite.atomicMax(0u, groups);
-                }
-                waveBase = WaveReadLaneFirst(waveBase);
-                if(defer){
-                    const u32 dstIndex = waveBase + wavePrefix;
-                    if(dstIndex < params.deferredCapacity)
-                        deferredQueueWrite[dstIndex] = photonIndex;
-                }
-            }
+        if(groupThreadID.x == 0u){
+            g_NwbCausticSwDeferMaskLow = 0u;
+            g_NwbCausticSwDeferMaskHigh = 0u;
+            g_NwbCausticSwDeferBaseIndex = 0u;
         }
-        else{
+        GroupMemoryBarrierWithGroupSync();
+        if(defer){
+            const u32 laneBit = 1u << (groupThreadID.x & 31u);
+            u32 previousMask = 0u;
+            if(groupThreadID.x < 32u)
+                InterlockedOr(g_NwbCausticSwDeferMaskLow, laneBit, previousMask);
+            else
+                InterlockedOr(g_NwbCausticSwDeferMaskHigh, laneBit, previousMask);
+        }
+        GroupMemoryBarrierWithGroupSync();
+        const u32 maskLow = g_NwbCausticSwDeferMaskLow;
+        const u32 maskHigh = g_NwbCausticSwDeferMaskHigh;
+        if((maskLow | maskHigh) != 0u){
             if(groupThreadID.x == 0u){
-                g_NwbCausticSwDeferMaskLow = 0u;
-                g_NwbCausticSwDeferMaskHigh = 0u;
-                g_NwbCausticSwDeferBaseIndex = 0u;
-            }
-            GroupMemoryBarrierWithGroupSync();
-            if(defer){
-                const u32 laneBit = 1u << (groupThreadID.x & 31u);
-                u32 previousMask = 0u;
-                if(groupThreadID.x < 32u)
-                    InterlockedOr(g_NwbCausticSwDeferMaskLow, laneBit, previousMask);
-                else
-                    InterlockedOr(g_NwbCausticSwDeferMaskHigh, laneBit, previousMask);
-            }
-            GroupMemoryBarrierWithGroupSync();
-            if(groupThreadID.x == 0u){
-                const u32 totalDeferred = CountSetBits(g_NwbCausticSwDeferMaskLow) + CountSetBits(g_NwbCausticSwDeferMaskHigh);
-                if(totalDeferred != 0u){
-                    const u32 baseIndex = deferredArgsWrite.atomicAdd(3u, totalDeferred);
-                    g_NwbCausticSwDeferBaseIndex = baseIndex;
-                    const u32 endCount = Min(baseIndex + totalDeferred, params.deferredCapacity);
-                    const u32 groups = (endCount + s_CausticSwGroupSize - 1u) / s_CausticSwGroupSize;
-                    const u32 ignored = deferredArgsWrite.atomicMax(0u, groups);
-                }
+                const u32 totalDeferred = CountSetBits(maskLow) + CountSetBits(maskHigh);
+                const u32 baseIndex = deferredArgsWrite.atomicAdd(3u, totalDeferred);
+                g_NwbCausticSwDeferBaseIndex = baseIndex;
+                const u32 endCount = Min(baseIndex + totalDeferred, params.deferredCapacity);
+                const u32 groups = (endCount + s_CausticSwGroupSize - 1u) / s_CausticSwGroupSize;
+                const u32 ignored = deferredArgsWrite.atomicMax(0u, groups);
             }
             GroupMemoryBarrierWithGroupSync();
             if(defer){
@@ -201,9 +182,9 @@ class CausticPhotonSwFastPipeline{
                 const u32 belowMask = laneBit - 1u;
                 u32 localOffset = 0u;
                 if(groupThreadID.x < 32u)
-                    localOffset = CountSetBits(g_NwbCausticSwDeferMaskLow & belowMask);
+                    localOffset = CountSetBits(maskLow & belowMask);
                 else
-                    localOffset = CountSetBits(g_NwbCausticSwDeferMaskLow) + CountSetBits(g_NwbCausticSwDeferMaskHigh & belowMask);
+                    localOffset = CountSetBits(maskLow) + CountSetBits(maskHigh & belowMask);
                 const u32 dstIndex = g_NwbCausticSwDeferBaseIndex + localOffset;
                 if(dstIndex < params.deferredCapacity)
                     deferredQueueWrite[dstIndex] = photonIndex;

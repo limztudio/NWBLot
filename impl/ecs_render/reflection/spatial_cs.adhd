@@ -104,16 +104,13 @@ class ReflectionSpatialPipeline{
         && specular.w > 0.0h
         && Max(specular.x, Max(specular.y, specular.z)) > 0.0h;
 
-    b8 tileEligible = WaveActiveAnyTrue(filterEligible);
-    if(WaveGetLaneCount() < s_ShaderReflectionSpatialGroupSize * s_ShaderReflectionSpatialGroupSize){
-        if(groupIndex == 0u)
-            g_NwbReflectionSpatialTileEligible = 0u;
-        GroupMemoryBarrierWithGroupSync();
-        if(WaveIsFirstLane() && tileEligible)
-            InterlockedOr(g_NwbReflectionSpatialTileEligible, 1u);
-        GroupMemoryBarrierWithGroupSync();
-        tileEligible = g_NwbReflectionSpatialTileEligible != 0u;
-    }
+    if(groupIndex == 0u)
+        g_NwbReflectionSpatialTileEligible = 0u;
+    GroupMemoryBarrierWithGroupSync();
+    if(filterEligible)
+        InterlockedOr(g_NwbReflectionSpatialTileEligible, 1u);
+    GroupMemoryBarrierWithGroupSync();
+    const b8 tileEligible = g_NwbReflectionSpatialTileEligible != 0u;
     if(!tileEligible){
         if(insideImage)
             destinationRadiance.store(pixel, f32x4(cast<f32>(center.x), cast<f32>(center.y), cast<f32>(center.z), cast<f32>(center.w)));

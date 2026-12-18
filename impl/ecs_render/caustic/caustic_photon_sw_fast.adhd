@@ -29,31 +29,11 @@
 
 
 const f32 s_CausticSwFastFacingEpsilon = 1.0e-6f;
-const u32 s_CausticSwFastSceneStackSize = 12u;
+const u32 s_CausticSwFastSceneStackSize = 8u;
 const u32 s_CausticSwFastMeshStackSize = 24u;
 
-class NwbCausticSwMaterialPtrView{
-    public u32 pad0 = 0u;
-    public u32 pad1 = 0u;
-    public u32 pad2 = 0u;
-    public u32 pad3 = 0u;
-    public u32 pad4 = 0u;
-    public u32 pad5 = 0u;
-    public u32 pad6 = 0u;
-    public u32 pad7 = 0u;
-    public u32 pad8 = 0u;
-    public u32 pad9 = 0u;
-    public const Ptr<u32> indicesPtr;
-    public const Ptr<f32x3u> positionsPtr;
-    public const Ptr<NwbBvhNode> nodesPtr;
-}
-
-NwbCausticSwMaterialPtrView NwbCausticSwLoadMaterialPtrs(in u32 materialSlot, in u32 instanceIndex){
-    return GpuBuffer<NwbCausticSwMaterialPtrView>(materialSlot).loadUniform(instanceIndex);
-}
-
 [groupshared] Array<u32, s_CausticSwFastSceneStackSize * s_CausticSwGroupSize> g_NwbCausticSwFastSceneStack;
-[groupshared] Array<f32, s_CausticSwFastSceneStackSize * s_CausticSwGroupSize> g_NwbCausticSwFastSceneEntryT;
+[groupshared] Array<u32, s_CausticSwFastMeshStackSize * s_CausticSwGroupSize> g_NwbCausticSwFastMeshStack;
 [groupshared] NwbOpticalSceneHeader g_NwbCausticSwFastOpticalHeader;
 [groupshared] NwbBvhNode g_NwbCausticSwFastSceneRoot;
 #if NWB_RT_CSG_ENABLED
@@ -247,12 +227,11 @@ b8 NwbCausticSwFastClipRayAabb(
 void NwbCausticSwFastTraceInstance(
     in NwbRayTraceMaterialContextSlots slots,
     in u32 instanceIndex,
+    in u32 localIndex,
     in VectorSingle worldOrigin,
     in VectorSingle worldDirection,
     in f32 tMin,
     in f32 tMax,
-    mut Array<u32, s_CausticSwFastMeshStackSize> stack,
-    mut Array<f32, s_CausticSwFastMeshStackSize> stackEntryT,
     mut NwbCausticSwFastUnifiedHit best,
     mut f32 searchMax,
     mut b8 hasRefractiveHit,
@@ -260,25 +239,22 @@ void NwbCausticSwFastTraceInstance(
     mut f32 minRefractiveTol,
     mut b8 outDefer
 ){
-    const NwbRtInstanceMaterial material = slots.instanceMaterial[instanceIndex];
-    const b8 instRefractive = (material.flags & s_ShaderRtInstanceMaterialFlagRefractive) != 0u;
-    const b8 instTransparent = (material.flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
-    const b8 instCsg = (material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
-    const NwbSwBvhInstance instance = slots.sceneInstances[instanceIndex];
+    const NwbRtMaterialPtrView materialPtrs = NwbRtLoadMaterialPtrs(slots.instanceMaterial.slot, instanceIndex);
+    const b8 instRefractive = (materialPtrs.flags & s_ShaderRtInstanceMaterialFlagRefractive) != 0u;
+    const b8 instTransparent = (materialPtrs.flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
+    const b8 instCsg = (materialPtrs.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
+    const NwbSwBvhInstance instance = slots.sceneInstances.loadUniform(instanceIndex);
     const VectorSingle origin = NwbSwBvhTransformPoint(instance, worldOrigin);
     const VectorSingle direction = NwbSwBvhTransformVector(instance, worldDirection);
     const VectorSingle invDir = NwbBvhSafeInvDir(direction);
     const VectorSingle negOriginInvDir = -origin * invDir;
 
-    const NwbCausticSwMaterialPtrView materialPtrs = NwbCausticSwLoadMaterialPtrs(slots.instanceMaterial.slot, instanceIndex);
     const Ptr<NwbBvhNode> nodes = materialPtrs.nodesPtr;
     NwbBvhNode node = nodes[0u];
     f32 unusedRootEntry = 0.0f;
     if(!NwbBvhRayAabbIntervalFma(invDir, negOriginInvDir, tMin, searchMax, VectorSingle(node.aabbMin, 0.0f), VectorSingle(node.aabbMax, 0.0f), unusedRootEntry))
         return;
 
-    stack[0u] = 0u;
-    stackEntryT[0u] = tMin;
     u32 stackPointer = 0u;
 
     const Ptr<u32> indexBuffer = materialPtrs.indicesPtr;
@@ -351,8 +327,7 @@ void NwbCausticSwFastTraceInstance(
                         outDefer = true;
                         return;
                     }
-                    stack[stackPointer] = farChild;
-                    stackEntryT[stackPointer] = farEntryT;
+                    g_NwbCausticSwFastMeshStack[stackPointer * s_CausticSwGroupSize + localIndex] = farChild;
                     ++stackPointer;
                 }
                 node = descendNode;
@@ -362,8 +337,10 @@ void NwbCausticSwFastTraceInstance(
         b8 popped = false;
         while(stackPointer > 0u){
             --stackPointer;
-            if(stackEntryT[stackPointer] <= searchMax){
-                node = nodes[stack[stackPointer]];
+            const NwbBvhNode candidate = nodes[g_NwbCausticSwFastMeshStack[stackPointer * s_CausticSwGroupSize + localIndex]];
+            f32 candidateEntry = 0.0f;
+            if(NwbBvhRayAabbIntervalFma(invDir, negOriginInvDir, tMin, searchMax, VectorSingle(candidate.aabbMin, 0.0f), VectorSingle(candidate.aabbMax, 0.0f), candidateEntry)){
+                node = candidate;
                 popped = true;
                 break;
             }
@@ -400,8 +377,8 @@ void NwbCausticSwFastFinalizeRefractiveHit(
         outDefer = true;
         return;
     }
-    const NwbCausticSwMaterialPtrView materialPtrs = NwbCausticSwLoadMaterialPtrs(slots.instanceMaterial.slot, best.instance);
-    const NwbSwBvhInstance inst = slots.sceneInstances[best.instance];
+    const NwbRtMaterialPtrView materialPtrs = NwbRtLoadMaterialPtrs(slots.instanceMaterial.slot, best.instance);
+    const NwbSwBvhInstance inst = slots.sceneInstances.loadUniform(best.instance);
     const u32 indexBase = best.primitive * s_RaytraceTriangleCornerCount;
     const Ptr<u32> indexBuffer = materialPtrs.indicesPtr;
     const u32 i0 = indexBuffer[indexBase + 0u];
@@ -433,8 +410,6 @@ NwbCausticSwFastUnifiedHit NwbCausticSwFastTraceUnified(
     in VectorSingle direction,
     in f32 tMin,
     in f32 tMax,
-    mut Array<u32, s_CausticSwFastMeshStackSize> meshStack,
-    mut Array<f32, s_CausticSwFastMeshStackSize> meshEntryT,
     mut b8 outDefer
 ){
     NwbCausticSwFastUnifiedHit best;
@@ -454,8 +429,6 @@ NwbCausticSwFastUnifiedHit NwbCausticSwFastTraceUnified(
     NwbBvhNode sceneNode = g_NwbCausticSwFastSceneRoot;
     f32 unusedRootEntry = 0.0f;
     if(NwbBvhRayAabbIntervalFma(invDir, negOriginInvDir, tMin, searchMax, VectorSingle(sceneNode.aabbMin, 0.0f), VectorSingle(sceneNode.aabbMax, 0.0f), unusedRootEntry)){
-        g_NwbCausticSwFastSceneStack[localIndex] = 0u;
-        g_NwbCausticSwFastSceneEntryT[localIndex] = tMin;
         u32 sceneStackPointer = 0u;
 
         [loop] while(true){
@@ -464,12 +437,11 @@ NwbCausticSwFastUnifiedHit NwbCausticSwFastTraceUnified(
                 NwbCausticSwFastTraceInstance(
                     slots,
                     instanceIndex,
+                    localIndex,
                     origin3,
                     direction3,
                     tMin,
                     tMax,
-                    meshStack,
-                    meshEntryT,
                     best,
                     searchMax,
                     hasRefractiveHit,
@@ -494,9 +466,7 @@ NwbCausticSwFastUnifiedHit NwbCausticSwFastTraceUnified(
                             outDefer = true;
                             return best;
                         }
-                        const u32 stackSlot = sceneStackPointer * s_CausticSwGroupSize + localIndex;
-                        g_NwbCausticSwFastSceneStack[stackSlot] = farChild;
-                        g_NwbCausticSwFastSceneEntryT[stackSlot] = farEntryT;
+                        g_NwbCausticSwFastSceneStack[sceneStackPointer * s_CausticSwGroupSize + localIndex] = farChild;
                         ++sceneStackPointer;
                     }
                     sceneNode = descendNode;
@@ -506,9 +476,10 @@ NwbCausticSwFastUnifiedHit NwbCausticSwFastTraceUnified(
             b8 popped = false;
             while(sceneStackPointer > 0u){
                 --sceneStackPointer;
-                const u32 popSlot = sceneStackPointer * s_CausticSwGroupSize + localIndex;
-                if(g_NwbCausticSwFastSceneEntryT[popSlot] <= searchMax){
-                    sceneNode = sceneNodes.loadUniform(g_NwbCausticSwFastSceneStack[popSlot]);
+                const NwbBvhNode candidate = sceneNodes.loadUniform(g_NwbCausticSwFastSceneStack[sceneStackPointer * s_CausticSwGroupSize + localIndex]);
+                f32 candidateEntry = 0.0f;
+                if(NwbBvhRayAabbIntervalFma(invDir, negOriginInvDir, tMin, searchMax, VectorSingle(candidate.aabbMin, 0.0f), VectorSingle(candidate.aabbMax, 0.0f), candidateEntry)){
+                    sceneNode = candidate;
                     popped = true;
                     break;
                 }
@@ -618,9 +589,6 @@ void NwbCausticSwFastTracePhoton(
     if(!NwbCausticSwFastClipRayAabb(origin, direction, 0.0f, maxDist0, optMin, optMax, optExitT))
         return;
 
-    Array<u32, s_CausticSwFastMeshStackSize> meshStack;
-    Array<f32, s_CausticSwFastMeshStackSize> meshEntryT;
-
     b8 inside = false;
     u32 activeInstance = 0u;
     f16 activeIor = 1.0h;
@@ -647,8 +615,6 @@ void NwbCausticSwFastTracePhoton(
             direction,
             0.0f,
             traceMax,
-            meshStack,
-            meshEntryT,
             outDefer
         );
         ++queryCount;
@@ -746,7 +712,7 @@ void NwbCausticSwFastTracePhoton(
                 outDefer = true;
                 return;
             }
-            const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[hitInstance];
+            const NwbRtMaterialPtrView material = NwbRtLoadMaterialPtrs(instanceMaterialHeapSlot, hitInstance);
             NwbShadowHit input;
             input.meshInstanceIndex = material.meshInstanceIndex;
             input.surfaceDispatchId = material.surfaceDispatchId;

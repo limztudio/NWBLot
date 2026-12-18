@@ -6,6 +6,7 @@
 #define NWB_RT_CSG_ENABLED 0
 #define NWB_REFRACTION_CSG_FAST 1
 #define NWB_CSG_EXACT_BOX_ONLY 1
+#define NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS 1
 
 #include "resolve_hw_common.adhd"
 
@@ -943,6 +944,7 @@ class RefractionResolveHwFastTirPipeline{
     }
 }
 
+#undef NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS
 #undef NWB_CSG_EXACT_BOX_ONLY
 #undef NWB_REFRACTION_CSG_FAST
 #undef NWB_RT_CSG_ENABLED

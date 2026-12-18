@@ -41,7 +41,7 @@ b8 NwbOpticalAssignStreamingBoundaryHit(
         primitive = s_ShaderCsgRayInvalidIndex;
     }
     else{
-        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialSlot)[instanceIndex];
+        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialSlot).loadUniform(instanceIndex);
         geomNormal = NwbRayTraceTriangleGeometricNormal(material, boundary.primitive, w2o);
     }
     outGeometry = NwbRayTraceGeometryHit();
@@ -71,7 +71,7 @@ f32x3x4u NwbOpticalReconstructWorldToObject(
     in u32 instanceHeapSlot,
     in u32 instanceIndex
 ){
-    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[instanceIndex];
+    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(instanceIndex);
     if(csgContextSlot != s_BindlessInvalidSlot && (material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
         const NwbCsgRayInstance csgInst = NwbCsgRayLoadInstance(csgContextSlot, instanceIndex);
         return f32x3x4u(
@@ -80,7 +80,7 @@ f32x3x4u NwbOpticalReconstructWorldToObject(
             csgInst.worldToObjectRow2.x, csgInst.worldToObjectRow2.y, csgInst.worldToObjectRow2.z, csgInst.worldToObjectRow2.w
         );
     }
-    return NwbMeshInstanceWorldToObject(NwbHeapMeshInstances(instanceHeapSlot)[material.meshInstanceIndex]);
+    return NwbMeshInstanceWorldToObject(NwbHeapMeshInstances(instanceHeapSlot).loadUniform(material.meshInstanceIndex));
 }
 #endif
 
@@ -821,7 +821,7 @@ b8 NwbOpticalQueryCheckBoundary(
             found = true;
             continue;
         }
-        const NwbRtInstanceMaterial material = config.instanceMaterials[hit.instance];
+        const NwbRtInstanceMaterial material = config.instanceMaterials.loadUniform(hit.instance);
         const VectorSingle normal = NwbRayTraceTriangleGeometricNormal(material, query.CandidatePrimitiveIndex(), MatrixSingle(query.CandidateWorldToObject3x4()));
         const f32 facing = Dot(d3.xyz, normal.xyz);
         if(!IsFinite(facing) || Abs(facing) <= s_OpticalFacingEpsilon || facing * Dot(d3.xyz, hitGeomNormal.xyz) <= 0.0f || !NwbRayTraceCoplanarSeam(config.instanceMaterials.slot, hit.instance, hit.primitive, query.CandidatePrimitiveIndex())){

@@ -108,7 +108,7 @@ NwbGiTraceHit NwbGiHwTraceClosest(
     else if(!resolvedByFastPath){
         if(unifiedHit){
             const u32 hitInstance = query.CommittedInstanceID();
-            if((slots.instanceMaterial[hitInstance].flags & s_ShaderRtInstanceMaterialFlagCsgShadow) == 0u){
+            if((slots.instanceMaterial.loadUniform(hitInstance).flags & s_ShaderRtInstanceMaterialFlagCsgShadow) == 0u){
                 geometry.hit = true;
                 geometry.instance = hitInstance;
                 geometry.primitive = query.CommittedPrimitiveIndex();
@@ -134,14 +134,14 @@ NwbGiTraceHit NwbGiHwTraceClosest(
         }
         NwbGiHwWalkCsgReceivers<false>(tlas, slots, origin, direction, tMin, tMax, counterBuffer, geometry);
         if(geometry.hit && geometry.failure == 0u){
-            const NwbRtInstanceMaterial material = slots.instanceMaterial[geometry.instance];
+            const NwbRtInstanceMaterial material = slots.instanceMaterial.loadUniform(geometry.instance);
             if((material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u)
                 worldToObject = NwbCsgRayWorldToObject(NwbCsgRayLoadInstance(slots.csgContext.slot, geometry.instance));
         }
     }
     if(geometry.hit && geometry.failure == 0u && geometry.cutter == s_ShaderCsgRayInvalidIndex){
-        if(resolvedByFastPath || (slots.instanceMaterial[geometry.instance].flags & s_ShaderRtInstanceMaterialFlagCsgShadow) == 0u){
-            const NwbRtInstanceMaterial material = slots.instanceMaterial[geometry.instance];
+        if(resolvedByFastPath || (slots.instanceMaterial.loadUniform(geometry.instance).flags & s_ShaderRtInstanceMaterialFlagCsgShadow) == 0u){
+            const NwbRtInstanceMaterial material = slots.instanceMaterial.loadUniform(geometry.instance);
             const u32 indexBase = geometry.primitive * s_RaytraceTriangleCornerCount;
             const GpuBuffer<u32> indexBuffer = material.indices;
             const u32 i0 = indexBuffer[indexBase + 0u];
@@ -173,14 +173,18 @@ NwbGiTraceHit NwbGiHwTraceClosest(
     f32x2u fastBary = f32x2u(0.0f);
     const u32 unifiedMask = s_ShaderRtShadowBaseInstanceMask | s_ShaderRtCsgInstanceMask;
     b8 hitIsCsg = false;
-    if(hasFastHint && fastHintHit && (slots.instanceMaterial[fastHintInst].flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
+    if(hasFastHint && fastHintHit){
+        const NwbRtInstanceMaterial hintMaterial = slots.instanceMaterial.loadUniform(fastHintInst);
         fastHit = true;
         fastInstance = fastHintInst;
         fastPrimitive = fastHintPrim;
         fastT = fastHintT;
         fastBary = fastHintBary;
-        worldToObject = NwbCsgRayWorldToObject(NwbCsgRayLoadInstance(csgContextSlot, fastHintInst));
-        hitIsCsg = true;
+        hitIsCsg = (hintMaterial.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
+        if(hitIsCsg)
+            worldToObject = NwbCsgRayWorldToObject(NwbCsgRayLoadInstance(csgContextSlot, fastHintInst));
+        else
+            worldToObject = MatrixSingle(NwbMeshInstanceWorldToObject(slots.meshInstances.loadUniform(hintMaterial.meshInstanceIndex)));
     }
     else{
         query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, unifiedMask, ray);
@@ -192,7 +196,7 @@ NwbGiTraceHit NwbGiHwTraceClosest(
             fastT = query.CommittedRayT();
             fastBary = query.CommittedTriangleBarycentrics();
             worldToObject = MatrixSingle(query.CommittedWorldToObject3x4());
-            hitIsCsg = (slots.instanceMaterial[fastInstance].flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
+            hitIsCsg = (slots.instanceMaterial.loadUniform(fastInstance).flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
         }
     }
     b8 assignCapNormal = false;
@@ -296,11 +300,11 @@ NwbGiTraceHit NwbGiHwTraceClosest(
                     fastPrimitive = behindPrim;
                     fastT = behindT;
                     fastBary = behindBary;
-                    const NwbRtInstanceMaterial bMat = slots.instanceMaterial[behindInst];
+                    const NwbRtInstanceMaterial bMat = slots.instanceMaterial.loadUniform(behindInst);
                     if((bMat.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u)
                         worldToObject = NwbCsgRayWorldToObject(NwbCsgRayLoadInstance(csgContextSlot, behindInst));
                     else
-                        worldToObject = MatrixSingle(NwbMeshInstanceWorldToObject(slots.meshInstances[bMat.meshInstanceIndex]));
+                        worldToObject = MatrixSingle(NwbMeshInstanceWorldToObject(slots.meshInstances.loadUniform(bMat.meshInstanceIndex)));
                 }
                 else if(!keepFastHit){
                     fastHit = false;
@@ -324,10 +328,10 @@ NwbGiTraceHit NwbGiHwTraceClosest(
             geometry.normal = explicitNormal.xyz;
         }
         else if(assignTriNormal){
-            geometry.normal = NwbRayTraceTriangleGeometricNormal(slots.instanceMaterial[fastInstance], fastPrimitive, worldToObject).xyz;
+            geometry.normal = NwbRayTraceTriangleGeometricNormal(slots.instanceMaterial.loadUniform(fastInstance), fastPrimitive, worldToObject).xyz;
         }
         else{
-            const NwbRtInstanceMaterial material = slots.instanceMaterial[fastInstance];
+            const NwbRtInstanceMaterial material = slots.instanceMaterial.loadUniform(fastInstance);
             const u32 indexBase = fastPrimitive * s_RaytraceTriangleCornerCount;
             const GpuBuffer<u32> indexBuffer = material.indices;
             const u32 i0 = indexBuffer[indexBase + 0u];
@@ -355,7 +359,7 @@ NwbGiTraceHit NwbGiHwTraceClosest(
     if(query.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
         const u32 hitInstance = query.CommittedInstanceID();
         const f32 committedT = query.CommittedRayT();
-        const u32 hitFlags = slots.instanceMaterial[hitInstance].flags;
+        const u32 hitFlags = slots.instanceMaterial.loadUniform(hitInstance).flags;
         const b8 hitIsCsg = (hitFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
         const b8 hitIsTrans = (hitFlags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
         if(
@@ -384,7 +388,7 @@ NwbGiTraceHit NwbGiHwTraceClosest(
         return ambiguous;
     }
     if(geometry.hit){
-        const NwbRtInstanceMaterial material = slots.instanceMaterial[geometry.instance];
+        const NwbRtInstanceMaterial material = slots.instanceMaterial.loadUniform(geometry.instance);
         const u32 indexBase = geometry.primitive * s_RaytraceTriangleCornerCount;
         const GpuBuffer<u32> indexBuffer = material.indices;
         const u32 i0 = indexBuffer[indexBase + 0u];
@@ -410,7 +414,7 @@ NwbGiTraceHit NwbGiHwTraceClosest(
         worldToObject = MatrixSingle(query.CommittedWorldToObject3x4());
     }
     if(geometry.hit && geometry.failure == 0u){
-        const NwbRtInstanceMaterial material = slots.instanceMaterial[geometry.instance];
+        const NwbRtInstanceMaterial material = slots.instanceMaterial.loadUniform(geometry.instance);
         const u32 indexBase = geometry.primitive * s_RaytraceTriangleCornerCount;
         const GpuBuffer<u32> indexBuffer = material.indices;
         const u32 i0 = indexBuffer[indexBase + 0u];
@@ -529,21 +533,83 @@ b8 NwbGiHwTraceOccludedFast(
         return false;
     }
     const u32 hitInstance = query.CommittedInstanceID();
-    if((slots.instanceMaterial[hitInstance].flags & s_ShaderRtInstanceMaterialFlagCsgShadow) == 0u)
+    if((slots.instanceMaterial.loadUniform(hitInstance).flags & s_ShaderRtInstanceMaterialFlagCsgShadow) == 0u)
         return true;
     const f32 committedT = query.CommittedRayT();
     const VectorSingle hitPos = VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * committedT;
     if(NwbCsgRayHitStrictlyBeforeCut(tMin, cutsPossible, cutEntryT, true, committedT) || NwbCsgRayOcclusionHitCertified(csgHeader, hitPos, true))
         return true;
-    const u32x4u range = NwbCsgRayReceiverRange(slots.csgContext.slot, hitInstance);
+    const u32x4u range = NwbCsgRayReceiverRangeFromHeader(slots.csgContext.slot, csgHeader, hitInstance);
     const NwbCsgRayInstance csgInst = NwbCsgRayLoadInstanceFromHeader(slots.csgContext.slot, csgHeader, hitInstance);
     const NwbBvhNode csgRoot = NwbCsgRayReceiverRoot(csgInst);
     f32x2u instSeg = f32x2u(0.0f);
     NwbCsgRayTwoCuts instCuts;
-    if(NwbCsgRayLoadTwoAnalyticCuts(slots.csgContext.slot, range, csgInst, csgRoot, origin, direction, tMin, tMax, instSeg, instCuts) == 1u){
+    if(NwbCsgRayLoadTwoAnalyticCutsFromHeader(slots.csgContext.slot, csgHeader, range, csgInst, csgRoot, origin, direction, tMin, tMax, instSeg, instCuts) == 1u){
         u32 dummyInterval = 0u;
         if(NwbCsgRayStreamingIsUncut(committedT, instCuts, dummyInterval) && !NwbCsgRayStreamingNearCutBoundary(committedT, instCuts))
             return true;
+        if(instCuts.cutCount == 1u && (range.z & s_ShaderCsgRayReceiverUnsupported) == 0u && (range.z & s_ShaderCsgRayReceiverAllClosed) != 0u){
+            const VectorSingle localOrigin = NwbCsgRayTransformPoint(csgInst, origin);
+            const VectorSingle localDir = NwbCsgRayTransformVector(csgInst, direction);
+            const VectorSingle localBoxMin = VectorSingle(csgRoot.aabbMin, 0.0f);
+            const VectorSingle localBoxMax = VectorSingle(csgRoot.aabbMax, 0.0f);
+            const VectorSingle localEnd = localOrigin + localDir * tMax;
+            const b8 outsideLocalRoot = Any(localOrigin.xyz < localBoxMin.xyz) || Any(localOrigin.xyz > localBoxMax.xyz);
+            const b8 endOutside = IsFinite(localEnd) && (Any(localEnd.xyz < localBoxMin.xyz) || Any(localEnd.xyz > localBoxMax.xyz));
+            f32 rootEntryT = tMin;
+            f32 rootExitT = tMax;
+            const b8 hitRootConservative = NwbBvhRayConservativeAabbInterval(localOrigin, localDir, tMin, tMax, localBoxMin, localBoxMax, rootEntryT, rootExitT);
+            const f32 cutStartEps = 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(instCuts.cut0.x), s_CsgRayDistanceMagnitudeMin);
+            const f32 cutEndEps = 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(instCuts.cut0.y), s_CsgRayDistanceMagnitudeMin);
+            const b8 baseSingleCut = endOutside && hitRootConservative && rootExitT < tMax;
+            const b8 singleCutCertifiable = baseSingleCut && outsideLocalRoot && rootEntryT > tMin;
+            const b8 insideCutCertifiable = baseSingleCut && !outsideLocalRoot && instCuts.cut0.x < tMin - cutStartEps && instCuts.cut0.y > tMin + cutEndEps;
+            if((singleCutCertifiable || insideCutCertifiable) && committedT > instCuts.cut0.x + cutStartEps && committedT < instCuts.cut0.y - cutEndEps){
+                const f32 skipToT = Max(tMin, instCuts.cut0.y - cutEndEps);
+                u32 gapCursor = 0u;
+                u32 gapCandInst = 0u;
+                b8 otherCsgInGap = false;
+                [loop] while(NwbCsgRayNextReceiver(slots.csgContext.slot, csgHeader, origin, direction, tMin, skipToT, gapCursor, gapCandInst)){
+                    if(gapCandInst != hitInstance){
+                        otherCsgInGap = true;
+                        break;
+                    }
+                }
+                if(!otherCsgInGap){
+                    RayDesc gapBaseRay;
+                    gapBaseRay.Origin = ray.Origin;
+                    gapBaseRay.Direction = ray.Direction;
+                    gapBaseRay.TMin = committedT;
+                    gapBaseRay.TMax = skipToT;
+                    RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> gapBaseQuery;
+                    gapBaseQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtShadowBaseInstanceMask, gapBaseRay);
+                    while(gapBaseQuery.Proceed()){}
+                    if(gapBaseQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
+                        return true;
+                    RayDesc nextRay;
+                    nextRay.Origin = ray.Origin;
+                    nextRay.Direction = ray.Direction;
+                    nextRay.TMin = skipToT;
+                    nextRay.TMax = tMax;
+                    RayQuery<RAY_FLAG_FORCE_OPAQUE> nextQuery;
+                    nextQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, unifiedMask, nextRay);
+                    while(nextQuery.Proceed()){}
+                    if(nextQuery.CommittedStatus() != COMMITTED_TRIANGLE_HIT){
+                        outNonCsgClear = true;
+                        if(!NwbCsgRayMissCertified(slots.csgContext.slot, csgHeader, origin, direction, skipToT, tMax))
+                            outAmbiguous = true;
+                        return false;
+                    }
+                    const u32 nextHitInst = nextQuery.CommittedInstanceID();
+                    if((slots.instanceMaterial.loadUniform(nextHitInst).flags & s_ShaderRtInstanceMaterialFlagCsgShadow) == 0u)
+                        return true;
+                    const f32 nextT = nextQuery.CommittedRayT();
+                    const VectorSingle nextHitPos = VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * nextT;
+                    if((nextHitInst == hitInstance && nextT > instCuts.cut0.y + cutEndEps) || (nextT > instCuts.cut0.y + cutEndEps && NwbCsgRayOcclusionHitCertified(csgHeader, nextHitPos, true)))
+                        return true;
+                }
+            }
+        }
     }
     outAmbiguous = true;
     return false;

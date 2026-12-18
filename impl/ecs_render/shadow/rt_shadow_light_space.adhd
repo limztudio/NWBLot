@@ -981,7 +981,6 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowStorage(in LightSpacePlan plan, 
     depthDesc
         .setWidth(plan.textureResolution).setHeight(plan.textureResolution).setArraySize(plan.viewCount)
         .setDimension(TextureDimension::Texture2DArray).setFormat(Format::D32).setIsRenderTarget(true)
-        .setInitialState(ResourceStates::Common).setKeepInitialState(true)
         .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setName((s_LightSpaceResourceDepth))
     ;
     auto depthResult = device.createTexture(depthDesc);
@@ -1005,7 +1004,6 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowStorage(in LightSpacePlan plan, 
     scratchDepthDesc
         .setWidth(plan.textureResolution).setHeight(plan.textureResolution)
         .setDimension(TextureDimension::Texture2D).setFormat(Format::D32).setIsRenderTarget(true)
-        .setInitialState(ResourceStates::Common).setKeepInitialState(true)
         .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setName((s_LightSpaceResourceDepthScratch))
     ;
     auto depthScratchResult = device.createTexture(scratchDepthDesc);
@@ -1034,7 +1032,6 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowStorage(in LightSpacePlan plan, 
         pointScratchDesc
             .setWidth(plan.pointResolution).setHeight(plan.pointResolution)
             .setDimension(TextureDimension::Texture2D).setFormat(Format::D32).setIsRenderTarget(true)
-            .setInitialState(ResourceStates::Common).setKeepInitialState(true)
             .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setName((s_LightSpaceResourcePointDepthScratch))
         ;
         auto pointDepthScratchResult = device.createTexture(pointScratchDesc);

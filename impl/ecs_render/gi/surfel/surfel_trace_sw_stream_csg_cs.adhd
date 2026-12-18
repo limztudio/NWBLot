@@ -7,6 +7,7 @@
 #define NWB_GI_CSG_STREAM 1
 #define NWB_SURFEL_RAY_LIST 1
 #define NWB_CSG_EXACT_BOX_ONLY 1
+#define NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS 1
 
 #include "impl/ecs_render/gi/gi_sw_trace.adhd"
 #include "surfel_trace_common.adhd"
@@ -36,7 +37,9 @@ class SurfelTraceSwStreamCsgPipeline{
     ){
         const u32x3u groupID = GpuGroupId3();
         const u32x3u groupThreadID = GpuLocalIndex3();
+        NwbGiSwStreamInitShared(groupThreadID.x, materialContextSlots.loadUniform());
         NwbGiSwTraceBackend backend;
+        backend.setLane(groupThreadID.x);
         NwbSurfelTraceStreamRayDispatch<NwbGiSwTraceBackend>(
             backend,
             groupID,
@@ -60,6 +63,7 @@ class SurfelTraceSwStreamCsgPipeline{
     }
 }
 
+#undef NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS
 #undef NWB_CSG_EXACT_BOX_ONLY
 #undef NWB_SURFEL_RAY_LIST
 #undef NWB_GI_CSG_STREAM

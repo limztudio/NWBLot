@@ -1288,17 +1288,8 @@ b8 NwbCsgRayCutCoversSegment(in VectorSingle cut, in VectorSingle segment, in f3
     return IsFinite(cut.x) && IsFinite(cut.y) && IsFinite(margin) && margin >= 0.0f && cut.x + margin < segment.x && cut.y - margin > segment.y;
 }
 
-NwbCsgRayTriangleHit NwbCsgRayIntersectTriangleWoop<const b8 deferExactTies>(in NwbRtInstanceMaterial material, in u32 primitive, in b8 closed, in NwbWoopRay woopRay){
+NwbCsgRayTriangleHit NwbCsgRayFinishTriangleHit<const b8 deferExactTies>(in VectorSingle v0, in VectorSingle v1, in VectorSingle v2, in u32 primitive, in b8 closed, in NwbWoopRay woopRay){
     NwbCsgRayTriangleHit result;
-    const u32 indexBase = primitive * s_RaytraceTriangleCornerCount;
-    const GpuBuffer<u32> indexBuffer = material.indices;
-    const u32 i0 = indexBuffer[indexBase + 0u];
-    const u32 i1 = indexBuffer[indexBase + 1u];
-    const u32 i2 = indexBuffer[indexBase + 2u];
-    const GpuBuffer<f32x3u> positionBuffer = material.positions;
-    const VectorSingle v0 = VectorSingle(positionBuffer[i0], 0.0f);
-    const VectorSingle v1 = VectorSingle(positionBuffer[i1], 0.0f);
-    const VectorSingle v2 = VectorSingle(positionBuffer[i2], 0.0f);
     const NwbCsgRayTriangleIntersection triangle = NwbCsgRayTriangleIntersectionWoop<deferExactTies>(v0, v1, v2, woopRay, closed);
     result.failure = triangle.failure;
     result.hit = triangle.hit;
@@ -1325,6 +1316,30 @@ NwbCsgRayTriangleHit NwbCsgRayIntersectTriangleWoop<const b8 deferExactTies>(in 
     result.crossing.primitiveAndFlags = NwbCsgCrossingPackMeta(primitive, crossingWinding, false);
     result.crossing.barycentrics = triangle.barycentrics;
     return result;
+}
+
+NwbCsgRayTriangleHit NwbCsgRayIntersectTriangleWoopPtr<const b8 deferExactTies>(in Ptr<u32> indexBuffer, in Ptr<f32x3u> positionBuffer, in u32 primitive, in b8 closed, in NwbWoopRay woopRay){
+    const u32 indexBase = primitive * s_RaytraceTriangleCornerCount;
+    const u32 i0 = indexBuffer[indexBase + 0u];
+    const u32 i1 = indexBuffer[indexBase + 1u];
+    const u32 i2 = indexBuffer[indexBase + 2u];
+    const VectorSingle v0 = VectorSingle(positionBuffer[i0], 0.0f);
+    const VectorSingle v1 = VectorSingle(positionBuffer[i1], 0.0f);
+    const VectorSingle v2 = VectorSingle(positionBuffer[i2], 0.0f);
+    return NwbCsgRayFinishTriangleHit<deferExactTies>(v0, v1, v2, primitive, closed, woopRay);
+}
+
+NwbCsgRayTriangleHit NwbCsgRayIntersectTriangleWoop<const b8 deferExactTies>(in NwbRtInstanceMaterial material, in u32 primitive, in b8 closed, in NwbWoopRay woopRay){
+    const u32 indexBase = primitive * s_RaytraceTriangleCornerCount;
+    const GpuBuffer<u32> indexBuffer = material.indices;
+    const u32 i0 = indexBuffer[indexBase + 0u];
+    const u32 i1 = indexBuffer[indexBase + 1u];
+    const u32 i2 = indexBuffer[indexBase + 2u];
+    const GpuBuffer<f32x3u> positionBuffer = material.positions;
+    const VectorSingle v0 = VectorSingle(positionBuffer[i0], 0.0f);
+    const VectorSingle v1 = VectorSingle(positionBuffer[i1], 0.0f);
+    const VectorSingle v2 = VectorSingle(positionBuffer[i2], 0.0f);
+    return NwbCsgRayFinishTriangleHit<deferExactTies>(v0, v1, v2, primitive, closed, woopRay);
 }
 
 b8 NwbCsgRaySameCrossingDistance(in f32 first, in f32 second){

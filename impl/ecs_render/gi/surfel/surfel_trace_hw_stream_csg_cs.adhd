@@ -7,6 +7,7 @@
 #define NWB_GI_CSG_STREAM 1
 #define NWB_SURFEL_RAY_LIST 1
 #define NWB_CSG_EXACT_BOX_ONLY 1
+#define NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS 1
 
 #include "impl/ecs_render/gi/gi_hw_trace.adhd"
 #include "surfel_trace_common.adhd"
@@ -62,6 +63,7 @@ class SurfelTraceHwStreamCsgPipeline{
     }
 }
 
+#undef NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS
 #undef NWB_CSG_EXACT_BOX_ONLY
 #undef NWB_SURFEL_RAY_LIST
 #undef NWB_GI_CSG_STREAM

@@ -17,7 +17,13 @@
 #if NWB_GI_CSG_ENABLED || NWB_GI_CSG_STREAM
 #define NWB_CSG_RAY_HARDWARE 0
 #endif
+#if NWB_GI_CSG_STREAM
+#define NWB_CSG_SW_STREAM_LDS_STACK 1
+#endif
 #include "gi_geometry.adhd"
+#if NWB_GI_CSG_STREAM
+#undef NWB_CSG_SW_STREAM_LDS_STACK
+#endif
 #include "impl/ecs_render/bvh/bvh_common.adhd"
 #include "impl/ecs_render/bvh/ray_iterator.adhd"
 #include "impl/ecs_render/bvh/sw_instance.adhd"
@@ -29,18 +35,36 @@
 
 
 #if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
-const u32 s_GiSwActiveMeshStackSize = 32u;
+const u32 s_GiSwActiveMeshStackSize = 24u;
+const u32 s_GiSwSharedSceneStackSize = 10u;
+const u32 s_GiSwSharedGroupSize = 64u;
 #else
 const u32 s_GiSwActiveMeshStackSize = s_ShaderGiSwMeshStackSize;
 #endif
 
-#if NWB_GI_CSG_FAST
-const u32 s_GiSwSharedGroupSize = 64u;
-
-[groupshared] Array<u32, s_ShaderGiSwSceneStackSize * s_GiSwSharedGroupSize> g_NwbGiSwSceneStack;
-[groupshared] Array<f32, s_ShaderGiSwSceneStackSize * s_GiSwSharedGroupSize> g_NwbGiSwSceneEntryT;
+#if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
+[groupshared] Array<u32, s_GiSwSharedSceneStackSize * s_GiSwSharedGroupSize> g_NwbGiSwSceneStack;
 [groupshared] NwbCsgRayContextHeader g_NwbGiSwCsgHeader;
 [groupshared] NwbBvhNode g_NwbGiSwSceneRoot;
+#if NWB_GI_CSG_FAST
+[groupshared] Array<u32, s_GiSwActiveMeshStackSize * s_GiSwSharedGroupSize> g_NwbGiSwFastMeshStack;
+#endif
+
+u32 NwbGiSwMeshStackRead(in u32 idx){
+#if NWB_GI_CSG_FAST
+    return g_NwbGiSwFastMeshStack[idx];
+#else
+    return g_NwbCsgSwStreamMeshStack[idx];
+#endif
+}
+
+void NwbGiSwMeshStackWrite(in u32 idx, in u32 val){
+#if NWB_GI_CSG_FAST
+    g_NwbGiSwFastMeshStack[idx] = val;
+#else
+    g_NwbCsgSwStreamMeshStack[idx] = val;
+#endif
+}
 
 void NwbGiSwInitShared(in u32 localIndex, in NwbRayTraceMaterialContextSlots slots){
     if(localIndex == 0u){
@@ -50,6 +74,10 @@ void NwbGiSwInitShared(in u32 localIndex, in NwbRayTraceMaterialContextSlots slo
             csgHeader = NwbCsgRayLoadHeader(slots.csgContext.slot);
         g_NwbGiSwCsgHeader = csgHeader;
     }
+}
+
+void NwbGiSwStreamInitShared(in u32 localIndex, in NwbRayTraceMaterialContextSlots slots){
+    NwbGiSwInitShared(localIndex, slots);
     GroupMemoryBarrierWithGroupSync();
 }
 
@@ -93,7 +121,6 @@ void NwbGiSwSceneBeginWalk(
 ){
     NwbBvhInitWalkState(slots.sceneBvhNodes, origin, direction, tMin, tMax, outState);
     g_NwbGiSwSceneStack[lane] = 0u;
-    g_NwbGiSwSceneEntryT[lane] = tMin;
 }
 
 b8 NwbGiSwSceneNextLeafClosest(
@@ -105,33 +132,28 @@ b8 NwbGiSwSceneNextLeafClosest(
     outInstance = 0u;
     const VectorSingle inverseDirection = VectorSingle(state.inverseDirection, 0.0f);
     const VectorSingle minBias = VectorSingle(state.minBias, 0.0f);
-    const GpuBuffer<NwbBvhNode> nodes = state.nodes;
 
     [loop] while(state.stackPointer > 0u){
         --state.stackPointer;
-        const u32 slotIdx = state.stackPointer * s_GiSwSharedGroupSize + lane;
-        const u32 nodeIndex = g_NwbGiSwSceneStack[slotIdx];
-        const f32 poppedEntryT = g_NwbGiSwSceneEntryT[slotIdx];
-        if(nodeIndex != 0u && poppedEntryT > state.maximum)
-            continue;
+        const u32 nodeIndex = g_NwbGiSwSceneStack[state.stackPointer * s_GiSwSharedGroupSize + lane];
         NwbBvhNode node;
         if(nodeIndex == 0u){
             node = g_NwbGiSwSceneRoot;
-            f32 rootEntry = 0.0f;
-            if(!NwbBvhRayAabbIntervalFma(inverseDirection, minBias, state.minimum, state.maximum, VectorSingle(node.aabbMin, 0.0f), VectorSingle(node.aabbMax, 0.0f), rootEntry))
-                continue;
         }
         else{
-            node = nodes[nodeIndex];
+            node = slots.sceneBvhNodes.loadUniform(nodeIndex);
         }
+        f32 nodeEntry = 0.0f;
+        if(!NwbBvhRayAabbIntervalFma(inverseDirection, minBias, state.minimum, state.maximum, VectorSingle(node.aabbMin, 0.0f), VectorSingle(node.aabbMax, 0.0f), nodeEntry))
+            continue;
         [loop] while(true){
             if(NwbBvhNodeIsLeaf(node)){
                 outInstance = NwbBvhLeafPrimitive(node);
                 return true;
             }
-            const NwbBvhNode leftNode = nodes[node.leftChild];
+            const NwbBvhNode leftNode = slots.sceneBvhNodes.loadUniform(node.leftChild);
             const u32 right = NwbBvhNodeRightChildIndex(node);
-            const NwbBvhNode rightNode = nodes[right];
+            const NwbBvhNode rightNode = slots.sceneBvhNodes.loadUniform(right);
             NwbBvhNode descendNode;
             u32 farChild = 0u;
             f32 farEntryT = 0.0f;
@@ -139,14 +161,12 @@ b8 NwbGiSwSceneNextLeafClosest(
             if(!NwbBvhPickNearChildFma(inverseDirection, minBias, state.minimum, state.maximum, node, leftNode, right, rightNode, descendNode, farChild, farEntryT, bothHit))
                 break;
             if(bothHit){
-                if(state.stackPointer == s_ShaderGiSwSceneStackSize){
+                if(state.stackPointer == s_GiSwSharedSceneStackSize){
                     state.overflow = true;
                     state.stackPointer = 0u;
                     return false;
                 }
-                const u32 pushSlot = state.stackPointer * s_GiSwSharedGroupSize + lane;
-                g_NwbGiSwSceneStack[pushSlot] = farChild;
-                g_NwbGiSwSceneEntryT[pushSlot] = farEntryT;
+                g_NwbGiSwSceneStack[state.stackPointer * s_GiSwSharedGroupSize + lane] = farChild;
                 ++state.stackPointer;
             }
             node = descendNode;
@@ -156,6 +176,7 @@ b8 NwbGiSwSceneNextLeafClosest(
 }
 
 b8 NwbGiSwSceneNextLeafOccluded(
+    in NwbRayTraceMaterialContextSlots slots,
     in u32 lane,
     mut NwbBvhRayWalkState state,
     mut u32 outInstance
@@ -163,7 +184,6 @@ b8 NwbGiSwSceneNextLeafOccluded(
     outInstance = 0u;
     const VectorSingle inverseDirection = VectorSingle(state.inverseDirection, 0.0f);
     const VectorSingle minBias = VectorSingle(state.minBias, 0.0f);
-    const GpuBuffer<NwbBvhNode> nodes = state.nodes;
 
     [loop] while(state.stackPointer > 0u){
         --state.stackPointer;
@@ -176,16 +196,16 @@ b8 NwbGiSwSceneNextLeafOccluded(
                 continue;
         }
         else{
-            node = nodes[nodeIndex];
+            node = slots.sceneBvhNodes.loadUniform(nodeIndex);
         }
         [loop] while(true){
             if(NwbBvhNodeIsLeaf(node)){
                 outInstance = NwbBvhLeafPrimitive(node);
                 return true;
             }
-            const NwbBvhNode leftNode = nodes[node.leftChild];
+            const NwbBvhNode leftNode = slots.sceneBvhNodes.loadUniform(node.leftChild);
             const u32 right = NwbBvhNodeRightChildIndex(node);
-            const NwbBvhNode rightNode = nodes[right];
+            const NwbBvhNode rightNode = slots.sceneBvhNodes.loadUniform(right);
             NwbBvhNode descendNode;
             u32 farChild = 0u;
             f32 farEntryT = 0.0f;
@@ -193,7 +213,7 @@ b8 NwbGiSwSceneNextLeafOccluded(
             if(!NwbBvhPickNearChildFma(inverseDirection, minBias, state.minimum, state.maximum, node, leftNode, right, rightNode, descendNode, farChild, farEntryT, bothHit))
                 break;
             if(bothHit){
-                if(state.stackPointer == s_ShaderGiSwSceneStackSize){
+                if(state.stackPointer == s_GiSwSharedSceneStackSize){
                     state.overflow = true;
                     state.stackPointer = 0u;
                     return false;
@@ -208,20 +228,63 @@ b8 NwbGiSwSceneNextLeafOccluded(
 }
 #endif
 
+#if NWB_GI_CSG_STREAM
+void NwbGiSwPushCsgInstance(in u32 inst, mut u32 ioCount, mut u32x4u ioCsg0, mut u32x4u ioCsg1, mut b8 ioOverflow){
+    if(ioCount == 0u)
+        ioCsg0.x = inst;
+    else if(ioCount == 1u)
+        ioCsg0.y = inst;
+    else if(ioCount == 2u)
+        ioCsg0.z = inst;
+    else if(ioCount == 3u)
+        ioCsg0.w = inst;
+    else if(ioCount == 4u)
+        ioCsg1.x = inst;
+    else if(ioCount == 5u)
+        ioCsg1.y = inst;
+    else if(ioCount == 6u)
+        ioCsg1.z = inst;
+    else if(ioCount == 7u)
+        ioCsg1.w = inst;
+    else{
+        ioOverflow = true;
+        return;
+    }
+    ++ioCount;
+}
 
-NwbRayTriangleHit NwbGiSwTriangleHit(
-    in NwbRtInstanceMaterial material,
+u32 NwbGiSwGetCsgInstance(in u32 idx, in u32x4u csg0, in u32x4u csg1){
+    if(idx == 0u)
+        return csg0.x;
+    if(idx == 1u)
+        return csg0.y;
+    if(idx == 2u)
+        return csg0.z;
+    if(idx == 3u)
+        return csg0.w;
+    if(idx == 4u)
+        return csg1.x;
+    if(idx == 5u)
+        return csg1.y;
+    if(idx == 6u)
+        return csg1.z;
+    return csg1.w;
+}
+#endif
+
+
+NwbRayTriangleHit NwbGiSwTriangleHitPtr(
+    in Ptr<u32> indexBuffer,
+    in Ptr<f32x3u> positionBuffer,
     in u32 primitive,
     in NwbWoopRay woopRay,
     in f32 minimum,
     in f32 maximum
 ){
     const u32 indexBase = primitive * s_RaytraceTriangleCornerCount;
-    const GpuBuffer<u32> indexBuffer = material.indices;
     const u32 i0 = indexBuffer[indexBase + 0u];
     const u32 i1 = indexBuffer[indexBase + 1u];
     const u32 i2 = indexBuffer[indexBase + 2u];
-    const GpuBuffer<f32x3u> positionBuffer = material.positions;
     const VectorSingle v0 = VectorSingle(positionBuffer[i0], 0.0f);
     const VectorSingle v1 = VectorSingle(positionBuffer[i1], 0.0f);
     const VectorSingle v2 = VectorSingle(positionBuffer[i2], 0.0f);
@@ -235,30 +298,30 @@ void NwbGiSwInstanceClosest(
     in VectorSingle worldDirection,
     in f32 minimum,
     in b8 csgCutPossible,
+#if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
+    in u32 lane,
+#else
     mut Array<u32, s_GiSwActiveMeshStackSize> meshStack,
     mut Array<f32, s_GiSwActiveMeshStackSize> meshEntryT,
+#endif
     mut GpuBuffer<u32> counterBuffer,
     mut NwbGiGeometryHit closest,
     mut b8 outOverflow
 ){
     if(s_GiSwActiveMeshStackSize == 0u)
         return;
-    const NwbRtInstanceMaterial material = slots.instanceMaterial[instanceIndex];
+    const NwbRtMaterialPtrView materialPtrs = NwbRtLoadMaterialPtrs(slots.instanceMaterial.slot, instanceIndex);
 #if NWB_GI_CSG_ENABLED
-    if(csgCutPossible && (material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
+    if(csgCutPossible && (materialPtrs.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
         const NwbGiGeometryHit geometry = NwbGiCsgGeometryHit(slots.csgContext.slot, slots.instanceMaterial.slot, instanceIndex, worldOrigin, worldDirection, minimum, closest.distance, counterBuffer);
         if(geometry.hit)
             closest = geometry;
         return;
     }
 #elif NWB_GI_CSG_STREAM
-    if(csgCutPossible && (material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
+    if(csgCutPossible && (materialPtrs.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
         NwbCsgRayBoundary boundary;
-        u32 streamStatus = 0u;
-        {
-            const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(slots.csgContext.slot);
-            streamStatus = NwbCsgRayTryResolveBoundaryStreamingSwFromHeader<s_GiSwActiveMeshStackSize>(slots.csgContext.slot, csgHeader, slots.instanceMaterial.slot, instanceIndex, worldOrigin, worldDirection, minimum, closest.distance, meshStack, meshEntryT, false, boundary);
-        }
+        const u32 streamStatus = NwbCsgRayTryResolveBoundaryStreamingSwFromHeaderLds(slots.csgContext.slot, g_NwbGiSwCsgHeader, slots.instanceMaterial.slot, instanceIndex, lane, worldOrigin, worldDirection, minimum, closest.distance, false, boundary);
         if(streamStatus != 0u){
             outOverflow = true;
             return;
@@ -285,33 +348,114 @@ void NwbGiSwInstanceClosest(
         return;
     }
 #endif
-    const NwbSwBvhInstance instance = slots.sceneInstances[instanceIndex];
-    NwbBvhRayWalkState walkState;
-    NwbBvhBeginWalkState<s_GiSwActiveMeshStackSize>(material.nodes, NwbSwBvhTransformPoint(instance, worldOrigin), NwbSwBvhTransformVector(instance, worldDirection), minimum, closest.distance, walkState, meshStack, meshEntryT);
-    const NwbWoopRay woopRay = NwbMakeWoopRay(VectorSingle(walkState.origin, 0.0f), VectorSingle(walkState.direction, 0.0f));
-    u32 primitive = 0u;
-    [loop] while(NwbBvhRayNextLeafWithStack<s_GiSwActiveMeshStackSize, false, false>(walkState, meshStack, meshEntryT, primitive)){
-        const NwbRayTriangleHit triangle = NwbGiSwTriangleHit(material, primitive, woopRay, walkState.minimum, walkState.maximum);
-        if(!triangle.hit)
+    const NwbSwBvhInstance instance = slots.sceneInstances.loadUniform(instanceIndex);
+    const VectorSingle localOrigin = NwbSwBvhTransformPoint(instance, worldOrigin);
+    const VectorSingle localDirection = NwbSwBvhTransformVector(instance, worldDirection);
+    const VectorSingle meshInvDir = NwbBvhSafeInvDir(localDirection);
+    const VectorSingle meshMinBias = -localOrigin * meshInvDir;
+    const NwbWoopRay woopRay = NwbMakeWoopRay(localOrigin, localDirection);
+    const Ptr<NwbBvhNode> meshNodes = materialPtrs.nodesPtr;
+    const Ptr<u32> indicesPtr = materialPtrs.indicesPtr;
+    const Ptr<f32x3u> positionsPtr = materialPtrs.positionsPtr;
+#if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
+    NwbGiSwMeshStackWrite(lane, 0u);
+    u32 meshSp = 1u;
+    [loop] while(meshSp > 0u){
+        --meshSp;
+        const u32 nodeIndex = NwbGiSwMeshStackRead(meshSp * s_GiSwSharedGroupSize + lane);
+        NwbBvhNode meshNode = meshNodes[nodeIndex];
+        f32 nodeEntry = 0.0f;
+        if(!NwbBvhRayAabbIntervalFma(meshInvDir, meshMinBias, minimum, closest.distance, VectorSingle(meshNode.aabbMin, 0.0f), VectorSingle(meshNode.aabbMax, 0.0f), nodeEntry))
             continue;
-        closest.hit = true;
-        closest.instance = instanceIndex;
-        closest.primitive = primitive;
-        closest.distance = triangle.t;
-        closest.barycentrics = f32x2u(triangle.u, triangle.v);
-#if NWB_GI_CSG_ENABLED
-        closest.cutter = s_ShaderCsgRayInvalidIndex;
-#endif
-        walkState.maximum = triangle.t;
+        [loop] while(true){
+            if(NwbBvhNodeIsLeaf(meshNode)){
+                const u32 primitive = NwbBvhLeafPrimitive(meshNode);
+                const NwbRayTriangleHit triangle = NwbGiSwTriangleHitPtr(indicesPtr, positionsPtr, primitive, woopRay, minimum, closest.distance);
+                if(triangle.hit){
+                    closest.hit = true;
+                    closest.instance = instanceIndex;
+                    closest.primitive = primitive;
+                    closest.distance = triangle.t;
+                    closest.barycentrics = f32x2u(triangle.u, triangle.v);
+                }
+                break;
+            }
+            const NwbBvhNode leftNode = meshNodes[meshNode.leftChild];
+            const u32 right = NwbBvhNodeRightChildIndex(meshNode);
+            const NwbBvhNode rightNode = meshNodes[right];
+            NwbBvhNode descendNode;
+            u32 farChild = 0u;
+            f32 farEntryT = 0.0f;
+            b8 bothHit = false;
+            if(!NwbBvhPickNearChildFma(meshInvDir, meshMinBias, minimum, closest.distance, meshNode, leftNode, right, rightNode, descendNode, farChild, farEntryT, bothHit))
+                break;
+            if(bothHit){
+                if(meshSp == s_GiSwActiveMeshStackSize){
+                    outOverflow = true;
+                    return;
+                }
+                NwbGiSwMeshStackWrite(meshSp * s_GiSwSharedGroupSize + lane, farChild);
+                ++meshSp;
+            }
+            meshNode = descendNode;
+        }
     }
-    if(walkState.overflow)
-        outOverflow = true;
+#else
+    meshStack[0u] = 0u;
+    meshEntryT[0u] = minimum;
+    u32 meshSp = 1u;
+    [loop] while(meshSp > 0u){
+        --meshSp;
+        const u32 nodeIndex = meshStack[meshSp];
+        const f32 poppedEntryT = meshEntryT[meshSp];
+        if(nodeIndex != 0u && poppedEntryT > closest.distance)
+            continue;
+        NwbBvhNode meshNode = meshNodes[nodeIndex];
+        f32 rootEntry = 0.0f;
+        if(nodeIndex == 0u && !NwbBvhRayAabbIntervalFma(meshInvDir, meshMinBias, minimum, closest.distance, VectorSingle(meshNode.aabbMin, 0.0f), VectorSingle(meshNode.aabbMax, 0.0f), rootEntry))
+            continue;
+        [loop] while(true){
+            if(NwbBvhNodeIsLeaf(meshNode)){
+                const u32 primitive = NwbBvhLeafPrimitive(meshNode);
+                const NwbRayTriangleHit triangle = NwbGiSwTriangleHitPtr(indicesPtr, positionsPtr, primitive, woopRay, minimum, closest.distance);
+                if(triangle.hit){
+                    closest.hit = true;
+                    closest.instance = instanceIndex;
+                    closest.primitive = primitive;
+                    closest.distance = triangle.t;
+                    closest.barycentrics = f32x2u(triangle.u, triangle.v);
 #if NWB_GI_CSG_ENABLED
-    if(walkState.overflow){
-        NwbGiReportGeometryFailure(counterBuffer, s_ShaderCsgRayFailureCapacity);
-        closest.hit = true;
-        closest.failure = s_ShaderCsgRayFailureCapacity;
-        closest.distance = minimum;
+                    closest.cutter = s_ShaderCsgRayInvalidIndex;
+#endif
+                }
+                break;
+            }
+            const NwbBvhNode leftNode = meshNodes[meshNode.leftChild];
+            const u32 right = NwbBvhNodeRightChildIndex(meshNode);
+            const NwbBvhNode rightNode = meshNodes[right];
+            NwbBvhNode descendNode;
+            u32 farChild = 0u;
+            f32 farEntryT = 0.0f;
+            b8 bothHit = false;
+            if(!NwbBvhPickNearChildFma(meshInvDir, meshMinBias, minimum, closest.distance, meshNode, leftNode, right, rightNode, descendNode, farChild, farEntryT, bothHit))
+                break;
+            if(bothHit){
+                if(meshSp == s_GiSwActiveMeshStackSize){
+                    outOverflow = true;
+#if NWB_GI_CSG_ENABLED
+                    NwbGiReportGeometryFailure(counterBuffer, s_ShaderCsgRayFailureCapacity);
+                    closest.hit = true;
+                    closest.failure = s_ShaderCsgRayFailureCapacity;
+                    closest.distance = minimum;
+#endif
+                    return;
+                }
+                meshStack[meshSp] = farChild;
+                meshEntryT[meshSp] = farEntryT;
+                ++meshSp;
+            }
+            meshNode = descendNode;
+        }
     }
 #endif
 }
@@ -322,14 +466,14 @@ NwbGiTraceHit NwbGiSwTraceClosest(
     in VectorSingle direction,
     in f32 tMin,
     in f32 tMax,
-#if NWB_GI_CSG_FAST
+#if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
     in u32 lane,
 #else
     mut Array<u32, s_ShaderGiSwSceneStackSize> sceneStack,
     mut Array<f32, s_ShaderGiSwSceneStackSize> sceneEntryT,
-#endif
     mut Array<u32, s_GiSwActiveMeshStackSize> meshStack,
     mut Array<f32, s_GiSwActiveMeshStackSize> meshEntryT,
+#endif
     mut GpuBuffer<u32> counterBuffer,
     in b8 primaryKnownCertified,
     in b8 hasFastHint,
@@ -347,24 +491,15 @@ NwbGiTraceHit NwbGiSwTraceClosest(
     f32 cutEntryT = tMin;
     const b8 cutsPossible = NwbCsgRayGlobalCutterEntryT(csgHeader, origin, direction, tMin, tMax, cutEntryT);
 #elif NWB_GI_CSG_STREAM
-    b8 streamSupportsFast = false;
-    b8 streamCutsPossibleInit = false;
-    {
-        if(slots.csgContext.valid()){
-            const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(slots.csgContext.slot);
-            const u32 required = s_ShaderCsgRayHeaderAllSupported | s_ShaderCsgRayHeaderGlobalCutterBoundsValid;
-            streamSupportsFast = (csgHeader.headerFlags & required) == required;
-            if(streamSupportsFast && !primaryKnownCertified){
-                f32 cutEntryT = tMin;
-                streamCutsPossibleInit = NwbCsgRayGlobalCutterEntryT(csgHeader, origin, direction, tMin, tMax, cutEntryT);
-            }
-        }
-    }
-    if(!streamSupportsFast){
+    if(!slots.csgContext.valid() || !NwbGiSwSupportsGlobalFastPath()){
         NwbGiTraceHit ambiguous;
         ambiguous.csgAmbiguous = true;
         return ambiguous;
     }
+    f32 cutEntryTInit = tMin;
+    b8 streamCutsPossibleInit = false;
+    if(!primaryKnownCertified)
+        streamCutsPossibleInit = NwbGiSwGlobalCutterEntryT(origin, direction, tMin, tMax, cutEntryTInit);
 #elif NWB_GI_CSG_FAST
     if(!NwbGiSwSupportsGlobalFastPath()){
         NwbGiTraceHit ambiguous;
@@ -376,7 +511,7 @@ NwbGiTraceHit NwbGiSwTraceClosest(
     const b8 cutsPossible = false;
 #endif
     NwbBvhRayWalkState walkState;
-#if NWB_GI_CSG_FAST
+#if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
     NwbGiSwSceneBeginWalk(slots, origin, direction, tMin, tMax, lane, walkState);
 #else
     NwbBvhBeginWalkState<s_ShaderGiSwSceneStackSize>(slots.sceneBvhNodes, origin, direction, tMin, tMax, walkState, sceneStack, sceneEntryT);
@@ -393,7 +528,7 @@ NwbGiTraceHit NwbGiSwTraceClosest(
     if(!primaryKnownCertified){
         streamCutsPossible = streamCutsPossibleInit;
         if(hasFastHint && fastHintHit){
-            if((slots.instanceMaterial[fastHintInst].flags & s_ShaderRtInstanceMaterialFlagCsgShadow) == 0u){
+            if((slots.instanceMaterial.loadUniform(fastHintInst).flags & s_ShaderRtInstanceMaterialFlagCsgShadow) == 0u){
                 closest.hit = true;
                 closest.instance = fastHintInst;
                 closest.primitive = fastHintPrim;
@@ -418,23 +553,18 @@ NwbGiTraceHit NwbGiSwTraceClosest(
             instanceIndex = fastHintInst;
         }
         else if(skipNonCsg){
-            b8 hasNext = false;
-            {
-                const NwbCsgRayContextHeader csgH = NwbCsgRayLoadHeader(slots.csgContext.slot);
-                hasNext = NwbCsgRayNextReceiver(slots.csgContext.slot, csgH, origin, direction, tMin, closest.distance, cursor, instanceIndex);
-            }
-            if(!hasNext)
+            if(!NwbCsgRayNextReceiver(slots.csgContext.slot, g_NwbGiSwCsgHeader, origin, direction, tMin, closest.distance, cursor, instanceIndex))
                 break;
             if(skipFastInst && instanceIndex == fastHintInst)
                 continue;
         }
         else{
-            if(!NwbBvhRayNextLeafWithStack<s_ShaderGiSwSceneStackSize, false, false>(walkState, sceneStack, sceneEntryT, instanceIndex))
+            if(!NwbGiSwSceneNextLeafClosest(slots, lane, walkState, instanceIndex))
                 break;
             if(skipFastInst && instanceIndex == fastHintInst)
                 continue;
         }
-        NwbGiSwInstanceClosest(slots, instanceIndex, origin, direction, tMin, streamCutsPossible, meshStack, meshEntryT, counterBuffer, closest, meshOverflow);
+        NwbGiSwInstanceClosest(slots, instanceIndex, origin, direction, tMin, streamCutsPossible, lane, counterBuffer, closest, meshOverflow);
         if(testingFastHint){
             if(meshOverflow){
                 NwbGiTraceHit ambiguous;
@@ -445,11 +575,8 @@ NwbGiTraceHit NwbGiSwTraceClosest(
                 if(closest.distance <= fastHintT)
                     skipNonCsg = true;
                 f32 tightCutEntryT = tMin;
-                {
-                    const NwbCsgRayContextHeader csgH = NwbCsgRayLoadHeader(slots.csgContext.slot);
-                    if(!NwbCsgRayGlobalCutterEntryT(csgH, origin, direction, tMin, closest.distance, tightCutEntryT))
-                        walkScene = false;
-                }
+                if(!NwbGiSwGlobalCutterEntryT(origin, direction, tMin, closest.distance, tightCutEntryT))
+                    walkScene = false;
             }
         }
         walkState.maximum = closest.distance;
@@ -461,7 +588,7 @@ NwbGiTraceHit NwbGiSwTraceClosest(
     }
 #elif NWB_GI_CSG_FAST
     [loop] while(NwbGiSwSceneNextLeafClosest(slots, lane, walkState, instanceIndex)){
-        NwbGiSwInstanceClosest(slots, instanceIndex, origin, direction, tMin, cutsPossible, meshStack, meshEntryT, counterBuffer, closest, meshOverflow);
+        NwbGiSwInstanceClosest(slots, instanceIndex, origin, direction, tMin, cutsPossible, lane, counterBuffer, closest, meshOverflow);
         walkState.maximum = closest.distance;
     }
     if(walkState.overflow || meshOverflow){
@@ -472,7 +599,7 @@ NwbGiTraceHit NwbGiSwTraceClosest(
     {
         const NwbCsgRayContextHeader csgH = g_NwbGiSwCsgHeader;
         if(closest.hit){
-            const u32 hitFlags = slots.instanceMaterial[closest.instance].flags;
+            const u32 hitFlags = slots.instanceMaterial.loadUniform(closest.instance).flags;
             const b8 hitIsCsg = (hitFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
             const b8 hitIsTrans = (hitFlags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
             if(
@@ -511,12 +638,12 @@ NwbGiTraceHit NwbGiSwTraceClosest(
 #endif
     MatrixSingle worldToObject = MatrixIdentity();
     if(closest.hit && closest.failure == 0u){
-        const NwbSwBvhInstance instance = slots.sceneInstances[closest.instance];
+        const NwbSwBvhInstance instance = slots.sceneInstances.loadUniform(closest.instance);
         if(closest.primitive != s_BvhInvalid){
-            const NwbRtInstanceMaterial winnerMat = slots.instanceMaterial[closest.instance];
+            const NwbRtMaterialPtrView winnerPtrs = NwbRtLoadMaterialPtrs(slots.instanceMaterial.slot, closest.instance);
+            const Ptr<u32> indexBuffer = winnerPtrs.indicesPtr;
+            const Ptr<f32x3u> positionBuffer = winnerPtrs.positionsPtr;
             const u32 indexBase = closest.primitive * s_RaytraceTriangleCornerCount;
-            const GpuBuffer<u32> indexBuffer = winnerMat.indices;
-            const GpuBuffer<f32x3u> positionBuffer = winnerMat.positions;
             const VectorSingle v0 = VectorSingle(positionBuffer[indexBuffer[indexBase + 0u]], 0.0f);
             const VectorSingle v1 = VectorSingle(positionBuffer[indexBuffer[indexBase + 1u]], 0.0f);
             const VectorSingle v2 = VectorSingle(positionBuffer[indexBuffer[indexBase + 2u]], 0.0f);
@@ -533,6 +660,7 @@ NwbGiTraceHit NwbGiSwTraceClosest(
     return NwbGiReconstructHit(slots, closest, slots.instanceMaterial.slot, worldToObject, origin, direction);
 }
 
+#if !NWB_GI_CSG_FAST && !NWB_GI_CSG_STREAM
 b8 NwbGiSwInstanceOccluded(
     in NwbRayTraceMaterialContextSlots slots,
     in u32 instanceIndex,
@@ -546,26 +674,60 @@ b8 NwbGiSwInstanceOccluded(
 ){
     if(s_GiSwActiveMeshStackSize == 0u)
         return false;
-    const NwbRtInstanceMaterial material = slots.instanceMaterial[instanceIndex];
+    const NwbRtMaterialPtrView materialPtrs = NwbRtLoadMaterialPtrs(slots.instanceMaterial.slot, instanceIndex);
 #if NWB_GI_CSG_ENABLED
-    if(csgCutPossible && (material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u)
+    if(csgCutPossible && (materialPtrs.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u)
         return NwbGiCsgOccluded(slots.csgContext.slot, slots.instanceMaterial.slot, instanceIndex, worldOrigin, worldDirection, minimum, maximum, counterBuffer);
 #endif
-    const NwbSwBvhInstance instance = slots.sceneInstances[instanceIndex];
-    NwbBvhRayWalkState walkState;
-    NwbBvhBeginWalkStackOnly<s_GiSwActiveMeshStackSize>(material.nodes, NwbSwBvhTransformPoint(instance, worldOrigin), NwbSwBvhTransformVector(instance, worldDirection), minimum, maximum, walkState, meshStack);
-    const NwbWoopRay woopRay = NwbMakeWoopRay(VectorSingle(walkState.origin, 0.0f), VectorSingle(walkState.direction, 0.0f));
-    u32 primitive = 0u;
-    [loop] while(NwbBvhRayNextLeafStackOnly<s_GiSwActiveMeshStackSize, false>(walkState, meshStack, primitive)){
-        if(NwbGiSwTriangleHit(material, primitive, woopRay, walkState.minimum, walkState.maximum).hit)
-            return true;
-    }
+    const NwbSwBvhInstance instance = slots.sceneInstances.loadUniform(instanceIndex);
+    const VectorSingle localOrigin = NwbSwBvhTransformPoint(instance, worldOrigin);
+    const VectorSingle localDirection = NwbSwBvhTransformVector(instance, worldDirection);
+    const VectorSingle meshInvDir = NwbBvhSafeInvDir(localDirection);
+    const VectorSingle meshMinBias = -localOrigin * meshInvDir;
+    const NwbWoopRay woopRay = NwbMakeWoopRay(localOrigin, localDirection);
+    const Ptr<NwbBvhNode> meshNodes = materialPtrs.nodesPtr;
+    const Ptr<u32> indicesPtr = materialPtrs.indicesPtr;
+    const Ptr<f32x3u> positionsPtr = materialPtrs.positionsPtr;
+    meshStack[0u] = 0u;
+    u32 meshSp = 1u;
+    [loop] while(meshSp > 0u){
+        --meshSp;
+        const u32 nodeIndex = meshStack[meshSp];
+        NwbBvhNode meshNode = meshNodes[nodeIndex];
+        f32 rootEntry = 0.0f;
+        if(nodeIndex == 0u && !NwbBvhRayAabbIntervalFma(meshInvDir, meshMinBias, minimum, maximum, VectorSingle(meshNode.aabbMin, 0.0f), VectorSingle(meshNode.aabbMax, 0.0f), rootEntry))
+            continue;
+        [loop] while(true){
+            if(NwbBvhNodeIsLeaf(meshNode)){
+                if(NwbGiSwTriangleHitPtr(indicesPtr, positionsPtr, NwbBvhLeafPrimitive(meshNode), woopRay, minimum, maximum).hit)
+                    return true;
+                break;
+            }
+            const NwbBvhNode leftNode = meshNodes[meshNode.leftChild];
+            const u32 right = NwbBvhNodeRightChildIndex(meshNode);
+            const NwbBvhNode rightNode = meshNodes[right];
+            NwbBvhNode descendNode;
+            u32 farChild = 0u;
+            f32 farEntryT = 0.0f;
+            b8 bothHit = false;
+            if(!NwbBvhPickNearChildFma(meshInvDir, meshMinBias, minimum, maximum, meshNode, leftNode, right, rightNode, descendNode, farChild, farEntryT, bothHit))
+                break;
+            if(bothHit){
+                if(meshSp == s_GiSwActiveMeshStackSize){
 #if NWB_GI_CSG_ENABLED
-    if(walkState.overflow)
-        NwbGiReportGeometryFailure(counterBuffer, s_ShaderCsgRayFailureCapacity);
+                    NwbGiReportGeometryFailure(counterBuffer, s_ShaderCsgRayFailureCapacity);
 #endif
-    return walkState.overflow;
+                    return true;
+                }
+                meshStack[meshSp] = farChild;
+                ++meshSp;
+            }
+            meshNode = descendNode;
+        }
+    }
+    return false;
 }
+#endif
 
 b8 NwbGiSwTraceOccluded(
     in NwbRayTraceMaterialContextSlots slots,
@@ -573,14 +735,17 @@ b8 NwbGiSwTraceOccluded(
     in VectorSingle direction,
     in f32 tMin,
     in f32 tMax,
-#if NWB_GI_CSG_FAST
+#if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
     in u32 lane,
 #else
     mut Array<u32, s_ShaderGiSwSceneStackSize> sceneStack,
-#endif
     mut Array<u32, s_GiSwActiveMeshStackSize> meshStack,
+#endif
     mut GpuBuffer<u32> counterBuffer
 ){
+#if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
+    return false;
+#else
 #if NWB_GI_CSG_ENABLED
     const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(slots.csgContext.slot);
     f32 cutEntryT = tMin;
@@ -589,83 +754,168 @@ b8 NwbGiSwTraceOccluded(
     const b8 cutsPossible = false;
 #endif
     NwbBvhRayWalkState walkState;
-#if NWB_GI_CSG_FAST
-    NwbGiSwSceneBeginWalk(slots, origin, direction, tMin, tMax, lane, walkState);
-    u32 instanceIndex = 0u;
-    [loop] while(NwbGiSwSceneNextLeafOccluded(lane, walkState, instanceIndex)){
-        if(NwbGiSwInstanceOccluded(slots, instanceIndex, origin, direction, tMin, tMax, cutsPossible, meshStack, counterBuffer))
-            return true;
-    }
-#else
     NwbBvhBeginWalkStackOnly<s_ShaderGiSwSceneStackSize>(slots.sceneBvhNodes, origin, direction, tMin, tMax, walkState, sceneStack);
     u32 instanceIndex = 0u;
     [loop] while(NwbBvhRayNextLeafStackOnly<s_ShaderGiSwSceneStackSize, false>(walkState, sceneStack, instanceIndex)){
         if(NwbGiSwInstanceOccluded(slots, instanceIndex, origin, direction, tMin, tMax, cutsPossible, meshStack, counterBuffer))
             return true;
     }
-#endif
 #if NWB_GI_CSG_ENABLED
     if(walkState.overflow)
         NwbGiReportGeometryFailure(counterBuffer, s_ShaderCsgRayFailureCapacity);
 #endif
     return walkState.overflow;
+#endif
 }
 
 #if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
 b8 NwbGiSwInstanceOccludedFast(
     in NwbRayTraceMaterialContextSlots slots,
     in u32 instanceIndex,
+    in u32 lane,
     in VectorSingle worldOrigin,
     in VectorSingle worldDirection,
     in f32 minimum,
     in f32 maximum,
     in b8 cutsPossible,
     in f32 cutEntryT,
-    mut Array<u32, s_GiSwActiveMeshStackSize> meshStack,
     mut b8 outSawAmbiguous,
     mut b8 outOverflow
 ){
     if(s_GiSwActiveMeshStackSize == 0u)
         return false;
-    const NwbRtInstanceMaterial material = slots.instanceMaterial[instanceIndex];
-    const b8 isCsgInstance = (material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
-    const NwbSwBvhInstance instance = slots.sceneInstances[instanceIndex];
-    NwbBvhRayWalkState walkState;
-    NwbBvhBeginWalkStackOnly<s_GiSwActiveMeshStackSize>(material.nodes, NwbSwBvhTransformPoint(instance, worldOrigin), NwbSwBvhTransformVector(instance, worldDirection), minimum, maximum, walkState, meshStack);
-    const NwbWoopRay woopRay = NwbMakeWoopRay(VectorSingle(walkState.origin, 0.0f), VectorSingle(walkState.direction, 0.0f));
-    u32 primitive = 0u;
-    b8 instCutsLoaded = false;
+    const NwbRtMaterialPtrView materialPtrs = NwbRtLoadMaterialPtrs(slots.instanceMaterial.slot, instanceIndex);
+    const b8 isCsgInstance = (materialPtrs.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
+    const NwbSwBvhInstance instance = slots.sceneInstances.loadUniform(instanceIndex);
+    const VectorSingle localOrigin = NwbSwBvhTransformPoint(instance, worldOrigin);
+    const VectorSingle localDirection = NwbSwBvhTransformVector(instance, worldDirection);
+    const Ptr<NwbBvhNode> meshNodes = materialPtrs.nodesPtr;
+    const Ptr<u32> indicesPtr = materialPtrs.indicesPtr;
+    const Ptr<f32x3u> positionsPtr = materialPtrs.positionsPtr;
+
+    f32 effMin = minimum;
+    b8 instOverlapsCuts = false;
     u32 instCutsStatus = 0u;
     NwbCsgRayTwoCuts instCuts;
-    [loop] while(NwbBvhRayNextLeafStackOnly<s_GiSwActiveMeshStackSize, false>(walkState, meshStack, primitive)){
-        const NwbRayTriangleHit triangle = NwbGiSwTriangleHit(material, primitive, woopRay, walkState.minimum, walkState.maximum);
-        if(!triangle.hit)
-            continue;
+    b8 singleCutCertifiable = false;
+    b8 insideCutCertifiable = false;
+    b8 outsideLocalRoot = true;
+    f32 cutStartEps = 0.0f;
+    f32 cutEndEps = 0.0f;
 #if NWB_GI_CSG_FAST
-        const VectorSingle hitPos = VectorSingle(worldOrigin.xyz, 0.0f) + VectorSingle(worldDirection.xyz, 0.0f) * triangle.t;
-        if(!cutsPossible || !isCsgInstance || NwbCsgRayHitStrictlyBeforeCut(minimum, cutsPossible, cutEntryT, true, triangle.t) || NwbGiSwOcclusionHitCertified(hitPos, true))
-            return true;
-        if(!instCutsLoaded){
-            const NwbCsgRayContextHeader csgHeader = g_NwbGiSwCsgHeader;
-            const u32x4u range = NwbCsgRayReceiverRangeFromHeader(slots.csgContext.slot, csgHeader, instanceIndex);
-            const NwbCsgRayInstance csgInst = NwbCsgRayLoadInstanceFromHeader(slots.csgContext.slot, csgHeader, instanceIndex);
-            const NwbBvhNode csgRoot = NwbCsgRayReceiverRoot(csgInst);
-            f32x2u instSeg = f32x2u(0.0f);
-            instCutsStatus = NwbCsgRayLoadTwoAnalyticCutsFromHeader(slots.csgContext.slot, csgHeader, range, csgInst, csgRoot, worldOrigin, worldDirection, minimum, maximum, instSeg, instCuts);
-            instCutsLoaded = true;
+    if(cutsPossible && isCsgInstance){
+        const u32x4u range = NwbCsgRayReceiverRangeFromHeader(slots.csgContext.slot, g_NwbGiSwCsgHeader, instanceIndex);
+        const NwbCsgRayInstance csgInst = NwbCsgRayLoadInstanceFromHeader(slots.csgContext.slot, g_NwbGiSwCsgHeader, instanceIndex);
+        const NwbBvhNode csgRoot = NwbCsgRayReceiverRoot(csgInst);
+        f32x2u instSeg = f32x2u(0.0f);
+        instCutsStatus = NwbCsgRayLoadTwoAnalyticCutsFromHeader(slots.csgContext.slot, g_NwbGiSwCsgHeader, range, csgInst, csgRoot, worldOrigin, worldDirection, minimum, maximum, instSeg, instCuts);
+        if(instCutsStatus == 0u || instCutsStatus == 3u)
+            return false;
+        if(instCutsStatus == 2u){
+            outSawAmbiguous = true;
+            return false;
         }
-        if(instCutsStatus == 1u){
-            u32 dummyInterval = 0u;
-            if(NwbCsgRayStreamingIsUncut(triangle.t, instCuts, dummyInterval) && !NwbCsgRayStreamingNearCutBoundary(triangle.t, instCuts))
-                return true;
+        const VectorSingle localBoxMin = VectorSingle(csgRoot.aabbMin, 0.0f);
+        const VectorSingle localBoxMax = VectorSingle(csgRoot.aabbMax, 0.0f);
+        outsideLocalRoot = Any(localOrigin.xyz < localBoxMin.xyz) || Any(localOrigin.xyz > localBoxMax.xyz);
+        instOverlapsCuts = instCuts.cutCount != 0u;
+        if(instCuts.cutCount == 1u && (range.z & s_ShaderCsgRayReceiverUnsupported) == 0u && (range.z & s_ShaderCsgRayReceiverAllClosed) != 0u){
+            const VectorSingle localEnd = localOrigin + localDirection * maximum;
+            const b8 endOutside = IsFinite(localEnd) && (Any(localEnd.xyz < localBoxMin.xyz) || Any(localEnd.xyz > localBoxMax.xyz));
+            f32 rootEntryT = minimum;
+            f32 rootExitT = maximum;
+            const b8 hitRootConservative = NwbBvhRayConservativeAabbInterval(localOrigin, localDirection, minimum, maximum, localBoxMin, localBoxMax, rootEntryT, rootExitT);
+            cutStartEps = 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(instCuts.cut0.x), s_CsgRayDistanceMagnitudeMin);
+            cutEndEps = 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(instCuts.cut0.y), s_CsgRayDistanceMagnitudeMin);
+            const b8 baseSingleCut = endOutside && hitRootConservative && rootExitT < maximum;
+            singleCutCertifiable = baseSingleCut && outsideLocalRoot && rootEntryT > minimum;
+            insideCutCertifiable = baseSingleCut && !outsideLocalRoot && instCuts.cut0.x < minimum - cutStartEps && instCuts.cut0.y > minimum + cutEndEps;
+            if(insideCutCertifiable){
+                effMin = Max(minimum, instCuts.cut0.y - cutEndEps);
+                if(effMin >= maximum)
+                    return false;
+            }
         }
-        outSawAmbiguous = true;
-#else
-        return true;
-#endif
+        else if(!outsideLocalRoot){
+            outSawAmbiguous = true;
+            return false;
+        }
     }
-    if(walkState.overflow)
-        outOverflow = true;
+#endif
+
+    const VectorSingle meshInvDir = NwbBvhSafeInvDir(localDirection);
+    const VectorSingle meshMinBias = -localOrigin * meshInvDir;
+    const NwbWoopRay woopRay = NwbMakeWoopRay(localOrigin, localDirection);
+    NwbGiSwMeshStackWrite(lane, 0u);
+    u32 meshSp = 1u;
+    b8 sawUncertifiedCut = false;
+    [loop] while(meshSp > 0u){
+        --meshSp;
+        const u32 nodeIndex = NwbGiSwMeshStackRead(meshSp * s_GiSwSharedGroupSize + lane);
+        NwbBvhNode meshNode = meshNodes[nodeIndex];
+        f32 rootEntry = 0.0f;
+        if(nodeIndex == 0u && !NwbBvhRayAabbIntervalFma(meshInvDir, meshMinBias, effMin, maximum, VectorSingle(meshNode.aabbMin, 0.0f), VectorSingle(meshNode.aabbMax, 0.0f), rootEntry))
+            continue;
+        [loop] while(true){
+            if(NwbBvhNodeIsLeaf(meshNode)){
+                const u32 primitive = NwbBvhLeafPrimitive(meshNode);
+                const u32 indexBase = primitive * s_RaytraceTriangleCornerCount;
+                const u32 i0 = indicesPtr[indexBase + 0u];
+                const u32 i1 = indicesPtr[indexBase + 1u];
+                const u32 i2 = indicesPtr[indexBase + 2u];
+                const VectorSingle v0 = VectorSingle(positionsPtr[i0], 0.0f);
+                const VectorSingle v1 = VectorSingle(positionsPtr[i1], 0.0f);
+                const VectorSingle v2 = VectorSingle(positionsPtr[i2], 0.0f);
+#if NWB_GI_CSG_FAST
+                if(!instOverlapsCuts){
+                    if(NwbSwShadowRayTriangleWoopAnyHit(woopRay, effMin, maximum, v0, v1, v2))
+                        return true;
+                }
+                else{
+                    f32 triT = 0.0f;
+                    if(NwbSwShadowRayTriangleWoopHitT(woopRay, effMin, maximum, v0, v1, v2, triT)){
+                        u32 dummyInterval = 0u;
+                        if(NwbCsgRayStreamingIsUncut(triT, instCuts, dummyInterval) && !NwbCsgRayStreamingNearCutBoundary(triT, instCuts))
+                            return true;
+                        if(singleCutCertifiable || insideCutCertifiable){
+                            if(triT <= instCuts.cut0.x + cutStartEps || triT >= instCuts.cut0.y - cutEndEps)
+                                sawUncertifiedCut = true;
+                        }
+                        else{
+                            sawUncertifiedCut = true;
+                        }
+                    }
+                }
+#else
+                if(NwbSwShadowRayTriangleWoopAnyHit(woopRay, effMin, maximum, v0, v1, v2))
+                    return true;
+#endif
+                break;
+            }
+            const NwbBvhNode leftNode = meshNodes[meshNode.leftChild];
+            const u32 right = NwbBvhNodeRightChildIndex(meshNode);
+            const NwbBvhNode rightNode = meshNodes[right];
+            NwbBvhNode descendNode;
+            u32 farChild = 0u;
+            f32 farEntryT = 0.0f;
+            b8 bothHit = false;
+            if(!NwbBvhPickNearChildFma(meshInvDir, meshMinBias, effMin, maximum, meshNode, leftNode, right, rightNode, descendNode, farChild, farEntryT, bothHit))
+                break;
+            if(bothHit){
+                if(meshSp == s_GiSwActiveMeshStackSize){
+                    outOverflow = true;
+                    return false;
+                }
+                NwbGiSwMeshStackWrite(meshSp * s_GiSwSharedGroupSize + lane, farChild);
+                ++meshSp;
+            }
+            meshNode = descendNode;
+        }
+    }
+#if NWB_GI_CSG_FAST
+    if(sawUncertifiedCut || (cutsPossible && isCsgInstance && !outsideLocalRoot && !insideCutCertifiable))
+        outSawAmbiguous = true;
+#endif
     return false;
 }
 
@@ -675,12 +925,7 @@ b8 NwbGiSwTraceOccludedFast(
     in VectorSingle direction,
     in f32 tMin,
     in f32 tMax,
-#if NWB_GI_CSG_FAST
     in u32 lane,
-#else
-    mut Array<u32, s_ShaderGiSwSceneStackSize> sceneStack,
-#endif
-    mut Array<u32, s_GiSwActiveMeshStackSize> meshStack,
     mut GpuBuffer<u32> counterBuffer,
     in b8 shadowNonCsgClear,
     mut b8 outAmbiguous,
@@ -688,95 +933,57 @@ b8 NwbGiSwTraceOccludedFast(
 ){
     outAmbiguous = false;
     outNonCsgClear = false;
-#if NWB_GI_CSG_STREAM
-    b8 supportsFast = false;
-    f32 cutEntryT = tMin;
-    b8 cutsPossible = false;
-    {
-        if(slots.csgContext.valid()){
-            const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(slots.csgContext.slot);
-            const u32 required = s_ShaderCsgRayHeaderAllSupported | s_ShaderCsgRayHeaderGlobalCutterBoundsValid;
-            supportsFast = (csgHeader.headerFlags & required) == required;
-            if(supportsFast)
-                cutsPossible = NwbCsgRayGlobalCutterEntryT(csgHeader, origin, direction, tMin, tMax, cutEntryT);
-        }
-    }
-    if(!supportsFast){
-        outAmbiguous = true;
-        return false;
-    }
-#else
     if(!NwbGiSwSupportsGlobalFastPath()){
         outAmbiguous = true;
         return false;
     }
     f32 cutEntryT = tMin;
     const b8 cutsPossible = NwbGiSwGlobalCutterEntryT(origin, direction, tMin, tMax, cutEntryT);
-#endif
     b8 sawAmbiguous = false;
     b8 meshOverflow = false;
 #if NWB_GI_CSG_STREAM
     b8 walkOverflow = false;
-    Array<u32, 8u> csgInstances;
+    u32x4u csgInst0 = u32x4u(0u);
+    u32x4u csgInst1 = u32x4u(0u);
     u32 csgCount = 0u;
     if(shadowNonCsgClear){
         u32 cursor = 0u;
         u32 instanceIndex = 0u;
-        [loop] while(true){
-            b8 hasNext = false;
-            {
-                const NwbCsgRayContextHeader csgH = NwbCsgRayLoadHeader(slots.csgContext.slot);
-                hasNext = NwbCsgRayNextReceiver(slots.csgContext.slot, csgH, origin, direction, tMin, tMax, cursor, instanceIndex);
-            }
-            if(!hasNext)
-                break;
+        [loop] while(NwbCsgRayNextReceiver(slots.csgContext.slot, g_NwbGiSwCsgHeader, origin, direction, tMin, tMax, cursor, instanceIndex)){
             if(cutsPossible){
-                if(csgCount < 8u){
-                    csgInstances[csgCount] = instanceIndex;
-                    ++csgCount;
-                }
-                else{
-                    sawAmbiguous = true;
-                }
+                NwbGiSwPushCsgInstance(instanceIndex, csgCount, csgInst0, csgInst1, sawAmbiguous);
             }
-            else if(NwbGiSwInstanceOccludedFast(slots, instanceIndex, origin, direction, tMin, tMax, false, cutEntryT, meshStack, sawAmbiguous, meshOverflow)){
+            else if(NwbGiSwInstanceOccludedFast(slots, instanceIndex, lane, origin, direction, tMin, tMax, false, cutEntryT, sawAmbiguous, meshOverflow)){
                 return true;
             }
         }
     }
     else{
         NwbBvhRayWalkState walkState;
-        NwbBvhBeginWalkStackOnly<s_ShaderGiSwSceneStackSize>(slots.sceneBvhNodes, origin, direction, tMin, tMax, walkState, sceneStack);
+        NwbGiSwSceneBeginWalk(slots, origin, direction, tMin, tMax, lane, walkState);
         u32 instanceIndex = 0u;
-        [loop] while(NwbBvhRayNextLeafStackOnly<s_ShaderGiSwSceneStackSize, false>(walkState, sceneStack, instanceIndex)){
-            if(cutsPossible && (slots.instanceMaterial[instanceIndex].flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
-                if(csgCount < 8u){
-                    csgInstances[csgCount] = instanceIndex;
-                    ++csgCount;
-                }
-                else{
-                    sawAmbiguous = true;
-                }
+        [loop] while(NwbGiSwSceneNextLeafOccluded(slots, lane, walkState, instanceIndex)){
+            if(cutsPossible && (slots.instanceMaterial.loadUniform(instanceIndex).flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
+                NwbGiSwPushCsgInstance(instanceIndex, csgCount, csgInst0, csgInst1, sawAmbiguous);
                 continue;
             }
-            if(NwbGiSwInstanceOccludedFast(slots, instanceIndex, origin, direction, tMin, tMax, false, cutEntryT, meshStack, sawAmbiguous, meshOverflow))
+            if(NwbGiSwInstanceOccludedFast(slots, instanceIndex, lane, origin, direction, tMin, tMax, false, cutEntryT, sawAmbiguous, meshOverflow))
                 return true;
         }
         walkOverflow = walkState.overflow;
     }
     if(csgCount != 0u){
-        const NwbCsgRayContextHeader csgH = NwbCsgRayLoadHeader(slots.csgContext.slot);
         [loop] for(u32 ci = 0u; ci < csgCount; ++ci){
-            const u32 st = NwbCsgRayTryOpaqueOccludedStreamingSwFromHeader<s_GiSwActiveMeshStackSize>(
+            const u32 st = NwbCsgRayTryOpaqueOccludedStreamingSwFromHeaderLds(
                 slots.csgContext.slot,
-                csgH,
+                g_NwbGiSwCsgHeader,
                 slots.instanceMaterial.slot,
-                csgInstances[ci],
+                NwbGiSwGetCsgInstance(ci, csgInst0, csgInst1),
+                lane,
                 origin,
                 direction,
                 tMin,
-                tMax,
-                meshStack
+                tMax
             );
             if(st == 1u)
                 return true;
@@ -790,15 +997,12 @@ b8 NwbGiSwTraceOccludedFast(
     NwbBvhRayWalkState walkState;
     NwbGiSwSceneBeginWalk(slots, origin, direction, tMin, tMax, lane, walkState);
     u32 instanceIndex = 0u;
-    [loop] while(NwbGiSwSceneNextLeafOccluded(lane, walkState, instanceIndex)){
-        if(NwbGiSwInstanceOccludedFast(slots, instanceIndex, origin, direction, tMin, tMax, cutsPossible, cutEntryT, meshStack, sawAmbiguous, meshOverflow))
+    [loop] while(NwbGiSwSceneNextLeafOccluded(slots, lane, walkState, instanceIndex)){
+        if(NwbGiSwInstanceOccludedFast(slots, instanceIndex, lane, origin, direction, tMin, tMax, cutsPossible, cutEntryT, sawAmbiguous, meshOverflow))
             return true;
     }
     b8 missCertified = false;
-    {
-        const NwbCsgRayContextHeader csgH = g_NwbGiSwCsgHeader;
-        missCertified = NwbCsgRayMissCertified(slots.csgContext.slot, csgH, origin, direction, tMin, tMax);
-    }
+    missCertified = NwbCsgRayMissCertified(slots.csgContext.slot, g_NwbGiSwCsgHeader, origin, direction, tMin, tMax);
     if(sawAmbiguous || meshOverflow || walkState.overflow || !missCertified){
         outAmbiguous = true;
         outNonCsgClear = !meshOverflow && !walkState.overflow;
@@ -809,14 +1013,14 @@ b8 NwbGiSwTraceOccludedFast(
 #endif
 
 class NwbGiSwTraceBackend : INwbGiTraceBackend{
-#if NWB_GI_CSG_FAST
+#if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
     private u32 m_lane = 0u;
 #else
     private Array<u32, s_ShaderGiSwSceneStackSize> m_sceneStack;
     private Array<f32, s_ShaderGiSwSceneStackSize> m_sceneEntryT;
-#endif
     private Array<u32, s_GiSwActiveMeshStackSize> m_meshStack;
     private Array<f32, s_GiSwActiveMeshStackSize> m_meshEntryT;
+#endif
 #if NWB_GI_CSG_STREAM
     private b8 m_hasFastHint = false;
     private b8 m_fastHintHit = false;
@@ -827,7 +1031,7 @@ class NwbGiSwTraceBackend : INwbGiTraceBackend{
     private b8 m_shadowNonCsgClear = false;
 #endif
 
-#if NWB_GI_CSG_FAST
+#if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
     public void setLane(in u32 lane){
         this.m_lane = lane;
     }
@@ -842,17 +1046,17 @@ class NwbGiSwTraceBackend : INwbGiTraceBackend{
         const u32 hintPrim = this.m_fastHintPrim;
         const f32x2u hintBary = this.m_fastHintBary;
         this.m_hasFastHint = false;
-        return NwbGiSwTraceClosest(materialSlots, origin, direction, tMin, tMax, this.m_sceneStack, this.m_sceneEntryT, this.m_meshStack, this.m_meshEntryT, counter, primaryKnownCertified, hasHint, hintHit, hintInst, hintT, hintPrim, hintBary);
+        return NwbGiSwTraceClosest(materialSlots, origin, direction, tMin, tMax, this.m_lane, counter, primaryKnownCertified, hasHint, hintHit, hintInst, hintT, hintPrim, hintBary);
 #elif NWB_GI_CSG_FAST
-        return NwbGiSwTraceClosest(materialSlots, origin, direction, tMin, tMax, this.m_lane, this.m_meshStack, this.m_meshEntryT, counter, primaryKnownCertified, false, false, 0u, 0.0f, 0u, f32x2u(0.0f));
+        return NwbGiSwTraceClosest(materialSlots, origin, direction, tMin, tMax, this.m_lane, counter, primaryKnownCertified, false, false, 0u, 0.0f, 0u, f32x2u(0.0f));
 #else
         return NwbGiSwTraceClosest(materialSlots, origin, direction, tMin, tMax, this.m_sceneStack, this.m_sceneEntryT, this.m_meshStack, this.m_meshEntryT, counter, primaryKnownCertified, false, false, 0u, 0.0f, 0u, f32x2u(0.0f));
 #endif
     }
 
     public b8 traceOccluded(in NwbRayTraceMaterialContextSlots materialSlots, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax, mut GpuBuffer<u32> counter)override{
-#if NWB_GI_CSG_FAST
-        return NwbGiSwTraceOccluded(materialSlots, origin, direction, tMin, tMax, this.m_lane, this.m_meshStack, counter);
+#if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
+        return NwbGiSwTraceOccluded(materialSlots, origin, direction, tMin, tMax, this.m_lane, counter);
 #else
         return NwbGiSwTraceOccluded(materialSlots, origin, direction, tMin, tMax, this.m_sceneStack, this.m_meshStack, counter);
 #endif
@@ -878,9 +1082,9 @@ class NwbGiSwTraceBackend : INwbGiTraceBackend{
 #if NWB_GI_CSG_STREAM
         const b8 nonCsgClear = this.m_shadowNonCsgClear;
         this.m_shadowNonCsgClear = false;
-        return NwbGiSwTraceOccludedFast(materialSlots, origin, direction, tMin, tMax, this.m_sceneStack, this.m_meshStack, counter, nonCsgClear, outAmbiguous, outNonCsgClear);
+        return NwbGiSwTraceOccludedFast(materialSlots, origin, direction, tMin, tMax, this.m_lane, counter, nonCsgClear, outAmbiguous, outNonCsgClear);
 #else
-        return NwbGiSwTraceOccludedFast(materialSlots, origin, direction, tMin, tMax, this.m_lane, this.m_meshStack, counter, false, outAmbiguous, outNonCsgClear);
+        return NwbGiSwTraceOccludedFast(materialSlots, origin, direction, tMin, tMax, this.m_lane, counter, false, outAmbiguous, outNonCsgClear);
 #endif
     }
 #endif

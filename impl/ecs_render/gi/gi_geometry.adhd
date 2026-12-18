@@ -7,6 +7,7 @@
 #include "impl/ecs_render/mesh/surface_dispatch.adhd"
 #include "impl/ecs_render/bvh/ray_vertex_attrib.adhd"
 #include "impl/ecs_render/bvh/bindless_heap_rt.adhd"
+#include "impl/ecs_render/bvh/triangle_geometry.adhd"
 #ifndef NWB_GI_CSG_STREAM
 #define NWB_GI_CSG_STREAM 0
 #endif
@@ -101,7 +102,7 @@ NwbGiGeometryHit NwbGiCsgGeometryHit(
     }
     else{
         const NwbCsgRayInstance instance = NwbCsgRayLoadInstance(contextSlot, instanceIndex);
-        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex];
+        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot).loadUniform(instanceIndex);
         geometry.normal = NwbRayTraceTriangleGeometricNormal(material, boundary.primitive, NwbCsgRayWorldToObject(instance)).xyz;
     }
     return geometry;
@@ -155,7 +156,7 @@ NwbGiTraceHit NwbGiReconstructHit(
         return closest;
     }
 #endif
-    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[geometry.instance];
+    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot).loadUniform(geometry.instance);
     NwbShadowHit surfaceHit;
     surfaceHit.meshInstanceIndex = material.meshInstanceIndex;
     surfaceHit.surfaceDispatchId = material.surfaceDispatchId;

@@ -8,6 +8,8 @@
 #error "NWB_CAUSTIC_PHOTON_TRANSPORT is fixed by this photon shader source"
 #endif
 
+#define NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS 1
+
 #include "caustic_photon_sw_fast.adhd"
 
 
@@ -17,6 +19,7 @@
 [groupshared] u32 g_NwbCausticSwDeferMaskLow;
 [groupshared] u32 g_NwbCausticSwDeferMaskHigh;
 [groupshared] u32 g_NwbCausticSwDeferBaseIndex;
+[groupshared] u32 g_NwbCausticSwLightCount;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -24,20 +27,10 @@
 
 u32 NwbCausticSwFastRemapPhotonIndex(
     in NwbCausticPhotonParams params,
-    in GpuConstant<NwbSceneShadingBuffer> sceneShading,
-    in GpuBuffer<NwbSceneLight> lightList,
+    in u32 causticLightCount,
     in u32 dispatchIndex
 ){
-    if(dispatchIndex >= params.photonCount || params.emissionTargetCount == 0u)
-        return dispatchIndex;
-
-    const u32 lightCount = Min(NwbSceneLightCount(sceneShading), s_ShaderMaxSceneLights);
-    u32 causticLightCount = 0u;
-    for(u32 i = 0u; i < lightCount; ++i){
-        if(lightList[i].params.w >= 0.0f)
-            ++causticLightCount;
-    }
-    if(causticLightCount == 0u)
+    if(dispatchIndex >= params.photonCount || params.emissionTargetCount == 0u || causticLightCount == 0u)
         return dispatchIndex;
 
     const u32 totalCombos = causticLightCount * params.emissionTargetCount;
@@ -139,8 +132,20 @@ class CausticPhotonSwFastPipeline{
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32x3u groupThreadID = GpuLocalIndex3();
         const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
+        if(groupThreadID.x == 0u){
+            g_NwbCausticSwDeferMaskLow = 0u;
+            g_NwbCausticSwDeferMaskHigh = 0u;
+            g_NwbCausticSwDeferBaseIndex = 0u;
+            const u32 lightCount = Min(NwbSceneLightCount(sceneShading), s_ShaderMaxSceneLights);
+            u32 causticLightCount = 0u;
+            for(u32 i = 0u; i < lightCount; ++i){
+                if(lightList[i].params.w >= 0.0f)
+                    ++causticLightCount;
+            }
+            g_NwbCausticSwLightCount = causticLightCount;
+        }
         NwbCausticSwFastInitShared(groupThreadID.x, materialContext);
-        const u32 photonIndex = NwbCausticSwFastRemapPhotonIndex(params, sceneShading, lightList, dispatchThreadID.x);
+        const u32 photonIndex = NwbCausticSwFastRemapPhotonIndex(params, g_NwbCausticSwLightCount, dispatchThreadID.x);
         b8 defer = false;
         NwbCausticPhoton photon;
         if(NwbCausticEmitPhoton(params, sceneShading, lightList, emissionTargets, photonIndex, photon)){
@@ -150,12 +155,6 @@ class CausticPhotonSwFastPipeline{
                 NwbCausticSplatPhoton(params, view, depthTex, worldPositionTex, VectorSingle(splat.worldPos, 0.0f), VectorHalf(splat.flux), accumulator);
         }
 
-        if(groupThreadID.x == 0u){
-            g_NwbCausticSwDeferMaskLow = 0u;
-            g_NwbCausticSwDeferMaskHigh = 0u;
-            g_NwbCausticSwDeferBaseIndex = 0u;
-        }
-        GroupMemoryBarrierWithGroupSync();
         if(defer){
             const u32 laneBit = 1u << (groupThreadID.x & 31u);
             u32 previousMask = 0u;
@@ -193,6 +192,7 @@ class CausticPhotonSwFastPipeline{
     }
 }
 
+#undef NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS
 #undef NWB_CAUSTIC_PHOTON_TRANSPORT
 
 

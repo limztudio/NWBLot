@@ -304,6 +304,12 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
         instanceMaterial.indices = GpuBuffer<u32>(this.m_rayTracingState.shadow.m_shadowMeshIndexHandles[meshSlot].slot());
         instanceMaterial.attributes = GpuBuffer<NwbRayTracePackedVertexAttrib>(this.m_rayTracingState.shadow.m_shadowMeshAttributeHandles[meshSlot].slot());
         instanceMaterial.positions = GpuBuffer<f32x3u>(this.m_rayTracingState.shadow.m_shadowMeshPositionHandles[meshSlot].slot());
+        const u64 indicesAddr = this.m_rayTracingState.shadow.m_shadowMeshIndexBuffers[meshSlot].getGpuVirtualAddress();
+        const u64 positionsAddr = this.m_rayTracingState.shadow.m_shadowMeshPositionBuffers[meshSlot].getGpuVirtualAddress();
+        instanceMaterial.indicesPtrLo = cast<u32>(indicesAddr & 0xffffffffull);
+        instanceMaterial.indicesPtrHi = cast<u32>(indicesAddr >> 32u);
+        instanceMaterial.positionsPtrLo = cast<u32>(positionsAddr & 0xffffffffull);
+        instanceMaterial.positionsPtrHi = cast<u32>(positionsAddr >> 32u);
 
         const b8 transparent = (instanceMaterial.flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
         const b8 refractive = (instanceMaterial.flags & s_ShaderRtInstanceMaterialFlagRefractive) != 0u;
@@ -732,6 +738,15 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
         instanceMaterial.attributes = GpuBuffer<NwbRayTracePackedVertexAttrib>(this.m_rayTracingState.shadow.m_swShadowMeshAttributeHandles[meshSlot].slot());
         instanceMaterial.positions = GpuBuffer<f32x3u>(this.m_rayTracingState.shadow.m_swShadowMeshPositionHandles[meshSlot].slot());
         instanceMaterial.nodes = GpuBuffer<NwbBvhNode>(this.m_rayTracingState.shadow.m_swShadowMeshNodeHandles[meshSlot].slot());
+        const u64 indicesAddr = this.m_rayTracingState.shadow.m_swShadowMeshIndexBuffers[meshSlot].getGpuVirtualAddress();
+        const u64 positionsAddr = this.m_rayTracingState.shadow.m_swShadowMeshPositionBuffers[meshSlot].getGpuVirtualAddress();
+        const u64 nodesAddr = this.m_rayTracingState.shadow.m_swShadowMeshNodeBuffers[meshSlot].getGpuVirtualAddress();
+        instanceMaterial.indicesPtrLo = cast<u32>(indicesAddr & 0xffffffffull);
+        instanceMaterial.indicesPtrHi = cast<u32>(indicesAddr >> 32u);
+        instanceMaterial.positionsPtrLo = cast<u32>(positionsAddr & 0xffffffffull);
+        instanceMaterial.positionsPtrHi = cast<u32>(positionsAddr >> 32u);
+        instanceMaterial.nodesPtrLo = cast<u32>(nodesAddr & 0xffffffffull);
+        instanceMaterial.nodesPtrHi = cast<u32>(nodesAddr >> 32u);
         const SceneBvhPrimitiveCalculation bvhPrimitive = MakeSceneBvhPrimitiveCalculation(worldMin, worldMax, instanceMaterial.flags);
 
         VectorSingle opticalMin = VectorZero();

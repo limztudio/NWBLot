@@ -432,19 +432,30 @@ void EmitSlangHalfRoundingHelpers(MString& out, const b8 strictHalfRounding){
     }
 }
 
-void EmitSlangHalfUpdateHelpers(MString& out){
+void EmitSlangHalfUpdateHelpers(MString& out, const b8 strictHalfRounding){
     out.append("#ifndef __ADHD_HALF_UPDATE_DEFINED\r\n#define __ADHD_HALF_UPDATE_DEFINED\r\n");
     for(const auto& update : SlangHelperNeeds::s_HalfUpdates){
         for(const b8 vector : { false, true }){
             const MStringView type = vector ? "vector<half,N>" : "half";
             const MStringView wide = vector ? "vector<float,N>" : "float";
-            out.append("static ").append(type).append(" ").append(update.name);
-            if(vector)
-                out.append("<let N : int>");
-            out.append("(inout ").append(type);
-            out.append(" dst, ").append(wide).append(" rhs){ dst = __adhd_round_half(").append(wide).append("(dst) ");
-            out.push_back(update.op);
-            out.append(" rhs); return dst; }\r\n");
+            if(strictHalfRounding){
+                out.append("static ").append(type).append(" ").append(update.name);
+                if(vector)
+                    out.append("<let N : int>");
+                out.append("(inout ").append(type);
+                out.append(" dst, ").append(wide).append(" rhs){ dst = __adhd_round_half(").append(wide).append("(dst) ");
+                out.push_back(update.op);
+                out.append(" rhs); return dst; }\r\n");
+            }
+            else{
+                out.append("[ForceInline] static ").append(type).append(" ").append(update.name);
+                if(vector)
+                    out.append("<let N : int>");
+                out.append("(inout ").append(type);
+                out.append(" dst, ").append(type).append(" rhs){ dst ");
+                out.push_back(update.op);
+                out.append("= rhs; return dst; }\r\n");
+            }
         }
     }
     out.append("#endif\r\n\r\n");
@@ -516,7 +527,7 @@ void EmitSlangHelpers(MString& out, const SlangHelperNeeds& needs, const b8 stri
     if(needs.needHalfRounding || needs.needHalfUpdate)
         EmitSlangHalfRoundingHelpers(out, strictHalfRounding);
     if(needs.needHalfUpdate)
-        EmitSlangHalfUpdateHelpers(out);
+        EmitSlangHalfUpdateHelpers(out, strictHalfRounding);
     if(needs.needArrayFill)
         EmitSlangArrayFillHelper(out);
     if(needs.needArraySize)
@@ -533,15 +544,23 @@ void EmitSlangHelpers(MString& out, const SlangHelperNeeds& needs, const b8 stri
         EmitSlangLengthSqHelpers(out);
     if(needs.needNormalize){
         out.append(
-            "#ifndef __ADHD_NORMALIZE_DEFINED\r\n"
-            "#define __ADHD_NORMALIZE_DEFINED\r\n"
-            "static vector<T,N> __adhd_normalize<T : __BuiltinFloatingPointType, let N : int>(in vector<T,N> v){\r\n"
-            "    T lenSq = dot(v, v);\r\n"
-            "    if(lenSq == T(0)) return vector<T,N>(T(0));\r\n"
-            "    if(isinf(lenSq)) return vector<T,N>(T(asfloat(0x7fc00000u)));\r\n"
-            "    return v / sqrt(lenSq);\r\n"
-            "}\r\n"
-            "#endif\r\n\r\n"
+            strictHalfRounding
+            ? "#ifndef __ADHD_NORMALIZE_DEFINED\r\n"
+              "#define __ADHD_NORMALIZE_DEFINED\r\n"
+              "static vector<T,N> __adhd_normalize<T : __BuiltinFloatingPointType, let N : int>(in vector<T,N> v){\r\n"
+              "    T lenSq = dot(v, v);\r\n"
+              "    if(lenSq == T(0)) return vector<T,N>(T(0));\r\n"
+              "    if(isinf(lenSq)) return vector<T,N>(T(asfloat(0x7fc00000u)));\r\n"
+              "    return v / sqrt(lenSq);\r\n"
+              "}\r\n"
+              "#endif\r\n\r\n"
+            : "#ifndef __ADHD_NORMALIZE_DEFINED\r\n"
+              "#define __ADHD_NORMALIZE_DEFINED\r\n"
+              "[ForceInline] static vector<T,N> __adhd_normalize<T : __BuiltinFloatingPointType, let N : int>(in vector<T,N> v){\r\n"
+              "    T lenSq = dot(v, v);\r\n"
+              "    return lenSq > T(0) ? v * rsqrt(lenSq) : vector<T,N>(T(0));\r\n"
+              "}\r\n"
+              "#endif\r\n\r\n"
         );
     }
     if(needs.needIntegerMath){

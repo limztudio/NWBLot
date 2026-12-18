@@ -88,6 +88,12 @@ class RayTracingSceneIdentityBuilder{
         inOutHash = UpdateFnv64U32(inOutHash, instanceMaterial.attributes.slot);
         inOutHash = UpdateFnv64U32(inOutHash, instanceMaterial.positions.slot);
         inOutHash = UpdateFnv64U32(inOutHash, instanceMaterial.nodes.slot);
+        inOutHash = UpdateFnv64U32(inOutHash, instanceMaterial.indicesPtrLo);
+        inOutHash = UpdateFnv64U32(inOutHash, instanceMaterial.indicesPtrHi);
+        inOutHash = UpdateFnv64U32(inOutHash, instanceMaterial.positionsPtrLo);
+        inOutHash = UpdateFnv64U32(inOutHash, instanceMaterial.positionsPtrHi);
+        inOutHash = UpdateFnv64U32(inOutHash, instanceMaterial.nodesPtrLo);
+        inOutHash = UpdateFnv64U32(inOutHash, instanceMaterial.nodesPtrHi);
         inOutHash = UpdateFnv64U32(inOutHash, materialMutableByteOffset);
         for(in u32 slot : geometryHeapSlots)
             inOutHash = UpdateFnv64U32(inOutHash, slot);

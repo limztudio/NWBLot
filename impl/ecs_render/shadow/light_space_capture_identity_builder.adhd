@@ -126,6 +126,12 @@ class LightSpaceCaptureIdentityBuilder{
             identity = UpdateFnv64U32(identity, mat.attributes.slot);
             identity = UpdateFnv64U32(identity, mat.positions.slot);
             identity = UpdateFnv64U32(identity, mat.nodes.slot);
+            identity = UpdateFnv64U32(identity, mat.indicesPtrLo);
+            identity = UpdateFnv64U32(identity, mat.indicesPtrHi);
+            identity = UpdateFnv64U32(identity, mat.positionsPtrLo);
+            identity = UpdateFnv64U32(identity, mat.positionsPtrHi);
+            identity = UpdateFnv64U32(identity, mat.nodesPtrLo);
+            identity = UpdateFnv64U32(identity, mat.nodesPtrHi);
             const NwbMeshInstanceData inst = instances[index];
             identity = UpdateFnv64U32(identity, inst.materialMutableByteOffset);
             for(usize slotIndex = 0u; slotIndex < inst.geometryHeapSlots.size(); ++slotIndex)

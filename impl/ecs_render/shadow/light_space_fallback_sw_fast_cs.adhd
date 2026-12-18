@@ -184,7 +184,7 @@ void NwbSwShadowEvalInstanceCuts(
 }
 
 u32 NwbSwShadowTestOpaqueMeshFast(
-    in NwbRtInstanceMaterial material,
+    in NwbSwShadowMaterialPtrView materialPtrs,
     in VectorSingle localOrigin,
     in VectorSingle localDir,
     in f32 tMin,
@@ -206,7 +206,9 @@ u32 NwbSwShadowTestOpaqueMeshFast(
     VectorSingle meshMaxBias = VectorSingle(0.0f);
     NwbSwShadowRayBiases(localOrigin, localDir, meshInvDir, meshMinBias, meshMaxBias);
 
-    const GpuBuffer<NwbBvhNode> meshNodes = material.nodes;
+    const Ptr<NwbBvhNode> meshNodes = materialPtrs.nodesPtr;
+    const Ptr<u32> indexBuffer = materialPtrs.indicesPtr;
+    const Ptr<f32x3u> positionBuffer = materialPtrs.positionsPtr;
     NwbBvhNode meshNode = meshNodes[0u];
     const VectorSingle localBoxMin = VectorSingle(meshNode.aabbMin, 0.0f);
     const VectorSingle localBoxMax = VectorSingle(meshNode.aabbMax, 0.0f);
@@ -264,7 +266,7 @@ u32 NwbSwShadowTestOpaqueMeshFast(
                 VectorSingle v0 = VectorSingle(0.0f);
                 VectorSingle v1 = VectorSingle(0.0f);
                 VectorSingle v2 = VectorSingle(0.0f);
-                NwbSwShadowLoadTrianglePositions(material, NwbBvhLeafPrimitive(meshNode), v0, v1, v2);
+                NwbSwShadowLoadTrianglePositions(indexBuffer, positionBuffer, NwbBvhLeafPrimitive(meshNode), v0, v1, v2);
                 if(!instOverlapsCuts){
                     if(NwbSwShadowRayTriangleWoopAnyHit(woopRay, effTMin, tMax, v0, v1, v2))
                         return 1u;
@@ -410,7 +412,7 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
     u32 sceneSp = 0u;
 
     const GpuBuffer<NwbBvhNode> sceneNodes = contextSlots.sceneBvhNodes;
-    NwbBvhNode sceneNode = sceneNodes[0u];
+    NwbBvhNode sceneNode = sceneNodes.loadUniform(0u);
     b8 needsDeferred = false;
     if(NwbBvhNodeContainsOpaqueOccluder(sceneNode) && NwbSwShadowRayAabbFma(sceneInvDir, sceneMinBias, sceneMaxBias, tMin, tMax, VectorSingle(sceneNode.aabbMin, 0.0f), VectorSingle(sceneNode.aabbMax, 0.0f))){
         [loop] while(true){
@@ -418,7 +420,7 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
                 if(sceneSp == 0u)
                     break;
                 --sceneSp;
-                sceneNode = sceneNodes[g_NwbSwFastSceneStack[sceneSp * s_ShaderLightSpaceFallbackGroupSize + localIndex]];
+                sceneNode = sceneNodes.loadUniform(g_NwbSwFastSceneStack[sceneSp * s_ShaderLightSpaceFallbackGroupSize + localIndex]);
                 continue;
             }
             if(NwbBvhNodeIsLeaf(sceneNode)){
@@ -467,7 +469,7 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
                             const VectorSingle localOrigin = NwbSwBvhTransformPoint(swInstance, origin);
                             const VectorSingle localDir = NwbSwBvhTransformVector(swInstance, direction);
                             const u32 hitRes = NwbSwShadowTestOpaqueMeshFast(
-                                material, localOrigin, localDir, tMin, tMax, instOverlapsCuts,
+                                NwbSwShadowLoadMaterialPtrs(contextSlots.instanceMaterial.slot, instanceIndex), localOrigin, localDir, tMin, tMax, instOverlapsCuts,
                                 instCutFallback, instCutCount, instCut0, instCut1, instRange, effCutEntryT,
                                 origin, direction, meshStack, needsDeferred
                             );
@@ -479,20 +481,20 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
                 if(sceneSp == 0u)
                     break;
                 --sceneSp;
-                sceneNode = sceneNodes[g_NwbSwFastSceneStack[sceneSp * s_ShaderLightSpaceFallbackGroupSize + localIndex]];
+                sceneNode = sceneNodes.loadUniform(g_NwbSwFastSceneStack[sceneSp * s_ShaderLightSpaceFallbackGroupSize + localIndex]);
             }
             else{
                 const u32 left = sceneNode.leftChild;
                 const u32 right = NwbBvhNodeRightChildIndex(sceneNode);
-                const NwbBvhNode leftNode = sceneNodes[left];
-                const NwbBvhNode rightNode = sceneNodes[right];
+                const NwbBvhNode leftNode = sceneNodes.loadUniform(left);
+                const NwbBvhNode rightNode = sceneNodes.loadUniform(right);
                 u32 farChild = 0u;
                 b8 hasFarChild = false;
                 if(!NwbSwShadowPickNearOpaqueChildPaddedFma(sceneInvDir, sceneMinBias, sceneMaxBias, tMin, tMax, left, right, leftNode, rightNode, sceneNode, farChild, hasFarChild)){
                     if(sceneSp == 0u)
                         break;
                     --sceneSp;
-                    sceneNode = sceneNodes[g_NwbSwFastSceneStack[sceneSp * s_ShaderLightSpaceFallbackGroupSize + localIndex]];
+                    sceneNode = sceneNodes.loadUniform(g_NwbSwFastSceneStack[sceneSp * s_ShaderLightSpaceFallbackGroupSize + localIndex]);
                     continue;
                 }
                 if(!hasFarChild)

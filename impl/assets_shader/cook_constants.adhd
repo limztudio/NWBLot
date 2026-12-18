@@ -38,6 +38,8 @@ const StringView s_SlangWarningsAsErrorsAll = "all";
 const StringView s_SlangProfileArgument = "-profile";
 const StringView s_SlangMatrixLayoutRowMajorArgument = "-matrix-layout-row-major";
 const StringView s_SlangUseScalarLayoutArgument = "-fvk-use-scalar-layout";
+const StringView s_SlangFpModeArgument = "-fp-mode";
+const StringView s_SlangFpModeFast = "fast";
 const usize s_CommonCompilerArgumentCount = 8u;
 
 const StringView s_CurrentDirectoryPathText = ".";

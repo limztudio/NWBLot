@@ -247,10 +247,11 @@ struct SlangUniformityInfo{
 
 class SlangExprEmitter final{
 public:
-    SlangExprEmitter(MetaArena& arena, const SlangTypeEmitter& typeEmitter, SlangHelperNeeds& helpers)noexcept
+    SlangExprEmitter(MetaArena& arena, const SlangTypeEmitter& typeEmitter, SlangHelperNeeds& helpers, const b8 strictHalfRounding = true)noexcept
         : m_arena(arena)
         , m_typeEmitter(typeEmitter)
         , m_helpers(helpers)
+        , m_strictHalfRounding(strictHalfRounding)
     {}
 
 
@@ -303,6 +304,7 @@ private:
     mutable const HashMap<const Stmt*, MString, MetaArena>* m_forRangeRemap = nullptr;
     mutable const ClassDecl* m_ownerClass = nullptr;
     b8 m_constantInitializer = false;
+    b8 m_strictHalfRounding = true;
     mutable b8 m_inLambdaThisRemap = false;
     mutable const SlangCallableRegistry* m_callableRegistry = nullptr;
     mutable i32 m_activeCallableInstIndex = -1;

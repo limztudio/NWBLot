@@ -26,7 +26,7 @@ public:
         : m_arena(arena)
         , m_symbols(symbols)
         , m_typeEmitter(symbols, m_helpers)
-        , m_exprEmitter(arena, m_typeEmitter, m_helpers)
+        , m_exprEmitter(arena, m_typeEmitter, m_helpers, strictHalfRounding)
         , m_stmtEmitter(arena, m_typeEmitter, m_exprEmitter)
         , m_strictHalfRounding(strictHalfRounding)
         , m_strictRawBufferBounds(strictRawBufferBounds)

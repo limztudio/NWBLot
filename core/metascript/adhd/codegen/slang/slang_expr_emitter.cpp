@@ -588,7 +588,7 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
         ? __hidden_adhd_slang_expr_emitter::ResolveExprBaseType(expr, symbols, &m_typeEmitter) : MStringView{};
     const b8 halfVector = expr.resolvedSimdType == "VectorHalf" || resultType == "VectorHalf";
     const b8 halfOperation = (arithmetic || mathCall) && (halfVector || resultType == BuiltinTypeSemantics::Float16ScalarTypeName());
-    const b8 widenHalfInputs = halfOperation && (
+    const b8 widenHalfInputs = m_strictHalfRounding && halfOperation && (
         mathKind == SlangBuiltinCallKind::LaneScalar || mathKind == SlangBuiltinCallKind::LaneVectorPass || mathKind == SlangBuiltinCallKind::Cross
         || (mathKind == SlangBuiltinCallKind::DirectRename && halfVector && (expr.lhs->text == "Lerp" || expr.lhs->text == "SmoothStep"))
     );
@@ -915,9 +915,9 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
                 out.append(" ").append(expr.text).push_back(' ');
             else
                 out.append(", ");
-            __hidden_adhd_slang_expr_emitter::AppendSlangVecTypePrefix(out, 4u, shape.isDouble, shape.isInt, shape.isHalf && update.empty());
+            __hidden_adhd_slang_expr_emitter::AppendSlangVecTypePrefix(out, 4u, shape.isDouble, shape.isInt, shape.isHalf && (!m_strictHalfRounding || update.empty()));
             out.push_back('(');
-            emitExprImpl(out, *expr.rhs, { .narrowToHalf = shape.isHalf && update.empty() });
+            emitExprImpl(out, *expr.rhs, { .narrowToHalf = shape.isHalf && (!m_strictHalfRounding || update.empty()) });
             out.push_back(')');
             if(shape.lanes < 4u)
                 out.append(shape.lanes == 2u ? ".xy" : ".xyz");
@@ -930,10 +930,11 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
         }
         if(!update.empty()){
             m_helpers.needHalfUpdate = true;
+            const b8 keepHalf = !m_strictHalfRounding;
             out.append(update).push_back('(');
             emitExprImpl(out, *expr.lhs, { .padRegSwizzle = false, .isLValue = true });
-            out.append(expr.lhs->resolvedSimdType == "VectorHalf" ? ", float4(" : ", float(");
-            emitExpr(out, *expr.rhs);
+            out.append(expr.lhs->resolvedSimdType == "VectorHalf" ? (keepHalf ? ", half4(" : ", float4(") : (keepHalf ? ", half(" : ", float("));
+            emitExprImpl(out, *expr.rhs, { .narrowToHalf = keepHalf });
             out.append("))");
             break;
         }

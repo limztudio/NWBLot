@@ -95,13 +95,17 @@ b8 RunSlangShaderCompiler(
     Vector<StringView> extraCapabilities;
     CollectSpirvCapabilitiesForMask(capabilityMask, extraCapabilities);
     Vector<StringView> compilerArgs;
-    compilerArgs.reserve(s_CommonCompilerArgumentCount + 4u + (baselineCapabilities.size() + extraCapabilities.size()) * 2u);
+    compilerArgs.reserve(s_CommonCompilerArgumentCount + 6u + (baselineCapabilities.size() + extraCapabilities.size()) * 2u);
     for(in StringView arg : s_CommonCompilerArguments)
         compilerArgs.push_back(arg);
     compilerArgs.push_back(s_SlangProfileArgument);
     compilerArgs.push_back(SpirvTargetProfileForCapabilities(capabilityMask));
     if(!optimization.empty())
         compilerArgs.push_back(optimization);
+    if(!request.emitDebugInfo){
+        compilerArgs.push_back(s_SlangFpModeArgument);
+        compilerArgs.push_back(s_SlangFpModeFast);
+    }
     if(request.emitDebugInfo)
         compilerArgs.push_back(s_SlangDebugInfoArgument);
     for(in StringView capability : extraCapabilities){
@@ -147,7 +151,7 @@ u64 ComputeLoweredSlangCacheChecksum(
 ){
     ShaderSourceFingerprint fingerprint;
     u64 checksum = s_Fnv64OffsetBasis;
-    fingerprint.appendChecksumLine("lowered-slang-v4", checksum);
+    fingerprint.appendChecksumLine("lowered-slang-v5", checksum);
     fingerprint.appendChecksumLine(stage, checksum);
     fingerprint.appendChecksumLine(SpirvTargetProfileForCapabilities(capabilityMask), checksum);
     fingerprint.appendChecksumLine(slangOptimization, checksum);

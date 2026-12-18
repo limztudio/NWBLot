@@ -19,6 +19,13 @@ class NwbRtInstanceMaterial{
     public const GpuBuffer<NwbRayTracePackedVertexAttrib> attributes;
     public const GpuBuffer<f32x3u> positions;
     public const GpuBuffer<NwbBvhNode> nodes;
+    public u32 reservedPad = 0u;
+    public u32 indicesPtrLo = 0u;
+    public u32 indicesPtrHi = 0u;
+    public u32 positionsPtrLo = 0u;
+    public u32 positionsPtrHi = 0u;
+    public u32 nodesPtrLo = 0u;
+    public u32 nodesPtrHi = 0u;
 }
 
 

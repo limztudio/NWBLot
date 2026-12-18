@@ -160,8 +160,16 @@ void RendererAvboitSystem::renderAvboitTransparentCsgIntervals(
         return;
     }
 
+    const Rect workRect = ToCoreRect(csgFrameData.workRegion.resolveRect(targets.width, targets.height));
+
+    RenderPassParameters renderPassParameters;
+    renderPassParameters.depthAttachmentActions.loadAction = RenderPassLoadAction::Load;
+    renderPassParameters.depthAttachmentActions.storeAction = RenderPassStoreAction::None;
+    renderPassParameters.renderArea = workRect;
+    commandList.beginRenderPass(targets.depthReadOnlyFramebuffer.deref(), renderPassParameters);
+
     ViewportState viewportState;
-    viewportState.addViewport(targets.depthReadOnlyFramebuffer.deref().getFramebufferInfo().getViewport()).addScissorRect(ToCoreRect(csgFrameData.workRegion.resolveRect(targets.width, targets.height)));
+    viewportState.addViewport(targets.depthReadOnlyFramebuffer.deref().getFramebufferInfo().getViewport()).addScissorRect(workRect);
 
     MaterialPassDrawContext csgReceiverSurfaceDrawContext(
         commandList,
@@ -172,10 +180,10 @@ void RendererAvboitSystem::renderAvboitTransparentCsgIntervals(
     );
     csgReceiverSurfaceDrawContext.setFramebuffer(targets.depthReadOnlyFramebuffer).setCsgResources(csgResources);
     this.m_materialSystem.drawRecorder().renderMaterialPassDrawItems(csgReceiverSurfaceDrawContext, receiverSurfaceDrawItems);
+    commandList.endRenderPass();
 
     if(!FinishSplitGpuTimingMarker(intervalTiming))
         return;
-    commandList.endRenderPass();
 }
 
 void RendererAvboitSystem::dispatchAvboitDepthWarp(in GpuTimingSampleAttribution timingAttribution, mut CommandList commandList, mut AvboitFrameTargets targets, mut b8 timingRecorded){

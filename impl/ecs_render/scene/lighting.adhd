@@ -32,7 +32,7 @@ VectorHalf NwbBxdfLightTransmittance(in i32x2u pixel, in GpuBuffer<NwbSceneLight
     if(slot < 0.0f)
         return VectorHalf(1.0h, 1.0h, 1.0h, 0.0h);
 
-    const VectorSingle sampled = VectorSingle(shadowVisibility.load(i32x4u(pixel.x, pixel.y, cast<i32>(slot), 0)));
+    const VectorSingle sampled = VectorSingle(shadowVisibility.loadUniform(i32x4u(pixel.x, pixel.y, cast<i32>(slot), 0)));
     return VectorHalf(cast<f16>(sampled.x), cast<f16>(sampled.y), cast<f16>(sampled.z), 0.0h);
 }
 
@@ -40,7 +40,7 @@ VectorHalf NwbBxdfCausticIrradiance(in i32x2u pixel, in GpuTexture2D<f32x4> caus
     if(!causticIrradiance.valid() || pixel.x < 0)
         return VectorHalf(0.0h, 0.0h, 0.0h, 0.0h);
 
-    const VectorSingle sampled = VectorSingle(causticIrradiance.load(i32x3u(pixel.x, pixel.y, 0)));
+    const VectorSingle sampled = VectorSingle(causticIrradiance.loadUniform(i32x3u(pixel.x, pixel.y, 0)));
     return VectorHalf(cast<f16>(sampled.x), cast<f16>(sampled.y), cast<f16>(sampled.z), 0.0h);
 }
 
